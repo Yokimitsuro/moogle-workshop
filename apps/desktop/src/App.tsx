@@ -2,27 +2,33 @@ import {
   Boxes,
   ChevronRight,
   CircleAlert,
+  FileArchive,
   FolderOpen,
   Gamepad2,
   HardDrive,
   Layers3,
   LibraryBig,
+  PackagePlus,
   RefreshCw,
   Search,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   chooseInstallationRoot,
+  chooseModPackage,
   discoverInstallations,
+  inspectModPackage,
   validateManualInstallation,
 } from "./api";
 import type {
   DiscoveryResponse,
   InstallationCandidate,
+  ModSummary,
   ProductSlot,
 } from "./types";
 
@@ -40,6 +46,8 @@ function App() {
   const [data, setData] = useState<DiscoveryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [mods, setMods] = useState<ModSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -115,6 +123,26 @@ function App() {
     }
   }
 
+  async function importMod() {
+    setImporting(true);
+    setError(null);
+    try {
+      const path = await chooseModPackage();
+      if (!path) {
+        return;
+      }
+      const summary = await inspectModPackage(path);
+      setMods((current) => [
+        ...current.filter((item) => item.path !== summary.path),
+        summary,
+      ]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -133,10 +161,18 @@ function App() {
             <LibraryBig size={18} />
             Biblioteca
           </button>
-          <button className="nav-item" type="button" disabled>
+          <button
+            className="nav-item"
+            type="button"
+            onClick={() =>
+              document.getElementById("mods")?.scrollIntoView({
+                behavior: "smooth",
+              })
+            }
+          >
             <Boxes size={18} />
             Mis mods
-            <span className="soon">Pronto</span>
+            <span className="nav-count">{mods.length}</span>
           </button>
           <button className="nav-item" type="button" disabled>
             <SlidersHorizontal size={18} />
@@ -275,6 +311,68 @@ function App() {
                 ))}
           </section>
 
+          <section className="mods-section" id="mods">
+            <div className="section-heading mods-heading">
+              <div>
+                <h2>Mods importados</h2>
+                <p>
+                  Lectura segura de metadatos. El contenido no se extrae ni se
+                  instala.
+                </p>
+              </div>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => void importMod()}
+                disabled={importing}
+              >
+                {importing ? (
+                  <RefreshCw className="spinning" size={16} />
+                ) : (
+                  <PackagePlus size={16} />
+                )}
+                Importar .khmod
+              </button>
+            </div>
+
+            {mods.length ? (
+              <div className="mod-list">
+                {mods.map((mod) => (
+                  <ModRow
+                    key={mod.path}
+                    mod={mod}
+                    onRemove={() =>
+                      setMods((current) =>
+                        current.filter((item) => item.path !== mod.path),
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-mods">
+                <div className="empty-mod-icon">
+                  <FileArchive size={23} />
+                </div>
+                <div>
+                  <strong>Aún no has importado mods</strong>
+                  <span>
+                    Abre un paquete .khmod para revisar su autor, versión,
+                    juegos y operaciones.
+                  </span>
+                </div>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => void importMod()}
+                  disabled={importing}
+                >
+                  Seleccionar paquete
+                </button>
+              </div>
+            )}
+          </section>
+
           {!!data?.warnings.length && (
             <details className="warning-panel">
               <summary>
@@ -291,6 +389,64 @@ function App() {
         </div>
       </main>
     </div>
+  );
+}
+
+function ModRow({
+  mod,
+  onRemove,
+}: {
+  mod: ModSummary;
+  onRemove: () => void;
+}) {
+  const operations = mod.variants.reduce(
+    (total, variant) => total + variant.operationCount,
+    0,
+  );
+  const games = Array.from(
+    new Set(mod.variants.flatMap((variant) => variant.games)),
+  );
+  return (
+    <article className="mod-row">
+      <div className="mod-file-icon">
+        <FileArchive size={20} />
+      </div>
+      <div className="mod-main">
+        <div className="mod-title">
+          <strong>{mod.name}</strong>
+          <span>{mod.version}</span>
+          <span className="inspected-pill">
+            <ShieldCheck size={12} />
+            Inspeccionado
+          </span>
+        </div>
+        <p>{mod.authors.join(", ")}</p>
+        <small title={mod.path}>{mod.path}</small>
+      </div>
+      <div className="mod-metrics">
+        <div>
+          <strong>{games.length}</strong>
+          <span>juegos</span>
+        </div>
+        <div>
+          <strong>{mod.variants.length}</strong>
+          <span>variantes</span>
+        </div>
+        <div>
+          <strong>{operations}</strong>
+          <span>operaciones</span>
+        </div>
+      </div>
+      <button
+        className="remove-mod"
+        type="button"
+        onClick={onRemove}
+        aria-label={"Quitar " + mod.name}
+        title="Quitar de esta sesión"
+      >
+        <X size={16} />
+      </button>
+    </article>
   );
 }
 

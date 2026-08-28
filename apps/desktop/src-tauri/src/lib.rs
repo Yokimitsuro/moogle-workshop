@@ -1,10 +1,11 @@
 use khmm_domain::HostPlatform;
 use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use khmm_mod_package::{ModPackage, PackageLimits};
 use khmm_product_catalog::KH_PRODUCTS;
 use khmm_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use khmm_store_steam::{DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto};
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +50,25 @@ struct ManualValidationResponse {
     validation: ValidationDto,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModSummary {
+    id: String,
+    version: String,
+    name: String,
+    authors: Vec<String>,
+    path: String,
+    variants: Vec<ModVariantSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModVariantSummary {
+    id: String,
+    games: Vec<String>,
+    operation_count: usize,
+}
+
 #[tauri::command]
 fn discover_installations() -> DiscoveryResponse {
     let host = current_host();
@@ -69,6 +89,36 @@ fn validate_manual_installation(
         display_name: report.product.display_name.to_owned(),
         root: display_path(&report.root),
         validation: validation_dto(&report),
+    })
+}
+
+#[tauri::command]
+fn inspect_mod_package(path: String) -> Result<ModSummary, String> {
+    if path.is_empty() || path.len() > 4096 {
+        return Err("La ruta del paquete no es válida".to_owned());
+    }
+    let path = PathBuf::from(path);
+    if !path.is_absolute() || !path.is_file() {
+        return Err("El paquete debe ser un archivo local existente".to_owned());
+    }
+    let package =
+        ModPackage::open(&path, &PackageLimits::default()).map_err(|error| error.to_string())?;
+    let manifest = package.manifest();
+    Ok(ModSummary {
+        id: manifest.id.to_string(),
+        version: manifest.version.to_string(),
+        name: manifest.name.clone(),
+        authors: manifest.authors.clone(),
+        path: display_path(&path),
+        variants: manifest
+            .variants
+            .iter()
+            .map(|variant| ModVariantSummary {
+                id: variant.id.to_string(),
+                games: variant.games.iter().map(ToString::to_string).collect(),
+                operation_count: variant.operations.len(),
+            })
+            .collect(),
     })
 }
 
@@ -212,7 +262,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             discover_installations,
-            validate_manual_installation
+            validate_manual_installation,
+            inspect_mod_package
         ])
         .run(tauri::generate_context!())
         .expect("failed to run KH Mod Manager desktop");
@@ -236,5 +287,10 @@ mod tests {
                 .iter()
                 .all(|product| product.installations.is_empty())
         );
+    }
+
+    #[test]
+    fn mod_inspection_rejects_non_absolute_paths_before_opening() {
+        assert!(inspect_mod_package("relative.khmod".to_owned()).is_err());
     }
 }

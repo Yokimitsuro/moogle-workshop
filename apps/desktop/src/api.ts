@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   DiscoveryResponse,
   ManualValidationResponse,
+  ModSummary,
   ProductSlot,
 } from "./types";
 
@@ -67,4 +68,21 @@ export async function validateManualInstallation(
     productId,
     root,
   });
+}
+
+export async function chooseModPackage(): Promise<string | null> {
+  if (!isDesktopRuntime()) {
+    return null;
+  }
+  const selected = await open({
+    directory: false,
+    multiple: false,
+    title: "Importa un paquete KH Mod",
+    filters: [{ name: "KH Mod package", extensions: ["khmod"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function inspectModPackage(path: string): Promise<ModSummary> {
+  return invoke<ModSummary>("inspect_mod_package", { path });
 }

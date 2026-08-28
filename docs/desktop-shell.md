@@ -3,12 +3,15 @@
 The first desktop milestone is a local-only, read-only Tauri 2 application for
 Windows, Linux, and macOS. It presents exactly three product cards, runs
 Steam/Epic autodetection through Rust, and lets the user select an installation
-directory through the native folder dialog.
+directory through the native folder dialog. It can also import a local .khmod
+package into the current UI session and display its validated manifest metadata.
 
 ## Security boundary
 
 - TypeScript receives narrow serializable DTOs; it cannot read arbitrary files.
 - Steam, Epic, PE, and installation validation remain Rust-only.
+- Package parsing and resource limits remain Rust-only; the UI receives only a
+  manifest summary and never extracts archive entries.
 - The only non-core Tauri capability is opening a native directory picker.
 - A restrictive production CSP allows local application assets and Tauri IPC.
 - The development CSP additionally allows only the local Vite origin and HMR
@@ -20,6 +23,10 @@ directory through the native folder dialog.
 The UI may label a product detected, validated, or needing review. Validation is
 still only collection-level evidence and does not enable the “Gestionar mods”
 action until a compatible game adapter exists.
+
+Imported packages are intentionally in-memory for now. Persistent library state,
+profiles, enable/disable ordering, dependency resolution, and installation are
+separate milestones.
 
 ## Frontend baseline
 

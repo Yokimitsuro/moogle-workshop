@@ -30,3 +30,18 @@ export interface ManualValidationResponse {
   root: string;
   validation: ValidationResult;
 }
+
+export interface ModVariantSummary {
+  id: string;
+  games: string[];
+  operationCount: number;
+}
+
+export interface ModSummary {
+  id: string;
+  version: string;
+  name: string;
+  authors: string[];
+  path: string;
+  variants: ModVariantSummary[];
+}

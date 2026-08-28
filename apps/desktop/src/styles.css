@@ -161,6 +161,20 @@ summary:focus-visible {
   text-transform: uppercase;
 }
 
+.nav-count {
+  display: grid;
+  min-width: 19px;
+  height: 19px;
+  margin-left: auto;
+  place-items: center;
+  border: 1px solid rgba(138, 167, 255, 0.16);
+  border-radius: 6px;
+  color: #8499da;
+  background: rgba(138, 167, 255, 0.06);
+  font-size: 8px;
+  font-weight: 750;
+}
+
 .sidebar-footer {
   display: flex;
   flex-direction: column;
@@ -494,7 +508,8 @@ summary:focus-visible {
 }
 
 .secondary-button,
-.manage-button {
+.manage-button,
+.primary-button {
   display: inline-flex;
   height: 34px;
   align-items: center;
@@ -508,6 +523,22 @@ summary:focus-visible {
   font-size: 10px;
   font-weight: 650;
   cursor: pointer;
+}
+
+.primary-button {
+  border-color: rgba(124, 153, 244, 0.31);
+  color: #e6ecff;
+  background: linear-gradient(135deg, rgba(106, 138, 236, 0.44), rgba(91, 105, 188, 0.34));
+}
+
+.primary-button:hover:not(:disabled) {
+  border-color: rgba(149, 174, 250, 0.45);
+  background: linear-gradient(135deg, rgba(116, 148, 246, 0.54), rgba(101, 115, 198, 0.44));
+}
+
+.primary-button:disabled {
+  cursor: wait;
+  opacity: 0.58;
 }
 
 .secondary-button:hover:not(:disabled) {
@@ -834,6 +865,180 @@ summary:focus-visible {
 
 .manage-button:not(:disabled):hover {
   background: linear-gradient(135deg, rgba(112, 142, 236, 0.42), rgba(96, 111, 192, 0.34));
+}
+
+.mods-section {
+  margin-top: 32px;
+  scroll-margin-top: 92px;
+}
+
+.mods-heading {
+  align-items: center;
+}
+
+.mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mod-row {
+  display: flex;
+  min-height: 82px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(21, 27, 43, 0.94), rgba(14, 19, 31, 0.94));
+}
+
+.mod-file-icon,
+.empty-mod-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(138, 167, 255, 0.13);
+  border-radius: 10px;
+  color: #91a9f1;
+  background: rgba(138, 167, 255, 0.07);
+}
+
+.mod-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.mod-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mod-title > strong {
+  overflow: hidden;
+  color: #e3e8f6;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mod-title > span:not(.inspected-pill) {
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: #8090bc;
+  background: rgba(132, 156, 226, 0.06);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 8px;
+}
+
+.inspected-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #68cba9;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.mod-main p {
+  margin: 5px 0 3px;
+  color: #7d879b;
+  font-size: 9px;
+}
+
+.mod-main small {
+  display: block;
+  overflow: hidden;
+  max-width: 52vw;
+  color: #565f73;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 7.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mod-metrics {
+  display: flex;
+  align-items: stretch;
+}
+
+.mod-metrics div {
+  display: flex;
+  min-width: 63px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0 9px;
+  border-right: 1px solid var(--border);
+}
+
+.mod-metrics div:last-child {
+  border: 0;
+}
+
+.mod-metrics strong {
+  color: #cbd3e8;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mod-metrics span {
+  color: #606a7e;
+  font-size: 7px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.remove-mod {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: #5d6679;
+  background: transparent;
+  cursor: pointer;
+}
+
+.remove-mod:hover {
+  color: #e89aa7;
+  background: rgba(255, 127, 145, 0.07);
+}
+
+.empty-mods {
+  display: flex;
+  min-height: 92px;
+  align-items: center;
+  gap: 13px;
+  padding: 15px;
+  border: 1px dashed rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.012);
+}
+
+.empty-mods > div:nth-child(2) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.empty-mods strong {
+  color: #aeb6c8;
+  font-size: 10px;
+}
+
+.empty-mods span {
+  color: #626b7e;
+  font-size: 9px;
+  line-height: 1.45;
 }
 
 .warning-panel {

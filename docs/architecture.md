@@ -24,6 +24,7 @@ crates/
   domain/
   mod-package/
   planner/
+  store-steam/
   transaction/
   adapter-api/
   formats/

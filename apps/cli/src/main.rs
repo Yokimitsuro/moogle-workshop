@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
+use khmm_domain::HostPlatform;
 use khmm_mod_package::{ModPackage, PackageLimits};
+use khmm_store_steam::{DiscoveryLimits, discover_steam};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -22,6 +24,12 @@ enum Command {
     Verify {
         /// Local .khmod package.
         package: PathBuf,
+    },
+    /// Discovers known KH products below explicitly supplied Steam roots.
+    DiscoverSteam {
+        /// Steam root, library root, or steamapps directory. May be repeated.
+        #[arg(long = "root", required = true)]
+        roots: Vec<PathBuf>,
     },
 }
 
@@ -65,6 +73,37 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 package.path().display()
             );
         }
+        Command::DiscoverSteam { roots } => {
+            let report = discover_steam(current_host(), &roots, &DiscoveryLimits::default());
+            if report.installations.is_empty() {
+                println!("No known Kingdom Hearts Steam products found");
+            }
+            for installation in &report.installations {
+                println!(
+                    "{} [{}] build {}",
+                    installation.product.display_name,
+                    installation.product.app_id,
+                    installation.build_id
+                );
+                println!("  Root: {}", installation.root.display());
+                println!("  Games: {}", installation.product.games.join(", "));
+            }
+            for warning in &report.warnings {
+                eprintln!("warning: {}: {}", warning.path.display(), warning.message);
+            }
+        }
     }
     Ok(())
+}
+
+fn current_host() -> HostPlatform {
+    if cfg!(target_os = "windows") {
+        HostPlatform::Windows
+    } else if cfg!(target_os = "linux") {
+        HostPlatform::Linux
+    } else if cfg!(target_os = "macos") {
+        HostPlatform::MacOs
+    } else {
+        HostPlatform::Other(std::env::consts::OS.to_owned())
+    }
 }

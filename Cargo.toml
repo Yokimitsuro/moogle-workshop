@@ -6,6 +6,7 @@ members = [
     "crates/domain",
     "crates/formats-pe",
     "crates/installation-pc",
+    "crates/library",
     "crates/mod-package",
     "crates/planner",
     "crates/product-catalog",

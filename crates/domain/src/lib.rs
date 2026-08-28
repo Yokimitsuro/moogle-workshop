@@ -157,6 +157,7 @@ uuid_id!(
     InstallationId,
     "Unique identifier for a detected installation."
 );
+uuid_id!(ProfileId, "Unique identifier for a local mod profile.");
 uuid_id!(PlanId, "Unique identifier for an immutable patch plan.");
 uuid_id!(
     TransactionId,

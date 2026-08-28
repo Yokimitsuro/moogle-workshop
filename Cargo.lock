@@ -1894,6 +1894,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "khmm-library"
+version = "0.1.0"
+dependencies = [
+ "khmm-domain",
+ "semver",
+ "serde",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "khmm-mod-package"
 version = "0.1.0"
 dependencies = [

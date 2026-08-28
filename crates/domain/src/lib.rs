@@ -1,0 +1,549 @@
+//! Game-independent domain types for KH Mod Manager.
+
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use std::fmt::{Display, Formatter};
+use std::path::{Component, PathBuf};
+use std::str::FromStr;
+use thiserror::Error;
+use uuid::Uuid;
+
+const MAX_ID_LENGTH: usize = 128;
+const MAX_VIRTUAL_PATH_LENGTH: usize = 4096;
+
+/// Error returned when a stable identifier is malformed.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum IdError {
+    /// The identifier was empty.
+    #[error("an identifier cannot be empty")]
+    Empty,
+    /// The identifier exceeds the supported length.
+    #[error("an identifier cannot exceed {MAX_ID_LENGTH} bytes")]
+    TooLong,
+    /// The identifier contains a character outside the portable identifier set.
+    #[error("identifier '{0}' contains unsupported characters")]
+    InvalidCharacters(String),
+}
+
+fn validate_id(value: &str) -> Result<(), IdError> {
+    if value.is_empty() {
+        return Err(IdError::Empty);
+    }
+    if value.len() > MAX_ID_LENGTH {
+        return Err(IdError::TooLong);
+    }
+    if !value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    {
+        return Err(IdError::InvalidCharacters(value.to_owned()));
+    }
+    Ok(())
+}
+
+macro_rules! string_id {
+    ($name:ident, $doc:literal) => {
+        #[doc = $doc]
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(try_from = "String", into = "String")]
+        pub struct $name(String);
+
+        impl $name {
+            /// Creates a validated identifier.
+            pub fn new(value: impl Into<String>) -> Result<Self, IdError> {
+                let value = value.into();
+                validate_id(&value)?;
+                Ok(Self(value))
+            }
+
+            /// Returns the identifier as text.
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl Display for $name {
+            fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str(&self.0)
+            }
+        }
+
+        impl FromStr for $name {
+            type Err = IdError;
+
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                Self::new(value)
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = IdError;
+
+            fn try_from(value: String) -> Result<Self, Self::Error> {
+                Self::new(value)
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+    };
+}
+
+string_id!(
+    GameId,
+    "Stable identifier for a game supported by an adapter."
+);
+string_id!(
+    EditionId,
+    "Stable identifier for a game edition or release family."
+);
+string_id!(
+    StoreId,
+    "Stable identifier for a store, emulator, or distribution source."
+);
+string_id!(
+    AdapterId,
+    "Stable identifier for a game adapter implementation."
+);
+string_id!(ModId, "Stable identifier for a mod package.");
+string_id!(
+    AssetNamespace,
+    "Adapter-owned namespace for an opaque asset key."
+);
+string_id!(AssetKey, "Adapter-owned opaque asset key.");
+
+macro_rules! uuid_id {
+    ($name:ident, $doc:literal) => {
+        #[doc = $doc]
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+        )]
+        #[serde(transparent)]
+        pub struct $name(Uuid);
+
+        impl $name {
+            /// Creates a new random identifier.
+            #[must_use]
+            pub fn new() -> Self {
+                Self(Uuid::new_v4())
+            }
+
+            /// Returns the underlying UUID.
+            #[must_use]
+            pub fn as_uuid(self) -> Uuid {
+                self.0
+            }
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+
+        impl Display for $name {
+            fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+                Display::fmt(&self.0, formatter)
+            }
+        }
+    };
+}
+
+uuid_id!(
+    InstallationId,
+    "Unique identifier for a detected installation."
+);
+uuid_id!(PlanId, "Unique identifier for an immutable patch plan.");
+uuid_id!(
+    TransactionId,
+    "Unique identifier for an installation transaction."
+);
+
+/// A normalized, game-relative path independent of the host filesystem.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct VirtualPath(String);
+
+/// Error returned when a virtual game path is unsafe or ambiguous.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum VirtualPathError {
+    /// No path was provided.
+    #[error("a virtual path cannot be empty")]
+    Empty,
+    /// The path exceeds the supported size.
+    #[error("a virtual path cannot exceed {MAX_VIRTUAL_PATH_LENGTH} bytes")]
+    TooLong,
+    /// The path is absolute or contains a host-specific prefix.
+    #[error("virtual path '{0}' must be relative")]
+    Absolute(String),
+    /// The path contains an empty, current, or parent segment.
+    #[error("virtual path '{0}' contains an unsafe segment")]
+    UnsafeSegment(String),
+    /// The path contains a NUL byte or a host drive separator.
+    #[error("virtual path '{0}' contains a forbidden character")]
+    ForbiddenCharacter(String),
+}
+
+impl VirtualPath {
+    /// Normalizes separators and validates a virtual path.
+    pub fn new(value: impl Into<String>) -> Result<Self, VirtualPathError> {
+        let original = value.into();
+        if original.is_empty() {
+            return Err(VirtualPathError::Empty);
+        }
+        if original.len() > MAX_VIRTUAL_PATH_LENGTH {
+            return Err(VirtualPathError::TooLong);
+        }
+
+        let normalized = original.replace('\\', "/");
+        if normalized.starts_with('/') {
+            return Err(VirtualPathError::Absolute(original));
+        }
+        if normalized.contains('\0') || normalized.contains(':') {
+            return Err(VirtualPathError::ForbiddenCharacter(original));
+        }
+        if normalized
+            .split('/')
+            .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
+        {
+            return Err(VirtualPathError::UnsafeSegment(original));
+        }
+
+        Ok(Self(normalized))
+    }
+
+    /// Returns the normalized path using `/` separators.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Display for VirtualPath {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl TryFrom<String> for VirtualPath {
+    type Error = VirtualPathError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<VirtualPath> for String {
+    fn from(value: VirtualPath) -> Self {
+        value.0
+    }
+}
+
+/// A safe path relative to an installation or transaction directory.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "PathBuf", into = "PathBuf")]
+pub struct InstallPath(PathBuf);
+
+/// Error returned when an installation-relative path could escape its root.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum InstallPathError {
+    /// No path components were provided.
+    #[error("an installation path cannot be empty")]
+    Empty,
+    /// The path is absolute or contains a prefix, parent, or current component.
+    #[error("installation path '{0}' is not safely relative")]
+    Unsafe(PathBuf),
+}
+
+impl InstallPath {
+    /// Creates a validated relative host path.
+    pub fn new(path: impl Into<PathBuf>) -> Result<Self, InstallPathError> {
+        let path = path.into();
+        if path.as_os_str().is_empty() {
+            return Err(InstallPathError::Empty);
+        }
+        if path
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err(InstallPathError::Unsafe(path));
+        }
+        Ok(Self(path))
+    }
+
+    /// Returns the relative path.
+    #[must_use]
+    pub fn as_path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl TryFrom<PathBuf> for InstallPath {
+    type Error = InstallPathError;
+
+    fn try_from(value: PathBuf) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<InstallPath> for PathBuf {
+    fn from(value: InstallPath) -> Self {
+        value.0
+    }
+}
+
+/// Supported host operating system for installation discovery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HostPlatform {
+    /// Microsoft Windows.
+    Windows,
+    /// A Linux host, including Steam Deck.
+    Linux,
+    /// Apple macOS.
+    MacOs,
+    /// A future or externally supplied host identifier.
+    Other(String),
+}
+
+/// Positive evidence used to identify a game installation and build.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DetectionEvidence {
+    /// Adapter-defined kind of evidence.
+    pub kind: String,
+    /// File or directory that supplied the evidence.
+    pub path: PathBuf,
+    /// Human-readable observed value or digest.
+    pub observed: String,
+}
+
+/// Build identity established by adapter-specific evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameBuild {
+    /// A semantic version when the distribution exposes one.
+    pub version: Option<Version>,
+    /// Stable adapter-defined build fingerprint.
+    pub fingerprint: String,
+}
+
+/// A detected installation that has not yet been modified.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameInstallation {
+    /// Unique local identity.
+    pub id: InstallationId,
+    /// Logical game identity.
+    pub game: GameId,
+    /// Edition or collection identity.
+    pub edition: EditionId,
+    /// Store, emulator, or distribution identity.
+    pub store: StoreId,
+    /// Host path containing the installation.
+    pub root: PathBuf,
+    /// Positively identified build.
+    pub build: GameBuild,
+    /// Evidence used to reach the detection result.
+    pub evidence: Vec<DetectionEvidence>,
+}
+
+/// SHA-256 digest used for immutable content and transaction verification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Digest([u8; 32]);
+
+impl Digest {
+    /// Creates a digest from its raw bytes.
+    #[must_use]
+    pub const fn new(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Returns the digest bytes.
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
+    /// Formats the digest as lower-case hexadecimal.
+    #[must_use]
+    pub fn to_hex(self) -> String {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut output = String::with_capacity(64);
+        for byte in self.0 {
+            output.push(char::from(HEX[usize::from(byte >> 4)]));
+            output.push(char::from(HEX[usize::from(byte & 0x0f)]));
+        }
+        output
+    }
+}
+
+/// A game asset identified either by path or by an adapter-owned opaque key.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum AssetTarget {
+    /// A named asset in a virtual game filesystem.
+    Path(VirtualPath),
+    /// A hashed or otherwise opaque asset identifier.
+    Opaque {
+        /// Meaning of the opaque key.
+        namespace: AssetNamespace,
+        /// Key interpreted by the owning adapter.
+        key: AssetKey,
+    },
+}
+
+/// Immutable content contained in a mod package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentRef {
+    /// Package that owns the content.
+    pub package: ModId,
+    /// Safe path inside the package.
+    pub path: VirtualPath,
+    /// Uncompressed content size.
+    pub size: u64,
+    /// Expected SHA-256 digest.
+    pub digest: Digest,
+}
+
+/// Declarative operation against one target asset.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PatchAction {
+    /// Replace an existing asset with immutable content.
+    Replace(ContentRef),
+    /// Add content when the adapter supports extending the container.
+    Add(ContentRef),
+    /// Remove an asset when the adapter explicitly supports removal.
+    Remove,
+}
+
+/// One ordered operation in a patch plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchOperation {
+    /// Mod that requested the operation.
+    pub source_mod: ModId,
+    /// Asset affected by the operation.
+    pub target: AssetTarget,
+    /// Requested declarative action.
+    pub action: PatchAction,
+}
+
+/// Immutable, deterministic operations prepared for one installation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchPlan {
+    /// Unique plan identity.
+    id: PlanId,
+    /// Installation this plan was computed against.
+    installation: InstallationId,
+    /// Ordered operations, from lowest to highest precedence.
+    operations: Vec<PatchOperation>,
+    /// Conservative staging-space requirement.
+    required_staging_bytes: u64,
+}
+
+/// Failure while constructing a patch plan.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum PlanError {
+    /// Content sizes exceeded the supported range.
+    #[error("patch plan staging size overflowed u64")]
+    StagingSizeOverflow,
+}
+
+impl PatchPlan {
+    /// Creates a plan and calculates its conservative content size.
+    pub fn new(
+        installation: InstallationId,
+        operations: Vec<PatchOperation>,
+    ) -> Result<Self, PlanError> {
+        let required_staging_bytes = operations.iter().try_fold(0_u64, |total, operation| {
+            let size = match &operation.action {
+                PatchAction::Replace(content) | PatchAction::Add(content) => content.size,
+                PatchAction::Remove => 0,
+            };
+            total
+                .checked_add(size)
+                .ok_or(PlanError::StagingSizeOverflow)
+        })?;
+
+        Ok(Self {
+            id: PlanId::new(),
+            installation,
+            operations,
+            required_staging_bytes,
+        })
+    }
+
+    /// Returns the immutable plan identity.
+    #[must_use]
+    pub const fn id(&self) -> PlanId {
+        self.id
+    }
+
+    /// Returns the installation this plan targets.
+    #[must_use]
+    pub const fn installation(&self) -> InstallationId {
+        self.installation
+    }
+
+    /// Returns operations in deterministic precedence order.
+    #[must_use]
+    pub fn operations(&self) -> &[PatchOperation] {
+        &self.operations
+    }
+
+    /// Returns the conservative staging-space requirement.
+    #[must_use]
+    pub const fn required_staging_bytes(&self) -> u64 {
+        self.required_staging_bytes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtual_paths_normalize_windows_separators() {
+        let path = VirtualPath::new("obj\\P_EX100.mdlx").expect("path should be valid");
+        assert_eq!(path.as_str(), "obj/P_EX100.mdlx");
+    }
+
+    #[test]
+    fn virtual_paths_reject_escape_attempts() {
+        for candidate in ["../secret", "a/../../secret", "/absolute", "C:\\game"] {
+            assert!(VirtualPath::new(candidate).is_err(), "accepted {candidate}");
+        }
+    }
+
+    #[test]
+    fn install_paths_reject_parent_components() {
+        assert!(InstallPath::new("packages/../game.pkg").is_err());
+        assert!(InstallPath::new("packages/game.pkg").is_ok());
+    }
+
+    #[test]
+    fn identifiers_use_a_portable_character_set() {
+        assert!(GameId::new("kh2.pc").is_ok());
+        assert!(GameId::new("kh2/pc").is_err());
+    }
+
+    #[test]
+    fn plan_sums_content_sizes() {
+        let content = ContentRef {
+            package: ModId::new("author.mod").expect("valid mod id"),
+            path: VirtualPath::new("files/asset.bin").expect("valid content path"),
+            size: 42,
+            digest: Digest::new([0; 32]),
+        };
+        let operation = PatchOperation {
+            source_mod: content.package.clone(),
+            target: AssetTarget::Path(
+                VirtualPath::new("target/asset.bin").expect("valid target path"),
+            ),
+            action: PatchAction::Replace(content),
+        };
+
+        let plan =
+            PatchPlan::new(InstallationId::new(), vec![operation]).expect("plan should fit in u64");
+        assert_eq!(plan.required_staging_bytes(), 42);
+    }
+}

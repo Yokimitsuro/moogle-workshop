@@ -1,0 +1,209 @@
+//! Deterministic, game-independent patch planning.
+
+use khmm_domain::{
+    AssetTarget, InstallationId, ModId, PatchAction, PatchOperation, PatchPlan, PlanError,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use thiserror::Error;
+
+/// Operations requested by one enabled mod.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModIntent {
+    /// Stable mod identifier.
+    pub mod_id: ModId,
+    /// Precedence; lower priorities are applied first.
+    pub priority: i32,
+    /// Operations in author-declared order.
+    pub operations: Vec<ModOperationIntent>,
+}
+
+/// A game-independent operation before its source mod is attached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModOperationIntent {
+    /// Target asset.
+    pub target: AssetTarget,
+    /// Declarative action.
+    pub action: PatchAction,
+}
+
+/// Multiple enabled mods targeting the same asset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conflict {
+    /// Contended target.
+    pub target: AssetTarget,
+    /// Mods participating in deterministic precedence order.
+    pub mods: Vec<ModId>,
+}
+
+/// Patch plan plus conflicts that the UI must disclose before installation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanOutcome {
+    /// Ordered, immutable plan.
+    pub plan: PatchPlan,
+    /// Detected cross-mod target conflicts.
+    pub conflicts: Vec<Conflict>,
+}
+
+/// Failure while validating or composing enabled mod intents.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum PlannerError {
+    /// A content reference points at a package other than the declaring mod.
+    #[error("mod '{mod_id}' references content owned by '{content_owner}'")]
+    ContentOwnerMismatch {
+        /// Mod that declared the operation.
+        mod_id: ModId,
+        /// Package recorded in the content reference.
+        content_owner: ModId,
+    },
+    /// Domain plan construction failed.
+    #[error(transparent)]
+    InvalidPlan(#[from] PlanError),
+}
+
+/// Composes enabled mods without accessing or changing a game installation.
+#[derive(Debug, Default)]
+pub struct PatchPlanner;
+
+impl PatchPlanner {
+    /// Creates a deterministic plan. Lower priorities apply first; ties use mod ID order.
+    pub fn plan(
+        installation: InstallationId,
+        mut mods: Vec<ModIntent>,
+    ) -> Result<PlanOutcome, PlannerError> {
+        mods.sort_by(|left, right| {
+            left.priority
+                .cmp(&right.priority)
+                .then_with(|| left.mod_id.cmp(&right.mod_id))
+        });
+
+        let mut operations = Vec::new();
+        let mut target_mods: BTreeMap<AssetTarget, BTreeSet<ModId>> = BTreeMap::new();
+
+        for mod_intent in mods {
+            for operation in mod_intent.operations {
+                if let PatchAction::Replace(content) | PatchAction::Add(content) = &operation.action
+                {
+                    if content.package != mod_intent.mod_id {
+                        return Err(PlannerError::ContentOwnerMismatch {
+                            mod_id: mod_intent.mod_id,
+                            content_owner: content.package.clone(),
+                        });
+                    }
+                }
+
+                target_mods
+                    .entry(operation.target.clone())
+                    .or_default()
+                    .insert(mod_intent.mod_id.clone());
+                operations.push(PatchOperation {
+                    source_mod: mod_intent.mod_id.clone(),
+                    target: operation.target,
+                    action: operation.action,
+                });
+            }
+        }
+
+        let conflicts = target_mods
+            .into_iter()
+            .filter_map(|(target, mods)| {
+                (mods.len() > 1).then(|| Conflict {
+                    target,
+                    mods: mods.into_iter().collect(),
+                })
+            })
+            .collect();
+
+        Ok(PlanOutcome {
+            plan: PatchPlan::new(installation, operations)?,
+            conflicts,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use khmm_domain::{ContentRef, Digest, VirtualPath};
+
+    fn replacement(mod_id: &ModId, target: &str, size: u64) -> ModOperationIntent {
+        ModOperationIntent {
+            target: AssetTarget::Path(VirtualPath::new(target).expect("valid target")),
+            action: PatchAction::Replace(ContentRef {
+                package: mod_id.clone(),
+                path: VirtualPath::new("files/replacement.bin").expect("valid content path"),
+                size,
+                digest: Digest::new([0; 32]),
+            }),
+        }
+    }
+
+    #[test]
+    fn orders_by_priority_then_mod_id() {
+        let high = ModId::new("z.high").expect("valid ID");
+        let low = ModId::new("a.low").expect("valid ID");
+        let outcome = PatchPlanner::plan(
+            InstallationId::new(),
+            vec![
+                ModIntent {
+                    mod_id: high.clone(),
+                    priority: 10,
+                    operations: vec![replacement(&high, "asset.bin", 2)],
+                },
+                ModIntent {
+                    mod_id: low.clone(),
+                    priority: 0,
+                    operations: vec![replacement(&low, "other.bin", 3)],
+                },
+            ],
+        )
+        .expect("planning should succeed");
+
+        assert_eq!(outcome.plan.operations()[0].source_mod, low);
+        assert_eq!(outcome.plan.operations()[1].source_mod, high);
+        assert_eq!(outcome.plan.required_staging_bytes(), 5);
+    }
+
+    #[test]
+    fn reports_cross_mod_target_conflicts() {
+        let first = ModId::new("a.first").expect("valid ID");
+        let second = ModId::new("b.second").expect("valid ID");
+        let outcome = PatchPlanner::plan(
+            InstallationId::new(),
+            vec![
+                ModIntent {
+                    mod_id: second.clone(),
+                    priority: 1,
+                    operations: vec![replacement(&second, "same.bin", 1)],
+                },
+                ModIntent {
+                    mod_id: first.clone(),
+                    priority: 0,
+                    operations: vec![replacement(&first, "same.bin", 1)],
+                },
+            ],
+        )
+        .expect("planning should succeed");
+
+        assert_eq!(outcome.conflicts.len(), 1);
+        assert_eq!(outcome.conflicts[0].mods, vec![first, second]);
+    }
+
+    #[test]
+    fn rejects_content_owned_by_another_package() {
+        let owner = ModId::new("a.owner").expect("valid ID");
+        let intruder = ModId::new("b.intruder").expect("valid ID");
+        let result = PatchPlanner::plan(
+            InstallationId::new(),
+            vec![ModIntent {
+                mod_id: intruder,
+                priority: 0,
+                operations: vec![replacement(&owner, "asset.bin", 1)],
+            }],
+        );
+
+        assert!(matches!(
+            result,
+            Err(PlannerError::ContentOwnerMismatch { .. })
+        ));
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "khmm-adapter-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+khmm-domain = { path = "../domain" }
+khmm-transaction = { path = "../transaction" }
+thiserror.workspace = true
+
+[lints]
+workspace = true

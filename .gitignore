@@ -1,6 +1,10 @@
 /target/
 /node_modules/
 /dist/
+**/node_modules/
+**/dist/
+**/.tmp/
+/.tools/
 /.idea/
 /.vscode/
 *.user
@@ -9,6 +13,9 @@
 *.tmp
 *.bak
 .DS_Store
+
+# Tauri regenerates capability schemas during build.
+/apps/desktop/src-tauri/gen/schemas/
 
 # Never commit game data, private fixtures, generated packages, or backups.
 /private-fixtures/

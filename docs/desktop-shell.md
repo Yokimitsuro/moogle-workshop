@@ -1,0 +1,35 @@
+# Desktop shell
+
+The first desktop milestone is a local-only, read-only Tauri 2 application for
+Windows, Linux, and macOS. It presents exactly three product cards, runs
+Steam/Epic autodetection through Rust, and lets the user select an installation
+directory through the native folder dialog.
+
+## Security boundary
+
+- TypeScript receives narrow serializable DTOs; it cannot read arbitrary files.
+- Steam, Epic, PE, and installation validation remain Rust-only.
+- The only non-core Tauri capability is opening a native directory picker.
+- A restrictive production CSP allows local application assets and Tauri IPC.
+- The development CSP additionally allows only the local Vite origin and HMR
+  socket.
+- Prototype freezing is enabled.
+- No mod installation, game write, shell execution, updater, remote catalog, or
+  network permission exists in this milestone.
+
+The UI may label a product detected, validated, or needing review. Validation is
+still only collection-level evidence and does not enable the “Gestionar mods”
+action until a compatible game adapter exists.
+
+## Frontend baseline
+
+The frontend uses React 19.2.8, TypeScript 7.0.2, and Vite 8.2.2. Tauri core,
+CLI, API, and dialog versions are fixed independently because the official
+packages do not share one patch number. Node 24.20.0 is the sole LTS runtime in
+this stack.
+
+The original app icon is stored as app-icon.svg. Desktop PNG, ICO, ICNS, and
+Windows tile sizes are generated from it; no official game artwork is included.
+
+Bundling remains disabled until application identifiers, signing, updater
+policy, and Linux packaging targets receive their own release milestone.

@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "apps/cli",
+    "apps/desktop/src-tauri",
     "crates/adapter-api",
     "crates/domain",
     "crates/formats-pe",

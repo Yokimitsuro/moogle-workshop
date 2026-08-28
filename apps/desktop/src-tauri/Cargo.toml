@@ -1,0 +1,27 @@
+[package]
+name = "khmm-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "khmm_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.6.3", features = [] }
+
+[dependencies]
+khmm-domain = { path = "../../../crates/domain" }
+khmm-installation-pc = { path = "../../../crates/installation-pc" }
+khmm-product-catalog = { path = "../../../crates/product-catalog" }
+khmm-store-epic = { path = "../../../crates/store-epic" }
+khmm-store-steam = { path = "../../../crates/store-steam" }
+serde.workspace = true
+tauri = { version = "=2.11.5", features = [] }
+tauri-plugin-dialog = "=2.7.2"
+
+[lints]
+workspace = true

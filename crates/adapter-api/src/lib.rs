@@ -4,7 +4,7 @@ use khmm_domain::{
     AdapterId, AssetTarget, ContentRef, Digest, GameInstallation, HostPlatform, PatchPlan,
 };
 use khmm_transaction::StagedBuild;
-use std::io::{Read, Seek};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -12,11 +12,6 @@ use thiserror::Error;
 pub trait ReadSeek: Read + Seek + Send {}
 
 impl<T> ReadSeek for T where T: Read + Seek + Send {}
-
-/// Trait object for immutable mod content streams.
-pub trait ReadStream: Read + Send {}
-
-impl<T> ReadStream for T where T: Read + Send {}
 
 /// High-level capabilities explicitly advertised by an adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,8 +71,8 @@ pub trait GameSource: Send + Sync {
 
 /// Supplies immutable content from enabled local mod packages.
 pub trait ContentProvider: Send + Sync {
-    /// Opens one content object after verifying package ownership and metadata.
-    fn open(&self, content: &ContentRef) -> Result<Box<dyn ReadStream>, AdapterError>;
+    /// Streams one verified content object into an adapter-owned destination.
+    fn copy_to(&self, content: &ContentRef, writer: &mut dyn Write) -> Result<(), AdapterError>;
 }
 
 /// Progress event emitted by detection, building, validation, or installation preparation.

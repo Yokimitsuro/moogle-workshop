@@ -1,0 +1,47 @@
+//! Safe, streaming access to local `.khmod` packages.
+
+mod error;
+mod manifest;
+mod package;
+
+pub use error::{ManifestError, PackageError};
+pub use manifest::{
+    ConflictSpec, DependencySpec, ModManifest, OpaqueTarget, OperationSpec, PathTarget, TargetSpec,
+    VariantManifest,
+};
+pub use package::ModPackage;
+
+/// Required root manifest name.
+pub const MANIFEST_NAME: &str = "khmod.toml";
+/// Current manifest schema version.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// Resource limits applied before any package content is trusted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageLimits {
+    /// Maximum compressed package size on disk.
+    pub max_archive_bytes: u64,
+    /// Maximum number of ZIP entries, including directories.
+    pub max_entries: usize,
+    /// Maximum manifest size.
+    pub max_manifest_bytes: u64,
+    /// Maximum uncompressed size of one entry.
+    pub max_entry_bytes: u64,
+    /// Maximum sum of declared uncompressed entry sizes.
+    pub max_total_uncompressed_bytes: u64,
+    /// Maximum integer ratio between uncompressed and compressed entry sizes.
+    pub max_compression_ratio: u64,
+}
+
+impl Default for PackageLimits {
+    fn default() -> Self {
+        Self {
+            max_archive_bytes: 8 * 1024 * 1024 * 1024,
+            max_entries: 50_000,
+            max_manifest_bytes: 1024 * 1024,
+            max_entry_bytes: 4 * 1024 * 1024 * 1024,
+            max_total_uncompressed_bytes: 16 * 1024 * 1024 * 1024,
+            max_compression_ratio: 500,
+        }
+    }
+}

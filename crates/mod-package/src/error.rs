@@ -1,0 +1,218 @@
+use crate::MANIFEST_NAME;
+use khmm_domain::{AssetTarget, Digest, ModId, VirtualPath};
+use thiserror::Error;
+
+/// Semantic error in a parsed manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ManifestError {
+    /// The schema version is not supported.
+    #[error("unsupported khmod format version {0}")]
+    UnsupportedVersion(u32),
+    /// A required display field is blank.
+    #[error("manifest field '{0}' cannot be blank")]
+    EmptyText(&'static str),
+    /// A display field is unexpectedly large.
+    #[error("manifest field '{field}' cannot exceed {maximum} bytes")]
+    TextTooLong {
+        /// Field name.
+        field: &'static str,
+        /// Maximum bytes.
+        maximum: usize,
+    },
+    /// No package authors were declared.
+    #[error("manifest must contain at least one author")]
+    MissingAuthors,
+    /// No game variants were declared.
+    #[error("manifest must contain at least one variant")]
+    MissingVariants,
+    /// The package depends on itself.
+    #[error("a package cannot depend on itself")]
+    SelfDependency,
+    /// The package conflicts with itself.
+    #[error("a package cannot conflict with itself")]
+    SelfConflict,
+    /// A dependency was declared more than once.
+    #[error("dependency '{0}' is declared more than once")]
+    DuplicateDependency(ModId),
+    /// A conflict was declared more than once.
+    #[error("conflict '{0}' is declared more than once")]
+    DuplicateConflict(ModId),
+    /// Variant identity is not portable.
+    #[error("variant identifier '{0}' is invalid")]
+    InvalidVariantId(String),
+    /// A variant identity was repeated.
+    #[error("variant '{0}' is declared more than once")]
+    DuplicateVariant(String),
+    /// A variant does not identify a game.
+    #[error("variant '{0}' must target at least one game")]
+    VariantWithoutGame(String),
+    /// A variant contains no work.
+    #[error("variant '{0}' must contain at least one operation")]
+    VariantWithoutOperations(String),
+    /// A variant targets the same asset more than once.
+    #[error("variant '{variant}' targets {target:?} more than once")]
+    DuplicateTarget {
+        /// Variant containing the duplicate.
+        variant: String,
+        /// Duplicated asset.
+        target: AssetTarget,
+    },
+    /// Mod content was placed outside the reserved root.
+    #[error("content source '{0}' must be under content/")]
+    ContentOutsideRoot(VirtualPath),
+    /// Declared content exceeds package limits.
+    #[error("content '{path}' is {actual} bytes; maximum is {maximum}")]
+    ContentTooLarge {
+        /// Content path.
+        path: VirtualPath,
+        /// Declared size.
+        actual: u64,
+        /// Allowed size.
+        maximum: u64,
+    },
+    /// One content source has conflicting declarations.
+    #[error("content source '{0}' has inconsistent size or digest declarations")]
+    InconsistentContent(VirtualPath),
+}
+
+/// Structural, resource-limit, manifest, or content-integrity failure.
+#[derive(Debug, Error)]
+pub enum PackageError {
+    /// Filesystem or output writer failure.
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    /// Invalid or unsupported ZIP structure.
+    #[error(transparent)]
+    Zip(#[from] zip::result::ZipError),
+    /// Manifest was not valid UTF-8.
+    #[error(transparent)]
+    ManifestUtf8(#[from] std::string::FromUtf8Error),
+    /// Manifest TOML did not match the strict schema.
+    #[error(transparent)]
+    ManifestToml(#[from] toml::de::Error),
+    /// Manifest semantics were invalid.
+    #[error(transparent)]
+    Manifest(#[from] ManifestError),
+    /// Compressed archive size exceeds limits.
+    #[error("archive is {actual} bytes; maximum is {maximum}")]
+    ArchiveTooLarge {
+        /// Actual archive bytes.
+        actual: u64,
+        /// Allowed archive bytes.
+        maximum: u64,
+    },
+    /// ZIP entry count exceeds limits.
+    #[error("archive contains {actual} entries; maximum is {maximum}")]
+    TooManyEntries {
+        /// Actual entries.
+        actual: usize,
+        /// Allowed entries.
+        maximum: usize,
+    },
+    /// Root manifest is missing.
+    #[error("archive does not contain {MANIFEST_NAME}")]
+    MissingManifest,
+    /// Root manifest exceeds limits.
+    #[error("manifest is {actual} bytes; maximum is {maximum}")]
+    ManifestTooLarge {
+        /// Actual manifest bytes.
+        actual: u64,
+        /// Allowed manifest bytes.
+        maximum: u64,
+    },
+    /// Backslashes make an archive entry ambiguous across hosts.
+    #[error("archive entry '{0}' uses a backslash separator")]
+    AmbiguousSeparator(String),
+    /// An entry could escape or alias its virtual root.
+    #[error("archive entry '{0}' is not a safe virtual path")]
+    UnsafeEntryPath(String),
+    /// Entry names collide under case-insensitive comparison.
+    #[error("archive contains a duplicate or case-colliding entry '{0}'")]
+    DuplicateEntry(VirtualPath),
+    /// Symlink or special-file entries are forbidden.
+    #[error("archive entry '{0}' is not a regular file or directory")]
+    UnsupportedEntryKind(VirtualPath),
+    /// Compression method is outside the v1 allowlist.
+    #[error("archive entry '{path}' uses unsupported compression method {method}")]
+    UnsupportedCompression {
+        /// Entry path.
+        path: VirtualPath,
+        /// ZIP compression method.
+        method: String,
+    },
+    /// Entry exceeds the per-entry size limit.
+    #[error("archive entry '{path}' is {actual} bytes; maximum is {maximum}")]
+    EntryTooLarge {
+        /// Entry path.
+        path: VirtualPath,
+        /// Actual uncompressed bytes.
+        actual: u64,
+        /// Allowed bytes.
+        maximum: u64,
+    },
+    /// Sum of uncompressed sizes exceeds limits.
+    #[error("archive expands to {actual} bytes; maximum is {maximum}")]
+    TotalUncompressedTooLarge {
+        /// Actual declared total.
+        actual: u64,
+        /// Allowed total.
+        maximum: u64,
+    },
+    /// Compression ratio suggests a decompression bomb.
+    #[error(
+        "archive entry '{path}' expands from {compressed} to {uncompressed} bytes; maximum ratio is {maximum}:1"
+    )]
+    CompressionRatioExceeded {
+        /// Entry path.
+        path: VirtualPath,
+        /// Declared uncompressed bytes.
+        uncompressed: u64,
+        /// Declared compressed bytes.
+        compressed: u64,
+        /// Allowed ratio.
+        maximum: u64,
+    },
+    /// An entry is outside the v1 manifest/content/media layout.
+    #[error("archive entry '{0}' is not allowed by khmod v1")]
+    UnsupportedEntry(VirtualPath),
+    /// Manifest references content not present in the archive.
+    #[error("manifest content '{0}' is missing from the archive")]
+    MissingContent(VirtualPath),
+    /// Archive contains hidden content not referenced by an operation.
+    #[error("archive content '{0}' is not declared by the manifest")]
+    UndeclaredContent(VirtualPath),
+    /// Archive entry size differs from the manifest.
+    #[error("content '{path}' is {actual} bytes; manifest declares {expected}")]
+    ContentSizeMismatch {
+        /// Content path.
+        path: VirtualPath,
+        /// Manifest size.
+        expected: u64,
+        /// Stream or ZIP size.
+        actual: u64,
+    },
+    /// Content digest differs from the manifest.
+    #[error("content '{path}' has SHA-256 {actual}; manifest declares {expected}")]
+    ContentDigestMismatch {
+        /// Content path.
+        path: VirtualPath,
+        /// Manifest digest.
+        expected: Digest,
+        /// Stream digest.
+        actual: Digest,
+    },
+    /// Streaming size counter overflowed.
+    #[error("content size overflowed u64")]
+    ContentSizeOverflow,
+    /// Requested content belongs to another package.
+    #[error("content belongs to package '{actual}', expected '{expected}'")]
+    WrongPackage {
+        /// Validated package ID.
+        expected: ModId,
+        /// Supplied content package ID.
+        actual: ModId,
+    },
+    /// Domain content metadata differs from the validated manifest.
+    #[error("content reference for '{0}' differs from the validated manifest")]
+    ContentReferenceMismatch(VirtualPath),
+}

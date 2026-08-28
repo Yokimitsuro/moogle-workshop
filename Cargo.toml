@@ -1,10 +1,11 @@
 [workspace]
 members = [
+    "apps/cli",
+    "crates/adapter-api",
     "crates/domain",
+    "crates/mod-package",
     "crates/planner",
     "crates/transaction",
-    "crates/adapter-api",
-    "apps/cli",
 ]
 resolver = "3"
 
@@ -19,8 +20,11 @@ publish = false
 clap = { version = "4", features = ["derive"] }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
 thiserror = "2"
+toml = "0.9"
 uuid = { version = "1", features = ["serde", "v4"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -16,11 +16,14 @@ tauri-build = { version = "=2.6.3", features = [] }
 [dependencies]
 khmm-domain = { path = "../../../crates/domain" }
 khmm-installation-pc = { path = "../../../crates/installation-pc" }
+khmm-library = { path = "../../../crates/library" }
+khmm-library-store = { path = "../../../crates/library-store" }
 khmm-mod-package = { path = "../../../crates/mod-package" }
 khmm-product-catalog = { path = "../../../crates/product-catalog" }
 khmm-store-epic = { path = "../../../crates/store-epic" }
 khmm-store-steam = { path = "../../../crates/store-steam" }
 serde.workspace = true
+semver.workspace = true
 tauri = { version = "=2.11.5", features = [] }
 tauri-plugin-dialog = "=2.7.2"
 

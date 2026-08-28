@@ -86,3 +86,21 @@ export async function chooseModPackage(): Promise<string | null> {
 export async function inspectModPackage(path: string): Promise<ModSummary> {
   return invoke<ModSummary>("inspect_mod_package", { path });
 }
+
+export async function loadModLibrary(): Promise<ModSummary[]> {
+  if (!isDesktopRuntime()) {
+    return [];
+  }
+  return invoke<ModSummary[]>("load_mod_library");
+}
+
+export async function importModPackage(path: string): Promise<ModSummary> {
+  return invoke<ModSummary>("import_mod_package", { path });
+}
+
+export async function removeModPackage(
+  modId: string,
+  version: string,
+): Promise<ModSummary[]> {
+  return invoke<ModSummary[]>("remove_mod_package", { modId, version });
+}

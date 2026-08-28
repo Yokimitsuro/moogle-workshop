@@ -1,11 +1,15 @@
-use khmm_domain::HostPlatform;
+use khmm_domain::{HostPlatform, ModId};
 use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use khmm_library::{PackageConflict, PackageDependency, PackageKey, PackageRecord, PackageVariant};
+use khmm_library_store::LibraryStore;
 use khmm_mod_package::{ModPackage, PackageLimits};
 use khmm_product_catalog::KH_PRODUCTS;
 use khmm_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use khmm_store_steam::{DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto};
+use semver::Version;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use tauri::Manager;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +70,7 @@ struct ModSummary {
 struct ModVariantSummary {
     id: String,
     games: Vec<String>,
+    editions: Vec<String>,
     operation_count: usize,
 }
 
@@ -94,6 +99,61 @@ fn validate_manual_installation(
 
 #[tauri::command]
 fn inspect_mod_package(path: String) -> Result<ModSummary, String> {
+    let (path, package) = open_local_package(path)?;
+    Ok(mod_summary_from_manifest(&path, package.manifest()))
+}
+
+#[tauri::command]
+fn load_mod_library(app: tauri::AppHandle) -> Result<Vec<ModSummary>, String> {
+    let library = app_library_store(&app)?
+        .load()
+        .map_err(|error| error.to_string())?;
+    Ok(library
+        .packages
+        .iter()
+        .map(mod_summary_from_record)
+        .collect())
+}
+
+#[tauri::command]
+fn import_mod_package(app: tauri::AppHandle, path: String) -> Result<ModSummary, String> {
+    let (path, package) = open_local_package(path)?;
+    package.verify_all().map_err(|error| error.to_string())?;
+    let record = package_record(&path, package.manifest());
+    let summary = mod_summary_from_record(&record);
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .import_package(record)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(summary)
+}
+
+#[tauri::command]
+fn remove_mod_package(
+    app: tauri::AppHandle,
+    mod_id: String,
+    version: String,
+) -> Result<Vec<ModSummary>, String> {
+    let key = PackageKey {
+        mod_id: ModId::new(mod_id).map_err(|error| error.to_string())?,
+        version: Version::parse(&version).map_err(|error| error.to_string())?,
+    };
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .remove_package(&key)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(library
+        .packages
+        .iter()
+        .map(mod_summary_from_record)
+        .collect())
+}
+
+fn open_local_package(path: String) -> Result<(PathBuf, ModPackage), String> {
     if path.is_empty() || path.len() > 4096 {
         return Err("La ruta del paquete no es válida".to_owned());
     }
@@ -101,25 +161,97 @@ fn inspect_mod_package(path: String) -> Result<ModSummary, String> {
     if !path.is_absolute() || !path.is_file() {
         return Err("El paquete debe ser un archivo local existente".to_owned());
     }
+    let path = path.canonicalize().map_err(|error| error.to_string())?;
     let package =
         ModPackage::open(&path, &PackageLimits::default()).map_err(|error| error.to_string())?;
-    let manifest = package.manifest();
-    Ok(ModSummary {
+    Ok((path, package))
+}
+
+fn app_library_store(app: &tauri::AppHandle) -> Result<LibraryStore, String> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    LibraryStore::new(data_dir.join("library.json")).map_err(|error| error.to_string())
+}
+
+fn mod_summary_from_manifest(path: &Path, manifest: &khmm_mod_package::ModManifest) -> ModSummary {
+    ModSummary {
         id: manifest.id.to_string(),
         version: manifest.version.to_string(),
         name: manifest.name.clone(),
         authors: manifest.authors.clone(),
-        path: display_path(&path),
+        path: display_path(path),
         variants: manifest
             .variants
             .iter()
             .map(|variant| ModVariantSummary {
                 id: variant.id.to_string(),
                 games: variant.games.iter().map(ToString::to_string).collect(),
+                editions: variant.editions.iter().map(ToString::to_string).collect(),
                 operation_count: variant.operations.len(),
             })
             .collect(),
-    })
+    }
+}
+
+fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
+    ModSummary {
+        id: record.key.mod_id.to_string(),
+        version: record.key.version.to_string(),
+        name: record.name.clone(),
+        authors: record.authors.clone(),
+        path: display_path(&record.path),
+        variants: record
+            .variants
+            .iter()
+            .map(|variant| ModVariantSummary {
+                id: variant.id.clone(),
+                games: variant.games.iter().map(ToString::to_string).collect(),
+                editions: variant.editions.iter().map(ToString::to_string).collect(),
+                operation_count: variant.operation_count,
+            })
+            .collect(),
+    }
+}
+
+fn package_record(path: &Path, manifest: &khmm_mod_package::ModManifest) -> PackageRecord {
+    PackageRecord {
+        key: PackageKey {
+            mod_id: manifest.id.clone(),
+            version: manifest.version.clone(),
+        },
+        path: path.to_path_buf(),
+        name: manifest.name.clone(),
+        authors: manifest.authors.clone(),
+        dependencies: manifest
+            .dependencies
+            .iter()
+            .map(|dependency| PackageDependency {
+                mod_id: dependency.id.clone(),
+                requirement: dependency.requirement.clone(),
+                optional: dependency.optional,
+            })
+            .collect(),
+        conflicts: manifest
+            .conflicts
+            .iter()
+            .map(|conflict| PackageConflict {
+                mod_id: conflict.id.clone(),
+                requirement: conflict.requirement.clone(),
+            })
+            .collect(),
+        variants: manifest
+            .variants
+            .iter()
+            .map(|variant| PackageVariant {
+                id: variant.id.clone(),
+                games: variant.games.clone(),
+                editions: variant.editions.clone(),
+                operation_count: variant.operations.len(),
+            })
+            .collect(),
+    }
 }
 
 fn build_discovery_response(
@@ -263,7 +395,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             discover_installations,
             validate_manual_installation,
-            inspect_mod_package
+            inspect_mod_package,
+            load_mod_library,
+            import_mod_package,
+            remove_mod_package
         ])
         .run(tauri::generate_context!())
         .expect("failed to run KH Mod Manager desktop");

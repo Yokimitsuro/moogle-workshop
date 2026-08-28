@@ -22,7 +22,9 @@ import {
   chooseInstallationRoot,
   chooseModPackage,
   discoverInstallations,
-  inspectModPackage,
+  importModPackage,
+  loadModLibrary,
+  removeModPackage,
   validateManualInstallation,
 } from "./api";
 import type {
@@ -80,6 +82,11 @@ function App() {
 
   useEffect(() => {
     void refresh();
+    void loadModLibrary()
+      .then(setMods)
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : String(reason)),
+      );
   }, [refresh]);
 
   const validatedCount = useMemo(
@@ -147,7 +154,7 @@ function App() {
       if (!path) {
         return;
       }
-      const summary = await inspectModPackage(path);
+      const summary = await importModPackage(path);
       setMods((current) => [
         ...current.filter((item) => item.path !== summary.path),
         summary,
@@ -156,6 +163,15 @@ function App() {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function removeMod(mod: ModSummary) {
+    setError(null);
+    try {
+      setMods(await removeModPackage(mod.id, mod.version));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
@@ -376,11 +392,7 @@ function App() {
                   <ModRow
                     key={mod.path}
                     mod={mod}
-                    onRemove={() =>
-                      setMods((current) =>
-                        current.filter((item) => item.path !== mod.path),
-                      )
-                    }
+                    onRemove={() => void removeMod(mod)}
                   />
                 ))}
               </div>
@@ -452,7 +464,7 @@ function ModRow({
           <span>{mod.version}</span>
           <span className="inspected-pill">
             <ShieldCheck size={12} />
-            Inspeccionado
+            Verificado
           </span>
         </div>
         <p>{mod.authors.join(", ")}</p>
@@ -477,7 +489,7 @@ function ModRow({
         type="button"
         onClick={onRemove}
         aria-label={"Quitar " + mod.name}
-        title="Quitar de esta sesión"
+        title="Quitar de la biblioteca"
       >
         <X size={16} />
       </button>

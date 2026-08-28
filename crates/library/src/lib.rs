@@ -207,6 +207,9 @@ pub enum LibraryError {
     /// A profile does not contain the requested mod.
     #[error("mod '{0}' is not assigned to the profile")]
     ModNotAssigned(ModId),
+    /// A package cannot be removed while a profile references it.
+    #[error("package '{0}@{1}' is still used by a profile")]
+    PackageInUse(ModId, Version),
     /// A package declared a dependency or conflict against itself.
     #[error("package '{mod_id}' cannot declare itself as a {kind}")]
     SelfRelation {
@@ -282,6 +285,27 @@ impl ModLibrary {
         candidate.validate()?;
         *self = candidate;
         Ok(())
+    }
+
+    /// Removes one package release when no profile still references it.
+    pub fn remove_package(&mut self, key: &PackageKey) -> Result<PackageRecord, LibraryError> {
+        if self
+            .profiles
+            .iter()
+            .flat_map(|profile| &profile.mods)
+            .any(|selection| &selection.package == key)
+        {
+            return Err(LibraryError::PackageInUse(
+                key.mod_id.clone(),
+                key.version.clone(),
+            ));
+        }
+        let index = self
+            .packages
+            .iter()
+            .position(|package| &package.key == key)
+            .ok_or_else(|| LibraryError::UnknownPackage(key.mod_id.clone(), key.version.clone()))?;
+        Ok(self.packages.remove(index))
     }
 
     /// Creates and activates an empty profile.
@@ -753,5 +777,26 @@ mod tests {
         ));
         assert_eq!(library.packages[0].variants[0].id, "default");
         library.validate().expect("original state remains valid");
+    }
+
+    #[test]
+    fn removing_a_package_is_blocked_while_a_profile_uses_it() {
+        let target_edition = edition("kh.collection");
+        let record = package("author.mod", Version::new(1, 0, 0), target_edition.as_str());
+        let key = record.key.clone();
+        let mut library = ModLibrary::default();
+        library.import_package(record).expect("valid package");
+        let profile = library
+            .create_profile("Activo", target_edition)
+            .expect("valid profile");
+        library
+            .assign_mod(profile, key.clone(), "default", 0)
+            .expect("valid selection");
+
+        assert!(matches!(
+            library.remove_package(&key),
+            Err(LibraryError::PackageInUse(_, _))
+        ));
+        assert_eq!(library.packages.len(), 1);
     }
 }

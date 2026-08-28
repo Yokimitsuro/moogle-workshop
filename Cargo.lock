@@ -1855,10 +1855,13 @@ version = "0.1.0"
 dependencies = [
  "khmm-domain",
  "khmm-installation-pc",
+ "khmm-library",
+ "khmm-library-store",
  "khmm-mod-package",
  "khmm-product-catalog",
  "khmm-store-epic",
  "khmm-store-steam",
+ "semver",
  "serde",
  "tauri",
  "tauri-build",

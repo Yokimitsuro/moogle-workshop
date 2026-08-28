@@ -34,6 +34,7 @@ export interface ManualValidationResponse {
 export interface ModVariantSummary {
   id: string;
   games: string[];
+  editions: string[];
   operationCount: number;
 }
 

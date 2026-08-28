@@ -1,0 +1,141 @@
+use khmm_domain::HostPlatform;
+use khmm_product_catalog::KH_PRODUCTS;
+use khmm_store_epic::{DiscoveryLimits, discover_epic};
+use serde_json::{Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+
+fn epic_entry(product_index: usize, install_root: &Path, version: &str) -> Value {
+    let product = &KH_PRODUCTS[product_index];
+    json!({
+        "InstallLocation": install_root,
+        "NamespaceId": product.epic_namespace_id,
+        "ItemId": format!("item-{product_index}"),
+        "ArtifactId": format!("artifact-{product_index}"),
+        "AppVersion": version,
+        "AppName": format!("app-{product_index}")
+    })
+}
+
+fn write_manifest(directory: &Path, name: &str, entries: Vec<Value>) -> PathBuf {
+    let path = directory.join(name);
+    let value = json!({ "InstallationList": entries });
+    fs::write(
+        &path,
+        serde_json::to_vec_pretty(&value).expect("serialize fixture"),
+    )
+    .expect("write launcher fixture");
+    path
+}
+
+#[test]
+fn discovers_known_products_and_ignores_unrelated_entries() {
+    let directory = TempDir::new().expect("create temp directory");
+    let first = directory.path().join("KH_1_5_2_5");
+    let third = directory.path().join("KH3");
+    fs::create_dir_all(&first).expect("create first product");
+    fs::create_dir_all(&third).expect("create third product");
+    let unrelated = json!({
+        "NamespaceId": "unrelated",
+        "InstallLocation": "relative/untrusted"
+    });
+    let manifest = write_manifest(
+        directory.path(),
+        "LauncherInstalled.dat",
+        vec![
+            unrelated,
+            epic_entry(2, &third, "1.2.3"),
+            epic_entry(0, &first, "1.0.0.10_WW"),
+        ],
+    );
+
+    let report = discover_epic(
+        HostPlatform::Windows,
+        std::slice::from_ref(&manifest),
+        &DiscoveryLimits::default(),
+    );
+
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(report.searched_manifests, vec![manifest]);
+    assert_eq!(report.installations.len(), 2);
+    assert_eq!(report.installations[0].product.id, "kh-1.5-2.5");
+    assert_eq!(report.installations[1].product.id, "kh3");
+    assert_eq!(report.installations[1].app_version, "1.2.3");
+    assert_eq!(report.installations[1].evidence.len(), 4);
+}
+
+#[test]
+fn rejects_relative_or_missing_known_install_locations() {
+    let directory = TempDir::new().expect("create temp directory");
+    let mut relative = epic_entry(1, Path::new("relative/path"), "1.0");
+    relative["InstallLocation"] = json!("../escape");
+    let manifest = write_manifest(directory.path(), "relative.dat", vec![relative]);
+
+    let report = discover_epic(
+        HostPlatform::Windows,
+        &[manifest],
+        &DiscoveryLimits::default(),
+    );
+
+    assert!(report.installations.is_empty());
+    assert_eq!(report.warnings.len(), 1);
+    assert!(report.warnings[0].message.contains("absolute path"));
+}
+
+#[test]
+fn enforces_entry_and_file_limits_before_accepting_content() {
+    let directory = TempDir::new().expect("create temp directory");
+    let manifest = write_manifest(directory.path(), "limited.dat", vec![json!({}), json!({})]);
+    let entry_limits = DiscoveryLimits {
+        max_installations: 1,
+        ..DiscoveryLimits::default()
+    };
+    let report = discover_epic(
+        HostPlatform::Windows,
+        std::slice::from_ref(&manifest),
+        &entry_limits,
+    );
+    assert!(report.installations.is_empty());
+    assert!(report.warnings[0].message.contains("maximum is 1"));
+
+    let byte_limits = DiscoveryLimits {
+        max_manifest_bytes: 4,
+        ..DiscoveryLimits::default()
+    };
+    let report = discover_epic(HostPlatform::Windows, &[manifest], &byte_limits);
+    assert!(report.installations.is_empty());
+    assert!(report.warnings[0].message.contains("maximum is 4"));
+}
+
+#[test]
+fn keeps_one_slot_across_duplicate_launcher_manifests() {
+    let directory = TempDir::new().expect("create temp directory");
+    let install_root = directory.path().join("KH_2_8");
+    fs::create_dir_all(&install_root).expect("create product root");
+    let first = write_manifest(
+        directory.path(),
+        "first.dat",
+        vec![epic_entry(1, &install_root, "1")],
+    );
+    let second = write_manifest(
+        directory.path(),
+        "second.dat",
+        vec![epic_entry(1, &install_root, "1")],
+    );
+
+    let report = discover_epic(
+        HostPlatform::Windows,
+        &[first, second],
+        &DiscoveryLimits::default(),
+    );
+
+    assert_eq!(report.installations.len(), 1);
+    assert_eq!(report.installations[0].product.id, "kh-2.8");
+    assert_eq!(report.warnings.len(), 1);
+    assert!(
+        report.warnings[0]
+            .message
+            .contains("duplicate Epic installation")
+    );
+}

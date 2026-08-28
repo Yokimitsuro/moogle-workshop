@@ -24,6 +24,8 @@ crates/
   domain/
   mod-package/
   planner/
+  product-catalog/
+  store-epic/
   store-steam/
   transaction/
   adapter-api/

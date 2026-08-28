@@ -73,6 +73,36 @@ inside a collection do not become separate installations.
 
 ## Pending stores
 
-Epic Games Store discovery will be a separate module with its own bounded
-metadata parser and evidence. User-selected game directories will also have a
-separate verification path so store metadata is helpful but never mandatory.
+## Epic Games Store milestone
+
+On Windows, Epic discovery reads the conventional
+`%ProgramData%/Epic/UnrealEngineLauncher/LauncherInstalled.dat` file. Additional
+manifest paths can be supplied for portable, Wine, or externally managed
+installations. It never scans other launcher data or game directories.
+
+The parser accepts at most 10,000 entries from a 16 MiB manifest. Unrelated
+products are ignored. A known entry must have the expected namespace, an
+existing bounded absolute install path, a version, and non-empty Epic identity
+fields. Duplicate entries remain one product slot and emit a warning.
+
+The official product pages establish the three Epic products:
+
+- <https://store.epicgames.com/p/kingdom-hearts-hd-1-5-2-5-remix>
+- <https://store.epicgames.com/p/kingdom-hearts-hd-2-8-final-chapter-prologue>
+- <https://store.epicgames.com/p/kingdom-hearts-iii>
+
+Their public catalog namespaces are recorded in the shared product catalog and
+cross-referenced against public catalog records:
+
+- <https://egdata.app/sandboxes/4158b699dd70447a981fee752d970a3e>
+- <https://egdata.app/sandboxes/c8ff067c1c984cd7ab1998e8a9afc8b6>
+- <https://egdata.app/sandboxes/0712176b5e3e49bfa8866c0ee1359f2d>
+
+Epic support remains `researching` until these identifiers and versions are
+confirmed against lawful real installations and later game-adapter checks.
+
+## Manual selection
+
+User-selected game directories will have a separate verification path so store
+metadata is helpful but never mandatory. A selected directory must still pass
+the same adapter evidence checks before writes are enabled.

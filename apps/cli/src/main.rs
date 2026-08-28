@@ -1,8 +1,10 @@
 use clap::{Parser, Subcommand};
 use khmm_domain::HostPlatform;
 use khmm_mod_package::{ModPackage, PackageLimits};
-use khmm_store_steam::{DiscoveryLimits, KH_STEAM_PRODUCTS, discover_steam_auto};
-use std::path::PathBuf;
+use khmm_product_catalog::KH_PRODUCTS;
+use khmm_store_epic::{DiscoveryLimits as EpicLimits, discover_epic_auto};
+use khmm_store_steam::{DiscoveryLimits as SteamLimits, discover_steam_auto};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Parser)]
 #[command(name = "khmm", version, about = "Independent multigame KH Mod Manager")]
@@ -24,6 +26,15 @@ enum Command {
     Verify {
         /// Local .khmod package.
         package: PathBuf,
+    },
+    /// Auto-discovers the three KH installations across supported stores.
+    Discover {
+        /// Additional Steam root or library. May be repeated.
+        #[arg(long = "steam-root")]
+        steam_roots: Vec<PathBuf>,
+        /// Additional Epic LauncherInstalled.dat file. May be repeated.
+        #[arg(long = "epic-manifest")]
+        epic_manifests: Vec<PathBuf>,
     },
     /// Auto-discovers the three KH installations from Steam metadata.
     DiscoverSteam {
@@ -73,8 +84,72 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 package.path().display()
             );
         }
+        Command::Discover {
+            steam_roots,
+            epic_manifests,
+        } => {
+            let host = current_host();
+            let steam = discover_steam_auto(host.clone(), &steam_roots, &SteamLimits::default());
+            let epic = discover_epic_auto(host, &epic_manifests, &EpicLimits::default());
+            let found = KH_PRODUCTS
+                .iter()
+                .filter(|product| {
+                    steam
+                        .installations
+                        .iter()
+                        .any(|installation| installation.product.id == product.id)
+                        || epic
+                            .installations
+                            .iter()
+                            .any(|installation| installation.product.id == product.id)
+                })
+                .count();
+            println!("Installations: {found}/3");
+            for product in KH_PRODUCTS {
+                println!("{}", product.display_name);
+                let steam_installation = steam
+                    .installations
+                    .iter()
+                    .find(|installation| installation.product.id == product.id);
+                let epic_installation = epic
+                    .installations
+                    .iter()
+                    .find(|installation| installation.product.id == product.id);
+                if let Some(installation) = steam_installation {
+                    println!(
+                        "  [Steam] build {} — {}",
+                        installation.build_id,
+                        display_path(&installation.root)
+                    );
+                }
+                if let Some(installation) = epic_installation {
+                    println!(
+                        "  [Epic] version {} — {}",
+                        installation.app_version,
+                        display_path(&installation.root)
+                    );
+                }
+                if steam_installation.is_none() && epic_installation.is_none() {
+                    println!("  [not found]");
+                }
+            }
+            for warning in &steam.warnings {
+                eprintln!(
+                    "warning [Steam]: {}: {}",
+                    warning.path.display(),
+                    warning.message
+                );
+            }
+            for warning in &epic.warnings {
+                eprintln!(
+                    "warning [Epic]: {}: {}",
+                    warning.path.display(),
+                    warning.message
+                );
+            }
+        }
         Command::DiscoverSteam { roots } => {
-            let report = discover_steam_auto(current_host(), &roots, &DiscoveryLimits::default());
+            let report = discover_steam_auto(current_host(), &roots, &SteamLimits::default());
             if report.installations.is_empty() {
                 println!("No known Kingdom Hearts Steam products found");
                 if report.searched_steamapps.is_empty() {
@@ -82,20 +157,23 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             println!("Installations: {}/3", report.installations.len());
-            for product in KH_STEAM_PRODUCTS {
+            for product in KH_PRODUCTS {
                 if let Some(installation) = report
                     .installations
                     .iter()
-                    .find(|installation| installation.product.app_id == product.app_id)
+                    .find(|installation| installation.product.steam_app_id == product.steam_app_id)
                 {
                     println!(
                         "[installed] {} [{}] build {}",
-                        product.display_name, product.app_id, installation.build_id
+                        product.display_name, product.steam_app_id, installation.build_id
                     );
-                    println!("  Root: {}", installation.root.display());
+                    println!("  Root: {}", display_path(&installation.root));
                     println!("  Games: {}", product.games.join(", "));
                 } else {
-                    println!("[not found] {} [{}]", product.display_name, product.app_id);
+                    println!(
+                        "[not found] {} [{}]",
+                        product.display_name, product.steam_app_id
+                    );
                 }
             }
             for warning in &report.warnings {
@@ -115,5 +193,14 @@ fn current_host() -> HostPlatform {
         HostPlatform::MacOs
     } else {
         HostPlatform::Other(std::env::consts::OS.to_owned())
+    }
+}
+
+fn display_path(path: &Path) -> String {
+    let display = path.to_string_lossy();
+    if cfg!(target_os = "windows") {
+        display.replace('/', "\\")
+    } else {
+        display.into_owned()
     }
 }

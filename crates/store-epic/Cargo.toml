@@ -1,0 +1,20 @@
+[package]
+name = "khmm-store-epic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+khmm-domain = { path = "../domain" }
+khmm-product-catalog = { path = "../product-catalog" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

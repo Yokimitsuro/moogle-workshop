@@ -163,8 +163,8 @@ pub fn discover_steam(
 
     report.installations.sort_by(|left, right| {
         left.product
-            .app_id
-            .cmp(right.product.app_id)
+            .steam_app_id
+            .cmp(right.product.steam_app_id)
             .then_with(|| left.root.cmp(&right.root))
     });
     report.searched_steamapps.sort();
@@ -184,7 +184,7 @@ fn add_root_candidates(root: &Path, pending: &mut VecDeque<PathBuf>) {
     if root.is_dir()
         && (root.join("libraryfolders.vdf").is_file()
             || KH_STEAM_PRODUCTS.iter().any(|product| {
-                root.join(format!("appmanifest_{}.acf", product.app_id))
+                root.join(format!("appmanifest_{}.acf", product.steam_app_id))
                     .is_file()
             }))
     {
@@ -231,7 +231,7 @@ fn inspect_known_products(
     report: &mut SteamDiscoveryReport,
 ) {
     for product in KH_STEAM_PRODUCTS {
-        let manifest_path = steamapps.join(format!("appmanifest_{}.acf", product.app_id));
+        let manifest_path = steamapps.join(format!("appmanifest_{}.acf", product.steam_app_id));
         if !manifest_path.is_file() {
             continue;
         }
@@ -244,17 +244,17 @@ fn inspect_known_products(
         ) {
             Ok(installation) => {
                 let root_key = canonical_or_original(installation.root.clone());
-                if let Some(previous) = seen.get(product.app_id) {
+                if let Some(previous) = seen.get(product.steam_app_id) {
                     report.warnings.push(DiscoveryWarning {
                         path: installation.root,
                         message: format!(
                             "duplicate Steam installation for app {}; using {}",
-                            product.app_id,
+                            product.steam_app_id,
                             previous.display()
                         ),
                     });
                 } else {
-                    seen.insert(product.app_id, root_key);
+                    seen.insert(product.steam_app_id, root_key);
                     report.installations.push(installation);
                 }
             }
@@ -272,10 +272,10 @@ fn inspect_product(
 ) -> Result<SteamProductInstallation, MetadataError> {
     let text = read_limited_utf8(manifest_path, max_bytes)?;
     let (manifest, _root_key) = keyvalues_serde::from_str_with_key::<AppState>(&text)?;
-    if manifest.appid != product.app_id {
+    if manifest.appid != product.steam_app_id {
         return Err(MetadataError::WrongAppId {
             actual: manifest.appid,
-            expected: product.app_id,
+            expected: product.steam_app_id,
         });
     }
     if manifest.buildid.is_empty()
@@ -305,7 +305,7 @@ fn inspect_product(
         DetectionEvidence {
             kind: "steam.app-id".to_owned(),
             path: manifest_path.to_path_buf(),
-            observed: product.app_id.to_owned(),
+            observed: product.steam_app_id.to_owned(),
         },
         DetectionEvidence {
             kind: "steam.build-id".to_owned(),

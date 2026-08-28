@@ -68,3 +68,42 @@ export interface ProfileState {
   activeProfile: string | null;
   profiles: ProfileSummary[];
 }
+
+export type ResolutionIssue =
+  | {
+      kind: "missingDependency";
+      source: string;
+      dependency: string;
+      requirement: string;
+    }
+  | {
+      kind: "disabledDependency";
+      source: string;
+      dependency: string;
+    }
+  | {
+      kind: "incompatibleDependencyVersion";
+      source: string;
+      dependency: string;
+      actual: string;
+      requirement: string;
+    }
+  | {
+      kind: "declaredConflict";
+      first: string;
+      second: string;
+    }
+  | {
+      kind: "dependencyCycle";
+      mods: string[];
+    };
+
+export interface ResolutionReport {
+  profile: string;
+  ordered: {
+    package: { mod_id: string; version: string };
+    variantId: string;
+    priority: number;
+  }[];
+  issues: ResolutionIssue[];
+}

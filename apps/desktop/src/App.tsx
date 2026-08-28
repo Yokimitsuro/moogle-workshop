@@ -1,5 +1,8 @@
 import {
+  ArrowDown,
+  ArrowUp,
   Boxes,
+  CheckCircle2,
   ChevronRight,
   CircleAlert,
   FileArchive,
@@ -17,6 +20,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -30,7 +34,9 @@ import {
   importModPackage,
   loadModLibrary,
   loadProfileState,
+  moveProfileMod,
   removeModPackage,
+  resolveModProfile,
   setProfileModEnabled,
   validateManualInstallation,
 } from "./api";
@@ -40,6 +46,8 @@ import type {
   ModSummary,
   ProfileState,
   ProfileSummary,
+  ResolutionIssue,
+  ResolutionReport,
   ProductSlot,
 } from "./types";
 import { useControllerNavigation } from "./useControllerNavigation";
@@ -68,6 +76,7 @@ function App() {
   const [profileState, setProfileState] =
     useState<ProfileState>(emptyProfileState);
   const [profileBusy, setProfileBusy] = useState(false);
+  const [resolution, setResolution] = useState<ResolutionReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const goBack = useCallback(() => {
     if (error) {
@@ -118,6 +127,26 @@ function App() {
       ) ?? null,
     [profileState],
   );
+
+  useEffect(() => {
+    if (!profileState.activeProfile) {
+      setResolution(null);
+      return;
+    }
+    let cancelled = false;
+    void resolveModProfile(profileState.activeProfile)
+      .then((report) => {
+        if (!cancelled) setResolution(report);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(reason instanceof Error ? reason.message : String(reason));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileState]);
 
   const validatedCount = useMemo(
     () =>
@@ -538,6 +567,11 @@ function App() {
                         setProfileModEnabled(profile.id, modId, enabled),
                       )
                     }
+                    onMove={(modId, direction) =>
+                      void changeProfiles(() =>
+                        moveProfileMod(profile.id, modId, direction),
+                      )
+                    }
                   />
                 ))}
               </div>
@@ -552,6 +586,9 @@ function App() {
                   </span>
                 </div>
               </div>
+            )}
+            {activeProfile && resolution && (
+              <ResolutionPanel report={resolution} />
             )}
           </section>
 
@@ -656,12 +693,14 @@ function ProfileCard({
   busy,
   onActivate,
   onToggle,
+  onMove,
 }: {
   profile: ProfileSummary;
   active: boolean;
   busy: boolean;
   onActivate: () => void;
   onToggle: (modId: string, enabled: boolean) => void;
+  onMove: (modId: string, direction: "earlier" | "later") => void;
 }) {
   const enabledCount = profile.mods.filter((mod) => mod.enabled).length;
   return (
@@ -687,12 +726,30 @@ function ProfileCard({
       </div>
       {profile.mods.length ? (
         <div className="profile-mod-list">
-          {profile.mods.map((mod) => (
+          {profile.mods.map((mod, index) => (
             <div className="profile-mod-row" key={mod.id}>
+              <div className="priority-controls">
+                <button
+                  type="button"
+                  disabled={busy || index === 0}
+                  onClick={() => onMove(mod.id, "earlier")}
+                  aria-label={"Mover " + mod.name + " antes"}
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || index === profile.mods.length - 1}
+                  onClick={() => onMove(mod.id, "later")}
+                  aria-label={"Mover " + mod.name + " después"}
+                >
+                  <ArrowDown size={14} />
+                </button>
+              </div>
               <div>
                 <strong>{mod.name}</strong>
                 <span>
-                  {mod.version} · {mod.variantId}
+                  Prioridad {mod.priority + 1} · {mod.version} · {mod.variantId}
                 </span>
               </div>
               <button
@@ -717,6 +774,52 @@ function ProfileCard({
       )}
     </article>
   );
+}
+
+function ResolutionPanel({ report }: { report: ResolutionReport }) {
+  const ready = report.issues.length === 0;
+  return (
+    <div
+      className={"resolution-panel " + (ready ? "ready" : "blocked")}
+      role={ready ? "status" : "alert"}
+    >
+      <div className="resolution-title">
+        {ready ? <CheckCircle2 size={19} /> : <TriangleAlert size={19} />}
+        <div>
+          <strong>
+            {ready
+              ? "Perfil listo para generar el plan"
+              : `${report.issues.length} problemas bloquean el plan`}
+          </strong>
+          <span>
+            {report.ordered.length} mods activos en orden determinista
+          </span>
+        </div>
+      </div>
+      {!ready && (
+        <ul>
+          {report.issues.map((issue, index) => (
+            <li key={issue.kind + index}>{describeIssue(issue)}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function describeIssue(issue: ResolutionIssue): string {
+  switch (issue.kind) {
+    case "missingDependency":
+      return `${issue.source} necesita ${issue.dependency} ${issue.requirement}`;
+    case "disabledDependency":
+      return `${issue.source} necesita que actives ${issue.dependency}`;
+    case "incompatibleDependencyVersion":
+      return `${issue.dependency} ${issue.actual} no cumple ${issue.requirement} para ${issue.source}`;
+    case "declaredConflict":
+      return `${issue.first} entra en conflicto con ${issue.second}`;
+    case "dependencyCycle":
+      return `Ciclo de dependencias: ${issue.mods.join(" → ")}`;
+  }
 }
 
 function compatibleVariant(mod: ModSummary, profile: ProfileSummary) {

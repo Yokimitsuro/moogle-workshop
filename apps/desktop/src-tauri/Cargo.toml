@@ -20,6 +20,7 @@ khmm-library = { path = "../../../crates/library" }
 khmm-library-store = { path = "../../../crates/library-store" }
 khmm-mod-package = { path = "../../../crates/mod-package" }
 khmm-product-catalog = { path = "../../../crates/product-catalog" }
+khmm-profile-resolver = { path = "../../../crates/profile-resolver" }
 khmm-store-epic = { path = "../../../crates/store-epic" }
 khmm-store-steam = { path = "../../../crates/store-steam" }
 serde.workspace = true

@@ -1,11 +1,13 @@
 use khmm_domain::{EditionId, HostPlatform, ModId, ProfileId};
 use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
 use khmm_library::{
-    ModLibrary, PackageConflict, PackageDependency, PackageKey, PackageRecord, PackageVariant,
+    ModLibrary, MoveDirection, PackageConflict, PackageDependency, PackageKey, PackageRecord,
+    PackageVariant,
 };
 use khmm_library_store::LibraryStore;
 use khmm_mod_package::{ModPackage, PackageLimits};
 use khmm_product_catalog::{KH_PRODUCTS, product_by_id};
+use khmm_profile_resolver::{ProfileResolver, ResolutionReport};
 use khmm_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use khmm_store_steam::{DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto};
 use semver::Version;
@@ -268,6 +270,42 @@ fn set_profile_mod_enabled(
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn move_profile_mod(
+    app: tauri::AppHandle,
+    profile_id: String,
+    mod_id: String,
+    direction: String,
+) -> Result<ProfileState, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let mod_id = ModId::new(mod_id).map_err(|error| error.to_string())?;
+    let direction = match direction.as_str() {
+        "earlier" => MoveDirection::Earlier,
+        "later" => MoveDirection::Later,
+        _ => return Err("Dirección de prioridad desconocida".to_owned()),
+    };
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .move_mod(profile_id, &mod_id, direction)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn resolve_profile(app: tauri::AppHandle, profile_id: String) -> Result<ResolutionReport, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library = app_library_store(&app)?
+        .load()
+        .map_err(|error| error.to_string())?;
+    ProfileResolver::resolve(&library, profile_id).map_err(|error| error.to_string())
 }
 
 fn open_local_package(path: String) -> Result<(PathBuf, ModPackage), String> {
@@ -577,7 +615,9 @@ pub fn run() {
             create_profile,
             activate_profile,
             assign_profile_mod,
-            set_profile_mod_enabled
+            set_profile_mod_enabled,
+            move_profile_mod,
+            resolve_profile
         ])
         .run(tauri::generate_context!())
         .expect("failed to run KH Mod Manager desktop");

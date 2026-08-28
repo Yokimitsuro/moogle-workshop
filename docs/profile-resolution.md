@@ -18,5 +18,12 @@ Compatible dependencies precede their dependants. Otherwise, ready selections
 are ordered by user priority, immutable package identity, and mod ID. A cyclic
 report remains deterministic for display, but cannot proceed to planning.
 
+The desktop profile view resolves the active profile after every relevant
+change. It shows either a ready state or the concrete dependency, version,
+conflict, or cycle issues that block planning. Users can move a selection one
+position earlier or later; the library persists the resulting consecutive
+priorities atomically. These controls change only manager-owned JSON and never
+write to a game installation.
+
 The resolver reads only validated in-memory library state. It has no game,
 store, operating-system, desktop, network, archive, or filesystem dependency.

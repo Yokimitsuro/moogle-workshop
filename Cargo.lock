@@ -1859,6 +1859,7 @@ dependencies = [
  "khmm-library-store",
  "khmm-mod-package",
  "khmm-product-catalog",
+ "khmm-profile-resolver",
  "khmm-store-epic",
  "khmm-store-steam",
  "semver",

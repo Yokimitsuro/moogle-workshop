@@ -1206,6 +1206,39 @@ html[data-input-method="controller"] [tabindex]:focus {
   gap: 3px;
 }
 
+.profile-mod-row > .priority-controls {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-rows: repeat(2, 26px);
+  gap: 3px;
+}
+
+.priority-controls button {
+  display: inline-flex;
+  width: 30px;
+  min-width: 30px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: #7f8ba3;
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+}
+
+.priority-controls button:hover:not(:disabled) {
+  border-color: rgba(138, 167, 255, 0.28);
+  color: #b7c5ea;
+  background: rgba(138, 167, 255, 0.08);
+}
+
+.priority-controls button:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
 .profile-mod-row strong {
   overflow: hidden;
   color: #cbd3e6;
@@ -1244,6 +1277,59 @@ html[data-input-method="controller"] [tabindex]:focus {
 
 .profile-empty-copy {
   margin: 5px 0 2px;
+}
+
+.resolution-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid;
+  border-radius: 12px;
+}
+
+.resolution-panel.ready {
+  border-color: rgba(84, 214, 170, 0.2);
+  color: #72d2b0;
+  background: rgba(84, 214, 170, 0.045);
+}
+
+.resolution-panel.blocked {
+  border-color: rgba(241, 188, 98, 0.2);
+  color: #d6a958;
+  background: rgba(241, 188, 98, 0.045);
+}
+
+.resolution-title {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.resolution-title > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.resolution-title strong {
+  color: currentColor;
+  font-size: 10px;
+}
+
+.resolution-title span {
+  color: #737f96;
+  font-size: 8px;
+}
+
+.resolution-panel ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 0 30px;
+  padding: 0;
+  color: #a78c5c;
+  font-size: 9px;
+  line-height: 1.45;
 }
 
 .empty-profiles {

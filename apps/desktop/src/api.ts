@@ -5,6 +5,7 @@ import type {
   ManualValidationResponse,
   ModSummary,
   ProfileState,
+  ResolutionReport,
   ProductSlot,
 } from "./types";
 
@@ -185,4 +186,55 @@ export async function setProfileModEnabled(
     modId,
     enabled,
   });
+}
+
+export async function moveProfileMod(
+  profileId: string,
+  modId: string,
+  direction: "earlier" | "later",
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    const profiles = browserProfiles.profiles.map((profile) => {
+      if (profile.id !== profileId) return profile;
+      const mods = [...profile.mods].sort((left, right) => left.priority - right.priority);
+      const index = mods.findIndex((mod) => mod.id === modId);
+      const target = direction === "earlier" ? index - 1 : index + 1;
+      if (index >= 0 && target >= 0 && target < mods.length) {
+        [mods[index], mods[target]] = [mods[target], mods[index]];
+      }
+      return {
+        ...profile,
+        mods: mods.map((mod, priority) => ({ ...mod, priority })),
+      };
+    });
+    browserProfiles = { ...browserProfiles, profiles };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("move_profile_mod", {
+    profileId,
+    modId,
+    direction,
+  });
+}
+
+export async function resolveModProfile(
+  profileId: string,
+): Promise<ResolutionReport> {
+  if (!isDesktopRuntime()) {
+    const profile = browserProfiles.profiles.find((item) => item.id === profileId);
+    return {
+      profile: profileId,
+      ordered:
+        profile?.mods
+          .filter((mod) => mod.enabled)
+          .sort((left, right) => left.priority - right.priority)
+          .map((mod) => ({
+            package: { mod_id: mod.id, version: mod.version },
+            variantId: mod.variantId,
+            priority: mod.priority,
+          })) ?? [],
+      issues: [],
+    };
+  }
+  return invoke<ResolutionReport>("resolve_profile", { profileId });
 }

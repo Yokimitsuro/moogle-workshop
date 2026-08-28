@@ -1,7 +1,7 @@
 # Desktop shell
 
-The first desktop milestone is a local-only, read-only Tauri 2 application for
-Windows, Linux, and macOS. It presents exactly three product cards, runs
+The first desktop milestone is a local-only, game-read-only Tauri 2 application
+for Windows, Linux, and macOS. It presents exactly three product cards, runs
 Steam/Epic autodetection through Rust, and lets the user select an installation
 directory through the native folder dialog. It can also verify a local .khmod
 package by bounded streaming, persist its metadata in the application data
@@ -28,8 +28,9 @@ action until a compatible game adapter exists.
 
 Imported packages persist atomically in the app-owned local library. The UI can
 create and activate profiles for each of the three products, assign compatible
-package variants, and enable or disable selections. Dependency resolution,
-manual precedence editing, and installation remain separate milestones.
+package variants, enable or disable selections, edit their precedence, and show
+the deterministic dependency-resolution report. Patch-plan generation and game
+installation remain separate milestones.
 
 All app-owned controls support spatial keyboard and standard gamepad navigation.
 See [controller navigation](controller-navigation.md) for the input mapping,

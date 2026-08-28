@@ -26,3 +26,5 @@ dialog.
 
 Every new screen, modal, menu, list operation, and destructive confirmation must
 be tested with keyboard-only and controller-only navigation before release.
+Profile activation, mod enablement, and both priority arrow controls participate
+in the same spatial focus graph; unavailable boundary arrows are skipped.

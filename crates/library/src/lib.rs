@@ -98,6 +98,15 @@ pub struct ProfileMod {
     pub priority: i32,
 }
 
+/// Direction used to change one mod's precedence inside a profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveDirection {
+    /// Move one slot earlier in the profile's precedence order.
+    Earlier,
+    /// Move one slot later in the profile's precedence order.
+    Later,
+}
+
 /// A named set of mod choices for one game edition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -397,6 +406,35 @@ impl ModLibrary {
         selection.priority = priority;
         sort_profile_mods(profile);
         Ok(())
+    }
+
+    /// Moves one assigned mod by one slot and normalizes all profile priorities.
+    pub fn move_mod(
+        &mut self,
+        profile_id: ProfileId,
+        mod_id: &ModId,
+        direction: MoveDirection,
+    ) -> Result<bool, LibraryError> {
+        let profile = self.profile_mut(profile_id)?;
+        sort_profile_mods(profile);
+        let index = profile
+            .mods
+            .iter()
+            .position(|selection| &selection.package.mod_id == mod_id)
+            .ok_or_else(|| LibraryError::ModNotAssigned(mod_id.clone()))?;
+        let target = match direction {
+            MoveDirection::Earlier => index.checked_sub(1),
+            MoveDirection::Later => (index + 1 < profile.mods.len()).then_some(index + 1),
+        };
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        profile.mods.swap(index, target);
+        for (priority, selection) in profile.mods.iter_mut().enumerate() {
+            selection.priority =
+                i32::try_from(priority).expect("profile mod count is bounded below the i32 range");
+        }
+        Ok(true)
     }
 
     fn package(&self, key: &PackageKey) -> Result<&PackageRecord, LibraryError> {
@@ -798,5 +836,81 @@ mod tests {
             Err(LibraryError::PackageInUse(_, _))
         ));
         assert_eq!(library.packages.len(), 1);
+    }
+
+    #[test]
+    fn moving_mods_normalizes_priorities_and_stops_at_boundaries() {
+        let target_edition = edition("kh.collection");
+        let first = package("first.mod", Version::new(1, 0, 0), target_edition.as_str());
+        let second = package("second.mod", Version::new(1, 0, 0), target_edition.as_str());
+        let first_key = first.key.clone();
+        let second_key = second.key.clone();
+        let mut library = ModLibrary::default();
+        library.import_package(first).expect("valid first package");
+        library
+            .import_package(second)
+            .expect("valid second package");
+        let profile = library
+            .create_profile("Orden", target_edition)
+            .expect("valid profile");
+        library
+            .assign_mod(profile, first_key, "default", -100)
+            .expect("assign first");
+        library
+            .assign_mod(profile, second_key, "default", 100)
+            .expect("assign second");
+
+        assert!(
+            library
+                .move_mod(
+                    profile,
+                    &ModId::new("second.mod").expect("valid id"),
+                    MoveDirection::Earlier,
+                )
+                .expect("move second")
+        );
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|selection| (selection.package.mod_id.as_str(), selection.priority))
+                .collect::<Vec<_>>(),
+            [("second.mod", 0), ("first.mod", 1)]
+        );
+        assert!(
+            !library
+                .move_mod(
+                    profile,
+                    &ModId::new("second.mod").expect("valid id"),
+                    MoveDirection::Earlier,
+                )
+                .expect("boundary is a no-op")
+        );
+        assert!(
+            library
+                .move_mod(
+                    profile,
+                    &ModId::new("second.mod").expect("valid id"),
+                    MoveDirection::Later,
+                )
+                .expect("move second back")
+        );
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|selection| (selection.package.mod_id.as_str(), selection.priority))
+                .collect::<Vec<_>>(),
+            [("first.mod", 0), ("second.mod", 1)]
+        );
+        assert!(
+            !library
+                .move_mod(
+                    profile,
+                    &ModId::new("second.mod").expect("valid id"),
+                    MoveDirection::Later,
+                )
+                .expect("last boundary is a no-op")
+        );
     }
 }

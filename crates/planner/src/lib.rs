@@ -82,13 +82,12 @@ impl PatchPlanner {
         for mod_intent in mods {
             for operation in mod_intent.operations {
                 if let PatchAction::Replace(content) | PatchAction::Add(content) = &operation.action
+                    && content.package != mod_intent.mod_id
                 {
-                    if content.package != mod_intent.mod_id {
-                        return Err(PlannerError::ContentOwnerMismatch {
-                            mod_id: mod_intent.mod_id,
-                            content_owner: content.package.clone(),
-                        });
-                    }
+                    return Err(PlannerError::ContentOwnerMismatch {
+                        mod_id: mod_intent.mod_id,
+                        content_owner: content.package.clone(),
+                    });
                 }
 
                 target_mods

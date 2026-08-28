@@ -297,10 +297,10 @@ pub(crate) fn validate_manifest(
                     });
                 }
                 let expectation = ContentExpectation { size, digest };
-                if let Some(previous) = content.insert(source.clone(), expectation) {
-                    if previous != expectation {
-                        return Err(ManifestError::InconsistentContent(source.clone()));
-                    }
+                if let Some(previous) = content.insert(source.clone(), expectation)
+                    && previous != expectation
+                {
+                    return Err(ManifestError::InconsistentContent(source.clone()));
                 }
             }
         }

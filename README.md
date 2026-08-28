@@ -15,6 +15,10 @@ The project is currently implementing its game-independent core contracts. The p
 
 See [product scope](docs/product-scope.md), [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility-matrix.md), and [clean-room policy](docs/clean-room-policy.md).
 
+## Toolchains
+
+The project pins Rust 1.98.0 stable and Node.js 24.20.0 LTS. Rust and Tauri do not have LTS release lines; their stable releases follow the maintenance policy described in [toolchain version policy](docs/version-policy.md).
+
 ## Development checks
 
 ```sh

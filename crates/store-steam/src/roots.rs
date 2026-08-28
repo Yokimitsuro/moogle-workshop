@@ -113,10 +113,11 @@ fn windows_registered_roots() -> Vec<PathBuf> {
 
 #[cfg(windows)]
 fn push_registry_value(key: &winreg::RegKey, name: &str, roots: &mut Vec<PathBuf>) {
-    if let Ok(value) = key.get_value::<String, _>(name) {
-        if !value.trim().is_empty() && value.len() <= 4096 {
-            roots.push(PathBuf::from(value));
-        }
+    if let Ok(value) = key.get_value::<String, _>(name)
+        && !value.trim().is_empty()
+        && value.len() <= 4096
+    {
+        roots.push(PathBuf::from(value));
     }
 }
 

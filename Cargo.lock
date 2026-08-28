@@ -362,6 +362,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "khmm-domain",
+ "khmm-installation-pc",
  "khmm-mod-package",
  "khmm-product-catalog",
  "khmm-store-epic",
@@ -391,6 +392,17 @@ dependencies = [
 name = "khmm-formats-pe"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "khmm-installation-pc"
+version = "0.1.0"
+dependencies = [
+ "khmm-domain",
+ "khmm-formats-pe",
+ "khmm-product-catalog",
+ "tempfile",
  "thiserror",
 ]
 

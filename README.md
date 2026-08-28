@@ -31,4 +31,5 @@ cargo run -p khmm -- verify path/to/mod.khmod
 cargo run -p khmm -- discover
 cargo run -p khmm -- discover-steam
 cargo run -p khmm -- discover-steam --root path/to/additional/Steam/library
+cargo run -p khmm -- validate-installation --product kh-1.5-2.5 --root path/to/game
 ```

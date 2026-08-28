@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
 use khmm_domain::HostPlatform;
+use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
 use khmm_mod_package::{ModPackage, PackageLimits};
 use khmm_product_catalog::KH_PRODUCTS;
 use khmm_store_epic::{DiscoveryLimits as EpicLimits, discover_epic_auto};
@@ -42,6 +43,15 @@ enum Command {
         #[arg(long = "root")]
         roots: Vec<PathBuf>,
     },
+    /// Validates a manually selected product root without store metadata or writes.
+    ValidateInstallation {
+        /// Stable product ID: kh-1.5-2.5, kh-2.8, or kh3.
+        #[arg(long)]
+        product: String,
+        /// Existing product installation directory.
+        #[arg(long)]
+        root: PathBuf,
+    },
 }
 
 fn main() {
@@ -54,7 +64,9 @@ fn main() {
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Command::Status => {
-            println!("KH Mod Manager: local mod package milestone");
+            println!("KH Mod Manager: installation validation milestone");
+            println!("Store discovery: Steam and Epic");
+            println!("Installation validation: read-only PC collection markers");
             println!("Game adapters: not implemented");
             println!("Installation writes: disabled");
         }
@@ -121,6 +133,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         installation.build_id,
                         display_path(&installation.root)
                     );
+                    print_discovered_validation(product.id, &installation.root);
                 }
                 if let Some(installation) = epic_installation {
                     println!(
@@ -128,6 +141,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         installation.app_version,
                         display_path(&installation.root)
                     );
+                    print_discovered_validation(product.id, &installation.root);
                 }
                 if steam_installation.is_none() && epic_installation.is_none() {
                     println!("  [not found]");
@@ -180,8 +194,50 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("warning: {}: {}", warning.path.display(), warning.message);
             }
         }
+        Command::ValidateInstallation { product, root } => {
+            let report = validate_product_root(&product, &root)?;
+            println!("Product: {}", report.product.display_name);
+            println!("Root: {}", display_path(&report.root));
+            print_validation_report(&report, "");
+            if !report.is_valid() {
+                return Err(std::io::Error::other(format!(
+                    "{} is not a validated {} installation",
+                    display_path(&report.root),
+                    report.product.id
+                ))
+                .into());
+            }
+        }
     }
     Ok(())
+}
+
+fn print_discovered_validation(product_id: &str, root: &Path) {
+    match validate_product_root(product_id, root) {
+        Ok(report) => print_validation_report(&report, "    "),
+        Err(error) => println!("    [metadata only] executable check failed: {error}"),
+    }
+}
+
+fn print_validation_report(report: &ValidationReport, indent: &str) {
+    if let Some(candidate) = report.matched() {
+        println!("{indent}[validated] {}", display_path(&candidate.path));
+        return;
+    }
+    println!("{indent}[not validated] no accepted collection executable");
+    for candidate in &report.candidates {
+        match &candidate.state {
+            CandidateState::Missing => println!(
+                "{indent}  missing: {}",
+                candidate.relative_path.as_path().display()
+            ),
+            CandidateState::Rejected(reason) => println!(
+                "{indent}  rejected: {} ({reason})",
+                candidate.relative_path.as_path().display()
+            ),
+            CandidateState::Matched(_) => {}
+        }
+    }
 }
 
 fn current_host() -> HostPlatform {
@@ -199,7 +255,12 @@ fn current_host() -> HostPlatform {
 fn display_path(path: &Path) -> String {
     let display = path.to_string_lossy();
     if cfg!(target_os = "windows") {
-        display.replace('/', "\\")
+        let windows = display.replace('/', "\\");
+        windows
+            .strip_prefix(r"\\?\UNC\")
+            .map(|path| format!(r"\\{path}"))
+            .or_else(|| windows.strip_prefix(r"\\?\").map(ToOwned::to_owned))
+            .unwrap_or(windows)
     } else {
         display.into_owned()
     }

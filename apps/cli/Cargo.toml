@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 clap.workspace = true
 khmm-domain = { path = "../../crates/domain" }
+khmm-installation-pc = { path = "../../crates/installation-pc" }
 khmm-mod-package = { path = "../../crates/mod-package" }
 khmm-product-catalog = { path = "../../crates/product-catalog" }
 khmm-store-epic = { path = "../../crates/store-epic" }

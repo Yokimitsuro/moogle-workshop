@@ -18,3 +18,10 @@ Non-playable cinematic collections and discontinued online/mobile titles require
 
 Melody of Memory is outside the current three-installation Mod Manager scope and
 requires a separate future product decision.
+
+## Current read-only evidence
+
+On 2026-08-28, Steam builds 15194255 (1.5+2.5) and 15194283 (2.8) were
+autodetected and passed the bounded collection-executable PE validation on
+Windows. This does not change their researching status: container parsing,
+staged output validation, launch testing, and rollback testing remain pending.

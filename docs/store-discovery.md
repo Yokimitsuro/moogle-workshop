@@ -103,6 +103,8 @@ confirmed against lawful real installations and later game-adapter checks.
 
 ## Manual selection
 
-User-selected game directories will have a separate verification path so store
-metadata is helpful but never mandatory. A selected directory must still pass
-the same adapter evidence checks before writes are enabled.
+User-selected directories and store-discovered roots share the bounded
+collection-executable validation described in
+[PC installation validation](installation-validation.md). Store metadata is
+helpful but never mandatory. This structural check still does not replace the
+adapter evidence required before writes are enabled.

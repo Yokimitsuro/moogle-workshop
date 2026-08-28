@@ -79,6 +79,12 @@ pub fn product_by_epic_namespace(namespace_id: &str) -> Option<&'static KhProduc
         .find(|product| product.epic_namespace_id == namespace_id)
 }
 
+/// Finds a product by its stable KHMM product ID.
+#[must_use]
+pub fn product_by_id(product_id: &str) -> Option<&'static KhProduct> {
+    KH_PRODUCTS.iter().find(|product| product.id == product_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

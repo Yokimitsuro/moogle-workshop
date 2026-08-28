@@ -2,9 +2,12 @@
 
 KH Mod Manager is an independent, cross-platform Mod Manager for supported Kingdom Hearts games. It is designed to apply mods directly to installed game containers without requiring users to extract the complete game first.
 
-The project currently has a read-only desktop shell plus game-independent core
-contracts. The private repository does not yet provide a distributable release
-and cannot modify a game installation.
+The current milestone provides the desktop shell, local library/profile flows,
+safe package inspection, dependency/conflict resolution, and patch-plan preview.
+It still cannot modify a game installation; transactional application and the
+first game adapters remain the next implementation stage.
+
+![Prominent in-app update notice](docs/screenshots/update-banner.png)
 
 ## Product boundaries
 
@@ -17,7 +20,8 @@ and cannot modify a game installation.
 
 See [product scope](docs/product-scope.md), [architecture](docs/architecture.md),
 [desktop shell](docs/desktop-shell.md), [compatibility matrix](docs/compatibility-matrix.md),
-and [clean-room policy](docs/clean-room-policy.md).
+[release and update pipeline](docs/release-and-updates.md), and
+[clean-room policy](docs/clean-room-policy.md).
 
 ## Toolchains
 
@@ -38,6 +42,11 @@ cargo run -p khmm -- discover-steam --root path/to/additional/Steam/library
 cargo run -p khmm -- validate-installation --product kh-1.5-2.5 --root path/to/game
 # From apps/desktop with Node.js 24.20.0:
 corepack pnpm install
+pnpm test
 pnpm build
 pnpm tauri dev
 ```
+
+Every pull request and push to `main` repeats these checks on Windows, Linux,
+and macOS. A successful push then publishes a versioned installer release for
+the supported desktop targets.

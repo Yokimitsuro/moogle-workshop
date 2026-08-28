@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   TriangleAlert,
+  DownloadCloud,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -55,6 +56,13 @@ import type {
   ProductSlot,
 } from "./types";
 import { useControllerNavigation } from "./useControllerNavigation";
+import {
+  checkForClientUpdate,
+  downloadPercent,
+  installClientUpdate,
+  type ClientUpdateInfo,
+  type DownloadProgress,
+} from "./updates";
 
 const gameLabels: Record<string, string> = {
   "kh1-final-mix": "KINGDOM HEARTS FINAL MIX",
@@ -83,6 +91,10 @@ function App() {
   const [resolution, setResolution] = useState<ResolutionReport | null>(null);
   const [planPreview, setPlanPreview] = useState<PatchPlanPreview | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [clientUpdate, setClientUpdate] = useState<ClientUpdateInfo | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<DownloadProgress | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const goBack = useCallback(() => {
     if (error) {
@@ -125,6 +137,44 @@ function App() {
         setError(reason instanceof Error ? reason.message : String(reason)),
       );
   }, [refresh]);
+
+  useEffect(() => {
+    if (
+      import.meta.env.DEV &&
+      new URLSearchParams(window.location.search).has("preview-update")
+    ) {
+      setClientUpdate({
+        currentVersion: "0.1.0",
+        version: "0.1.42",
+        notes: "Mejoras de compatibilidad, estabilidad y navegación con mando.",
+        date: "2026-08-29T00:00:00Z",
+      });
+      return;
+    }
+
+    let cancelled = false;
+    void checkForClientUpdate()
+      .then((update) => {
+        if (!cancelled) setClientUpdate(update);
+      })
+      .catch(() => {
+        // Development builds may intentionally have no updater endpoint.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function installAvailableUpdate() {
+    setUpdating(true);
+    setUpdateError(null);
+    try {
+      await installClientUpdate(setUpdateProgress);
+    } catch (reason) {
+      setUpdateError(reason instanceof Error ? reason.message : String(reason));
+      setUpdating(false);
+    }
+  }
 
   const activeProfile = useMemo(
     () =>
@@ -394,6 +444,15 @@ function App() {
         </header>
 
         <div className="page">
+          {clientUpdate && (
+            <UpdateBanner
+              update={clientUpdate}
+              progress={updateProgress}
+              busy={updating}
+              error={updateError}
+              onInstall={() => void installAvailableUpdate()}
+            />
+          )}
           <section className="hero">
             <div>
               <div className="eyebrow">
@@ -636,6 +695,59 @@ function App() {
         </div>
       </main>
     </div>
+  );
+}
+
+function UpdateBanner({
+  update,
+  progress,
+  busy,
+  error,
+  onInstall,
+}: {
+  update: ClientUpdateInfo;
+  progress: DownloadProgress | null;
+  busy: boolean;
+  error: string | null;
+  onInstall: () => void;
+}) {
+  const percent = progress ? downloadPercent(progress) : null;
+  return (
+    <section className="update-banner" role="alert" aria-live="polite">
+      <div className="update-icon" aria-hidden="true">
+        <DownloadCloud size={22} />
+      </div>
+      <div className="update-copy">
+        <span>ACTUALIZACIÓN DISPONIBLE</span>
+        <strong>
+          KH Mod Manager {update.version} ya está listo
+        </strong>
+        <p>
+          {error ??
+            update.notes ??
+            `Versión instalada: ${update.currentVersion}. Descarga firmada y verificada por Tauri.`}
+        </p>
+        {busy && (
+          <div className="update-progress" aria-label="Progreso de actualización">
+            <span style={{ width: `${percent ?? 12}%` }} />
+          </div>
+        )}
+      </div>
+      <button type="button" disabled={busy} onClick={onInstall}>
+        {busy ? (
+          <RefreshCw className="spinning" size={16} />
+        ) : (
+          <DownloadCloud size={16} />
+        )}
+        {busy
+          ? percent === null
+            ? "Descargando…"
+            : `Descargando ${percent}%`
+          : error
+            ? "Reintentar"
+            : "Actualizar ahora"}
+      </button>
+    </section>
   );
 }
 

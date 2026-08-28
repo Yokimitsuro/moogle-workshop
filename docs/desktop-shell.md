@@ -14,13 +14,15 @@ directory, and display it across sessions.
 - Package parsing, content verification, persistence, and resource limits remain
   Rust-only; the UI receives only a manifest summary and never extracts archive
   entries.
-- The only non-core Tauri capability is opening a native directory picker.
+- Non-core Tauri capabilities are limited to the native directory picker,
+  signed updater operations, and application restart after an update.
 - A restrictive production CSP allows local application assets and Tauri IPC.
 - The development CSP additionally allows only the local Vite origin and HMR
   socket.
 - Prototype freezing is enabled.
-- No mod installation, game write, shell execution, updater, remote catalog, or
-  network permission exists in this milestone.
+- No mod installation, game write, shell execution, remote catalog, telemetry,
+  or general network permission exists in this milestone. The updater can reach
+  only its build-configured HTTPS endpoint and accepts signed artifacts only.
 
 The UI may label a product detected, validated, or needing review. Validation is
 still only collection-level evidence and does not enable the “Gestionar mods”
@@ -48,5 +50,7 @@ this stack.
 The original app icon is stored as app-icon.svg. Desktop PNG, ICO, ICNS, and
 Windows tile sizes are generated from it; no official game artwork is included.
 
-Bundling remains disabled until application identifiers, signing, updater
-policy, and Linux packaging targets receive their own release milestone.
+Local development keeps bundling disabled. CI enables native bundles and creates
+one tested release per successful push to `main`; signed updater artifacts are
+enabled only when the protected channel variables and signing key are present.
+See [continuous releases and updates](release-and-updates.md).

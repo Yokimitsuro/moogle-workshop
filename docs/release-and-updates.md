@@ -1,0 +1,45 @@
+# Continuous integration, releases, and client updates
+
+Every pull request and push to `main` runs `.github/workflows/ci-release.yml` on
+Windows, Linux, and macOS. The required checks are Rust formatting, strict
+Clippy, the complete Rust workspace test suite, frontend unit tests, and the
+production frontend build.
+
+After all three platform test jobs pass, every non-PR run builds Windows x64,
+Linux x64, macOS arm64, and macOS x64 installers. The workflow assigns the
+monotonic SemVer `0.1.<workflow run number>`, creates tag `v<version>`, and
+publishes a non-draft GitHub release. A failed test prevents the release jobs.
+
+## Signed updater channel
+
+The client uses the official Tauri updater and process plugins. It checks once
+at startup, shows a prominent controller-focusable banner when a newer SemVer is
+available, reports download progress, verifies Tauri's mandatory signature,
+installs only after explicit user activation, and then relaunches. Windows uses
+the passive installer mode.
+
+Release configuration is generated only inside CI. Signed update bundles and
+`latest.json` are enabled when all of these repository settings exist:
+
+- Actions variable `KHMM_UPDATER_ENDPOINT`: final HTTPS static JSON or dynamic
+  update endpoint;
+- Actions variable `KHMM_UPDATER_PUBLIC_KEY`: complete public updater key;
+- Actions secret `TAURI_SIGNING_PRIVATE_KEY`: matching private key;
+- optional secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+The private key must also have an offline backup. Losing it prevents publishing
+updates accepted by already installed clients. It must never be committed.
+
+Until those settings exist, CI still creates normal installer releases but does
+not create signed updater artifacts. Development and browser-preview builds
+silently ignore the intentionally absent update endpoint.
+
+## Private source repository boundary
+
+This source repository is private. Anonymous installed clients cannot download
+its private GitHub release assets, and embedding a GitHub token in the client is
+not acceptable. The updater endpoint and every bundle URL it returns must
+therefore use either the owner's HTTPS server or a separate public binary-only
+release channel. The server must return Tauri's documented signed update JSON;
+it does not host mods, accounts, reviews, or any deferred catalog functionality.
+

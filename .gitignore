@@ -1,0 +1,23 @@
+/target/
+/node_modules/
+/dist/
+/.idea/
+/.vscode/
+*.user
+*.suo
+*.log
+*.tmp
+*.bak
+.DS_Store
+
+# Never commit game data, private fixtures, generated packages, or backups.
+/private-fixtures/
+/game-data/
+/staging/
+/backups/
+*.pkg
+*.hed
+*.img
+*.iso
+*.cci
+*.3ds

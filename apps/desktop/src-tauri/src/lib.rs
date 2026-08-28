@@ -1,9 +1,11 @@
-use khmm_domain::{HostPlatform, ModId};
+use khmm_domain::{EditionId, HostPlatform, ModId, ProfileId};
 use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
-use khmm_library::{PackageConflict, PackageDependency, PackageKey, PackageRecord, PackageVariant};
+use khmm_library::{
+    ModLibrary, PackageConflict, PackageDependency, PackageKey, PackageRecord, PackageVariant,
+};
 use khmm_library_store::LibraryStore;
 use khmm_mod_package::{ModPackage, PackageLimits};
-use khmm_product_catalog::KH_PRODUCTS;
+use khmm_product_catalog::{KH_PRODUCTS, product_by_id};
 use khmm_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use khmm_store_steam::{DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto};
 use semver::Version;
@@ -72,6 +74,34 @@ struct ModVariantSummary {
     games: Vec<String>,
     editions: Vec<String>,
     operation_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileState {
+    active_profile: Option<String>,
+    profiles: Vec<ProfileSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileSummary {
+    id: String,
+    name: String,
+    product_id: String,
+    edition: String,
+    mods: Vec<ProfileModSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileModSummary {
+    id: String,
+    version: String,
+    name: String,
+    variant_id: String,
+    enabled: bool,
+    priority: i32,
 }
 
 #[tauri::command]
@@ -153,6 +183,93 @@ fn remove_mod_package(
         .collect())
 }
 
+#[tauri::command]
+fn load_profile_state(app: tauri::AppHandle) -> Result<ProfileState, String> {
+    let library = app_library_store(&app)?
+        .load()
+        .map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn create_profile(app: tauri::AppHandle, product_id: String) -> Result<ProfileState, String> {
+    let product = product_by_id(&product_id).ok_or_else(|| "Producto desconocido".to_owned())?;
+    let edition = EditionId::new(product.edition).map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .create_profile(profile_name(product.id), edition)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn activate_profile(app: tauri::AppHandle, profile_id: String) -> Result<ProfileState, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .set_active_profile(profile_id)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn assign_profile_mod(
+    app: tauri::AppHandle,
+    profile_id: String,
+    mod_id: String,
+    version: String,
+    variant_id: String,
+) -> Result<ProfileState, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let key = package_key(mod_id, version)?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    let priority = library
+        .profiles
+        .iter()
+        .find(|profile| profile.id == profile_id)
+        .ok_or_else(|| format!("El perfil {profile_id} no existe"))?
+        .mods
+        .iter()
+        .map(|selection| selection.priority)
+        .max()
+        .unwrap_or(-1)
+        .saturating_add(1);
+    library
+        .assign_mod(profile_id, key, variant_id, priority)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn set_profile_mod_enabled(
+    app: tauri::AppHandle,
+    profile_id: String,
+    mod_id: String,
+    enabled: bool,
+) -> Result<ProfileState, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let mod_id = ModId::new(mod_id).map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .set_mod_enabled(profile_id, &mod_id, enabled)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
 fn open_local_package(path: String) -> Result<(PathBuf, ModPackage), String> {
     if path.is_empty() || path.len() > 4096 {
         return Err("La ruta del paquete no es válida".to_owned());
@@ -173,6 +290,63 @@ fn app_library_store(app: &tauri::AppHandle) -> Result<LibraryStore, String> {
         .app_data_dir()
         .map_err(|error| error.to_string())?;
     LibraryStore::new(data_dir.join("library.json")).map_err(|error| error.to_string())
+}
+
+fn package_key(mod_id: String, version: String) -> Result<PackageKey, String> {
+    Ok(PackageKey {
+        mod_id: ModId::new(mod_id).map_err(|error| error.to_string())?,
+        version: Version::parse(&version).map_err(|error| error.to_string())?,
+    })
+}
+
+fn profile_name(product_id: &str) -> &'static str {
+    match product_id {
+        "kh-1.5-2.5" => "Perfil KH 1.5+2.5",
+        "kh-2.8" => "Perfil KH 2.8",
+        "kh3" => "Perfil KH3",
+        _ => "Perfil Kingdom Hearts",
+    }
+}
+
+fn profile_state(library: &ModLibrary) -> ProfileState {
+    ProfileState {
+        active_profile: library.active_profile.map(|id| id.to_string()),
+        profiles: library
+            .profiles
+            .iter()
+            .map(|profile| ProfileSummary {
+                id: profile.id.to_string(),
+                name: profile.name.clone(),
+                product_id: KH_PRODUCTS
+                    .iter()
+                    .find(|product| product.edition == profile.edition.as_str())
+                    .map_or_else(|| "custom".to_owned(), |product| product.id.to_owned()),
+                edition: profile.edition.to_string(),
+                mods: profile
+                    .mods
+                    .iter()
+                    .map(|selection| {
+                        let name = library
+                            .packages
+                            .iter()
+                            .find(|package| package.key == selection.package)
+                            .map_or_else(
+                                || selection.package.mod_id.to_string(),
+                                |package| package.name.clone(),
+                            );
+                        ProfileModSummary {
+                            id: selection.package.mod_id.to_string(),
+                            version: selection.package.version.to_string(),
+                            name,
+                            variant_id: selection.variant_id.clone(),
+                            enabled: selection.enabled,
+                            priority: selection.priority,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 fn mod_summary_from_manifest(path: &Path, manifest: &khmm_mod_package::ModManifest) -> ModSummary {
@@ -398,7 +572,12 @@ pub fn run() {
             inspect_mod_package,
             load_mod_library,
             import_mod_package,
-            remove_mod_package
+            remove_mod_package,
+            load_profile_state,
+            create_profile,
+            activate_profile,
+            assign_profile_mod,
+            set_profile_mod_enabled
         ])
         .run(tauri::generate_context!())
         .expect("failed to run KH Mod Manager desktop");
@@ -427,5 +606,21 @@ mod tests {
     #[test]
     fn mod_inspection_rejects_non_absolute_paths_before_opening() {
         assert!(inspect_mod_package("relative.khmod".to_owned()).is_err());
+    }
+
+    #[test]
+    fn profile_state_maps_a_catalog_edition_back_to_its_product() {
+        let mut library = ModLibrary::default();
+        let profile_id = library
+            .create_profile(
+                "Perfil de prueba",
+                EditionId::new("pc-hd-2.8").expect("valid catalog edition"),
+            )
+            .expect("valid profile");
+
+        let state = profile_state(&library);
+        assert_eq!(state.active_profile, Some(profile_id.to_string()));
+        assert_eq!(state.profiles.len(), 1);
+        assert_eq!(state.profiles[0].product_id, "kh-2.8");
     }
 }

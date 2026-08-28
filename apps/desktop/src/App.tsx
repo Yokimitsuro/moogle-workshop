@@ -9,6 +9,8 @@ import {
   Layers3,
   LibraryBig,
   PackagePlus,
+  Plus,
+  Power,
   RefreshCw,
   Search,
   Settings2,
@@ -19,18 +21,25 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  activateModProfile,
+  assignModToProfile,
   chooseInstallationRoot,
   chooseModPackage,
+  createModProfile,
   discoverInstallations,
   importModPackage,
   loadModLibrary,
+  loadProfileState,
   removeModPackage,
+  setProfileModEnabled,
   validateManualInstallation,
 } from "./api";
 import type {
   DiscoveryResponse,
   InstallationCandidate,
   ModSummary,
+  ProfileState,
+  ProfileSummary,
   ProductSlot,
 } from "./types";
 import { useControllerNavigation } from "./useControllerNavigation";
@@ -45,12 +54,20 @@ const gameLabels: Record<string, string> = {
   "kh3-remind": "KINGDOM HEARTS III + Re Mind",
 };
 
+const emptyProfileState: ProfileState = {
+  activeProfile: null,
+  profiles: [],
+};
+
 function App() {
   const [data, setData] = useState<DiscoveryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [mods, setMods] = useState<ModSummary[]>([]);
+  const [profileState, setProfileState] =
+    useState<ProfileState>(emptyProfileState);
+  const [profileBusy, setProfileBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const goBack = useCallback(() => {
     if (error) {
@@ -87,7 +104,20 @@ function App() {
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : String(reason)),
       );
+    void loadProfileState()
+      .then(setProfileState)
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : String(reason)),
+      );
   }, [refresh]);
+
+  const activeProfile = useMemo(
+    () =>
+      profileState.profiles.find(
+        (profile) => profile.id === profileState.activeProfile,
+      ) ?? null,
+    [profileState],
+  );
 
   const validatedCount = useMemo(
     () =>
@@ -175,6 +205,38 @@ function App() {
     }
   }
 
+  async function changeProfiles(action: () => Promise<ProfileState>) {
+    setProfileBusy(true);
+    setError(null);
+    try {
+      setProfileState(await action());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  function addModToActiveProfile(mod: ModSummary) {
+    if (!activeProfile) {
+      setError("Crea o selecciona un perfil antes de añadir mods");
+      return;
+    }
+    const variant = compatibleVariant(mod, activeProfile);
+    if (!variant) {
+      setError("Este mod no contiene una variante compatible con el perfil");
+      return;
+    }
+    void changeProfiles(() =>
+      assignModToProfile(
+        activeProfile.id,
+        mod.id,
+        mod.version,
+        variant.id,
+      ),
+    );
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -216,10 +278,18 @@ function App() {
             Mis mods
             <span className="nav-count">{mods.length}</span>
           </button>
-          <button className="nav-item" type="button" disabled>
+          <button
+            className="nav-item"
+            type="button"
+            onClick={() =>
+              document.getElementById("profiles")?.scrollIntoView({
+                behavior: "smooth",
+              })
+            }
+          >
             <SlidersHorizontal size={18} />
             Perfiles
-            <span className="soon">Pronto</span>
+            <span className="nav-count">{profileState.profiles.length}</span>
           </button>
         </nav>
 
@@ -392,6 +462,9 @@ function App() {
                   <ModRow
                     key={mod.path}
                     mod={mod}
+                    activeProfile={activeProfile}
+                    busy={profileBusy}
+                    onAssign={() => addModToActiveProfile(mod)}
                     onRemove={() => void removeMod(mod)}
                   />
                 ))}
@@ -420,6 +493,68 @@ function App() {
             )}
           </section>
 
+          <section className="profiles-section" id="profiles">
+            <div className="section-heading profiles-heading">
+              <div>
+                <h2>Perfiles</h2>
+                <p>
+                  Agrupa mods por colección. Todavía no se escribirá nada en el
+                  juego.
+                </p>
+              </div>
+              <div className="profile-create-actions">
+                {data?.products.map((product) => (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    key={product.id}
+                    disabled={profileBusy}
+                    onClick={() =>
+                      void changeProfiles(() => createModProfile(product.id))
+                    }
+                  >
+                    <Plus size={15} />
+                    {shortProductName(product.id)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {profileState.profiles.length ? (
+              <div className="profile-grid">
+                {profileState.profiles.map((profile) => (
+                  <ProfileCard
+                    key={profile.id}
+                    profile={profile}
+                    active={profile.id === profileState.activeProfile}
+                    busy={profileBusy}
+                    onActivate={() =>
+                      void changeProfiles(() =>
+                        activateModProfile(profile.id),
+                      )
+                    }
+                    onToggle={(modId, enabled) =>
+                      void changeProfiles(() =>
+                        setProfileModEnabled(profile.id, modId, enabled),
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-profiles">
+                <SlidersHorizontal size={23} />
+                <div>
+                  <strong>Crea tu primer perfil</strong>
+                  <span>
+                    Elige una de las tres colecciones. Podrás manejarlo con
+                    D-pad, A y B.
+                  </span>
+                </div>
+              </div>
+            )}
+          </section>
+
           {!!data?.warnings.length && (
             <details className="warning-panel">
               <summary>
@@ -441,9 +576,15 @@ function App() {
 
 function ModRow({
   mod,
+  activeProfile,
+  busy,
+  onAssign,
   onRemove,
 }: {
   mod: ModSummary;
+  activeProfile: ProfileSummary | null;
+  busy: boolean;
+  onAssign: () => void;
   onRemove: () => void;
 }) {
   const operations = mod.variants.reduce(
@@ -453,6 +594,9 @@ function ModRow({
   const games = Array.from(
     new Set(mod.variants.flatMap((variant) => variant.games)),
   );
+  const alreadyAssigned =
+    activeProfile?.mods.some((selection) => selection.id === mod.id) ?? false;
+  const canAssign = !!activeProfile && !!compatibleVariant(mod, activeProfile);
   return (
     <article className="mod-row">
       <div className="mod-file-icon">
@@ -485,6 +629,15 @@ function ModRow({
         </div>
       </div>
       <button
+        className="assign-mod"
+        type="button"
+        onClick={onAssign}
+        disabled={busy || !canAssign || alreadyAssigned}
+      >
+        <Plus size={15} />
+        {alreadyAssigned ? "Añadido" : "Añadir"}
+      </button>
+      <button
         className="remove-mod"
         type="button"
         onClick={onRemove}
@@ -495,6 +648,90 @@ function ModRow({
       </button>
     </article>
   );
+}
+
+function ProfileCard({
+  profile,
+  active,
+  busy,
+  onActivate,
+  onToggle,
+}: {
+  profile: ProfileSummary;
+  active: boolean;
+  busy: boolean;
+  onActivate: () => void;
+  onToggle: (modId: string, enabled: boolean) => void;
+}) {
+  const enabledCount = profile.mods.filter((mod) => mod.enabled).length;
+  return (
+    <article className={"profile-card " + (active ? "active" : "")}>
+      <div className="profile-card-header">
+        <div>
+          <span>{shortProductName(profile.productId)}</span>
+          <h3>{profile.name}</h3>
+        </div>
+        <button
+          className={active ? "active-profile-button" : "secondary-button"}
+          type="button"
+          disabled={busy || active}
+          onClick={onActivate}
+        >
+          {active ? "Activo" : "Usar perfil"}
+        </button>
+      </div>
+      <div className="profile-summary">
+        <span>{profile.mods.length} mods</span>
+        <span>{enabledCount} activos</span>
+        <span>{profile.edition}</span>
+      </div>
+      {profile.mods.length ? (
+        <div className="profile-mod-list">
+          {profile.mods.map((mod) => (
+            <div className="profile-mod-row" key={mod.id}>
+              <div>
+                <strong>{mod.name}</strong>
+                <span>
+                  {mod.version} · {mod.variantId}
+                </span>
+              </div>
+              <button
+                className={"power-button " + (mod.enabled ? "enabled" : "")}
+                type="button"
+                disabled={busy}
+                onClick={() => onToggle(mod.id, !mod.enabled)}
+                aria-label={
+                  (mod.enabled ? "Desactivar " : "Activar ") + mod.name
+                }
+              >
+                <Power size={15} />
+                {mod.enabled ? "Activo" : "Inactivo"}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="profile-empty-copy">
+          Selecciona “Añadir” en un mod compatible.
+        </p>
+      )}
+    </article>
+  );
+}
+
+function compatibleVariant(mod: ModSummary, profile: ProfileSummary) {
+  return mod.variants.find(
+    (variant) =>
+      variant.editions.length === 0 ||
+      variant.editions.includes(profile.edition),
+  );
+}
+
+function shortProductName(productId: string) {
+  if (productId === "kh-1.5-2.5") return "KH 1.5+2.5";
+  if (productId === "kh-2.8") return "KH 2.8";
+  if (productId === "kh3") return "KH3";
+  return "Kingdom Hearts";
 }
 
 interface ProductCardProps {

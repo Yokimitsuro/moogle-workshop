@@ -150,6 +150,14 @@ macro_rules! uuid_id {
                 Display::fmt(&self.0, formatter)
             }
         }
+
+        impl FromStr for $name {
+            type Err = uuid::Error;
+
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                Uuid::parse_str(value).map(Self)
+            }
+        }
     };
 }
 
@@ -615,5 +623,17 @@ mod tests {
         assert_eq!(encoded.parse::<Digest>().expect("valid digest"), digest);
         assert!("abc".parse::<Digest>().is_err());
         assert!(format!("{}z", &encoded[..63]).parse::<Digest>().is_err());
+    }
+
+    #[test]
+    fn uuid_identifiers_round_trip_through_text() {
+        let profile = ProfileId::new();
+        assert_eq!(
+            profile
+                .to_string()
+                .parse::<ProfileId>()
+                .expect("valid UUID"),
+            profile
+        );
     }
 }

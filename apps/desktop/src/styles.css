@@ -1032,6 +1032,32 @@ html[data-input-method="controller"] [tabindex]:focus {
   background: rgba(255, 127, 145, 0.07);
 }
 
+.assign-mod {
+  display: inline-flex;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid rgba(138, 167, 255, 0.18);
+  border-radius: 8px;
+  color: #aebefa;
+  background: rgba(138, 167, 255, 0.065);
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assign-mod:hover:not(:disabled) {
+  border-color: rgba(138, 167, 255, 0.36);
+  color: #e2e9ff;
+}
+
+.assign-mod:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
 .empty-mods {
   display: flex;
   min-height: 92px;
@@ -1060,6 +1086,192 @@ html[data-input-method="controller"] [tabindex]:focus {
   color: #626b7e;
   font-size: 9px;
   line-height: 1.45;
+}
+
+.profiles-section {
+  margin-top: 34px;
+  scroll-margin-top: 92px;
+}
+
+.profiles-heading {
+  align-items: center;
+  gap: 18px;
+}
+
+.profile-create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.profile-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(21, 27, 43, 0.96), rgba(13, 18, 30, 0.96));
+}
+
+.profile-card.active {
+  border-color: rgba(117, 151, 249, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(117, 151, 249, 0.08);
+}
+
+.profile-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-card-header > div {
+  min-width: 0;
+}
+
+.profile-card-header span {
+  color: #7686b3;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.profile-card-header h3 {
+  overflow: hidden;
+  margin: 4px 0 0;
+  color: #e5eaf8;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active-profile-button {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(84, 214, 170, 0.2);
+  border-radius: 8px;
+  color: #82dcbc;
+  background: rgba(84, 214, 170, 0.07);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.profile-summary {
+  display: flex;
+  overflow: hidden;
+  gap: 12px;
+  margin: 13px 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  color: #697389;
+  font-size: 8px;
+}
+
+.profile-summary span:last-child {
+  overflow: hidden;
+  margin-left: auto;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-mod-row {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(4, 7, 14, 0.22);
+}
+
+.profile-mod-row > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profile-mod-row strong {
+  overflow: hidden;
+  color: #cbd3e6;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-mod-row span,
+.profile-empty-copy {
+  color: #626d83;
+  font-size: 8px;
+}
+
+.power-button {
+  display: inline-flex;
+  min-width: 78px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: #717b90;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.power-button.enabled {
+  border-color: rgba(84, 214, 170, 0.18);
+  color: #76d5b4;
+  background: rgba(84, 214, 170, 0.065);
+}
+
+.profile-empty-copy {
+  margin: 5px 0 2px;
+}
+
+.empty-profiles {
+  display: flex;
+  min-height: 86px;
+  align-items: center;
+  gap: 13px;
+  padding: 15px;
+  border: 1px dashed rgba(138, 167, 255, 0.13);
+  border-radius: 12px;
+  color: #8298da;
+  background: rgba(138, 167, 255, 0.025);
+}
+
+.empty-profiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.empty-profiles strong {
+  color: #b9c2d8;
+  font-size: 10px;
+}
+
+.empty-profiles span {
+  color: #68748c;
+  font-size: 9px;
 }
 
 .warning-panel {
@@ -1170,6 +1382,10 @@ html[data-input-method="controller"] [tabindex]:focus {
 
   .product-card:last-child .card-body {
     min-height: 290px;
+  }
+
+  .profile-grid {
+    grid-template-columns: 1fr;
   }
 }
 

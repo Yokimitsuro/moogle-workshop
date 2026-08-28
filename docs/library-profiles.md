@@ -28,3 +28,8 @@ and variant ID.
 Game-specific compatibility remains declarative. Profiles and library records
 use stable game and edition identifiers, while adapters retain responsibility
 for interpreting builds, stores, assets, and installation formats.
+
+The desktop exposes controller-friendly profile creation for the three catalog
+products. A profile selects one compatible variant per mod and persists its
+enabled state. This milestone changes manager-owned JSON only; it does not
+generate a patch plan or write to an installation.

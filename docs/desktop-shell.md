@@ -26,9 +26,10 @@ The UI may label a product detected, validated, or needing review. Validation is
 still only collection-level evidence and does not enable the “Gestionar mods”
 action until a compatible game adapter exists.
 
-Imported packages now persist atomically in the app-owned local library.
-Profiles, enable/disable ordering, dependency resolution, and installation are
-separate milestones.
+Imported packages persist atomically in the app-owned local library. The UI can
+create and activate profiles for each of the three products, assign compatible
+package variants, and enable or disable selections. Dependency resolution,
+manual precedence editing, and installation remain separate milestones.
 
 All app-owned controls support spatial keyboard and standard gamepad navigation.
 See [controller navigation](controller-navigation.md) for the input mapping,

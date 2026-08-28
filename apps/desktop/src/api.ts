@@ -4,6 +4,7 @@ import type {
   DiscoveryResponse,
   ManualValidationResponse,
   ModSummary,
+  ProfileState,
   ProductSlot,
 } from "./types";
 
@@ -35,6 +36,11 @@ const browserPreview: DiscoveryResponse = {
       installations: [],
     },
   ],
+};
+
+let browserProfiles: ProfileState = {
+  activeProfile: null,
+  profiles: [],
 };
 
 function isDesktopRuntime(): boolean {
@@ -103,4 +109,80 @@ export async function removeModPackage(
   version: string,
 ): Promise<ModSummary[]> {
   return invoke<ModSummary[]>("remove_mod_package", { modId, version });
+}
+
+export async function loadProfileState(): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("load_profile_state");
+}
+
+export async function createModProfile(
+  productId: ProductSlot["id"],
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    const names: Record<ProductSlot["id"], string> = {
+      "kh-1.5-2.5": "Perfil KH 1.5+2.5",
+      "kh-2.8": "Perfil KH 2.8",
+      kh3: "Perfil KH3",
+    };
+    const editions: Record<ProductSlot["id"], string> = {
+      "kh-1.5-2.5": "pc-hd-1.5-2.5",
+      "kh-2.8": "pc-hd-2.8",
+      kh3: "pc-kh3-remind",
+    };
+    const id = crypto.randomUUID();
+    browserProfiles = {
+      activeProfile: id,
+      profiles: [
+        ...browserProfiles.profiles,
+        {
+          id,
+          name: names[productId],
+          productId,
+          edition: editions[productId],
+          mods: [],
+        },
+      ],
+    };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("create_profile", { productId });
+}
+
+export async function activateModProfile(
+  profileId: string,
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = { ...browserProfiles, activeProfile: profileId };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("activate_profile", { profileId });
+}
+
+export async function assignModToProfile(
+  profileId: string,
+  modId: string,
+  version: string,
+  variantId: string,
+): Promise<ProfileState> {
+  return invoke<ProfileState>("assign_profile_mod", {
+    profileId,
+    modId,
+    version,
+    variantId,
+  });
+}
+
+export async function setProfileModEnabled(
+  profileId: string,
+  modId: string,
+  enabled: boolean,
+): Promise<ProfileState> {
+  return invoke<ProfileState>("set_profile_mod_enabled", {
+    profileId,
+    modId,
+    enabled,
+  });
 }

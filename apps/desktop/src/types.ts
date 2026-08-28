@@ -46,3 +46,25 @@ export interface ModSummary {
   path: string;
   variants: ModVariantSummary[];
 }
+
+export interface ProfileModSummary {
+  id: string;
+  version: string;
+  name: string;
+  variantId: string;
+  enabled: boolean;
+  priority: number;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  productId: ProductSlot["id"] | "custom";
+  edition: string;
+  mods: ProfileModSummary[];
+}
+
+export interface ProfileState {
+  activeProfile: string | null;
+  profiles: ProfileSummary[];
+}

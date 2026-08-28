@@ -31,6 +31,7 @@ import type {
   ModSummary,
   ProductSlot,
 } from "./types";
+import { useControllerNavigation } from "./useControllerNavigation";
 
 const gameLabels: Record<string, string> = {
   "kh1-final-mix": "KINGDOM HEARTS FINAL MIX",
@@ -49,6 +50,21 @@ function App() {
   const [importing, setImporting] = useState(false);
   const [mods, setMods] = useState<ModSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const goBack = useCallback(() => {
+    if (error) {
+      setError(null);
+      return;
+    }
+    const home = document.querySelector<HTMLButtonElement>(
+      "[data-controller-home]",
+    );
+    home?.focus();
+    document.querySelector<HTMLElement>(".content")?.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  }, [error]);
+  const controllerConnected = useControllerNavigation(goBack);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -157,7 +173,17 @@ function App() {
         </div>
 
         <nav className="primary-nav" aria-label="Navegación principal">
-          <button className="nav-item active" type="button">
+          <button
+            className="nav-item active"
+            type="button"
+            data-controller-home
+            onClick={() =>
+              document.querySelector<HTMLElement>(".content")?.scrollTo({
+                top: 0,
+                behavior: "smooth",
+              })
+            }
+          >
             <LibraryBig size={18} />
             Biblioteca
           </button>
@@ -204,6 +230,15 @@ function App() {
             <kbd>Ctrl K</kbd>
           </div>
           <div className="topbar-actions">
+            <span
+              className={
+                "controller-badge " + (controllerConnected ? "connected" : "")
+              }
+              aria-live="polite"
+            >
+              <Gamepad2 size={14} />
+              {controllerConnected ? "Mando conectado" : "Mando listo"}
+            </span>
             <span className="local-badge">
               <span className="status-dot" />
               Solo local

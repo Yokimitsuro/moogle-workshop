@@ -55,6 +55,16 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
+html[data-input-method="controller"] button:focus,
+html[data-input-method="controller"] summary:focus,
+html[data-input-method="controller"] [tabindex]:focus {
+  outline: 3px solid #dbe5ff;
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px rgba(110, 144, 247, 0.24),
+    0 0 24px rgba(110, 144, 247, 0.28);
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
@@ -274,7 +284,8 @@ summary:focus-visible {
   gap: 10px;
 }
 
-.local-badge {
+.local-badge,
+.controller-badge {
   display: inline-flex;
   height: 28px;
   align-items: center;
@@ -286,6 +297,16 @@ summary:focus-visible {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+.controller-badge {
+  color: #788298;
+}
+
+.controller-badge.connected {
+  border-color: rgba(138, 167, 255, 0.22);
+  color: #b8c8fa;
+  background: rgba(138, 167, 255, 0.07);
 }
 
 .status-dot {

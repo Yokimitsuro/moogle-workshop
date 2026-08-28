@@ -28,6 +28,10 @@ Imported packages are intentionally in-memory for now. Persistent library state,
 profiles, enable/disable ordering, dependency resolution, and installation are
 separate milestones.
 
+All app-owned controls support spatial keyboard and standard gamepad navigation.
+See [controller navigation](controller-navigation.md) for the input mapping,
+focus rules, and native-dialog boundary.
+
 ## Frontend baseline
 
 The frontend uses React 19.2.8, TypeScript 7.0.2, and Vite 8.2.2. Tauri core,

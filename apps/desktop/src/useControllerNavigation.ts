@@ -1,0 +1,261 @@
+import { useEffect, useState } from "react";
+
+type Direction = "up" | "down" | "left" | "right";
+type ControllerAction = Direction | "accept" | "back";
+
+const FOCUSABLE_SELECTOR = [
+  "button:not([disabled])",
+  "a[href]",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "summary",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+const DEAD_ZONE = 0.55;
+const INITIAL_REPEAT_DELAY_MS = 330;
+const REPEAT_INTERVAL_MS = 115;
+
+interface HeldAction {
+  down: boolean;
+  nextRepeatAt: number;
+}
+
+function focusableElements(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+    .filter((element) => {
+      const style = window.getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return (
+        style.visibility !== "hidden" &&
+        style.display !== "none" &&
+        rect.width > 0 &&
+        rect.height > 0 &&
+        !element.closest("[inert]")
+      );
+    });
+}
+
+function isTextEntry(element: EventTarget | null): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  );
+}
+
+function markInputMethod(method: "controller" | "keyboard" | "pointer") {
+  document.documentElement.dataset.inputMethod = method;
+}
+
+function focusElement(element: HTMLElement) {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth",
+    block: "nearest",
+    inline: "nearest",
+  });
+}
+
+function moveFocus(direction: Direction) {
+  const elements = focusableElements();
+  if (!elements.length) {
+    return;
+  }
+  const current =
+    document.activeElement instanceof HTMLElement &&
+    elements.includes(document.activeElement)
+      ? document.activeElement
+      : null;
+  if (!current) {
+    focusElement(elements[0]);
+    return;
+  }
+
+  const origin = current.getBoundingClientRect();
+  const originX = origin.left + origin.width / 2;
+  const originY = origin.top + origin.height / 2;
+  let best: { element: HTMLElement; score: number } | null = null;
+
+  for (const element of elements) {
+    if (element === current) {
+      continue;
+    }
+    const rect = element.getBoundingClientRect();
+    const deltaX = rect.left + rect.width / 2 - originX;
+    const deltaY = rect.top + rect.height / 2 - originY;
+    const primary =
+      direction === "left"
+        ? -deltaX
+        : direction === "right"
+          ? deltaX
+          : direction === "up"
+            ? -deltaY
+            : deltaY;
+    if (primary <= 1) {
+      continue;
+    }
+    const secondary =
+      direction === "left" || direction === "right"
+        ? Math.abs(deltaY)
+        : Math.abs(deltaX);
+    const score = primary + secondary * 2.4;
+    if (!best || score < best.score) {
+      best = { element, score };
+    }
+  }
+
+  if (best) {
+    focusElement(best.element);
+  }
+}
+
+function activateFocusedElement() {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) {
+    moveFocus("down");
+    return;
+  }
+  if (!focusableElements().includes(active)) {
+    moveFocus("down");
+    return;
+  }
+  active.click();
+}
+
+function pressedActions(gamepads: readonly (Gamepad | null)[]): Set<ControllerAction> {
+  const actions = new Set<ControllerAction>();
+  for (const gamepad of gamepads) {
+    if (!gamepad?.connected) {
+      continue;
+    }
+    const horizontal = gamepad.axes[0] ?? 0;
+    const vertical = gamepad.axes[1] ?? 0;
+    if (gamepad.buttons[12]?.pressed || vertical < -DEAD_ZONE) actions.add("up");
+    if (gamepad.buttons[13]?.pressed || vertical > DEAD_ZONE) actions.add("down");
+    if (gamepad.buttons[14]?.pressed || horizontal < -DEAD_ZONE) actions.add("left");
+    if (gamepad.buttons[15]?.pressed || horizontal > DEAD_ZONE) actions.add("right");
+    if (gamepad.buttons[0]?.pressed) actions.add("accept");
+    if (gamepad.buttons[1]?.pressed) actions.add("back");
+  }
+  return actions;
+}
+
+/**
+ * Adds standard-mapped gamepad and arrow-key navigation to app-owned controls.
+ * Native operating-system dialogs retain the accessibility behavior of the OS.
+ */
+export function useControllerNavigation(onBack: () => void): boolean {
+  const [connected, setConnected] = useState(false);
+
+  useEffect(() => {
+    let animationFrame = 0;
+    const held = new Map<ControllerAction, HeldAction>();
+
+    const runAction = (action: ControllerAction) => {
+      markInputMethod("controller");
+      if (action === "accept") {
+        activateFocusedElement();
+      } else if (action === "back") {
+        onBack();
+      } else {
+        moveFocus(action);
+      }
+    };
+
+    const poll = (now: number) => {
+      if (!document.hidden && "getGamepads" in navigator) {
+        const gamepads = navigator.getGamepads();
+        const hasController = Array.from(gamepads).some(
+          (gamepad) => gamepad?.connected,
+        );
+        setConnected((current) =>
+          current === hasController ? current : hasController,
+        );
+        const pressed = pressedActions(gamepads);
+        const actions: ControllerAction[] = [
+          "up",
+          "down",
+          "left",
+          "right",
+          "accept",
+          "back",
+        ];
+        for (const action of actions) {
+          const state = held.get(action);
+          if (!pressed.has(action)) {
+            held.delete(action);
+          } else if (!state) {
+            runAction(action);
+            held.set(action, {
+              down: true,
+              nextRepeatAt: now + INITIAL_REPEAT_DELAY_MS,
+            });
+          } else if (
+            state.down &&
+            now >= state.nextRepeatAt &&
+            action !== "accept" &&
+            action !== "back"
+          ) {
+            runAction(action);
+            state.nextRepeatAt = now + REPEAT_INTERVAL_MS;
+          }
+        }
+      }
+      animationFrame = window.requestAnimationFrame(poll);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTextEntry(event.target)) {
+        return;
+      }
+      const directions: Partial<Record<string, Direction>> = {
+        ArrowUp: "up",
+        ArrowDown: "down",
+        ArrowLeft: "left",
+        ArrowRight: "right",
+      };
+      const direction = directions[event.key];
+      if (direction) {
+        event.preventDefault();
+        markInputMethod("keyboard");
+        moveFocus(direction);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        markInputMethod("keyboard");
+        onBack();
+      }
+    };
+    const onPointerDown = () => markInputMethod("pointer");
+    const onGamepadConnection = () => {
+      markInputMethod("controller");
+      setConnected(true);
+    };
+    const onGamepadDisconnection = () => {
+      setConnected(
+        "getGamepads" in navigator &&
+          Array.from(navigator.getGamepads()).some(
+            (gamepad) => gamepad?.connected,
+          ),
+      );
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("gamepadconnected", onGamepadConnection);
+    window.addEventListener("gamepaddisconnected", onGamepadDisconnection);
+    animationFrame = window.requestAnimationFrame(poll);
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("gamepadconnected", onGamepadConnection);
+      window.removeEventListener("gamepaddisconnected", onGamepadDisconnection);
+    };
+  }, [onBack]);
+
+  return connected;
+}

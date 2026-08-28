@@ -11,6 +11,7 @@ import {
   HardDrive,
   Layers3,
   LibraryBig,
+  ListTree,
   PackagePlus,
   Plus,
   Power,
@@ -35,6 +36,7 @@ import {
   loadModLibrary,
   loadProfileState,
   moveProfileMod,
+  previewProfilePlan,
   removeModPackage,
   resolveModProfile,
   setProfileModEnabled,
@@ -44,6 +46,8 @@ import type {
   DiscoveryResponse,
   InstallationCandidate,
   ModSummary,
+  PatchOperationPreview,
+  PatchPlanPreview,
   ProfileState,
   ProfileSummary,
   ResolutionIssue,
@@ -77,6 +81,8 @@ function App() {
     useState<ProfileState>(emptyProfileState);
   const [profileBusy, setProfileBusy] = useState(false);
   const [resolution, setResolution] = useState<ResolutionReport | null>(null);
+  const [planPreview, setPlanPreview] = useState<PatchPlanPreview | null>(null);
+  const [planning, setPlanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const goBack = useCallback(() => {
     if (error) {
@@ -129,6 +135,7 @@ function App() {
   );
 
   useEffect(() => {
+    setPlanPreview(null);
     if (!profileState.activeProfile) {
       setResolution(null);
       return;
@@ -147,6 +154,21 @@ function App() {
       cancelled = true;
     };
   }, [profileState]);
+
+  async function generatePlanPreview(profileId: string) {
+    setPlanning(true);
+    setProfileBusy(true);
+    setPlanPreview(null);
+    setError(null);
+    try {
+      setPlanPreview(await previewProfilePlan(profileId));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setPlanning(false);
+      setProfileBusy(false);
+    }
+  }
 
   const validatedCount = useMemo(
     () =>
@@ -588,8 +610,14 @@ function App() {
               </div>
             )}
             {activeProfile && resolution && (
-              <ResolutionPanel report={resolution} />
+              <ResolutionPanel
+                report={resolution}
+                busy={planning}
+                hasPreview={planPreview !== null}
+                onPreview={() => void generatePlanPreview(activeProfile.id)}
+              />
             )}
+            {planPreview && <PlanPreviewPanel preview={planPreview} />}
           </section>
 
           {!!data?.warnings.length && (
@@ -776,7 +804,17 @@ function ProfileCard({
   );
 }
 
-function ResolutionPanel({ report }: { report: ResolutionReport }) {
+function ResolutionPanel({
+  report,
+  busy,
+  hasPreview,
+  onPreview,
+}: {
+  report: ResolutionReport;
+  busy: boolean;
+  hasPreview: boolean;
+  onPreview: () => void;
+}) {
   const ready = report.issues.length === 0;
   return (
     <div
@@ -803,8 +841,126 @@ function ResolutionPanel({ report }: { report: ResolutionReport }) {
           ))}
         </ul>
       )}
+      {ready && (
+        <button
+          className="plan-preview-button"
+          type="button"
+          disabled={busy}
+          onClick={onPreview}
+        >
+          {busy ? (
+            <RefreshCw className="spinning" size={15} />
+          ) : (
+            <ListTree size={15} />
+          )}
+          {busy
+            ? "Verificando paquetes…"
+            : hasPreview
+              ? "Regenerar vista previa"
+              : "Generar vista previa"}
+        </button>
+      )}
     </div>
   );
+}
+
+function PlanPreviewPanel({ preview }: { preview: PatchPlanPreview }) {
+  return (
+    <section className="plan-preview-panel" aria-labelledby="plan-preview-title">
+      <div className="plan-preview-heading">
+        <div>
+          <span className="section-kicker">PATCHPLAN VERIFICADO</span>
+          <h3 id="plan-preview-title">Vista previa determinista</h3>
+        </div>
+        <div className="plan-metrics">
+          <span>
+            <strong>{preview.operationCount}</strong> operaciones
+          </span>
+          <span>
+            <strong>{formatBytes(preview.requiredStagingBytes)}</strong> staging
+          </span>
+          <span>
+            <strong>{preview.verifiedPackages}</strong> paquetes verificados
+          </span>
+        </div>
+      </div>
+
+      {!preview.installationBound && (
+        <div className="plan-boundary-note">
+          Esta es una vista lógica y no instalable: aún no está vinculada a una
+          instalación ni puede escribir en el juego.
+        </div>
+      )}
+
+      {preview.conflictCount > 0 && (
+        <div className="plan-conflicts">
+          <strong>{preview.conflictCount} colisiones requieren revisión</strong>
+          {preview.conflicts.map((conflict) => (
+            <div
+              className="plan-conflict-row"
+              key={`${conflict.target.kind}:${conflict.target.value}`}
+            >
+              <code>{conflict.target.value}</code>
+              <span>{conflict.mods.join(" → ")}</span>
+            </div>
+          ))}
+          {preview.conflictsTruncated && (
+            <small>Se muestran únicamente las primeras 200 colisiones.</small>
+          )}
+        </div>
+      )}
+
+      <div className="plan-operation-list">
+        {preview.operations.length ? (
+          preview.operations.map((operation) => (
+            <div className="plan-operation-row" key={operation.order}>
+              <span className="plan-operation-order">
+                {String(operation.order).padStart(3, "0")}
+              </span>
+              <span className={`plan-action action-${operation.action}`}>
+                {actionLabel(operation.action)}
+              </span>
+              <div>
+                <code>{operation.target.value}</code>
+                <span>
+                  {operation.sourceMod}
+                  {operation.contentPath ? ` · ${operation.contentPath}` : ""}
+                </span>
+              </div>
+              <span className="plan-operation-size">
+                {operation.size === null ? "—" : formatBytes(operation.size)}
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="plan-empty">El perfil no contiene operaciones activas.</p>
+        )}
+      </div>
+      {preview.operationsTruncated && (
+        <p className="plan-truncated">
+          Se muestran las primeras 200 de {preview.operationCount} operaciones.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function actionLabel(action: PatchOperationPreview["action"]): string {
+  if (action === "replace") return "Reemplazar";
+  if (action === "add") return "Añadir";
+  return "Eliminar";
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[unit]}`;
 }
 
 function describeIssue(issue: ResolutionIssue): string {

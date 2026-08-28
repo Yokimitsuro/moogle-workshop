@@ -28,3 +28,5 @@ Every new screen, modal, menu, list operation, and destructive confirmation must
 be tested with keyboard-only and controller-only navigation before release.
 Profile activation, mod enablement, and both priority arrow controls participate
 in the same spatial focus graph; unavailable boundary arrows are skipped.
+The explicit PatchPlan preview button uses the same focus and activation rules;
+the resulting operation report is read-only and introduces no pointer-only action.

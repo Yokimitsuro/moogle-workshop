@@ -209,14 +209,16 @@ impl ProfileResolver {
         }
         let ordered = ordered_ids
             .into_iter()
-            .map(|id| {
+            .enumerate()
+            .map(|(effective_priority, id)| {
                 let (selection, _) = enabled
                     .get(&id)
                     .expect("ordered ID belongs to enabled selections");
                 ResolvedSelection {
                     package: selection.package.clone(),
                     variant_id: selection.variant_id.clone(),
-                    priority: selection.priority,
+                    priority: i32::try_from(effective_priority)
+                        .expect("profile limits keep effective priority in i32 range"),
                 }
             })
             .collect();
@@ -382,6 +384,8 @@ mod tests {
         assert!(report.can_plan());
         assert_eq!(report.ordered[0].package.mod_id.as_str(), "core.mod");
         assert_eq!(report.ordered[1].package.mod_id.as_str(), "feature.mod");
+        assert_eq!(report.ordered[0].priority, 0);
+        assert_eq!(report.ordered[1].priority, 1);
     }
 
     #[test]

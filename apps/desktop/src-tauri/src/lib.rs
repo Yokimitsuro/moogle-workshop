@@ -1,12 +1,12 @@
-use khmm_domain::{EditionId, HostPlatform, ModId, ProfileId};
-use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
-use khmm_library::{
-    ModLibrary, MoveDirection, PackageConflict, PackageDependency, PackageKey, PackageRecord,
-    PackageVariant,
+use khmm_domain::{
+    AssetTarget, EditionId, HostPlatform, InstallationId, ModId, PatchAction, ProfileId,
 };
+use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use khmm_library::{ModLibrary, MoveDirection, PackageKey, PackageRecord};
 use khmm_library_store::LibraryStore;
 use khmm_mod_package::{ModPackage, PackageLimits};
 use khmm_product_catalog::{KH_PRODUCTS, product_by_id};
+use khmm_profile_planner::{package_record, prepare_profile_plan};
 use khmm_profile_resolver::{ProfileResolver, ResolutionReport};
 use khmm_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use khmm_store_steam::{DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto};
@@ -106,6 +106,47 @@ struct ProfileModSummary {
     priority: i32,
 }
 
+const MAX_PLAN_PREVIEW_ITEMS: usize = 200;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PatchPlanPreview {
+    operation_count: usize,
+    required_staging_bytes: u64,
+    verified_packages: usize,
+    conflict_count: usize,
+    installation_bound: bool,
+    operations_truncated: bool,
+    conflicts_truncated: bool,
+    operations: Vec<PatchOperationPreview>,
+    conflicts: Vec<PatchConflictPreview>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PatchOperationPreview {
+    order: usize,
+    source_mod: String,
+    action: String,
+    target: PlanTargetPreview,
+    content_path: Option<String>,
+    size: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PatchConflictPreview {
+    target: PlanTargetPreview,
+    mods: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanTargetPreview {
+    kind: String,
+    value: String,
+}
+
 #[tauri::command]
 fn discover_installations() -> DiscoveryResponse {
     let host = current_host();
@@ -149,9 +190,9 @@ fn load_mod_library(app: tauri::AppHandle) -> Result<Vec<ModSummary>, String> {
 
 #[tauri::command]
 fn import_mod_package(app: tauri::AppHandle, path: String) -> Result<ModSummary, String> {
-    let (path, package) = open_local_package(path)?;
+    let (_, package) = open_local_package(path)?;
     package.verify_all().map_err(|error| error.to_string())?;
-    let record = package_record(&path, package.manifest());
+    let record = package_record(&package);
     let summary = mod_summary_from_record(&record);
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
@@ -308,6 +349,94 @@ fn resolve_profile(app: tauri::AppHandle, profile_id: String) -> Result<Resoluti
     ProfileResolver::resolve(&library, profile_id).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+fn preview_profile_plan(
+    app: tauri::AppHandle,
+    profile_id: String,
+) -> Result<PatchPlanPreview, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library = app_library_store(&app)?
+        .load()
+        .map_err(|error| error.to_string())?;
+    let prepared = prepare_profile_plan(
+        &library,
+        profile_id,
+        InstallationId::new(),
+        &PackageLimits::default(),
+    )
+    .map_err(|error| error.to_string())?;
+    let outcome = prepared
+        .outcome
+        .ok_or_else(|| "El perfil contiene problemas que bloquean el plan".to_owned())?;
+    let operation_count = outcome.plan.operations().len();
+    let conflict_count = outcome.conflicts.len();
+    let operations = outcome
+        .plan
+        .operations()
+        .iter()
+        .take(MAX_PLAN_PREVIEW_ITEMS)
+        .enumerate()
+        .map(|(index, operation)| {
+            let (action, content_path, size) = match &operation.action {
+                PatchAction::Replace(content) => (
+                    "replace",
+                    Some(content.path.as_str().to_owned()),
+                    Some(content.size),
+                ),
+                PatchAction::Add(content) => (
+                    "add",
+                    Some(content.path.as_str().to_owned()),
+                    Some(content.size),
+                ),
+                PatchAction::Remove => ("remove", None, None),
+            };
+            PatchOperationPreview {
+                order: index + 1,
+                source_mod: operation.source_mod.to_string(),
+                action: action.to_owned(),
+                target: plan_target_preview(&operation.target),
+                content_path,
+                size,
+            }
+        })
+        .collect();
+    let conflicts = outcome
+        .conflicts
+        .iter()
+        .take(MAX_PLAN_PREVIEW_ITEMS)
+        .map(|conflict| PatchConflictPreview {
+            target: plan_target_preview(&conflict.target),
+            mods: conflict.mods.iter().map(ToString::to_string).collect(),
+        })
+        .collect();
+    Ok(PatchPlanPreview {
+        operation_count,
+        required_staging_bytes: outcome.plan.required_staging_bytes(),
+        verified_packages: prepared.verified_packages,
+        conflict_count,
+        installation_bound: false,
+        operations_truncated: operation_count > MAX_PLAN_PREVIEW_ITEMS,
+        conflicts_truncated: conflict_count > MAX_PLAN_PREVIEW_ITEMS,
+        operations,
+        conflicts,
+    })
+}
+
+fn plan_target_preview(target: &AssetTarget) -> PlanTargetPreview {
+    match target {
+        AssetTarget::Path(path) => PlanTargetPreview {
+            kind: "path".to_owned(),
+            value: path.as_str().to_owned(),
+        },
+        AssetTarget::Opaque { namespace, key } => PlanTargetPreview {
+            kind: "opaque".to_owned(),
+            value: format!("{namespace}:{key}"),
+        },
+    }
+}
+
 fn open_local_package(path: String) -> Result<(PathBuf, ModPackage), String> {
     if path.is_empty() || path.len() > 4096 {
         return Err("La ruta del paquete no es válida".to_owned());
@@ -422,45 +551,6 @@ fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
                 games: variant.games.iter().map(ToString::to_string).collect(),
                 editions: variant.editions.iter().map(ToString::to_string).collect(),
                 operation_count: variant.operation_count,
-            })
-            .collect(),
-    }
-}
-
-fn package_record(path: &Path, manifest: &khmm_mod_package::ModManifest) -> PackageRecord {
-    PackageRecord {
-        key: PackageKey {
-            mod_id: manifest.id.clone(),
-            version: manifest.version.clone(),
-        },
-        path: path.to_path_buf(),
-        name: manifest.name.clone(),
-        authors: manifest.authors.clone(),
-        dependencies: manifest
-            .dependencies
-            .iter()
-            .map(|dependency| PackageDependency {
-                mod_id: dependency.id.clone(),
-                requirement: dependency.requirement.clone(),
-                optional: dependency.optional,
-            })
-            .collect(),
-        conflicts: manifest
-            .conflicts
-            .iter()
-            .map(|conflict| PackageConflict {
-                mod_id: conflict.id.clone(),
-                requirement: conflict.requirement.clone(),
-            })
-            .collect(),
-        variants: manifest
-            .variants
-            .iter()
-            .map(|variant| PackageVariant {
-                id: variant.id.clone(),
-                games: variant.games.clone(),
-                editions: variant.editions.clone(),
-                operation_count: variant.operations.len(),
             })
             .collect(),
     }
@@ -617,7 +707,8 @@ pub fn run() {
             assign_profile_mod,
             set_profile_mod_enabled,
             move_profile_mod,
-            resolve_profile
+            resolve_profile,
+            preview_profile_plan
         ])
         .run(tauri::generate_context!())
         .expect("failed to run KH Mod Manager desktop");

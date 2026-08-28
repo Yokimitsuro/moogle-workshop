@@ -4,6 +4,7 @@ import type {
   DiscoveryResponse,
   ManualValidationResponse,
   ModSummary,
+  PatchPlanPreview,
   ProfileState,
   ResolutionReport,
   ProductSlot,
@@ -237,4 +238,15 @@ export async function resolveModProfile(
     };
   }
   return invoke<ResolutionReport>("resolve_profile", { profileId });
+}
+
+export async function previewProfilePlan(
+  profileId: string,
+): Promise<PatchPlanPreview> {
+  if (!isDesktopRuntime()) {
+    throw new Error(
+      "La verificación del PatchPlan requiere ejecutar la aplicación de escritorio",
+    );
+  }
+  return invoke<PatchPlanPreview>("preview_profile_plan", { profileId });
 }

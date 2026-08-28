@@ -1332,6 +1332,206 @@ html[data-input-method="controller"] [tabindex]:focus {
   line-height: 1.45;
 }
 
+.plan-preview-button {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid rgba(84, 214, 170, 0.24);
+  border-radius: 8px;
+  color: #b8f0db;
+  background: rgba(84, 214, 170, 0.09);
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.plan-preview-button:hover:not(:disabled) {
+  border-color: rgba(84, 214, 170, 0.42);
+  background: rgba(84, 214, 170, 0.14);
+}
+
+.plan-preview-button:disabled {
+  cursor: wait;
+  opacity: 0.68;
+}
+
+.plan-preview-panel {
+  margin-top: 12px;
+  padding: 17px;
+  border: 1px solid rgba(116, 148, 240, 0.19);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(17, 23, 38, 0.98), rgba(10, 15, 26, 0.98));
+}
+
+.plan-preview-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.section-kicker {
+  color: #778bc7;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.plan-preview-heading h3 {
+  margin: 4px 0 0;
+  color: #e3e9f7;
+  font-size: 14px;
+}
+
+.plan-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.plan-metrics span {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: #6f7b92;
+  background: rgba(255, 255, 255, 0.022);
+  font-size: 8px;
+}
+
+.plan-metrics strong {
+  color: #bdc8df;
+  font-size: 9px;
+}
+
+.plan-boundary-note {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-left: 2px solid rgba(138, 167, 255, 0.42);
+  color: #8290aa;
+  background: rgba(138, 167, 255, 0.045);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.plan-conflicts {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid rgba(241, 188, 98, 0.17);
+  border-radius: 9px;
+  color: #bd9a5c;
+  background: rgba(241, 188, 98, 0.035);
+  font-size: 9px;
+}
+
+.plan-conflict-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.plan-conflict-row code,
+.plan-operation-row code {
+  overflow: hidden;
+  color: #c2cbe0;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-conflict-row span,
+.plan-conflicts small {
+  color: #8f7952;
+}
+
+.plan-operation-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.plan-operation-row {
+  display: grid;
+  min-height: 43px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  grid-template-columns: 31px 66px minmax(0, 1fr) 62px;
+  background: rgba(3, 6, 12, 0.25);
+}
+
+.plan-operation-row > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-operation-row > div span {
+  overflow: hidden;
+  color: #626d83;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-operation-order,
+.plan-operation-size {
+  color: #65718a;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 8px;
+}
+
+.plan-operation-size {
+  text-align: right;
+}
+
+.plan-action {
+  padding: 4px 5px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 7px;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.action-replace {
+  border-color: rgba(138, 167, 255, 0.2);
+  color: #9aafe9;
+  background: rgba(138, 167, 255, 0.06);
+}
+
+.action-add {
+  border-color: rgba(84, 214, 170, 0.2);
+  color: #78d5b5;
+  background: rgba(84, 214, 170, 0.06);
+}
+
+.action-remove {
+  border-color: rgba(239, 111, 125, 0.2);
+  color: #da8993;
+  background: rgba(239, 111, 125, 0.06);
+}
+
+.plan-empty,
+.plan-truncated {
+  margin: 10px 0 0;
+  color: #69758d;
+  font-size: 9px;
+}
+
 .empty-profiles {
   display: flex;
   min-height: 86px;
@@ -1472,6 +1672,22 @@ html[data-input-method="controller"] [tabindex]:focus {
 
   .profile-grid {
     grid-template-columns: 1fr;
+  }
+
+  .plan-preview-heading {
+    flex-direction: column;
+  }
+
+  .plan-metrics {
+    justify-content: flex-start;
+  }
+
+  .plan-operation-row {
+    grid-template-columns: 31px 66px minmax(0, 1fr);
+  }
+
+  .plan-operation-size {
+    display: none;
   }
 }
 

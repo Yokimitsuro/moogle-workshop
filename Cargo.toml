@@ -10,6 +10,7 @@ members = [
     "crates/library-store",
     "crates/mod-package",
     "crates/planner",
+    "crates/profile-planner",
     "crates/product-catalog",
     "crates/profile-resolver",
     "crates/store-epic",

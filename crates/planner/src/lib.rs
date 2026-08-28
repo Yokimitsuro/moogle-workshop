@@ -3,8 +3,11 @@
 use khmm_domain::{
     AssetTarget, InstallationId, ModId, PatchAction, PatchOperation, PatchPlan, PlanError,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use thiserror::Error;
+
+/// Hard limit applied before flattening operations into a plan.
+pub const MAX_PLAN_OPERATIONS: usize = 100_000;
 
 /// Operations requested by one enabled mod.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +50,14 @@ pub struct PlanOutcome {
 /// Failure while validating or composing enabled mod intents.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum PlannerError {
+    /// Enabled mods declared more operations than one bounded plan may contain.
+    #[error("patch plan contains {actual} operations; maximum is {maximum}")]
+    TooManyOperations {
+        /// Number of declared operations, saturated on integer overflow.
+        actual: usize,
+        /// Maximum supported operation count.
+        maximum: usize,
+    },
     /// A content reference points at a package other than the declaring mod.
     #[error("mod '{mod_id}' references content owned by '{content_owner}'")]
     ContentOwnerMismatch {
@@ -70,14 +81,23 @@ impl PatchPlanner {
         installation: InstallationId,
         mut mods: Vec<ModIntent>,
     ) -> Result<PlanOutcome, PlannerError> {
+        let operation_count = mods.iter().fold(0_usize, |total, intent| {
+            total.saturating_add(intent.operations.len())
+        });
+        if operation_count > MAX_PLAN_OPERATIONS {
+            return Err(PlannerError::TooManyOperations {
+                actual: operation_count,
+                maximum: MAX_PLAN_OPERATIONS,
+            });
+        }
         mods.sort_by(|left, right| {
             left.priority
                 .cmp(&right.priority)
                 .then_with(|| left.mod_id.cmp(&right.mod_id))
         });
 
-        let mut operations = Vec::new();
-        let mut target_mods: BTreeMap<AssetTarget, BTreeSet<ModId>> = BTreeMap::new();
+        let mut operations = Vec::with_capacity(operation_count);
+        let mut target_mods: BTreeMap<AssetTarget, Vec<ModId>> = BTreeMap::new();
 
         for mod_intent in mods {
             for operation in mod_intent.operations {
@@ -90,10 +110,10 @@ impl PatchPlanner {
                     });
                 }
 
-                target_mods
-                    .entry(operation.target.clone())
-                    .or_default()
-                    .insert(mod_intent.mod_id.clone());
+                let target_sources = target_mods.entry(operation.target.clone()).or_default();
+                if target_sources.last() != Some(&mod_intent.mod_id) {
+                    target_sources.push(mod_intent.mod_id.clone());
+                }
                 operations.push(PatchOperation {
                     source_mod: mod_intent.mod_id.clone(),
                     target: operation.target,
@@ -104,12 +124,7 @@ impl PatchPlanner {
 
         let conflicts = target_mods
             .into_iter()
-            .filter_map(|(target, mods)| {
-                (mods.len() > 1).then(|| Conflict {
-                    target,
-                    mods: mods.into_iter().collect(),
-                })
-            })
+            .filter_map(|(target, mods)| (mods.len() > 1).then_some(Conflict { target, mods }))
             .collect();
 
         Ok(PlanOutcome {
@@ -164,8 +179,8 @@ mod tests {
 
     #[test]
     fn reports_cross_mod_target_conflicts() {
-        let first = ModId::new("a.first").expect("valid ID");
-        let second = ModId::new("b.second").expect("valid ID");
+        let first = ModId::new("z.first").expect("valid ID");
+        let second = ModId::new("a.second").expect("valid ID");
         let outcome = PatchPlanner::plan(
             InstallationId::new(),
             vec![
@@ -185,6 +200,25 @@ mod tests {
 
         assert_eq!(outcome.conflicts.len(), 1);
         assert_eq!(outcome.conflicts[0].mods, vec![first, second]);
+    }
+
+    #[test]
+    fn rejects_unbounded_operation_counts_before_flattening() {
+        let mod_id = ModId::new("large.mod").expect("valid ID");
+        let operation = replacement(&mod_id, "asset.bin", 1);
+        let result = PatchPlanner::plan(
+            InstallationId::new(),
+            vec![ModIntent {
+                mod_id,
+                priority: 0,
+                operations: vec![operation; MAX_PLAN_OPERATIONS + 1],
+            }],
+        );
+
+        assert!(matches!(
+            result,
+            Err(PlannerError::TooManyOperations { .. })
+        ));
     }
 
     #[test]

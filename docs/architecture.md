@@ -5,9 +5,10 @@
 1. `domain`: game-independent identifiers, virtual paths, manifests, dependency constraints, conflicts, and patch plans.
 2. `mod-package`: safe streaming access to declarative mod packages.
 3. `planner`: deterministic composition of enabled mods into game-independent operations.
-4. `game-adapter`: detection, version evidence, asset lookup, container building, and output validation for one format family.
-5. `transaction`: staging, disk-space checks, durable journal, commit, recovery, and rollback.
-6. `application`: CLI and Tauri desktop orchestration.
+4. `profile-planner`: reusable orchestration that resolves profiles, reopens and verifies selected packages, and supplies intents to the planner.
+5. `game-adapter`: detection, version evidence, asset lookup, container building, and output validation for one format family.
+6. `transaction`: staging, disk-space checks, durable journal, commit, recovery, and rollback.
+7. `application`: CLI and Tauri desktop orchestration.
 
 Dependencies point inward. The domain and planner do not depend on a game adapter, desktop framework, store, operating system, or server.
 
@@ -25,6 +26,7 @@ crates/
   formats-pe/
   mod-package/
   planner/
+  profile-planner/
   product-catalog/
   store-epic/
   store-steam/

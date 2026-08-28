@@ -107,3 +107,34 @@ export interface ResolutionReport {
   }[];
   issues: ResolutionIssue[];
 }
+
+export interface PlanTargetPreview {
+  kind: "path" | "opaque";
+  value: string;
+}
+
+export interface PatchOperationPreview {
+  order: number;
+  sourceMod: string;
+  action: "replace" | "add" | "remove";
+  target: PlanTargetPreview;
+  contentPath: string | null;
+  size: number | null;
+}
+
+export interface PatchConflictPreview {
+  target: PlanTargetPreview;
+  mods: string[];
+}
+
+export interface PatchPlanPreview {
+  operationCount: number;
+  requiredStagingBytes: number;
+  verifiedPackages: number;
+  conflictCount: number;
+  installationBound: boolean;
+  operationsTruncated: boolean;
+  conflictsTruncated: boolean;
+  operations: PatchOperationPreview[];
+  conflicts: PatchConflictPreview[];
+}

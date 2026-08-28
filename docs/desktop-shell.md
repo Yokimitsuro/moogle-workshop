@@ -29,8 +29,10 @@ action until a compatible game adapter exists.
 Imported packages persist atomically in the app-owned local library. The UI can
 create and activate profiles for each of the three products, assign compatible
 package variants, enable or disable selections, edit their precedence, and show
-the deterministic dependency-resolution report. Patch-plan generation and game
-installation remain separate milestones.
+the deterministic dependency-resolution report. It can explicitly verify all
+enabled package payloads and display a bounded logical PatchPlan preview. The
+preview is not yet bound to a validated installation; game installation remains
+a separate milestone.
 
 All app-owned controls support spatial keyboard and standard gamepad navigation.
 See [controller navigation](controller-navigation.md) for the input mapping,

@@ -17,8 +17,9 @@ The reusable `khmm-library` crate models:
 
 The state has bounded collection and text sizes, rejects dangling references,
 and can be validated after deserialization. Package paths must be absolute local
-`.khmod` paths. A later persistence layer will store this model atomically; the
-model itself performs no filesystem writes.
+`.khmod` paths. The separate `khmm-library-store` crate loads at most 16 MiB
+of JSON and atomically replaces valid state from a temporary file in the same
+directory. The model itself performs no filesystem writes.
 
 Priorities are ordered from lowest to highest precedence, matching patch-plan
 ordering. Equal priorities are resolved deterministically by package identity

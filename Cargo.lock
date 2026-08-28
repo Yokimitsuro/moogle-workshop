@@ -1947,6 +1947,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "khmm-profile-resolver"
+version = "0.1.0"
+dependencies = [
+ "khmm-domain",
+ "khmm-library",
+ "semver",
+ "serde",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "khmm-store-epic"
 version = "0.1.0"
 dependencies = [

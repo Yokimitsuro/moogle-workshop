@@ -11,6 +11,7 @@ members = [
     "crates/mod-package",
     "crates/planner",
     "crates/product-catalog",
+    "crates/profile-resolver",
     "crates/store-epic",
     "crates/store-steam",
     "crates/transaction",

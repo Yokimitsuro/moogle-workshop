@@ -3,6 +3,7 @@ members = [
     "apps/cli",
     "crates/adapter-api",
     "crates/domain",
+    "crates/formats-pe",
     "crates/mod-package",
     "crates/planner",
     "crates/product-catalog",

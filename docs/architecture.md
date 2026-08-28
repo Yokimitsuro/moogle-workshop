@@ -22,6 +22,7 @@ Adapters may share container-family crates. Store and operating-system discovery
 ```text
 crates/
   domain/
+  formats-pe/
   mod-package/
   planner/
   product-catalog/

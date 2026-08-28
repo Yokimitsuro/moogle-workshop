@@ -388,6 +388,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "khmm-formats-pe"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "khmm-mod-package"
 version = "0.1.0"
 dependencies = [

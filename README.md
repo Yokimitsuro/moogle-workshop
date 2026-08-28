@@ -24,5 +24,6 @@ cargo test --workspace --all-features
 cargo run -p khmm -- status
 cargo run -p khmm -- inspect path/to/mod.khmod
 cargo run -p khmm -- verify path/to/mod.khmod
-cargo run -p khmm -- discover-steam --root path/to/Steam
+cargo run -p khmm -- discover-steam
+cargo run -p khmm -- discover-steam --root path/to/additional/Steam/library
 ```

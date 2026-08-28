@@ -7,10 +7,14 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+dirs.workspace = true
 keyvalues-serde.workspace = true
 khmm-domain = { path = "../domain" }
 serde.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
 
 [dev-dependencies]
 tempfile = "3"

@@ -57,6 +57,8 @@ pub struct SteamProductInstallation {
 /// Complete read-only result. One malformed library does not hide valid siblings.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SteamDiscoveryReport {
+    /// Steam library metadata directories that were actually inspected.
+    pub searched_steamapps: Vec<PathBuf>,
     /// Products positively identified from known Steam application manifests.
     pub installations: Vec<SteamProductInstallation>,
     /// Non-fatal metadata or limit failures.
@@ -130,10 +132,11 @@ pub fn discover_steam(
     }
 
     let mut seen_libraries = BTreeSet::new();
-    let mut seen_installations = BTreeSet::new();
+    let mut seen_installations = BTreeMap::new();
     while let Some(candidate) = pending.pop_front() {
-        let steamapps = canonical_or_original(candidate);
-        if !seen_libraries.insert(steamapps.clone()) {
+        let steamapps = candidate;
+        let library_key = canonical_or_original(steamapps.clone());
+        if !seen_libraries.insert(library_key) {
             continue;
         }
         if seen_libraries.len() > limits.max_libraries {
@@ -146,6 +149,7 @@ pub fn discover_steam(
             });
             break;
         }
+        report.searched_steamapps.push(steamapps.clone());
 
         enqueue_linked_libraries(&steamapps, limits, &mut pending, &mut report.warnings);
         inspect_known_products(
@@ -163,6 +167,7 @@ pub fn discover_steam(
             .cmp(right.product.app_id)
             .then_with(|| left.root.cmp(&right.root))
     });
+    report.searched_steamapps.sort();
     report.warnings.sort_by(|left, right| {
         left.path
             .cmp(&right.path)
@@ -222,7 +227,7 @@ fn inspect_known_products(
     host: &HostPlatform,
     steamapps: &Path,
     limits: &DiscoveryLimits,
-    seen: &mut BTreeSet<(&'static str, PathBuf)>,
+    seen: &mut BTreeMap<&'static str, PathBuf>,
     report: &mut SteamDiscoveryReport,
 ) {
     for product in KH_STEAM_PRODUCTS {
@@ -238,11 +243,18 @@ fn inspect_known_products(
             limits.max_app_manifest_bytes,
         ) {
             Ok(installation) => {
-                let key = (
-                    product.app_id,
-                    canonical_or_original(installation.root.clone()),
-                );
-                if seen.insert(key) {
+                let root_key = canonical_or_original(installation.root.clone());
+                if let Some(previous) = seen.get(product.app_id) {
+                    report.warnings.push(DiscoveryWarning {
+                        path: installation.root,
+                        message: format!(
+                            "duplicate Steam installation for app {}; using {}",
+                            product.app_id,
+                            previous.display()
+                        ),
+                    });
+                } else {
+                    seen.insert(product.app_id, root_key);
                     report.installations.push(installation);
                 }
             }
@@ -289,8 +301,6 @@ fn inspect_product(
     if !install_root.is_dir() {
         return Err(MetadataError::MissingInstallDirectory);
     }
-    let install_root = canonical_or_original(install_root);
-
     let mut evidence = vec![
         DetectionEvidence {
             kind: "steam.app-id".to_owned(),

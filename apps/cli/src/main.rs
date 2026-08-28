@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use khmm_domain::HostPlatform;
 use khmm_mod_package::{ModPackage, PackageLimits};
-use khmm_store_steam::{DiscoveryLimits, discover_steam};
+use khmm_store_steam::{DiscoveryLimits, KH_STEAM_PRODUCTS, discover_steam_auto};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -25,10 +25,10 @@ enum Command {
         /// Local .khmod package.
         package: PathBuf,
     },
-    /// Discovers known KH products below explicitly supplied Steam roots.
+    /// Auto-discovers the three KH installations from Steam metadata.
     DiscoverSteam {
-        /// Steam root, library root, or steamapps directory. May be repeated.
-        #[arg(long = "root", required = true)]
+        /// Additional Steam root, library root, or steamapps directory. May be repeated.
+        #[arg(long = "root")]
         roots: Vec<PathBuf>,
     },
 }
@@ -74,19 +74,29 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Command::DiscoverSteam { roots } => {
-            let report = discover_steam(current_host(), &roots, &DiscoveryLimits::default());
+            let report = discover_steam_auto(current_host(), &roots, &DiscoveryLimits::default());
             if report.installations.is_empty() {
                 println!("No known Kingdom Hearts Steam products found");
+                if report.searched_steamapps.is_empty() {
+                    println!("No Steam library metadata found; use --root to add a location");
+                }
             }
-            for installation in &report.installations {
-                println!(
-                    "{} [{}] build {}",
-                    installation.product.display_name,
-                    installation.product.app_id,
-                    installation.build_id
-                );
-                println!("  Root: {}", installation.root.display());
-                println!("  Games: {}", installation.product.games.join(", "));
+            println!("Installations: {}/3", report.installations.len());
+            for product in KH_STEAM_PRODUCTS {
+                if let Some(installation) = report
+                    .installations
+                    .iter()
+                    .find(|installation| installation.product.app_id == product.app_id)
+                {
+                    println!(
+                        "[installed] {} [{}] build {}",
+                        product.display_name, product.app_id, installation.build_id
+                    );
+                    println!("  Root: {}", installation.root.display());
+                    println!("  Games: {}", product.games.join(", "));
+                } else {
+                    println!("[not found] {} [{}]", product.display_name, product.app_id);
+                }
             }
             for warning in &report.warnings {
                 eprintln!("warning: {}: {}", warning.path.display(), warning.message);

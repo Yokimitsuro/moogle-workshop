@@ -25,8 +25,19 @@ Cinematic-only collection entries are not advertised as playable game IDs.
 
 ## Trust boundary
 
-The discovery API accepts explicit Steam roots, library roots, or `steamapps`
-directories. It may follow additional existing libraries declared by a bounded
+The discovery API first checks conventional current-user Steam locations:
+
+- the registered Steam client path and `Program Files` defaults on Windows;
+- `~/.local/share/Steam`, `~/.steam/steam`, and the Steam Flatpak data path on
+  Linux;
+- `~/Library/Application Support/Steam` on macOS.
+
+These defaults are documented by Steam Support for the
+[Windows library](https://help.steampowered.com/en/faqs/view/4578-18A7-C819-8620)
+and [current-user data locations on Windows, Linux, and macOS](https://help.steampowered.com/en/faqs/view/68D2-35AB-09A9-7678).
+
+It also accepts explicit Steam roots, library roots, or `steamapps` directories
+as fallbacks. It may follow additional existing libraries declared by a bounded
 `libraryfolders.vdf`, but it does not recursively scan arbitrary disks.
 
 For each known app it reads only:
@@ -51,6 +62,14 @@ it does not prove that any one game adapter understands the installed files.
 An adapter must still positively identify its game, language/region where
 relevant, executable architecture, container layout, and build fingerprint.
 Until then, installation writes remain disabled.
+
+The CLI exposes the same behavior through `khmm discover-steam`. `--root` may
+be repeated for portable installs or locations that the Steam client registry
+and conventional paths do not reveal.
+
+Results are presented as exactly three product slots: 1.5+2.5, 2.8, and KH3.
+Each slot is either installed or not found. The individual playable games listed
+inside a collection do not become separate installations.
 
 ## Pending stores
 

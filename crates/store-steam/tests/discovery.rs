@@ -149,3 +149,32 @@ fn enforces_manifest_size_before_parsing() {
     assert_eq!(report.warnings.len(), 1);
     assert!(report.warnings[0].message.contains("maximum is 4"));
 }
+
+#[test]
+fn keeps_one_slot_when_stale_libraries_contain_the_same_product() {
+    let directory = TempDir::new().expect("create temp directory");
+    let primary = directory.path().join("primary");
+    let secondary = directory.path().join("secondary");
+    for library in [&primary, &secondary] {
+        let steamapps = library.join("steamapps");
+        fs::create_dir_all(steamapps.join("common").join("KH3"))
+            .expect("create duplicate product root");
+        write_app_manifest(&steamapps, "2552450", "2552450", "KH3", "777");
+    }
+    write_library_folders(&primary.join("steamapps"), &[primary.clone(), secondary]);
+
+    let report = discover_steam(
+        HostPlatform::Windows,
+        &[primary],
+        &DiscoveryLimits::default(),
+    );
+
+    assert_eq!(report.installations.len(), 1);
+    assert_eq!(report.installations[0].product.app_id, "2552450");
+    assert_eq!(report.warnings.len(), 1);
+    assert!(
+        report.warnings[0]
+            .message
+            .contains("duplicate Steam installation")
+    );
+}

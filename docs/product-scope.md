@@ -10,6 +10,10 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 
 - Detect supported installations and identify their edition and build.
 - Import local declarative mod packages.
+- Optionally browse the public OpenKH repository feed with explicit external
+  attribution and risk disclosure.
+- Accept external HTTPS source references for `.khmod`, OpenKH-compatible
+  repositories, and KHPCPatchManager files through format-specific safety gates.
 - Inspect metadata without extracting the complete mod or game.
 - Enable, disable, order, and group mods into profiles.
 - Resolve compatible dependencies and report conflicts before writing.
@@ -21,7 +25,8 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 
 ## Deferred capabilities
 
-- Public catalog, server, accounts, uploads, reviews, and social functionality.
+- A Moogle Workshop-hosted catalog, server, accounts, uploads, reviews, and
+  social functionality. The optional read-only OpenKH feed is in scope.
 - Arbitrary executable plugins or scripts.
 - Visual asset editors, converters, or a general-purpose game data explorer.
 - Full-game extraction, which will exist only as an optional creator workflow.

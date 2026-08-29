@@ -10,7 +10,6 @@ import {
   Gamepad2,
   Globe2,
   HardDrive,
-  Link2,
   Layers3,
   LibraryBig,
   ListTree,
@@ -36,6 +35,7 @@ import {
   chooseModPackage,
   createModProfile,
   discoverInstallations,
+  downloadExternalSource,
   importModPackage,
   loadModLibrary,
   loadProfileState,
@@ -48,6 +48,7 @@ import {
 } from "./api";
 import type {
   DiscoveryResponse,
+  ExternalDownloadResponse,
   InstallationCandidate,
   ModSummary,
   PatchOperationPreview,
@@ -68,10 +69,7 @@ import {
 } from "./updates";
 import {
   classifyExternalUrl,
-  loadOpenKhCatalog,
-  type ExternalCatalogMod,
   type ExternalSourceReview,
-  type OpenKhGameCode,
 } from "./externalSources";
 
 const gameLabels: Record<string, string> = {
@@ -84,14 +82,6 @@ const gameLabels: Record<string, string> = {
   "kh3-remind": "KINGDOM HEARTS III + Re Mind",
 };
 
-const catalogGameLabels: Record<OpenKhGameCode, string> = {
-  kh1: "KH1",
-  kh2: "KH2",
-  bbs: "BBS",
-  recom: "Re:CoM",
-  ddd: "DDD",
-};
-
 const emptyProfileState: ProfileState = {
   activeProfile: null,
   profiles: [],
@@ -102,16 +92,14 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [catalog, setCatalog] = useState<ExternalCatalogMod[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [catalogQuery, setCatalogQuery] = useState("");
-  const [catalogGame, setCatalogGame] = useState<OpenKhGameCode | "all">("all");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceReview, setSourceReview] =
     useState<ExternalSourceReview | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [riskAccepted, setRiskAccepted] = useState(false);
+  const [sourceDownloading, setSourceDownloading] = useState(false);
+  const [sourceDownload, setSourceDownload] =
+    useState<ExternalDownloadResponse | null>(null);
   const [mods, setMods] = useState<ModSummary[]>([]);
   const [profileState, setProfileState] =
     useState<ProfileState>(emptyProfileState);
@@ -166,27 +154,6 @@ function App() {
       );
   }, [refresh]);
 
-  const refreshCatalog = useCallback(async () => {
-    setCatalogLoading(true);
-    setCatalogError(null);
-    try {
-      setCatalog(await loadOpenKhCatalog());
-    } catch (reason) {
-      setCatalogError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (
-      import.meta.env.DEV &&
-      new URLSearchParams(window.location.search).has("preview-catalog")
-    ) {
-      void refreshCatalog();
-    }
-  }, [refreshCatalog]);
-
   useEffect(() => {
     if (
       import.meta.env.DEV &&
@@ -212,6 +179,29 @@ function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !import.meta.env.DEV ||
+      new URLSearchParams(window.location.search).get("preview-source") !== "pak"
+    ) {
+      return;
+    }
+    const previewUrl = "https://mods.example/kh3-community-mod.pak";
+    setSourceUrl(previewUrl);
+    setSourceReview(classifyExternalUrl(previewUrl));
+    setRiskAccepted(true);
+    setSourceDownload({
+      kind: "kh3-pak",
+      state: "quarantined",
+      path: "C:\\Moogle Workshop\\quarantine\\a84f…9c21.pak",
+      sha256: "a84f5c019ac95d1b1f72cfe428af47ab7bcb9d7ec876b1de74c22f0e9c219c21",
+      size: 48_318_464,
+      reused: false,
+      verified: false,
+      importedMod: null,
+    });
   }, []);
 
   async function installAvailableUpdate() {
@@ -279,24 +269,11 @@ function App() {
     [data],
   );
 
-  const visibleCatalog = useMemo(() => {
-    const query = catalogQuery.trim().toLocaleLowerCase();
-    return catalog
-      .filter((mod) => catalogGame === "all" || mod.games.includes(catalogGame))
-      .filter(
-        (mod) =>
-          !query ||
-          mod.name.toLocaleLowerCase().includes(query) ||
-          mod.author.toLocaleLowerCase().includes(query) ||
-          mod.repo.toLocaleLowerCase().includes(query),
-      )
-      .slice(0, 18);
-  }, [catalog, catalogGame, catalogQuery]);
-
   function reviewExternalSource(url = sourceUrl) {
     setSourceError(null);
     setSourceReview(null);
     setRiskAccepted(false);
+    setSourceDownload(null);
     try {
       const review = classifyExternalUrl(url);
       setSourceUrl(review.normalizedUrl);
@@ -307,6 +284,34 @@ function App() {
       });
     } catch (reason) {
       setSourceError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
+  async function downloadReviewedSource() {
+    if (!sourceReview || sourceReview.kind === "git-repository") return;
+    setSourceDownloading(true);
+    setSourceError(null);
+    setSourceDownload(null);
+    try {
+      const downloaded = await downloadExternalSource(
+        sourceReview.normalizedUrl,
+        riskAccepted,
+      );
+      setSourceDownload(downloaded);
+      const imported = downloaded.importedMod;
+      if (imported) {
+        setMods((current) => [
+          ...current.filter(
+            (item) =>
+              item.id !== imported.id || item.version !== imported.version,
+          ),
+          imported,
+        ]);
+      }
+    } catch (reason) {
+      setSourceError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSourceDownloading(false);
     }
   }
 
@@ -456,8 +461,8 @@ function App() {
             }
           >
             <Globe2 size={18} />
-            Explorar
-            <span className="nav-count">{catalog.length || "—"}</span>
+            Añadir por URL
+            <span className="nav-count">+</span>
           </button>
           <button
             className="nav-item"
@@ -593,23 +598,15 @@ function App() {
               <div>
                 <div className="eyebrow">
                   <Globe2 size={15} />
-                  Catálogo comunitario externo
+                  Fuente comunitaria externa
                 </div>
-                <h2>Explorar mods de OpenKH</h2>
+                <h2>Añadir un mod mediante URL</h2>
                 <p>
-                  Mostramos el índice público original. Los archivos siguen
-                  alojados por sus autores.
+                  Pega cualquier repositorio Git HTTPS o un enlace directo a un formato
+                  reconocido. No existe ningún catálogo remoto integrado.
                 </p>
               </div>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => void refreshCatalog()}
-                disabled={catalogLoading}
-              >
-                <RefreshCw className={catalogLoading ? "spinning" : ""} size={16} />
-                Actualizar catálogo
-              </button>
+              <span className="origin-badge">Entrada manual</span>
             </div>
 
             <div className="external-warning" role="note">
@@ -622,138 +619,16 @@ function App() {
                   bajo tu responsabilidad.
                 </span>
               </div>
-              <span className="origin-badge">OpenKH · externo</span>
+              <span className="origin-badge">Externo</span>
             </div>
-
-            <div className="catalog-toolbar">
-              <label className="catalog-search">
-                <Search size={16} />
-                <span className="sr-only">Buscar en el catálogo OpenKH</span>
-                <input
-                  value={catalogQuery}
-                  onChange={(event) => setCatalogQuery(event.target.value)}
-                  placeholder="Buscar por mod, autor o repositorio"
-                />
-              </label>
-              <div className="game-filters" aria-label="Filtrar catálogo por juego">
-                <button
-                  type="button"
-                  className={catalogGame === "all" ? "selected" : ""}
-                  onClick={() => setCatalogGame("all")}
-                >
-                  Todos
-                </button>
-                {(Object.keys(catalogGameLabels) as OpenKhGameCode[]).map(
-                  (game) => (
-                    <button
-                      type="button"
-                      key={game}
-                      className={catalogGame === game ? "selected" : ""}
-                      onClick={() => setCatalogGame(game)}
-                    >
-                      {catalogGameLabels[game]}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
-
-            {catalogError ? (
-              <div className="catalog-state error-banner" role="alert">
-                <CircleAlert size={19} />
-                <span>
-                  {catalogError}. Tus mods locales siguen disponibles sin red.
-                </span>
-                <button type="button" onClick={() => void refreshCatalog()}>
-                  Reintentar
-                </button>
-              </div>
-            ) : catalogLoading ? (
-              <div className="catalog-state">
-                <RefreshCw className="spinning" size={19} />
-                Cargando el índice público de OpenKH…
-              </div>
-            ) : !catalog.length ? (
-              <div className="catalog-state catalog-opt-in">
-                <Globe2 size={19} />
-                <span>
-                  Moogle Workshop no se conecta hasta que tú decidas cargar el
-                  catálogo.
-                </span>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => void refreshCatalog()}
-                >
-                  Cargar catálogo de OpenKH
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="catalog-summary">
-                  <span>
-                    {visibleCatalog.length} visibles de {catalog.length} repositorios
-                  </span>
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() =>
-                      document.getElementById("source-review")?.scrollIntoView({
-                        behavior: "smooth",
-                      })
-                    }
-                  >
-                    <Link2 size={14} />
-                    Añadir mediante URL
-                  </button>
-                </div>
-                <div className="catalog-grid">
-                  {visibleCatalog.map((mod) => (
-                    <article className="catalog-card" key={mod.repo}>
-                      <div className="catalog-card-top">
-                        <span className="origin-badge">OpenKH</span>
-                        <span>externo</span>
-                      </div>
-                      <div>
-                        <h3>{mod.name}</h3>
-                        <p>
-                          por <strong>{mod.author}</strong>
-                        </p>
-                      </div>
-                      <div className="catalog-games">
-                        {mod.games.map((game) => (
-                          <span key={game}>{catalogGameLabels[game]}</span>
-                        ))}
-                      </div>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => {
-                          setSourceUrl(mod.sourceUrl);
-                          reviewExternalSource(mod.sourceUrl);
-                        }}
-                      >
-                        Revisar compatibilidad
-                        <ChevronRight size={15} />
-                      </button>
-                    </article>
-                  ))}
-                </div>
-                {!visibleCatalog.length && (
-                  <div className="catalog-empty-result">
-                    No hay repositorios que coincidan con esta búsqueda.
-                  </div>
-                )}
-              </>
-            )}
 
             <div className="source-review" id="source-review">
               <div className="source-review-copy">
-                <span className="source-step">Instalar mediante URL</span>
+                <span className="source-step">Añadir mediante URL</span>
                 <strong>Analiza primero el origen y el formato</strong>
                 <p>
-                  Admite HTTPS, owner/repositorio, .khmod y los cinco formatos
-                  de KHPCPatchManager.
+                  Admite HTTPS, owner/repositorio, .khmod, .pak de KH3 y los
+                  cinco formatos de KHPCPatchManager.
                 </p>
               </div>
               <div className="source-input-row">
@@ -765,6 +640,7 @@ function App() {
                       setSourceUrl(event.target.value);
                       setSourceReview(null);
                       setRiskAccepted(false);
+                      setSourceDownload(null);
                     }}
                     placeholder="https://… o Autor/Repositorio"
                   />
@@ -796,7 +672,7 @@ function App() {
                     {sourceReview.readiness === "ready"
                       ? "Formato reconocido"
                       : sourceReview.readiness === "translator-required"
-                        ? "Necesita traductor OpenKH"
+                        ? "Necesita traductor de repositorio"
                         : "Necesita adaptador de juego"}
                   </span>
                   <label className="risk-check">
@@ -805,14 +681,59 @@ function App() {
                       checked={riskAccepted}
                       onChange={(event) => setRiskAccepted(event.target.checked)}
                     />
-                    Entiendo que es contenido externo no verificado y que se
-                    instalará bajo mi responsabilidad.
+                    Entiendo que es contenido externo no verificado y que lo
+                    añado bajo mi responsabilidad.
                   </label>
                   <p className="compatibility-gate">
-                    {riskAccepted
-                      ? "Consentimiento registrado para esta revisión. La descarga se habilitará cuando el traductor y el adaptador puedan generar un plan transaccional verificable."
-                      : "Debes aceptar el aviso antes de cualquier descarga futura."}
+                    {sourceReview.kind === "git-repository"
+                      ? "Este repositorio necesita un traductor declarativo antes de poder descargar e importar sus archivos."
+                      : riskAccepted
+                        ? sourceReview.kind === "khmod"
+                          ? "Listo para descargar, verificar íntegramente e importar a tu biblioteca."
+                          : "Listo para descargar a cuarentena. No se escribirá nada en la instalación del juego."
+                        : "Debes aceptar el aviso antes de descargar el archivo."}
                   </p>
+                  {sourceReview.kind !== "git-repository" && (
+                    <div className="source-actions">
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={!riskAccepted || sourceDownloading}
+                        onClick={() => void downloadReviewedSource()}
+                      >
+                        {sourceDownloading ? (
+                          <RefreshCw className="spinning" size={16} />
+                        ) : (
+                          <DownloadCloud size={16} />
+                        )}
+                        {sourceReview.kind === "khmod"
+                          ? "Descargar y verificar"
+                          : "Descargar a cuarentena"}
+                      </button>
+                      <small>
+                        HTTPS directo · sin redirecciones · límite por formato
+                      </small>
+                    </div>
+                  )}
+                  {sourceDownload && (
+                    <div className="quarantine-result" role="status">
+                      <ShieldCheck size={18} />
+                      <div>
+                        <strong>
+                          {sourceDownload.state === "imported"
+                            ? "Paquete verificado e importado"
+                            : "Archivo guardado en cuarentena"}
+                        </strong>
+                        <span>
+                          {formatBytes(sourceDownload.size)} · SHA-256 {sourceDownload.sha256.slice(0, 12)}…
+                        </span>
+                        <small>{sourceDownload.path}</small>
+                      </div>
+                      <span className="quarantine-state">
+                        {sourceDownload.verified ? "Verificado" : "No instalado"}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

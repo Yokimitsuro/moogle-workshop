@@ -47,6 +47,24 @@ export interface ModSummary {
   variants: ModVariantSummary[];
 }
 
+export interface ExternalDownloadResponse {
+  kind:
+    | "khmod"
+    | "kh3-pak"
+    | "kh1pcpatch"
+    | "kh2pcpatch"
+    | "compcpatch"
+    | "bbspcpatch"
+    | "dddpcpatch";
+  state: "imported" | "quarantined";
+  path: string;
+  sha256: string;
+  size: number;
+  reused: boolean;
+  verified: boolean;
+  importedMod: ModSummary | null;
+}
+
 export interface ProfileModSummary {
   id: string;
   version: string;

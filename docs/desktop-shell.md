@@ -16,16 +16,15 @@ directory, and display it across sessions.
   entries.
 - Non-core Tauri capabilities are limited to the native directory picker,
   signed updater operations, and application restart after an update.
-- A restrictive production CSP allows local application assets, Tauri IPC, and
-  the single public OpenKH feed host for an explicit Browse request.
+- A restrictive production CSP allows only local application assets and Tauri
+  IPC. Direct external downloads remain in the validated Rust boundary.
 - The development CSP additionally allows only the local Vite origin and HMR
   socket.
 - Prototype freezing is enabled.
-- No mod installation, game write, shell execution, telemetry, or general
-  network permission exists in this milestone. Browse is opt-in and reads only
-  bounded metadata from the OpenKH feed; local workflows never depend on it.
-  The updater can reach only its build-configured HTTPS endpoint and accepts
-  signed artifacts only.
+- No game write, shell execution, telemetry, or general UI network permission
+  exists in this milestone. User-entered direct files may be downloaded only
+  into the app-owned Rust quarantine. The updater can reach only its
+  build-configured HTTPS endpoint and accepts signed artifacts only.
 
 The UI may label a product detected, validated, or needing review. Validation is
 still only collection-level evidence and does not enable the “Gestionar mods”
@@ -39,11 +38,11 @@ enabled package payloads and display a bounded logical PatchPlan preview. The
 preview is not yet bound to a validated installation; game installation remains
 a separate milestone.
 
-Browse validates and deduplicates the public OpenKH repository list and labels
-every result as external and unverified. URL intake can classify native
-`.khmod`, GitHub repositories, and KHPCPatchManager formats, but external
-downloads remain disabled until Rust-owned quarantine and format translators
-are complete. See [external mod sources](external-mod-sources.md).
+URL intake accepts arbitrary HTTPS Git repositories and classifies native
+`.khmod`, KH3 `.pak`, and KHPCPatchManager formats. Direct files can enter the
+bounded Rust-owned quarantine; only fully verified `.khmod` packages are
+promoted to the library. Repository translation and every game write remain
+disabled. See [external mod sources](external-mod-sources.md).
 
 All app-owned controls support spatial keyboard and standard gamepad navigation.
 See [controller navigation](controller-navigation.md) for the input mapping,

@@ -22,9 +22,11 @@ moogle-mod-package = { path = "../../../crates/mod-package" }
 moogle-product-catalog = { path = "../../../crates/product-catalog" }
 moogle-profile-planner = { path = "../../../crates/profile-planner" }
 moogle-profile-resolver = { path = "../../../crates/profile-resolver" }
+moogle-source-download = { path = "../../../crates/source-download" }
 moogle-store-epic = { path = "../../../crates/store-epic" }
 moogle-store-steam = { path = "../../../crates/store-steam" }
 serde.workspace = true
+serde_json.workspace = true
 semver.workspace = true
 tauri = { version = "=2.11.5", features = [] }
 tauri-plugin-dialog = "=2.7.2"

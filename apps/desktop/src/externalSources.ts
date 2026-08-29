@@ -1,22 +1,7 @@
-export const OPENKH_FEED_URL =
-  "https://raw.githubusercontent.com/OpenKH/mods-manager-feed/main/downloadable-mods.json";
-
-const MAX_FEED_BYTES = 2 * 1024 * 1024;
-const MAX_FEED_ENTRIES = 2_000;
-
-export type OpenKhGameCode = "kh1" | "kh2" | "bbs" | "recom" | "ddd";
-
-export interface ExternalCatalogMod {
-  repo: string;
-  name: string;
-  author: string;
-  sourceUrl: string;
-  games: OpenKhGameCode[];
-}
-
 export type ExternalSourceKind =
-  | "github-repository"
+  | "git-repository"
   | "khmod"
+  | "kh3-pak"
   | "kh1pcpatch"
   | "kh2pcpatch"
   | "compcpatch"
@@ -30,16 +15,6 @@ export interface ExternalSourceReview {
   readiness: "ready" | "translator-required" | "adapter-required";
 }
 
-const feedGameAliases: Record<string, OpenKhGameCode | undefined> = {
-  kh1: "kh1",
-  kh2: "kh2",
-  bbs: "bbs",
-  recom: "recom",
-  com: "recom",
-  ddd: "ddd",
-  kh3d: "ddd",
-};
-
 const sourceExtensions: Record<
   string,
   {
@@ -52,6 +27,11 @@ const sourceExtensions: Record<
     kind: "khmod",
     label: "Paquete nativo de Moogle Workshop",
     readiness: "ready",
+  },
+  ".pak": {
+    kind: "kh3-pak",
+    label: "KINGDOM HEARTS III · Unreal Engine PAK",
+    readiness: "adapter-required",
   },
   ".kh1pcpatch": {
     kind: "kh1pcpatch",
@@ -79,77 +59,6 @@ const sourceExtensions: Record<
     readiness: "adapter-required",
   },
 };
-
-export async function loadOpenKhCatalog(
-  signal?: AbortSignal,
-): Promise<ExternalCatalogMod[]> {
-  const response = await fetch(OPENKH_FEED_URL, {
-    headers: { Accept: "application/json" },
-    signal,
-  });
-  if (!response.ok) {
-    throw new Error(`El catálogo OpenKH respondió con HTTP ${response.status}`);
-  }
-
-  const contentLength = Number(response.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_FEED_BYTES) {
-    throw new Error("El catálogo OpenKH supera el límite de seguridad");
-  }
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_FEED_BYTES) {
-    throw new Error("El catálogo OpenKH supera el límite de seguridad");
-  }
-
-  let input: unknown;
-  try {
-    input = JSON.parse(text);
-  } catch {
-    throw new Error("El catálogo OpenKH no contiene JSON válido");
-  }
-  return parseOpenKhFeed(input);
-}
-
-export function parseOpenKhFeed(input: unknown): ExternalCatalogMod[] {
-  if (!isRecord(input) || !isRecord(input.mods)) {
-    throw new Error("El catálogo OpenKH no tiene la estructura esperada");
-  }
-
-  const byRepo = new Map<string, ExternalCatalogMod>();
-  let entryCount = 0;
-  for (const [feedGame, entries] of Object.entries(input.mods)) {
-    const game = feedGameAliases[feedGame.toLowerCase()];
-    if (!game || !Array.isArray(entries)) continue;
-
-    for (const entry of entries) {
-      entryCount += 1;
-      if (entryCount > MAX_FEED_ENTRIES) {
-        throw new Error("El catálogo OpenKH contiene demasiadas entradas");
-      }
-      if (!isRecord(entry) || typeof entry.repo !== "string") continue;
-      const repo = normalizeGitHubRepo(entry.repo);
-      if (!repo) continue;
-
-      const key = repo.toLowerCase();
-      const existing = byRepo.get(key);
-      if (existing) {
-        if (!existing.games.includes(game)) existing.games.push(game);
-        continue;
-      }
-      const [author, name] = repo.split("/");
-      byRepo.set(key, {
-        repo,
-        name,
-        author,
-        sourceUrl: `https://github.com/${repo}`,
-        games: [game],
-      });
-    }
-  }
-
-  return [...byRepo.values()].sort((left, right) =>
-    left.name.localeCompare(right.name, undefined, { sensitivity: "base" }),
-  );
-}
 
 export function classifyExternalUrl(input: string): ExternalSourceReview {
   const trimmed = input.trim();
@@ -179,8 +88,8 @@ export function classifyExternalUrl(input: string): ExternalSourceReview {
       if (repo) {
         return {
           normalizedUrl: `https://github.com/${repo}`,
-          kind: "github-repository",
-          label: "Repositorio compatible con OpenKH",
+          kind: "git-repository",
+          label: "Repositorio Git externo",
           readiness: "translator-required",
         };
       }
@@ -192,9 +101,19 @@ export function classifyExternalUrl(input: string): ExternalSourceReview {
     lowerPath.endsWith(item),
   );
   if (!extension) {
-    throw new Error(
-      "La URL debe apuntar a un .khmod, un repositorio GitHub o un archivo *pcpatch compatible",
-    );
+    const finalSegment = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
+    if (
+      finalSegment &&
+      (!finalSegment.includes(".") || finalSegment.toLowerCase().endsWith(".git"))
+    ) {
+      return {
+        normalizedUrl: url.toString(),
+        kind: "git-repository",
+        label: "Repositorio Git externo",
+        readiness: "translator-required",
+      };
+    }
+    throw new Error("La URL debe apuntar a un repositorio Git o archivo compatible");
   }
   const source = sourceExtensions[extension];
   return {
@@ -227,8 +146,4 @@ function isLocalHost(hostname: string): boolean {
     /^169\.254\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host)
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

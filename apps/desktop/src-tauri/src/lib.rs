@@ -8,6 +8,7 @@ use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_product_catalog::{KH_PRODUCTS, product_by_id};
 use moogle_profile_planner::{package_record, prepare_profile_plan};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
+use moogle_source_download::{SourceKind, download_to_quarantine};
 use moogle_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use moogle_store_steam::{
     DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto,
@@ -78,6 +79,19 @@ struct ModVariantSummary {
     games: Vec<String>,
     editions: Vec<String>,
     operation_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExternalDownloadResponse {
+    kind: String,
+    state: String,
+    path: String,
+    sha256: String,
+    size: u64,
+    reused: bool,
+    verified: bool,
+    imported_mod: Option<ModSummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -203,6 +217,53 @@ fn import_mod_package(app: tauri::AppHandle, path: String) -> Result<ModSummary,
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(summary)
+}
+
+#[tauri::command]
+async fn download_external_source(
+    app: tauri::AppHandle,
+    url: String,
+    risk_accepted: bool,
+) -> Result<ExternalDownloadResponse, String> {
+    if !risk_accepted {
+        return Err("Debes aceptar el aviso de contenido externo".to_owned());
+    }
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let downloaded = download_to_quarantine(&url, &data_dir.join("quarantine"))
+            .map_err(|error| error.to_string())?;
+        let mut imported_mod = None;
+        let verified = downloaded.kind == SourceKind::Khmod;
+        if verified {
+            let (_, package) = open_local_package(display_path(&downloaded.path))?;
+            package.verify_all().map_err(|error| error.to_string())?;
+            let record = package_record(&package);
+            let summary = mod_summary_from_record(&record);
+            let store = LibraryStore::new(data_dir.join("library.json"))
+                .map_err(|error| error.to_string())?;
+            let mut library = store.load().map_err(|error| error.to_string())?;
+            library
+                .import_package(record)
+                .map_err(|error| error.to_string())?;
+            store.save(&library).map_err(|error| error.to_string())?;
+            imported_mod = Some(summary);
+        }
+        Ok(ExternalDownloadResponse {
+            kind: downloaded.kind.as_str().to_owned(),
+            state: if verified { "imported" } else { "quarantined" }.to_owned(),
+            path: display_path(&downloaded.path),
+            sha256: downloaded.sha256,
+            size: downloaded.size,
+            reused: downloaded.reused,
+            verified,
+            imported_mod,
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -707,6 +768,7 @@ pub fn run() {
             inspect_mod_package,
             load_mod_library,
             import_mod_package,
+            download_external_source,
             remove_mod_package,
             load_profile_state,
             create_profile,

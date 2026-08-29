@@ -12,6 +12,7 @@ uploads every installer to a draft GitHub release. A final job publishes it
 only after all four installers succeed. A failed test prevents the release
 jobs, while a failed package keeps an incomplete release safely in draft.
 
+
 ## Signed updater channel
 
 The client uses the official Tauri updater and process plugins. It checks once

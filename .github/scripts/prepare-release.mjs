@@ -1,36 +1,16 @@
 import { writeFile } from "node:fs/promises";
+import { buildReleaseConfig } from "./release-config.mjs";
 
 const version = process.env.RELEASE_VERSION ?? "";
-if (!/^\d+\.\d+\.\d+$/.test(version)) {
-  throw new Error(`RELEASE_VERSION must be SemVer, received '${version}'`);
-}
-
 const endpoint = process.env.MOOGLE_WORKSHOP_UPDATER_ENDPOINT?.trim() ?? "";
 const publicKey = process.env.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY?.trim() ?? "";
 const privateKey = process.env.TAURI_SIGNING_PRIVATE_KEY?.trim() ?? "";
-const signedUpdater = Boolean(endpoint && publicKey && privateKey);
-
-if (endpoint && !endpoint.startsWith("https://")) {
-  throw new Error("MOOGLE_WORKSHOP_UPDATER_ENDPOINT must use HTTPS");
-}
-
-const config = {
+const { config, signedUpdater } = buildReleaseConfig({
   version,
-  bundle: {
-    active: true,
-    targets: "all",
-    createUpdaterArtifacts: signedUpdater,
-  },
-  plugins: signedUpdater
-    ? {
-        updater: {
-          pubkey: publicKey,
-          endpoints: [endpoint],
-          windows: { installMode: "passive" },
-        },
-      }
-    : {},
-};
+  endpoint,
+  publicKey,
+  privateKey,
+});
 
 await writeFile(
   new URL("../tauri.release.conf.json", import.meta.url),

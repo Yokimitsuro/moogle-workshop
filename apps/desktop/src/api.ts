@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   DiscoveryResponse,
+  ExternalDownloadResponse,
   ManualValidationResponse,
   ModSummary,
   PatchPlanPreview,
@@ -106,6 +107,31 @@ export async function loadModLibrary(): Promise<ModSummary[]> {
 
 export async function importModPackage(path: string): Promise<ModSummary> {
   return invoke<ModSummary>("import_mod_package", { path });
+}
+
+export async function downloadExternalSource(
+  url: string,
+  riskAccepted: boolean,
+): Promise<ExternalDownloadResponse> {
+  if (!isDesktopRuntime()) {
+    const isPak = new URL(url).pathname.toLowerCase().endsWith(".pak");
+    return {
+      kind: isPak ? "kh3-pak" : "khmod",
+      state: isPak ? "quarantined" : "imported",
+      path: isPak
+        ? "C:\\Moogle Workshop\\quarantine\\a84f…9c21.pak"
+        : "C:\\Moogle Workshop\\quarantine\\a84f…9c21.khmod",
+      sha256: "a84f5c019ac95d1b1f72cfe428af47ab7bcb9d7ec876b1de74c22f0e9c219c21",
+      size: isPak ? 48_318_464 : 8_388_608,
+      reused: false,
+      verified: !isPak,
+      importedMod: null,
+    };
+  }
+  return invoke<ExternalDownloadResponse>("download_external_source", {
+    url,
+    riskAccepted,
+  });
 }
 
 export async function removeModPackage(

@@ -7,7 +7,7 @@ or endorsed by Square Enix or Disney.
 
 The current milestone provides the desktop shell, local library/profile flows,
 safe package inspection, dependency/conflict resolution, patch-plan preview,
-and optional discovery of externally hosted OpenKH community mods.
+and manual intake of external Git or direct-file mod sources.
 It still cannot modify a game installation; transactional application and the
 first game adapters remain the next implementation stage.
 
@@ -19,12 +19,14 @@ first game adapters remain the next implementation stage.
 - Multigame support through isolated adapters.
 - Declarative mod packages, dependency resolution, conflict reporting, transactional installation, validation, backup, and rollback.
 - No runtime or build dependency on OpenKh.
-- No Moogle Workshop mod server, accounts, uploads, or reviews in the initial
-  product. External catalog access is optional and never required for local mods.
+- No integrated mod catalog, server, accounts, uploads, or reviews in the
+  initial product. External sources are entered manually and never required for
+  local mods.
 - Creator tools will be added later as optional applications that reuse the core.
 
 See [product scope](docs/product-scope.md), [architecture](docs/architecture.md),
 [desktop shell](docs/desktop-shell.md), [compatibility matrix](docs/compatibility-matrix.md),
+[Steam Deck validation](docs/steam-deck-validation.md),
 [release and update pipeline](docs/release-and-updates.md), and
 [clean-room policy](docs/clean-room-policy.md).
 
@@ -53,5 +55,5 @@ pnpm tauri dev
 ```
 
 Every pull request and push to `main` repeats these checks on Windows, Linux,
-and macOS. A successful push then publishes a versioned installer release for
+and macOS. A successful push then publishes versioned installer releases for
 the supported desktop targets.

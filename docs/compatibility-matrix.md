@@ -19,9 +19,20 @@ Non-playable cinematic collections and discontinued online/mobile titles require
 Melody of Memory is outside the current three-installation Mod Manager scope and
 requires a separate future product decision.
 
+Steam Deck is included through the Windows/Proton host rows, but is not yet a
+supported claim. The required hardware and SteamOS checks are tracked in
+[Steam Deck validation](steam-deck-validation.md).
+
 ## Current read-only evidence
 
 On 2026-08-28, Steam builds 15194255 (1.5+2.5) and 15194283 (2.8) were
 autodetected and passed the bounded collection-executable PE validation on
 Windows. This does not change their researching status: container parsing,
 staged output validation, launch testing, and rollback testing remain pending.
+
+On 2026-08-30, public Unreal packaging documentation and the KH3Randomizer
+project were recorded as behavioral evidence that KH3 `.pak` mods are commonly
+placed under `KINGDOM HEARTS III/Content/Paks/~mods`. Moogle Workshop currently
+downloads these files only to its own quarantine. The KH3 rows remain
+`researching` until the path and complete transactional lifecycle are validated
+against lawful Steam and Epic installations.

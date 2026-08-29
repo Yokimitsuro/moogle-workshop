@@ -140,8 +140,22 @@ jobs:
             Automated tested build from `${{ github.sha }}`.
 
             Update artifacts are signed only when the updater key and HTTPS channel variables are configured.
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           generateReleaseNotes: true
           uploadUpdaterJson: ${{ env.KHMM_UPDATER_ENDPOINT != '' && env.KHMM_UPDATER_PUBLIC_KEY != '' && env.TAURI_SIGNING_PRIVATE_KEY != '' }}
           updaterJsonPreferNsis: true
+
+  publish:
+    name: Publish complete release
+    if: github.event_name != 'pull_request'
+    needs: release
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: v0.1.${{ github.run_number }}
+    steps:
+      - name: Publish only after every installer succeeds
+        run: gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

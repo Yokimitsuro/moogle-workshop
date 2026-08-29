@@ -8,7 +8,9 @@ production frontend build.
 After all three platform test jobs pass, every non-PR run builds Windows x64,
 Linux x64, macOS arm64, and macOS x64 installers. The workflow assigns the
 monotonic SemVer `0.1.<workflow run number>`, creates tag `v<version>`, and
-publishes a non-draft GitHub release. A failed test prevents the release jobs.
+uploads every installer to a draft GitHub release. A final job publishes it
+only after all four installers succeed. A failed test prevents the release
+jobs, while a failed package keeps an incomplete release safely in draft.
 
 ## Signed updater channel
 
@@ -42,4 +44,3 @@ not acceptable. The updater endpoint and every bundle URL it returns must
 therefore use either the owner's HTTPS server or a separate public binary-only
 release channel. The server must return Tauri's documented signed update JSON;
 it does not host mods, accounts, reviews, or any deferred catalog functionality.
-

@@ -1,9 +1,9 @@
-use khmm_domain::InstallPath;
-use khmm_installation_pc::{
+use moogle_domain::InstallPath;
+use moogle_installation_pc::{
     CandidateState, PRODUCT_PROBES, ValidationError, ValidationLimits, validate_product_root,
     validate_product_root_with_limits,
 };
-use khmm_product_catalog::KH_PRODUCTS;
+use moogle_product_catalog::KH_PRODUCTS;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;

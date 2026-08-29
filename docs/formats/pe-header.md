@@ -1,6 +1,6 @@
 # PE header inspection
 
-KH Mod Manager reads a minimal, bounded subset of the Microsoft Portable
+Moogle Workshop reads a minimal, bounded subset of the Microsoft Portable
 Executable header to establish executable architecture during installation
 detection. It does not parse resources, code sections, imports, or game data.
 

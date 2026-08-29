@@ -1,5 +1,5 @@
 [package]
-name = "khmm-store-steam"
+name = "moogle-store-steam"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,8 @@ publish.workspace = true
 [dependencies]
 dirs.workspace = true
 keyvalues-serde.workspace = true
-khmm-domain = { path = "../domain" }
-khmm-product-catalog = { path = "../product-catalog" }
+moogle-domain = { path = "../domain" }
+moogle-product-catalog = { path = "../product-catalog" }
 serde.workspace = true
 thiserror.workspace = true
 

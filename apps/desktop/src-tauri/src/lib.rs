@@ -1,15 +1,17 @@
-use khmm_domain::{
+use moogle_domain::{
     AssetTarget, EditionId, HostPlatform, InstallationId, ModId, PatchAction, ProfileId,
 };
-use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
-use khmm_library::{ModLibrary, MoveDirection, PackageKey, PackageRecord};
-use khmm_library_store::LibraryStore;
-use khmm_mod_package::{ModPackage, PackageLimits};
-use khmm_product_catalog::{KH_PRODUCTS, product_by_id};
-use khmm_profile_planner::{package_record, prepare_profile_plan};
-use khmm_profile_resolver::{ProfileResolver, ResolutionReport};
-use khmm_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
-use khmm_store_steam::{DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto};
+use moogle_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use moogle_library::{ModLibrary, MoveDirection, PackageKey, PackageRecord};
+use moogle_library_store::LibraryStore;
+use moogle_mod_package::{ModPackage, PackageLimits};
+use moogle_product_catalog::{KH_PRODUCTS, product_by_id};
+use moogle_profile_planner::{package_record, prepare_profile_plan};
+use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
+use moogle_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
+use moogle_store_steam::{
+    DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto,
+};
 use semver::Version;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -516,7 +518,10 @@ fn profile_state(library: &ModLibrary) -> ProfileState {
     }
 }
 
-fn mod_summary_from_manifest(path: &Path, manifest: &khmm_mod_package::ModManifest) -> ModSummary {
+fn mod_summary_from_manifest(
+    path: &Path,
+    manifest: &moogle_mod_package::ModManifest,
+) -> ModSummary {
     ModSummary {
         id: manifest.id.to_string(),
         version: manifest.version.to_string(),
@@ -713,7 +718,7 @@ pub fn run() {
             preview_profile_plan
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run KH Mod Manager desktop");
+        .expect("failed to run Moogle Workshop desktop");
 }
 
 #[cfg(test)]

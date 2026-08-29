@@ -1,5 +1,5 @@
 use crate::{DiscoveryLimits, SteamDiscoveryReport, discover_steam};
-use khmm_domain::HostPlatform;
+use moogle_domain::HostPlatform;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

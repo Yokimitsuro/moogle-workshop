@@ -85,8 +85,10 @@ export async function chooseModPackage(): Promise<string | null> {
   const selected = await open({
     directory: false,
     multiple: false,
-    title: "Importa un paquete KH Mod",
-    filters: [{ name: "KH Mod package", extensions: ["khmod"] }],
+    title: "Importa un paquete de Moogle Workshop",
+    filters: [
+      { name: "Moogle Workshop mod package", extensions: ["khmod"] },
+    ],
   });
   return typeof selected === "string" ? selected : null;
 }

@@ -1,6 +1,9 @@
-# KH Mod Manager
+# Moogle Workshop
 
-KH Mod Manager is an independent, cross-platform Mod Manager for supported Kingdom Hearts games. It is designed to apply mods directly to installed game containers without requiring users to extract the complete game first.
+Moogle Workshop is an independent, cross-platform Mod Manager for supported Kingdom Hearts games. It is designed to apply mods directly to installed game containers without requiring users to extract the complete game first.
+
+Moogle Workshop is an unofficial community project and is not affiliated with
+or endorsed by Square Enix or Disney.
 
 The current milestone provides the desktop shell, local library/profile flows,
 safe package inspection, dependency/conflict resolution, and patch-plan preview.
@@ -33,13 +36,13 @@ The project pins Rust 1.98.0 stable and Node.js 24.20.0 LTS. Rust and Tauri do n
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
-cargo run -p khmm -- status
-cargo run -p khmm -- inspect path/to/mod.khmod
-cargo run -p khmm -- verify path/to/mod.khmod
-cargo run -p khmm -- discover
-cargo run -p khmm -- discover-steam
-cargo run -p khmm -- discover-steam --root path/to/additional/Steam/library
-cargo run -p khmm -- validate-installation --product kh-1.5-2.5 --root path/to/game
+cargo run -p moogle-workshop-cli -- status
+cargo run -p moogle-workshop-cli -- inspect path/to/mod.khmod
+cargo run -p moogle-workshop-cli -- verify path/to/mod.khmod
+cargo run -p moogle-workshop-cli -- discover
+cargo run -p moogle-workshop-cli -- discover-steam
+cargo run -p moogle-workshop-cli -- discover-steam --root path/to/additional/Steam/library
+cargo run -p moogle-workshop-cli -- validate-installation --product kh-1.5-2.5 --root path/to/game
 # From apps/desktop with Node.js 24.20.0:
 corepack pnpm install
 pnpm test

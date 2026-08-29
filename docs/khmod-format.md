@@ -2,7 +2,7 @@
 
 Status: initial format, version `1`.
 
-The `.khmod` format is the portable input consumed by KH Mod Manager. It is a
+The `.khmod` format is the portable input consumed by Moogle Workshop. It is a
 ZIP archive with a strict declarative manifest. Installing a package must not
 require extracting the whole game or unpacking the whole mod to a temporary
 directory.

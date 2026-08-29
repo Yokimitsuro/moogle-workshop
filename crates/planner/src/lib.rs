@@ -1,6 +1,6 @@
 //! Deterministic, game-independent patch planning.
 
-use khmm_domain::{
+use moogle_domain::{
     AssetTarget, InstallationId, ModId, PatchAction, PatchOperation, PatchPlan, PlanError,
 };
 use std::collections::BTreeMap;
@@ -137,7 +137,7 @@ impl PatchPlanner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khmm_domain::{ContentRef, Digest, VirtualPath};
+    use moogle_domain::{ContentRef, Digest, VirtualPath};
 
     fn replacement(mod_id: &ModId, target: &str, size: u64) -> ModOperationIntent {
         ModOperationIntent {

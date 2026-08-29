@@ -1,6 +1,6 @@
 # Profile resolution
 
-The game-independent `khmm-profile-resolver` validates one profile before any
+The game-independent `moogle-profile-resolver` validates one profile before any
 package content is opened or a patch plan is generated.
 
 Resolution blocks planning when an enabled mod has:

@@ -1,6 +1,6 @@
 use crate::manifest::{ContentExpectation, validate_manifest};
 use crate::{MANIFEST_NAME, ModManifest, PackageError, PackageLimits};
-use khmm_domain::{ContentRef, Digest, VirtualPath};
+use moogle_domain::{ContentRef, Digest, VirtualPath};
 use sha2::{Digest as ShaDigest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;

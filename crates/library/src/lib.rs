@@ -1,6 +1,6 @@
 //! Validated, serializable local mod library and profile model.
 
-use khmm_domain::{EditionId, GameId, ModId, ProfileId};
+use moogle_domain::{EditionId, GameId, ModId, ProfileId};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

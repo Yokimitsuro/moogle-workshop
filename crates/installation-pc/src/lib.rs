@@ -1,8 +1,8 @@
 //! Store-independent, read-only validation of the three PC product roots.
 
-use khmm_domain::{DetectionEvidence, InstallPath};
-use khmm_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeHeader, PeKind, inspect_pe};
-use khmm_product_catalog::{KhProduct, product_by_id};
+use moogle_domain::{DetectionEvidence, InstallPath};
+use moogle_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeHeader, PeKind, inspect_pe};
+use moogle_product_catalog::{KhProduct, product_by_id};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -30,7 +30,7 @@ impl Default for ValidationLimits {
 /// Read-only executable filename rules for one product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProductProbe {
-    /// Stable KHMM product ID.
+    /// Stable Moogle Workshop product ID.
     pub product_id: &'static str,
     /// Alternative collection-level executable paths, relative to the product root.
     pub executable_candidates: &'static [&'static str],

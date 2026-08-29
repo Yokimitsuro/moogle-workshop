@@ -1,5 +1,5 @@
 use crate::{KH_STEAM_PRODUCTS, SteamProduct};
-use khmm_domain::{DetectionEvidence, HostPlatform, InstallPath};
+use moogle_domain::{DetectionEvidence, HostPlatform, InstallPath};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::File;

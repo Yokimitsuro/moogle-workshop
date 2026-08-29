@@ -5,13 +5,13 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
   throw new Error(`RELEASE_VERSION must be SemVer, received '${version}'`);
 }
 
-const endpoint = process.env.KHMM_UPDATER_ENDPOINT?.trim() ?? "";
-const publicKey = process.env.KHMM_UPDATER_PUBLIC_KEY?.trim() ?? "";
+const endpoint = process.env.MOOGLE_WORKSHOP_UPDATER_ENDPOINT?.trim() ?? "";
+const publicKey = process.env.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY?.trim() ?? "";
 const privateKey = process.env.TAURI_SIGNING_PRIVATE_KEY?.trim() ?? "";
 const signedUpdater = Boolean(endpoint && publicKey && privateKey);
 
 if (endpoint && !endpoint.startsWith("https://")) {
-  throw new Error("KHMM_UPDATER_ENDPOINT must use HTTPS");
+  throw new Error("MOOGLE_WORKSHOP_UPDATER_ENDPOINT must use HTTPS");
 }
 
 const config = {
@@ -43,4 +43,3 @@ console.log(
     ? `Prepared signed updater release ${version}`
     : `Prepared unsigned installer release ${version}; updater channel is not configured`,
 );
-

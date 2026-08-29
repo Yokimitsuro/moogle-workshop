@@ -1,12 +1,12 @@
 //! Reusable orchestration from a resolved local profile to a verified patch plan.
 
-use khmm_domain::{InstallationId, ModId, ProfileId};
-use khmm_library::{
+use moogle_domain::{InstallationId, ModId, ProfileId};
+use moogle_library::{
     ModLibrary, PackageConflict, PackageDependency, PackageKey, PackageRecord, PackageVariant,
 };
-use khmm_mod_package::{ModManifest, ModPackage, PackageError, PackageLimits};
-use khmm_planner::{ModIntent, ModOperationIntent, PatchPlanner, PlanOutcome, PlannerError};
-use khmm_profile_resolver::{ProfileResolver, ResolutionReport, ResolverError};
+use moogle_mod_package::{ModManifest, ModPackage, PackageError, PackageLimits};
+use moogle_planner::{ModIntent, ModOperationIntent, PatchPlanner, PlanOutcome, PlannerError};
+use moogle_profile_resolver::{ProfileResolver, ResolutionReport, ResolverError};
 use semver::Version;
 use std::path::Path;
 use thiserror::Error;
@@ -189,7 +189,7 @@ fn package_record_from_manifest(path: &Path, manifest: &ModManifest) -> PackageR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khmm_domain::{Digest, EditionId, GameId};
+    use moogle_domain::{Digest, EditionId, GameId};
     use sha2::{Digest as ShaDigest, Sha256};
     use std::fs::File;
     use std::io::Write;
@@ -224,7 +224,7 @@ mod tests {
 id = "{id}"
 name = "{id}"
 version = "1.0.0"
-authors = ["KHMM tests"]
+authors = ["Moogle Workshop tests"]
 {dependency}
 [[variants]]
 id = "default"
@@ -245,7 +245,7 @@ sha256 = "{declared_digest}"
         let mut writer = zip::ZipWriter::new(file);
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         writer
-            .start_file(khmm_mod_package::MANIFEST_NAME, options)
+            .start_file(moogle_mod_package::MANIFEST_NAME, options)
             .expect("write manifest entry");
         writer
             .write_all(manifest.as_bytes())
@@ -343,7 +343,7 @@ sha256 = "{declared_digest}"
                 PathBuf::from("/missing/blocked.khmod")
             },
             name: "Blocked".to_owned(),
-            authors: vec!["KHMM tests".to_owned()],
+            authors: vec!["Moogle Workshop tests".to_owned()],
             dependencies: vec![PackageDependency {
                 mod_id: missing,
                 requirement: semver::VersionReq::STAR,

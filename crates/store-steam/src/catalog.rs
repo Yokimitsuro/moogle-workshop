@@ -1,5 +1,5 @@
-pub use khmm_product_catalog::KhProduct as SteamProduct;
-use khmm_product_catalog::{KH_PRODUCTS, product_by_steam_app_id};
+pub use moogle_product_catalog::KhProduct as SteamProduct;
+use moogle_product_catalog::{KH_PRODUCTS, product_by_steam_app_id};
 
 /// All three official Kingdom Hearts Steam products.
 pub const KH_STEAM_PRODUCTS: &[SteamProduct] = KH_PRODUCTS;

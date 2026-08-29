@@ -1,5 +1,5 @@
 [package]
-name = "khmm-store-epic"
+name = "moogle-store-epic"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,8 +7,8 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-khmm-domain = { path = "../domain" }
-khmm-product-catalog = { path = "../product-catalog" }
+moogle-domain = { path = "../domain" }
+moogle-product-catalog = { path = "../product-catalog" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -3,9 +3,9 @@
 /// One installable Kingdom Hearts PC product and its playable games.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KhProduct {
-    /// Stable KHMM product identity.
+    /// Stable Moogle Workshop product identity.
     pub id: &'static str,
-    /// Stable KHMM edition identity.
+    /// Stable Moogle Workshop edition identity.
     pub edition: &'static str,
     /// User-facing product name.
     pub display_name: &'static str,
@@ -79,7 +79,7 @@ pub fn product_by_epic_namespace(namespace_id: &str) -> Option<&'static KhProduc
         .find(|product| product.epic_namespace_id == namespace_id)
 }
 
-/// Finds a product by its stable KHMM product ID.
+/// Finds a product by its stable Moogle Workshop product ID.
 #[must_use]
 pub fn product_by_id(product_id: &str) -> Option<&'static KhProduct> {
     KH_PRODUCTS.iter().find(|product| product.id == product_id)
@@ -88,7 +88,7 @@ pub fn product_by_id(product_id: &str) -> Option<&'static KhProduct> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khmm_domain::{EditionId, GameId};
+    use moogle_domain::{EditionId, GameId};
     use std::collections::BTreeSet;
 
     #[test]

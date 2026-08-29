@@ -1,5 +1,5 @@
-use khmm_domain::HostPlatform;
-use khmm_store_steam::{DiscoveryLimits, discover_steam};
+use moogle_domain::HostPlatform;
+use moogle_store_steam::{DiscoveryLimits, discover_steam};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

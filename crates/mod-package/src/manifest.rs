@@ -1,5 +1,5 @@
 use crate::{FORMAT_VERSION, ManifestError, PackageLimits};
-use khmm_domain::{
+use moogle_domain::{
     AssetKey, AssetNamespace, AssetTarget, ContentRef, Digest, EditionId, GameId, ModId,
     PatchAction, StoreId, VirtualPath,
 };

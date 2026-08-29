@@ -1,5 +1,5 @@
 [package]
-name = "khmm-installation-pc"
+name = "moogle-installation-pc"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,9 +7,9 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-khmm-domain = { path = "../domain" }
-khmm-formats-pe = { path = "../formats-pe" }
-khmm-product-catalog = { path = "../product-catalog" }
+moogle-domain = { path = "../domain" }
+moogle-formats-pe = { path = "../formats-pe" }
+moogle-product-catalog = { path = "../product-catalog" }
 thiserror.workspace = true
 
 [dev-dependencies]

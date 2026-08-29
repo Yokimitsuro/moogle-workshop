@@ -1,6 +1,6 @@
 # Independent implementation policy
 
-KH Mod Manager is a new implementation and must remain build-time and runtime independent from OpenKh.
+Moogle Workshop is a new implementation and must remain build-time and runtime independent from OpenKh.
 
 ## Allowed sources
 

@@ -63,7 +63,7 @@ An adapter must still positively identify its game, language/region where
 relevant, executable architecture, container layout, and build fingerprint.
 Until then, installation writes remain disabled.
 
-The CLI exposes the same behavior through `khmm discover-steam`. `--root` may
+The CLI exposes the same behavior through `moogle-workshop discover-steam`. `--root` may
 be repeated for portable installs or locations that the Steam client registry
 and conventional paths do not reveal.
 

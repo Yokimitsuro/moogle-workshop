@@ -25,6 +25,7 @@ import {
   DownloadCloud,
   X,
 } from "lucide-react";
+import { PRODUCT_NAME, PRODUCT_TAGLINE } from "./branding";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   activateModProfile,
@@ -343,11 +344,11 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
-            KH
+            MW
           </div>
           <div>
-            <strong>KH Mod Manager</strong>
-            <span>Independent Edition</span>
+            <strong>{PRODUCT_NAME}</strong>
+            <span>{PRODUCT_TAGLINE}</span>
           </div>
         </div>
 
@@ -720,7 +721,7 @@ function UpdateBanner({
       <div className="update-copy">
         <span>ACTUALIZACIÓN DISPONIBLE</span>
         <strong>
-          KH Mod Manager {update.version} ya está listo
+          {PRODUCT_NAME} {update.version} ya está listo
         </strong>
         <p>
           {error ??

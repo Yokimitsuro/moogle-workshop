@@ -1,6 +1,6 @@
-use khmm_domain::HostPlatform;
-use khmm_product_catalog::KH_PRODUCTS;
-use khmm_store_epic::{DiscoveryLimits, discover_epic};
+use moogle_domain::HostPlatform;
+use moogle_product_catalog::KH_PRODUCTS;
+use moogle_store_epic::{DiscoveryLimits, discover_epic};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};

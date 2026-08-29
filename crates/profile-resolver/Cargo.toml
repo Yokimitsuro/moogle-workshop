@@ -1,5 +1,5 @@
 [package]
-name = "khmm-profile-resolver"
+name = "moogle-profile-resolver"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,8 +7,8 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-khmm-domain = { path = "../domain" }
-khmm-library = { path = "../library" }
+moogle-domain = { path = "../domain" }
+moogle-library = { path = "../library" }
 semver.workspace = true
 serde.workspace = true
 thiserror.workspace = true

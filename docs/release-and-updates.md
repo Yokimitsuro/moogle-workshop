@@ -23,9 +23,9 @@ the passive installer mode.
 Release configuration is generated only inside CI. Signed update bundles and
 `latest.json` are enabled when all of these repository settings exist:
 
-- Actions variable `KHMM_UPDATER_ENDPOINT`: final HTTPS static JSON or dynamic
+- Actions variable `MOOGLE_WORKSHOP_UPDATER_ENDPOINT`: final HTTPS static JSON or dynamic
   update endpoint;
-- Actions variable `KHMM_UPDATER_PUBLIC_KEY`: complete public updater key;
+- Actions variable `MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY`: complete public updater key;
 - Actions secret `TAURI_SIGNING_PRIVATE_KEY`: matching private key;
 - optional secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 

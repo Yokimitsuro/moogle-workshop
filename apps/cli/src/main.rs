@@ -1,14 +1,18 @@
 use clap::{Parser, Subcommand};
-use khmm_domain::HostPlatform;
-use khmm_installation_pc::{CandidateState, ValidationReport, validate_product_root};
-use khmm_mod_package::{ModPackage, PackageLimits};
-use khmm_product_catalog::KH_PRODUCTS;
-use khmm_store_epic::{DiscoveryLimits as EpicLimits, discover_epic_auto};
-use khmm_store_steam::{DiscoveryLimits as SteamLimits, discover_steam_auto};
+use moogle_domain::HostPlatform;
+use moogle_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use moogle_mod_package::{ModPackage, PackageLimits};
+use moogle_product_catalog::KH_PRODUCTS;
+use moogle_store_epic::{DiscoveryLimits as EpicLimits, discover_epic_auto};
+use moogle_store_steam::{DiscoveryLimits as SteamLimits, discover_steam_auto};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Parser)]
-#[command(name = "khmm", version, about = "Independent multigame KH Mod Manager")]
+#[command(
+    name = "moogle-workshop",
+    version,
+    about = "Moogle Workshop: independent multigame KH Mod Manager"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -64,7 +68,7 @@ fn main() {
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Command::Status => {
-            println!("KH Mod Manager: installation validation milestone");
+            println!("Moogle Workshop: installation validation milestone");
             println!("Store discovery: Steam and Epic");
             println!("Installation validation: read-only PC collection markers");
             println!("Game adapters: not implemented");

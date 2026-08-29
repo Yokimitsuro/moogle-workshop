@@ -1,7 +1,7 @@
 //! Read-only discovery of installed Epic Games Store products.
 
-use khmm_domain::{DetectionEvidence, HostPlatform};
-use khmm_product_catalog::{KH_PRODUCTS, KhProduct, product_by_epic_namespace};
+use moogle_domain::{DetectionEvidence, HostPlatform};
+use moogle_product_catalog::{KH_PRODUCTS, KhProduct, product_by_epic_namespace};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs::File;

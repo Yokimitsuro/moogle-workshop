@@ -1,5 +1,5 @@
 [package]
-name = "khmm-desktop"
+name = "moogle-workshop-desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,23 +7,23 @@ authors.workspace = true
 publish.workspace = true
 
 [lib]
-name = "khmm_desktop_lib"
+name = "moogle_workshop_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "=2.6.3", features = [] }
 
 [dependencies]
-khmm-domain = { path = "../../../crates/domain" }
-khmm-installation-pc = { path = "../../../crates/installation-pc" }
-khmm-library = { path = "../../../crates/library" }
-khmm-library-store = { path = "../../../crates/library-store" }
-khmm-mod-package = { path = "../../../crates/mod-package" }
-khmm-product-catalog = { path = "../../../crates/product-catalog" }
-khmm-profile-planner = { path = "../../../crates/profile-planner" }
-khmm-profile-resolver = { path = "../../../crates/profile-resolver" }
-khmm-store-epic = { path = "../../../crates/store-epic" }
-khmm-store-steam = { path = "../../../crates/store-steam" }
+moogle-domain = { path = "../../../crates/domain" }
+moogle-installation-pc = { path = "../../../crates/installation-pc" }
+moogle-library = { path = "../../../crates/library" }
+moogle-library-store = { path = "../../../crates/library-store" }
+moogle-mod-package = { path = "../../../crates/mod-package" }
+moogle-product-catalog = { path = "../../../crates/product-catalog" }
+moogle-profile-planner = { path = "../../../crates/profile-planner" }
+moogle-profile-resolver = { path = "../../../crates/profile-resolver" }
+moogle-store-epic = { path = "../../../crates/store-epic" }
+moogle-store-steam = { path = "../../../crates/store-steam" }
 serde.workspace = true
 semver.workspace = true
 tauri = { version = "=2.11.5", features = [] }

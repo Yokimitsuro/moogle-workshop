@@ -1,7 +1,7 @@
 //! Deterministic dependency and conflict resolution for local mod profiles.
 
-use khmm_domain::{ModId, ProfileId};
-use khmm_library::{LibraryError, ModLibrary, PackageKey, PackageRecord, ProfileMod};
+use moogle_domain::{ModId, ProfileId};
+use moogle_library::{LibraryError, ModLibrary, PackageKey, PackageRecord, ProfileMod};
 use semver::{Version, VersionReq};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -301,8 +301,8 @@ fn sort_key(enabled: &EnabledMap<'_>, id: &ModId) -> (i32, PackageKey, ModId) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khmm_domain::{EditionId, GameId};
-    use khmm_library::{PackageConflict, PackageDependency, PackageRecord, PackageVariant};
+    use moogle_domain::{EditionId, GameId};
+    use moogle_library::{PackageConflict, PackageDependency, PackageRecord, PackageVariant};
     use std::path::PathBuf;
 
     fn path(id: &str) -> PathBuf {

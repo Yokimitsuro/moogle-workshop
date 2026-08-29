@@ -1,6 +1,6 @@
 //! Bounded, atomic persistence for the local mod library.
 
-use khmm_library::{LibraryError, ModLibrary};
+use moogle_library::{LibraryError, ModLibrary};
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -150,7 +150,7 @@ fn sync_parent(_parent: &Path) -> Result<(), io::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khmm_domain::EditionId;
+    use moogle_domain::EditionId;
 
     #[test]
     fn missing_store_loads_an_empty_valid_library() {

@@ -1,5 +1,5 @@
-use khmm_domain::{ContentRef, Digest, PatchAction};
-use khmm_mod_package::{MANIFEST_NAME, ModManifest, ModPackage, PackageError, PackageLimits};
+use moogle_domain::{ContentRef, Digest, PatchAction};
+use moogle_mod_package::{MANIFEST_NAME, ModManifest, ModPackage, PackageError, PackageLimits};
 use sha2::{Digest as ShaDigest, Sha256};
 use std::fs::File;
 use std::io::Write;
@@ -22,7 +22,7 @@ fn manifest(expected_digest: Digest, size: usize) -> String {
 id = "example.synthetic"
 name = "Synthetic package"
 version = "1.0.0"
-authors = ["KHMM tests"]
+authors = ["Moogle Workshop tests"]
 
 [[variants]]
 id = "kh2-pc"

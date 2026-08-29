@@ -1,5 +1,5 @@
 [package]
-name = "khmm-profile-planner"
+name = "moogle-profile-planner"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,11 +7,11 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-khmm-domain = { path = "../domain" }
-khmm-library = { path = "../library" }
-khmm-mod-package = { path = "../mod-package" }
-khmm-planner = { path = "../planner" }
-khmm-profile-resolver = { path = "../profile-resolver" }
+moogle-domain = { path = "../domain" }
+moogle-library = { path = "../library" }
+moogle-mod-package = { path = "../mod-package" }
+moogle-planner = { path = "../planner" }
+moogle-profile-resolver = { path = "../profile-resolver" }
 semver.workspace = true
 thiserror.workspace = true
 

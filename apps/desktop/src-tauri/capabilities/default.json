@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-capability",
-  "description": "Minimum permissions for the local KH Mod Manager window.",
+  "description": "Minimum permissions for the local Moogle Workshop window.",
   "windows": ["main"],
   "permissions": [
     "core:default",

@@ -1,5 +1,5 @@
 use crate::MANIFEST_NAME;
-use khmm_domain::{AssetTarget, Digest, ModId, VirtualPath};
+use moogle_domain::{AssetTarget, Digest, ModId, VirtualPath};
 use thiserror::Error;
 
 /// Semantic error in a parsed manifest.

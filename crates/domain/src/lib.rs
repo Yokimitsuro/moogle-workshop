@@ -1,4 +1,4 @@
-//! Game-independent domain types for KH Mod Manager.
+//! Game-independent domain types for Moogle Workshop.
 
 use semver::Version;
 use serde::{Deserialize, Serialize};

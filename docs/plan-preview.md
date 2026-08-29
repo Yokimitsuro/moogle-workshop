@@ -1,6 +1,6 @@
 # Patch plan preview
 
-The reusable `khmm-profile-planner` service bridges validated local profiles and
+The reusable `moogle-profile-planner` service bridges validated local profiles and
 the game-independent planner. It does not inspect or write a game installation.
 
 Preview generation is an explicit user action. The service:

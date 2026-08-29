@@ -1,3 +1,3 @@
 fn main() {
-    khmm_desktop_lib::run();
+    moogle_workshop_desktop_lib::run();
 }

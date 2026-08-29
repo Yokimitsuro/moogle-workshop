@@ -1,9 +1,9 @@
 //! Stable contracts between the game-independent core and game adapters.
 
-use khmm_domain::{
+use moogle_domain::{
     AdapterId, AssetTarget, ContentRef, Digest, GameInstallation, HostPlatform, PatchPlan,
 };
-use khmm_transaction::StagedBuild;
+use moogle_transaction::StagedBuild;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use thiserror::Error;

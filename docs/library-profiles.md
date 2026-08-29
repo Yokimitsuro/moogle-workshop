@@ -6,7 +6,7 @@ extract package contents or write to a game installation.
 
 ## Schema v1
 
-The reusable `khmm-library` crate models:
+The reusable `moogle-library` crate models:
 
 - immutable package releases identified by mod ID and semantic version;
 - package dependencies, declared conflicts, and compatible variants;
@@ -17,7 +17,7 @@ The reusable `khmm-library` crate models:
 
 The state has bounded collection and text sizes, rejects dangling references,
 and can be validated after deserialization. Package paths must be absolute local
-`.khmod` paths. The separate `khmm-library-store` crate loads at most 16 MiB
+`.khmod` paths. The separate `moogle-library-store` crate loads at most 16 MiB
 of JSON and atomically replaces valid state from a temporary file in the same
 directory. The model itself performs no filesystem writes.
 

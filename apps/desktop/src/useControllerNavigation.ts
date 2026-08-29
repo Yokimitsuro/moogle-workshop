@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
-type Direction = "up" | "down" | "left" | "right";
-type ControllerAction = Direction | "accept" | "back";
+export type Direction = "up" | "down" | "left" | "right";
+export type ControllerAction = Direction | "accept" | "back";
+type KeyboardAction = Direction | "back";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -60,6 +61,29 @@ function focusElement(element: HTMLElement) {
   });
 }
 
+export function directionalScore(
+  direction: Direction,
+  deltaX: number,
+  deltaY: number,
+): number | null {
+  const primary =
+    direction === "left"
+      ? -deltaX
+      : direction === "right"
+        ? deltaX
+        : direction === "up"
+          ? -deltaY
+          : deltaY;
+  if (primary <= 1) {
+    return null;
+  }
+  const secondary =
+    direction === "left" || direction === "right"
+      ? Math.abs(deltaY)
+      : Math.abs(deltaX);
+  return primary + secondary * 2.4;
+}
+
 function moveFocus(direction: Direction) {
   const elements = focusableElements();
   if (!elements.length) {
@@ -87,22 +111,10 @@ function moveFocus(direction: Direction) {
     const rect = element.getBoundingClientRect();
     const deltaX = rect.left + rect.width / 2 - originX;
     const deltaY = rect.top + rect.height / 2 - originY;
-    const primary =
-      direction === "left"
-        ? -deltaX
-        : direction === "right"
-          ? deltaX
-          : direction === "up"
-            ? -deltaY
-            : deltaY;
-    if (primary <= 1) {
+    const score = directionalScore(direction, deltaX, deltaY);
+    if (score === null) {
       continue;
     }
-    const secondary =
-      direction === "left" || direction === "right"
-        ? Math.abs(deltaY)
-        : Math.abs(deltaX);
-    const score = primary + secondary * 2.4;
     if (!best || score < best.score) {
       best = { element, score };
     }
@@ -126,7 +138,9 @@ function activateFocusedElement() {
   active.click();
 }
 
-function pressedActions(gamepads: readonly (Gamepad | null)[]): Set<ControllerAction> {
+export function pressedActions(
+  gamepads: readonly (Gamepad | null)[],
+): Set<ControllerAction> {
   const actions = new Set<ControllerAction>();
   for (const gamepad of gamepads) {
     if (!gamepad?.connected) {
@@ -142,6 +156,17 @@ function pressedActions(gamepads: readonly (Gamepad | null)[]): Set<ControllerAc
     if (gamepad.buttons[1]?.pressed) actions.add("back");
   }
   return actions;
+}
+
+export function keyboardAction(key: string): KeyboardAction | null {
+  const actions: Partial<Record<string, KeyboardAction>> = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    Escape: "back",
+  };
+  return actions[key] ?? null;
 }
 
 /**
@@ -212,18 +237,12 @@ export function useControllerNavigation(onBack: () => void): boolean {
       if (isTextEntry(event.target)) {
         return;
       }
-      const directions: Partial<Record<string, Direction>> = {
-        ArrowUp: "up",
-        ArrowDown: "down",
-        ArrowLeft: "left",
-        ArrowRight: "right",
-      };
-      const direction = directions[event.key];
-      if (direction) {
+      const action = keyboardAction(event.key);
+      if (action && action !== "back") {
         event.preventDefault();
         markInputMethod("keyboard");
-        moveFocus(direction);
-      } else if (event.key === "Escape") {
+        moveFocus(action);
+      } else if (action === "back") {
         event.preventDefault();
         markInputMethod("keyboard");
         onBack();

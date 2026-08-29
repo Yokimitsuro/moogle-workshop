@@ -1,6 +1,6 @@
 //! Transaction contracts and recoverable installation state.
 
-use khmm_domain::{Digest, InstallPath, InstallationId, PatchPlan, PlanId, TransactionId};
+use moogle_domain::{Digest, InstallPath, InstallationId, PatchPlan, PlanId, TransactionId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::PathBuf;

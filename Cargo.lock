@@ -1883,192 +1883,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "khmm"
-version = "0.1.0"
-dependencies = [
- "clap",
- "khmm-domain",
- "khmm-installation-pc",
- "khmm-mod-package",
- "khmm-product-catalog",
- "khmm-store-epic",
- "khmm-store-steam",
-]
-
-[[package]]
-name = "khmm-adapter-api"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-transaction",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-desktop"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-installation-pc",
- "khmm-library",
- "khmm-library-store",
- "khmm-mod-package",
- "khmm-product-catalog",
- "khmm-profile-planner",
- "khmm-profile-resolver",
- "khmm-store-epic",
- "khmm-store-steam",
- "semver",
- "serde",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-process",
- "tauri-plugin-updater",
-]
-
-[[package]]
-name = "khmm-domain"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "thiserror 2.0.20",
- "uuid",
-]
-
-[[package]]
-name = "khmm-formats-pe"
-version = "0.1.0"
-dependencies = [
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-installation-pc"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-formats-pe",
- "khmm-product-catalog",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-library"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "semver",
- "serde",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-library-store"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-library",
- "serde_json",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-mod-package"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "semver",
- "serde",
- "sha2",
- "tempfile",
- "thiserror 2.0.20",
- "toml 0.9.12+spec-1.1.0",
- "zip",
-]
-
-[[package]]
-name = "khmm-planner"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-product-catalog"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
-]
-
-[[package]]
-name = "khmm-profile-planner"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-library",
- "khmm-mod-package",
- "khmm-planner",
- "khmm-profile-resolver",
- "semver",
- "sha2",
- "tempfile",
- "thiserror 2.0.20",
- "zip",
-]
-
-[[package]]
-name = "khmm-profile-resolver"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-library",
- "semver",
- "serde",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-store-epic"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "khmm-product-catalog",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "khmm-store-steam"
-version = "0.1.0"
-dependencies = [
- "dirs",
- "keyvalues-serde",
- "khmm-domain",
- "khmm-product-catalog",
- "serde",
- "tempfile",
- "thiserror 2.0.20",
- "winreg",
-]
-
-[[package]]
-name = "khmm-transaction"
-version = "0.1.0"
-dependencies = [
- "khmm-domain",
- "serde",
- "thiserror 2.0.20",
- "uuid",
-]
-
-[[package]]
 name = "libappindicator"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2220,6 +2034,192 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "moogle-adapter-api"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-transaction",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-domain"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "thiserror 2.0.20",
+ "uuid",
+]
+
+[[package]]
+name = "moogle-formats-pe"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-installation-pc"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-formats-pe",
+ "moogle-product-catalog",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-library"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "semver",
+ "serde",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-library-store"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-library",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-mod-package"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "semver",
+ "serde",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.20",
+ "toml 0.9.12+spec-1.1.0",
+ "zip",
+]
+
+[[package]]
+name = "moogle-planner"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-product-catalog"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+]
+
+[[package]]
+name = "moogle-profile-planner"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-library",
+ "moogle-mod-package",
+ "moogle-planner",
+ "moogle-profile-resolver",
+ "semver",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.20",
+ "zip",
+]
+
+[[package]]
+name = "moogle-profile-resolver"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-library",
+ "semver",
+ "serde",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-store-epic"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-product-catalog",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-store-steam"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "keyvalues-serde",
+ "moogle-domain",
+ "moogle-product-catalog",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.20",
+ "winreg",
+]
+
+[[package]]
+name = "moogle-transaction"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "serde",
+ "thiserror 2.0.20",
+ "uuid",
+]
+
+[[package]]
+name = "moogle-workshop-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "moogle-domain",
+ "moogle-installation-pc",
+ "moogle-mod-package",
+ "moogle-product-catalog",
+ "moogle-store-epic",
+ "moogle-store-steam",
+]
+
+[[package]]
+name = "moogle-workshop-desktop"
+version = "0.1.0"
+dependencies = [
+ "moogle-domain",
+ "moogle-installation-pc",
+ "moogle-library",
+ "moogle-library-store",
+ "moogle-mod-package",
+ "moogle-product-catalog",
+ "moogle-profile-planner",
+ "moogle-profile-resolver",
+ "moogle-store-epic",
+ "moogle-store-steam",
+ "semver",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
 ]
 
 [[package]]

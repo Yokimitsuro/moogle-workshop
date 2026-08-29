@@ -89,8 +89,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     env:
       RELEASE_VERSION: 0.1.${{ github.run_number }}
-      KHMM_UPDATER_ENDPOINT: ${{ vars.KHMM_UPDATER_ENDPOINT }}
-      KHMM_UPDATER_PUBLIC_KEY: ${{ vars.KHMM_UPDATER_PUBLIC_KEY }}
+      MOOGLE_WORKSHOP_UPDATER_ENDPOINT: ${{ vars.MOOGLE_WORKSHOP_UPDATER_ENDPOINT }}
+      MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY: ${{ vars.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       APPLE_SIGNING_IDENTITY: '-'
@@ -135,15 +135,17 @@ jobs:
           projectPath: apps/desktop
           args: --config ../../.github/tauri.release.conf.json ${{ matrix.args }}
           tagName: v__VERSION__
-          releaseName: KH Mod Manager v__VERSION__
+          releaseName: Moogle Workshop v__VERSION__
           releaseBody: |
-            Automated tested build from `${{ github.sha }}`.
+            Automated tested build of Moogle Workshop from `${{ github.sha }}`.
+
+            Unofficial community project. Not affiliated with or endorsed by Square Enix or Disney.
 
             Update artifacts are signed only when the updater key and HTTPS channel variables are configured.
           releaseDraft: true
           prerelease: false
           generateReleaseNotes: true
-          uploadUpdaterJson: ${{ env.KHMM_UPDATER_ENDPOINT != '' && env.KHMM_UPDATER_PUBLIC_KEY != '' && env.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          uploadUpdaterJson: ${{ env.MOOGLE_WORKSHOP_UPDATER_ENDPOINT != '' && env.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY != '' && env.TAURI_SIGNING_PRIVATE_KEY != '' }}
           updaterJsonPreferNsis: true
 
   publish:

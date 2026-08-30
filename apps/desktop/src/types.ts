@@ -49,6 +49,7 @@ export interface ModSummary {
 
 export interface ExternalDownloadResponse {
   kind:
+    | "git-repository"
     | "khmod"
     | "kh3-pak"
     | "kh1pcpatch"

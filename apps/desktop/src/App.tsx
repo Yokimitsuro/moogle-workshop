@@ -27,6 +27,8 @@ import {
   X,
 } from "lucide-react";
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from "./branding";
+import moogleLogo from "./assets/logo-mw.png";
+import { parseActiveView, type ActiveView } from "./navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   activateModProfile,
@@ -87,7 +89,14 @@ const emptyProfileState: ProfileState = {
   profiles: [],
 };
 
+function initialView(): ActiveView {
+  return parseActiveView(
+    new URLSearchParams(window.location.search).get("preview-view"),
+  );
+}
+
 function App() {
+  const [activeView, setActiveView] = useState<ActiveView>(initialView);
   const [data, setData] = useState<DiscoveryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
@@ -117,13 +126,12 @@ function App() {
       setError(null);
       return;
     }
-    const home = document.querySelector<HTMLButtonElement>(
-      "[data-controller-home]",
-    );
-    home?.focus();
-    document.querySelector<HTMLElement>(".content")?.scrollTo({
-      top: 0,
-      behavior: "smooth",
+    setActiveView("library");
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>("[data-controller-home]")
+        ?.focus();
+      document.querySelector<HTMLElement>(".content")?.scrollTo({ top: 0 });
     });
   }, [error]);
   const controllerConnected = useControllerNavigation(goBack);
@@ -182,12 +190,18 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (
-      !import.meta.env.DEV ||
-      new URLSearchParams(window.location.search).get("preview-source") !== "pak"
-    ) {
+    if (!import.meta.env.DEV) {
       return;
     }
+    const previewSource = new URLSearchParams(window.location.search).get("preview-source");
+    if (previewSource === "git") {
+      const previewUrl = "https://github.com/EcosDelDoblaje/KHESPMIX";
+      setSourceUrl(previewUrl);
+      setSourceReview(classifyExternalUrl(previewUrl));
+      setRiskAccepted(true);
+      return;
+    }
+    if (previewSource !== "pak") return;
     const previewUrl = "https://mods.example/kh3-community-mod.pak";
     setSourceUrl(previewUrl);
     setSourceReview(classifyExternalUrl(previewUrl));
@@ -269,6 +283,14 @@ function App() {
     [data],
   );
 
+  const openView = useCallback((view: ActiveView) => {
+    setActiveView(view);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(".content")?.scrollTo({ top: 0 });
+      document.querySelector<HTMLElement>(".page-view")?.focus();
+    });
+  }, []);
+
   function reviewExternalSource(url = sourceUrl) {
     setSourceError(null);
     setSourceReview(null);
@@ -288,7 +310,7 @@ function App() {
   }
 
   async function downloadReviewedSource() {
-    if (!sourceReview || sourceReview.kind === "git-repository") return;
+    if (!sourceReview) return;
     setSourceDownloading(true);
     setSourceError(null);
     setSourceDownload(null);
@@ -427,9 +449,7 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            MW
-          </div>
+          <img className="brand-mark" src={moogleLogo} alt="" />
           <div>
             <strong>{PRODUCT_NAME}</strong>
             <span>{PRODUCT_TAGLINE}</span>
@@ -438,53 +458,36 @@ function App() {
 
         <nav className="primary-nav" aria-label="Navegación principal">
           <button
-            className="nav-item active"
+            className={"nav-item " + (activeView === "library" ? "active" : "")}
             type="button"
             data-controller-home
-            onClick={() =>
-              document.querySelector<HTMLElement>(".content")?.scrollTo({
-                top: 0,
-                behavior: "smooth",
-              })
-            }
+            onClick={() => openView("library")}
           >
             <LibraryBig size={18} />
             Biblioteca
           </button>
           <button
-            className="nav-item"
+            className={"nav-item " + (activeView === "source" ? "active" : "")}
             type="button"
-            onClick={() =>
-              document.getElementById("browse")?.scrollIntoView({
-                behavior: "smooth",
-              })
-            }
+            onClick={() => openView("source")}
           >
             <Globe2 size={18} />
             Añadir por URL
             <span className="nav-count">+</span>
           </button>
           <button
-            className="nav-item"
+            className={"nav-item " + (activeView === "mods" ? "active" : "")}
             type="button"
-            onClick={() =>
-              document.getElementById("mods")?.scrollIntoView({
-                behavior: "smooth",
-              })
-            }
+            onClick={() => openView("mods")}
           >
             <Boxes size={18} />
             Mis mods
             <span className="nav-count">{mods.length}</span>
           </button>
           <button
-            className="nav-item"
+            className={"nav-item " + (activeView === "profiles" ? "active" : "")}
             type="button"
-            onClick={() =>
-              document.getElementById("profiles")?.scrollIntoView({
-                behavior: "smooth",
-              })
-            }
+            onClick={() => openView("profiles")}
           >
             <SlidersHorizontal size={18} />
             Perfiles
@@ -500,7 +503,11 @@ function App() {
               <span>Las escrituras están desactivadas</span>
             </div>
           </div>
-          <button className="nav-item settings" type="button" disabled>
+          <button
+            className={"nav-item settings " + (activeView === "settings" ? "active" : "")}
+            type="button"
+            onClick={() => openView("settings")}
+          >
             <Settings2 size={18} />
             Ajustes
           </button>
@@ -541,7 +548,7 @@ function App() {
           </div>
         </header>
 
-        <div className="page">
+        <div className="page page-view" tabIndex={-1}>
           {clientUpdate && (
             <UpdateBanner
               update={clientUpdate}
@@ -551,6 +558,8 @@ function App() {
               onInstall={() => void installAvailableUpdate()}
             />
           )}
+          {activeView === "library" && (
+            <>
           <section className="hero">
             <div>
               <div className="eyebrow">
@@ -579,7 +588,28 @@ function App() {
             </div>
           </section>
 
-          <section className="milestone-banner">
+          <section className="dashboard-grid" aria-label="Accesos de la biblioteca">
+            <button type="button" onClick={() => openView("source")}>
+              <Globe2 size={22} />
+              <span><strong>Añadir por URL</strong><small>Repositorio Git o archivo compatible</small></span>
+              <ChevronRight size={18} />
+            </button>
+            <button type="button" onClick={() => openView("mods")}>
+              <Boxes size={22} />
+              <span><strong>Mis mods</strong><small>{mods.length} en tu biblioteca local</small></span>
+              <ChevronRight size={18} />
+            </button>
+            <button type="button" onClick={() => openView("profiles")}>
+              <SlidersHorizontal size={22} />
+              <span><strong>Perfiles</strong><small>{profileState.profiles.length} configurados</small></span>
+              <ChevronRight size={18} />
+            </button>
+          </section>
+            </>
+          )}
+
+          {activeView === "settings" && (
+          <section className="milestone-banner settings-status">
             <div className="milestone-icon">
               <ShieldCheck size={19} />
             </div>
@@ -592,7 +622,9 @@ function App() {
             </div>
             <span className="phase-pill">Fase 1</span>
           </section>
+          )}
 
+          {activeView === "source" && (
           <section className="browse-section" id="browse">
             <div className="section-heading browse-heading">
               <div>
@@ -672,7 +704,7 @@ function App() {
                     {sourceReview.readiness === "ready"
                       ? "Formato reconocido"
                       : sourceReview.readiness === "translator-required"
-                        ? "Necesita traductor de repositorio"
+                        ? "Repositorio compatible"
                         : "Necesita adaptador de juego"}
                   </span>
                   <label className="risk-check">
@@ -685,15 +717,14 @@ function App() {
                     añado bajo mi responsabilidad.
                   </label>
                   <p className="compatibility-gate">
-                    {sourceReview.kind === "git-repository"
-                      ? "Este repositorio necesita un traductor declarativo antes de poder descargar e importar sus archivos."
-                      : riskAccepted
-                        ? sourceReview.kind === "khmod"
+                    {riskAccepted
+                      ? sourceReview.kind === "git-repository"
+                        ? "Listo para clonar de forma limitada, traducir su mod.yml e importar un .khmod local."
+                        : sourceReview.kind === "khmod"
                           ? "Listo para descargar, verificar íntegramente e importar a tu biblioteca."
                           : "Listo para descargar a cuarentena. No se escribirá nada en la instalación del juego."
-                        : "Debes aceptar el aviso antes de descargar el archivo."}
+                      : "Debes aceptar el aviso antes de descargar el contenido."}
                   </p>
-                  {sourceReview.kind !== "git-repository" && (
                     <div className="source-actions">
                       <button
                         type="button"
@@ -706,15 +737,16 @@ function App() {
                         ) : (
                           <DownloadCloud size={16} />
                         )}
-                        {sourceReview.kind === "khmod"
-                          ? "Descargar y verificar"
-                          : "Descargar a cuarentena"}
+                        {sourceReview.kind === "git-repository"
+                          ? "Importar repositorio"
+                          : sourceReview.kind === "khmod"
+                            ? "Descargar y verificar"
+                            : "Descargar a cuarentena"}
                       </button>
                       <small>
                         HTTPS directo · sin redirecciones · límite por formato
                       </small>
                     </div>
-                  )}
                   {sourceDownload && (
                     <div className="quarantine-result" role="status">
                       <ShieldCheck size={18} />
@@ -738,6 +770,7 @@ function App() {
               )}
             </div>
           </section>
+          )}
 
           {error && (
             <div className="error-banner" role="alert">
@@ -749,7 +782,9 @@ function App() {
             </div>
           )}
 
-          <div className="section-heading">
+          {activeView === "settings" && (
+          <>
+          <div className="section-heading settings-heading">
             <div>
               <h2>Instalaciones</h2>
               <p>Steam, Epic y carpetas seleccionadas manualmente.</p>
@@ -765,7 +800,7 @@ function App() {
             </button>
           </div>
 
-          <section className="product-grid" aria-busy={loading}>
+          <section className="product-grid compact-grid" aria-busy={loading}>
             {loading && !data
               ? Array.from({ length: 3 }, (_, index) => (
                   <div className="product-card skeleton-card" key={index}>
@@ -782,11 +817,15 @@ function App() {
                     index={index}
                     busy={busyProduct === product.id}
                     onSelect={() => void selectManualRoot(product)}
+                    onManage={() => openView("mods")}
                   />
                 ))}
           </section>
+          </>
+          )}
 
-          <section className="mods-section" id="mods">
+          {activeView === "mods" && (
+          <section className="mods-section view-section" id="mods">
             <div className="section-heading mods-heading">
               <div>
                 <h2>Mods importados</h2>
@@ -846,8 +885,10 @@ function App() {
               </div>
             )}
           </section>
+          )}
 
-          <section className="profiles-section" id="profiles">
+          {activeView === "profiles" && (
+          <section className="profiles-section view-section" id="profiles">
             <div className="section-heading profiles-heading">
               <div>
                 <h2>Perfiles</h2>
@@ -922,8 +963,9 @@ function App() {
             )}
             {planPreview && <PlanPreviewPanel preview={planPreview} />}
           </section>
+          )}
 
-          {!!data?.warnings.length && (
+          {activeView === "settings" && !!data?.warnings.length && (
             <details className="warning-panel">
               <summary>
                 <CircleAlert size={17} />
@@ -1354,9 +1396,10 @@ interface ProductCardProps {
   index: number;
   busy: boolean;
   onSelect: () => void;
+  onManage: () => void;
 }
 
-function ProductCard({ product, index, busy, onSelect }: ProductCardProps) {
+function ProductCard({ product, index, busy, onSelect, onManage }: ProductCardProps) {
   const isInstalled = product.installations.length > 0;
   const isValidated = product.installations.some(
     (installation) => installation.validation.state === "validated",
@@ -1364,7 +1407,7 @@ function ProductCard({ product, index, busy, onSelect }: ProductCardProps) {
   return (
     <article className={"product-card product-" + (index + 1)}>
       <div className="game-art">
-        <span className="art-number">0{index + 1}</span>
+        <span className="art-number">{collectionMark(product.id)}</span>
         <div className="art-symbol" aria-hidden="true">
           {product.id === "kh3" ? <Layers3 /> : <Gamepad2 />}
         </div>
@@ -1430,8 +1473,13 @@ function ProductCard({ product, index, busy, onSelect }: ProductCardProps) {
             )}
             Elegir carpeta
           </button>
-          <button className="manage-button" type="button" disabled={!isValidated}>
-            Gestionar mods
+          <button
+            className="manage-button"
+            type="button"
+            disabled={!isValidated}
+            onClick={onManage}
+          >
+            Ver mods
             <ChevronRight size={16} />
           </button>
         </div>
@@ -1476,6 +1524,12 @@ function InstallationRow({
       </div>
     </div>
   );
+}
+
+function collectionMark(productId: ProductSlot["id"]): string {
+  if (productId === "kh-1.5-2.5") return "1.5+2.5";
+  if (productId === "kh-2.8") return "2.8";
+  return "III";
 }
 
 export default App;

@@ -101,10 +101,10 @@ html[data-input-method="controller"] [tabindex]:focus {
 }
 
 .brand-mark {
-  display: grid;
   width: 38px;
   height: 38px;
-  place-items: center;
+  flex: 0 0 auto;
+  object-fit: cover;
   border: 1px solid rgba(150, 176, 255, 0.32);
   border-radius: 12px;
   background:
@@ -113,10 +113,6 @@ html[data-input-method="controller"] [tabindex]:focus {
   box-shadow:
     inset 0 1px rgba(255, 255, 255, 0.16),
     0 8px 30px rgba(32, 52, 114, 0.2);
-  color: #d9e2ff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
 }
 
 .brand > div:last-child {
@@ -359,6 +355,56 @@ html[data-input-method="controller"] [tabindex]:focus {
   padding: 34px 30px 48px;
 }
 
+.page-view:focus {
+  outline: 0;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dashboard-grid button {
+  display: grid;
+  min-height: 112px;
+  align-items: center;
+  gap: 13px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: #91a9f2;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  background: linear-gradient(145deg, rgba(20, 27, 44, 0.96), rgba(12, 17, 28, 0.96));
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-grid button:hover {
+  border-color: rgba(138, 167, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.dashboard-grid button > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dashboard-grid strong {
+  color: #e8edfb;
+  font-size: 13px;
+}
+
+.dashboard-grid small {
+  overflow: hidden;
+  color: #707b91;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .update-banner {
   position: relative;
   display: grid;
@@ -575,6 +621,11 @@ html[data-input-method="controller"] [tabindex]:focus {
     rgba(255, 255, 255, 0.012);
 }
 
+.settings-status {
+  margin-top: 4px;
+  margin-bottom: 22px;
+}
+
 .milestone-icon {
   display: grid;
   width: 36px;
@@ -711,7 +762,7 @@ html[data-input-method="controller"] [tabindex]:focus {
 }
 
 .browse-section {
-  margin: 0 0 30px;
+  margin: 0;
   padding: 20px;
   border: 1px solid rgba(138, 167, 255, 0.12);
   border-radius: 16px;
@@ -988,6 +1039,56 @@ html[data-input-method="controller"] [tabindex]:focus {
   gap: 14px;
 }
 
+.compact-grid .game-art {
+  height: 68px;
+}
+
+.compact-grid .art-number {
+  top: -9px;
+  font-size: 62px;
+}
+
+.compact-grid .art-symbol {
+  bottom: 11px;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.compact-grid .art-symbol svg {
+  width: 18px;
+}
+
+.compact-grid .card-body {
+  min-height: 248px;
+  padding: 12px;
+}
+
+.compact-grid .card-title-row {
+  margin-bottom: 7px;
+}
+
+.compact-grid .games-list {
+  max-height: 42px;
+  margin-bottom: 9px;
+}
+
+.compact-grid .installation-row,
+.compact-grid .empty-installation {
+  min-height: 50px;
+  padding: 7px;
+}
+
+.compact-grid .store-icon {
+  width: 27px;
+  height: 27px;
+}
+
+.compact-grid .card-actions {
+  margin-top: 2px;
+}
+
 .product-card {
   position: relative;
   overflow: hidden;
@@ -1034,6 +1135,17 @@ html[data-input-method="controller"] [tabindex]:focus {
   font-weight: 850;
   letter-spacing: -0.09em;
   line-height: 1;
+}
+
+.product-1 .art-number {
+  top: 5px;
+  font-size: 47px;
+  letter-spacing: -0.075em;
+}
+
+.compact-grid .product-1 .art-number {
+  top: 10px;
+  font-size: 33px;
 }
 
 .art-symbol {
@@ -1299,6 +1411,10 @@ html[data-input-method="controller"] [tabindex]:focus {
 .mods-section {
   margin-top: 32px;
   scroll-margin-top: 92px;
+}
+
+.view-section {
+  margin-top: 0;
 }
 
 .mods-heading {
@@ -2079,6 +2195,10 @@ html[data-input-method="controller"] [tabindex]:focus {
   }
 
   .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-grid {
     grid-template-columns: 1fr;
   }
 

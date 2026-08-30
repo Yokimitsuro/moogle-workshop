@@ -8,6 +8,7 @@ use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_product_catalog::{KH_PRODUCTS, product_by_id};
 use moogle_profile_planner::{package_record, prepare_profile_plan};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
+use moogle_repository_import::import_repository;
 use moogle_source_download::{SourceKind, download_to_quarantine};
 use moogle_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use moogle_store_steam::{
@@ -233,6 +234,35 @@ async fn download_external_source(
         .app_data_dir()
         .map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
+        if is_git_repository_url(&url) {
+            let imported = import_repository(
+                &url,
+                &data_dir.join("repository-staging"),
+                &data_dir.join("packages"),
+            )
+            .map_err(|error| error.to_string())?;
+            let (_, package) = open_local_package(display_path(&imported.package_path))?;
+            package.verify_all().map_err(|error| error.to_string())?;
+            let record = package_record(&package);
+            let summary = mod_summary_from_record(&record);
+            let store = LibraryStore::new(data_dir.join("library.json"))
+                .map_err(|error| error.to_string())?;
+            let mut library = store.load().map_err(|error| error.to_string())?;
+            library
+                .import_package(record)
+                .map_err(|error| error.to_string())?;
+            store.save(&library).map_err(|error| error.to_string())?;
+            return Ok(ExternalDownloadResponse {
+                kind: "git-repository".to_owned(),
+                state: "imported".to_owned(),
+                path: display_path(&imported.package_path),
+                sha256: imported.package_sha256,
+                size: imported.package_size,
+                reused: imported.reused,
+                verified: true,
+                imported_mod: Some(summary),
+            });
+        }
         let downloaded = download_to_quarantine(&url, &data_dir.join("quarantine"))
             .map_err(|error| error.to_string())?;
         let mut imported_mod = None;
@@ -264,6 +294,25 @@ async fn download_external_source(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+fn is_git_repository_url(url: &str) -> bool {
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
+    ![
+        ".khmod",
+        ".pak",
+        ".kh1pcpatch",
+        ".kh2pcpatch",
+        ".compcpatch",
+        ".bbspcpatch",
+        ".dddpcpatch",
+    ]
+    .iter()
+    .any(|extension| path.ends_with(extension))
 }
 
 #[tauri::command]
@@ -806,6 +855,16 @@ mod tests {
     #[test]
     fn mod_inspection_rejects_non_absolute_paths_before_opening() {
         assert!(inspect_mod_package("relative.khmod".to_owned()).is_err());
+    }
+
+    #[test]
+    fn source_dispatch_distinguishes_git_from_direct_packages() {
+        assert!(is_git_repository_url("https://codeberg.org/team/mod.git"));
+        assert!(is_git_repository_url("https://github.com/team/mod"));
+        assert!(!is_git_repository_url("https://mods.example/mod.khmod"));
+        assert!(!is_git_repository_url(
+            "https://mods.example/mod.PAK?download=1"
+        ));
     }
 
     #[test]

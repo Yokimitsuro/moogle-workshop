@@ -115,8 +115,9 @@ export async function downloadExternalSource(
 ): Promise<ExternalDownloadResponse> {
   if (!isDesktopRuntime()) {
     const isPak = new URL(url).pathname.toLowerCase().endsWith(".pak");
+    const isRepository = classifyPreviewRepository(url);
     return {
-      kind: isPak ? "kh3-pak" : "khmod",
+      kind: isRepository ? "git-repository" : isPak ? "kh3-pak" : "khmod",
       state: isPak ? "quarantined" : "imported",
       path: isPak
         ? "C:\\Moogle Workshop\\quarantine\\a84f…9c21.pak"
@@ -132,6 +133,12 @@ export async function downloadExternalSource(
     url,
     riskAccepted,
   });
+}
+
+function classifyPreviewRepository(url: string): boolean {
+  const path = new URL(url).pathname.toLowerCase();
+  return ![".khmod", ".pak", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch"]
+    .some((extension) => path.endsWith(extension));
 }
 
 export async function removeModPackage(

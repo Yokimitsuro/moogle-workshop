@@ -1,0 +1,58 @@
+# KH2 BAR: independent, bounded container implementation
+
+Status: experimental foundation, not a game-installation adapter.
+
+Evidence: GovanifY's first-hand format research, section “Kingdom Hearts 2
+Overview”, https://govanify.com/post/re-3d-model-mdlx/ (2018-04-17, consulted
+2026-08-31). Only the published field layout is used; no OpenKH source or runtime.
+
+All integers below are little-endian. Offsets are relative to the beginning of
+the BAR stream, not an enclosing PC package. The caller supplies the exact stream
+length. Only standalone, zero-reserved, non-linked entries are currently rebuilt.
+
+| Header offset | Width | Meaning |
+|---|---|---|
+| 0 | 4 | Signature: 42 41 52 01 |
+| 4 | 4 | Nonnegative signed entry count |
+| 8 | 8 | Reserved; must be zero for this subset |
+
+The header is followed by `count` directory records, each 16 bytes:
+
+| Record offset | Width | Meaning |
+|---|---|---|
+| 0 | 2 | Content type, retained as an opaque integer |
+| 2 | 2 | Duplicate/link metadata; nonzero rejected for now |
+| 4 | 4 | Raw name bytes, preserved including zero padding |
+| 8 | 4 | Nonnegative signed payload offset |
+| 12 | 4 | Nonnegative signed payload length |
+
+The reader validates the whole directory before opening payloads: directory and
+payloads must fit the declared stream, payloads cannot overlap each other or the
+directory, and signed fields cannot exceed i32::MAX. Zero-size entries may point
+to zero or anywhere between the directory end and stream end. Limits are 65,536
+entries, 512 MiB per payload and 2 GiB minus one per container. Unknown content
+types remain opaque; parsing their payload formats is a separate responsibility.
+
+The replacement API selects one directory position or an exact `(type, name)`
+pair. It rejects missing, ambiguous or duplicate selections. Index means directory
+position in this API; importing foreign `index` selectors needs its own adapter
+mapping before they may be executed. Replacements are bounded to 64 MiB in total;
+unchanged payloads stream in 64 KiB blocks. Output uses 128-byte-aligned payloads
+(a conservative multiple of 16; not a claim that every resource can be relocated).
+
+Output always uses a newly created file (`create_new`). Existing files are never
+overwritten. Input is only read. Cancellation is checked during each copy block;
+failure removes only that newly created output. The completed directory is read
+again and compared with the planned layout. Replacement and preserved payloads
+are SHA-256 checked against output. No full-game extraction is needed.
+
+This is an internal staged builder, not the transaction committer: resolving PC
+package assets, validating game/build compatibility and payload relocation rules,
+applying structured table/text/script recipes, durable backup/journal recovery,
+and installing DLL/Lua capabilities remain separate pending work. No desktop
+button calls this builder against a game installation yet.
+
+Synthetic tests cover golden fields, replacement by position/type+name, unchanged
+payload preservation, cancellation/cleanup, destination protection, truncation,
+bad counts/ranges/overlaps, reserved/link flags, ambiguous names and limits.
+They contain no game or third-party mod payloads.

@@ -328,6 +328,41 @@ sha256 = "{declared_digest}"
     }
 
     #[test]
+    fn top_profile_mod_is_last_in_the_patch_plan() {
+        let directory = TempDir::new().unwrap();
+        let expected = digest(CONTENT);
+        let top = write_package(&directory, "top.mod", None, "same.bin", CONTENT, expected);
+        let bottom = write_package(
+            &directory,
+            "bottom.mod",
+            None,
+            "same.bin",
+            CONTENT,
+            expected,
+        );
+        let mut library = ModLibrary::default();
+        let top_key = import_package(&mut library, top);
+        let bottom_key = import_package(&mut library, bottom);
+        let profile = profile(&mut library);
+        assign_enabled(&mut library, profile, top_key, 0);
+        assign_enabled(&mut library, profile, bottom_key, 1);
+        let result = prepare_profile_plan(
+            &library,
+            profile,
+            InstallationId::new(),
+            &PackageLimits::default(),
+        )
+        .unwrap();
+        let outcome = result.outcome.unwrap();
+        assert_eq!(
+            outcome.plan.operations()[0].source_mod.as_str(),
+            "bottom.mod"
+        );
+        assert_eq!(outcome.plan.operations()[1].source_mod.as_str(), "top.mod");
+        assert_eq!(outcome.conflicts.len(), 1); // Priority does not hide overlap warnings.
+    }
+
+    #[test]
     fn blocked_resolution_does_not_open_package_files() {
         let mut library = ModLibrary::default();
         let mod_id = ModId::new("blocked.mod").expect("valid id");

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
   check,
@@ -51,7 +52,7 @@ export async function installClientUpdate(
   onProgress: (progress: DownloadProgress) => void,
 ): Promise<void> {
   const update = pendingUpdate;
-  if (!update) throw new Error("No hay una actualización pendiente");
+  if (!update) throw new Error(t("No hay una actualización pendiente"));
   let progress = emptyProgress;
   onProgress(progress);
   await update.downloadAndInstall((event) => {

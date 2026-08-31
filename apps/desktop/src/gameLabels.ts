@@ -1,0 +1,10 @@
+/** Shared game names; collection identifiers are never used as mod game labels. */
+export const gameLabels: Record<string, string> = {
+  "kh1-final-mix": "KINGDOM HEARTS FINAL MIX",
+  "kh-re-chain-of-memories": "Re:Chain of Memories",
+  "kh2-final-mix": "KINGDOM HEARTS II FINAL MIX",
+  "kh-birth-by-sleep-final-mix": "Birth by Sleep FINAL MIX",
+  "kh-dream-drop-distance-hd": "Dream Drop Distance HD",
+  "kh-0.2-birth-by-sleep": "Birth by Sleep 0.2",
+  "kh3-remind": "KINGDOM HEARTS III + Re Mind",
+};

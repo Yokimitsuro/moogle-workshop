@@ -3,6 +3,8 @@
 mod error;
 mod manifest;
 mod package;
+mod presentation;
+pub use presentation::{MAX_ICON_BYTES, PackagePresentation, PresentationImage, image_mime};
 
 pub use error::{ManifestError, PackageError};
 pub use manifest::{

@@ -1,15 +1,17 @@
 use moogle_domain::{
-    AssetTarget, EditionId, HostPlatform, InstallationId, ModId, PatchAction, ProfileId,
+    AssetTarget, EditionId, GameId, HostPlatform, InstallationId, ModId, PatchAction, ProfileId,
 };
-use moogle_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use moogle_installation_pc::{
+    CandidateState, ValidationReport, validate_game_executable, validate_product_root,
+};
 use moogle_library::{ModLibrary, MoveDirection, PackageKey, PackageRecord};
 use moogle_library_store::LibraryStore;
 use moogle_mod_package::{ModPackage, PackageLimits};
-use moogle_product_catalog::{KH_PRODUCTS, product_by_id};
+use moogle_product_catalog::{KH_PRODUCTS, game_by_id, product_by_id};
 use moogle_profile_planner::{package_record, prepare_profile_plan};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
-use moogle_repository_import::import_repository;
-use moogle_source_download::{SourceKind, download_to_quarantine};
+use moogle_repository_import::RepositoryReview;
+use moogle_source_download::SourceKind;
 use moogle_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use moogle_store_steam::{
     DiscoveryLimits as SteamLimits, SteamDiscoveryReport, discover_steam_auto,
@@ -17,7 +19,15 @@ use moogle_store_steam::{
 use semver::Version;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::Manager;
+
+mod default_profile;
+mod import_jobs;
+mod mod_presentation;
+mod plan_preview;
+pub use import_jobs::run_worker_if_requested;
+type LibraryWrite = Mutex<()>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +74,15 @@ struct ManualValidationResponse {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct LaunchResponse {
+    product_id: String,
+    game_id: String,
+    method: String,
+    target: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ModSummary {
     id: String,
     version: String,
@@ -71,6 +90,8 @@ struct ModSummary {
     authors: Vec<String>,
     path: String,
     variants: Vec<ModVariantSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auto_profile_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,6 +130,7 @@ struct ProfileSummary {
     name: String,
     product_id: String,
     edition: String,
+    game_id: Option<String>,
     mods: Vec<ProfileModSummary>,
 }
 
@@ -123,18 +145,18 @@ struct ProfileModSummary {
     priority: i32,
 }
 
-const MAX_PLAN_PREVIEW_ITEMS: usize = 200;
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PatchPlanPreview {
+    preview_id: String,
+    page_size: usize,
+    operation_offset: usize,
+    conflict_offset: usize,
     operation_count: usize,
     required_staging_bytes: u64,
     verified_packages: usize,
     conflict_count: usize,
     installation_bound: bool,
-    operations_truncated: bool,
-    conflicts_truncated: bool,
     operations: Vec<PatchOperationPreview>,
     conflicts: Vec<PatchConflictPreview>,
 }
@@ -188,6 +210,46 @@ fn validate_manual_installation(
 }
 
 #[tauri::command]
+fn launch_game(
+    product_id: String,
+    game_id: String,
+    root: String,
+) -> Result<LaunchResponse, String> {
+    let executable = validate_game_executable(&product_id, &game_id, Path::new(&root))?;
+    start_game_process(&executable)?;
+    Ok(LaunchResponse {
+        product_id,
+        game_id,
+        method: "executable".to_owned(),
+        target: display_path(&executable),
+    })
+}
+
+fn start_game_process(executable: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let directory = executable
+            .parent()
+            .ok_or("El ejecutable no tiene carpeta")?;
+        let mut child = std::process::Command::new(executable)
+            .current_dir(directory)
+            .spawn()
+            .map_err(|error| format!("No se pudo iniciar el juego: {error}"))?;
+        let _ = std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err(format!(
+            "Lanzamiento directo con Proton/Wine pendiente de configurar para {}. No se abrirá el launcher de la colección.",
+            executable.display()
+        ))
+    }
+}
+
+#[tauri::command]
 fn inspect_mod_package(path: String) -> Result<ModSummary, String> {
     let (path, package) = open_local_package(path)?;
     Ok(mod_summary_from_manifest(&path, package.manifest()))
@@ -206,18 +268,47 @@ fn load_mod_library(app: tauri::AppHandle) -> Result<Vec<ModSummary>, String> {
 }
 
 #[tauri::command]
-fn import_mod_package(app: tauri::AppHandle, path: String) -> Result<ModSummary, String> {
-    let (_, package) = open_local_package(path)?;
-    package.verify_all().map_err(|error| error.to_string())?;
-    let record = package_record(&package);
-    let summary = mod_summary_from_record(&record);
-    let store = app_library_store(&app)?;
-    let mut library = store.load().map_err(|error| error.to_string())?;
-    library
-        .import_package(record)
-        .map_err(|error| error.to_string())?;
-    store.save(&library).map_err(|error| error.to_string())?;
-    Ok(summary)
+async fn import_mod_package(
+    app: tauri::AppHandle,
+    path: String,
+    operation_id: String,
+) -> Result<ModSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || import_jobs::import_local(app, operation_id, path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn inspect_repository_source(
+    app: tauri::AppHandle,
+    url: String,
+    risk_accepted: bool,
+    operation_id: String,
+) -> Result<RepositoryReview, String> {
+    if !risk_accepted {
+        return Err("Debes aceptar el aviso antes de descargar el repositorio".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || import_jobs::inspect(app, operation_id, url))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn import_reviewed_repository(
+    app: tauri::AppHandle,
+    token: String,
+    selected_game: Option<String>,
+    risk_accepted: bool,
+    operation_id: String,
+) -> Result<ExternalDownloadResponse, String> {
+    if !risk_accepted {
+        return Err("Debes aceptar el aviso antes de importar".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        import_jobs::import(app, operation_id, token, selected_game)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -225,75 +316,19 @@ async fn download_external_source(
     app: tauri::AppHandle,
     url: String,
     risk_accepted: bool,
+    operation_id: String,
 ) -> Result<ExternalDownloadResponse, String> {
     if !risk_accepted {
-        return Err("Debes aceptar el aviso de contenido externo".to_owned());
+        return Err("Debes aceptar el aviso de contenido externo".into());
     }
-    let data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        if is_git_repository_url(&url) {
-            let imported = import_repository(
-                &url,
-                &data_dir.join("repository-staging"),
-                &data_dir.join("packages"),
-            )
-            .map_err(|error| error.to_string())?;
-            let (_, package) = open_local_package(display_path(&imported.package_path))?;
-            package.verify_all().map_err(|error| error.to_string())?;
-            let record = package_record(&package);
-            let summary = mod_summary_from_record(&record);
-            let store = LibraryStore::new(data_dir.join("library.json"))
-                .map_err(|error| error.to_string())?;
-            let mut library = store.load().map_err(|error| error.to_string())?;
-            library
-                .import_package(record)
-                .map_err(|error| error.to_string())?;
-            store.save(&library).map_err(|error| error.to_string())?;
-            return Ok(ExternalDownloadResponse {
-                kind: "git-repository".to_owned(),
-                state: "imported".to_owned(),
-                path: display_path(&imported.package_path),
-                sha256: imported.package_sha256,
-                size: imported.package_size,
-                reused: imported.reused,
-                verified: true,
-                imported_mod: Some(summary),
-            });
-        }
-        let downloaded = download_to_quarantine(&url, &data_dir.join("quarantine"))
-            .map_err(|error| error.to_string())?;
-        let mut imported_mod = None;
-        let verified = downloaded.kind == SourceKind::Khmod;
-        if verified {
-            let (_, package) = open_local_package(display_path(&downloaded.path))?;
-            package.verify_all().map_err(|error| error.to_string())?;
-            let record = package_record(&package);
-            let summary = mod_summary_from_record(&record);
-            let store = LibraryStore::new(data_dir.join("library.json"))
-                .map_err(|error| error.to_string())?;
-            let mut library = store.load().map_err(|error| error.to_string())?;
-            library
-                .import_package(record)
-                .map_err(|error| error.to_string())?;
-            store.save(&library).map_err(|error| error.to_string())?;
-            imported_mod = Some(summary);
-        }
-        Ok(ExternalDownloadResponse {
-            kind: downloaded.kind.as_str().to_owned(),
-            state: if verified { "imported" } else { "quarantined" }.to_owned(),
-            path: display_path(&downloaded.path),
-            sha256: downloaded.sha256,
-            size: downloaded.size,
-            reused: downloaded.reused,
-            verified,
-            imported_mod,
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    if is_git_repository_url(&url) {
+        return Err(
+            "Lee primero el mod.yml y confirma el juego antes de importar el repositorio.".into(),
+        );
+    }
+    tauri::async_runtime::spawn_blocking(move || import_jobs::download(app, operation_id, url))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 fn is_git_repository_url(url: &str) -> bool {
@@ -315,27 +350,60 @@ fn is_git_repository_url(url: &str) -> bool {
     .any(|extension| path.ends_with(extension))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoveModResponse {
+    mods: Vec<ModSummary>,
+    profiles: ProfileState,
+}
+
 #[tauri::command]
 fn remove_mod_package(
     app: tauri::AppHandle,
     mod_id: String,
     version: String,
-) -> Result<Vec<ModSummary>, String> {
+    confirmed_profile_ids: Vec<String>,
+) -> Result<RemoveModResponse, String> {
     let key = PackageKey {
         mod_id: ModId::new(mod_id).map_err(|error| error.to_string())?,
         version: Version::parse(&version).map_err(|error| error.to_string())?,
     };
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
+    let mut affected: Vec<String> = library
+        .profiles
+        .iter()
+        .filter(|profile| {
+            profile
+                .mods
+                .iter()
+                .any(|selection| selection.package == key)
+        })
+        .map(|profile| profile.id.to_string())
+        .collect();
+    let mut confirmed = confirmed_profile_ids;
+    affected.sort();
+    confirmed.sort();
+    if affected != confirmed {
+        return Err(
+            "Los perfiles vinculados han cambiado. Revisa el aviso y confirma de nuevo.".into(),
+        );
+    }
     library
-        .remove_package(&key)
+        .remove_package_with_selections(&key)
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
-    Ok(library
-        .packages
-        .iter()
-        .map(mod_summary_from_record)
-        .collect())
+    // Forget metadata only; never delete the source archive or installed game files.
+    Ok(RemoveModResponse {
+        mods: library
+            .packages
+            .iter()
+            .map(mod_summary_from_record)
+            .collect(),
+        profiles: profile_state(&library),
+    })
 }
 
 #[tauri::command]
@@ -347,13 +415,61 @@ fn load_profile_state(app: tauri::AppHandle) -> Result<ProfileState, String> {
 }
 
 #[tauri::command]
-fn create_profile(app: tauri::AppHandle, product_id: String) -> Result<ProfileState, String> {
-    let product = product_by_id(&product_id).ok_or_else(|| "Producto desconocido".to_owned())?;
+fn create_profile(
+    app: tauri::AppHandle,
+    game_id: String,
+    name: String,
+) -> Result<ProfileState, String> {
+    let game = game_by_id(&game_id).ok_or_else(|| "Juego desconocido".to_owned())?;
+    let product =
+        product_by_id(game.product_id).ok_or_else(|| "Producto desconocido".to_owned())?;
     let edition = EditionId::new(product.edition).map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     library
-        .create_profile(profile_name(product.id), edition)
+        .create_game_profile(
+            name,
+            edition,
+            GameId::new(&game_id).map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn rename_profile(
+    app: tauri::AppHandle,
+    profile_id: String,
+    name: String,
+) -> Result<ProfileState, String> {
+    let id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .rename_profile(id, name)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn delete_profile(app: tauri::AppHandle, profile_id: String) -> Result<ProfileState, String> {
+    let id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .delete_profile(id)
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))
@@ -364,6 +480,8 @@ fn activate_profile(app: tauri::AppHandle, profile_id: String) -> Result<Profile
     let profile_id = profile_id
         .parse::<ProfileId>()
         .map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     library
@@ -385,21 +503,37 @@ fn assign_profile_mod(
         .parse::<ProfileId>()
         .map_err(|error| error.to_string())?;
     let key = package_key(mod_id, version)?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
-    let priority = library
-        .profiles
-        .iter()
-        .find(|profile| profile.id == profile_id)
-        .ok_or_else(|| format!("El perfil {profile_id} no existe"))?
-        .mods
-        .iter()
-        .map(|selection| selection.priority)
-        .max()
-        .unwrap_or(-1)
-        .saturating_add(1);
+    require_game_profile(&library, profile_id)?;
     library
-        .assign_mod(profile_id, key, variant_id, priority)
+        .append_mod(profile_id, key.clone(), variant_id)
+        .map_err(|error| error.to_string())?;
+    library
+        .set_mod_enabled(profile_id, &key.mod_id, true)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
+fn unassign_profile_mod(
+    app: tauri::AppHandle,
+    profile_id: String,
+    mod_id: String,
+) -> Result<ProfileState, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let mod_id = ModId::new(mod_id).map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .unassign_mod(profile_id, &mod_id)
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))
@@ -416,6 +550,8 @@ fn set_profile_mod_enabled(
         .parse::<ProfileId>()
         .map_err(|error| error.to_string())?;
     let mod_id = ModId::new(mod_id).map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     library
@@ -439,8 +575,12 @@ fn move_profile_mod(
     let direction = match direction.as_str() {
         "earlier" => MoveDirection::Earlier,
         "later" => MoveDirection::Later,
+        "first" => MoveDirection::First,
+        "last" => MoveDirection::Last,
         _ => return Err("Dirección de prioridad desconocida".to_owned()),
     };
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     library
@@ -458,12 +598,14 @@ fn resolve_profile(app: tauri::AppHandle, profile_id: String) -> Result<Resoluti
     let library = app_library_store(&app)?
         .load()
         .map_err(|error| error.to_string())?;
+    require_game_profile(&library, profile_id)?;
     ProfileResolver::resolve(&library, profile_id).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 fn preview_profile_plan(
     app: tauri::AppHandle,
+    cache: tauri::State<'_, plan_preview::PreviewCache>,
     profile_id: String,
 ) -> Result<PatchPlanPreview, String> {
     let profile_id = profile_id
@@ -472,6 +614,7 @@ fn preview_profile_plan(
     let library = app_library_store(&app)?
         .load()
         .map_err(|error| error.to_string())?;
+    require_game_profile(&library, profile_id)?;
     let prepared = prepare_profile_plan(
         &library,
         profile_id,
@@ -488,7 +631,6 @@ fn preview_profile_plan(
         .plan
         .operations()
         .iter()
-        .take(MAX_PLAN_PREVIEW_ITEMS)
         .enumerate()
         .map(|(index, operation)| {
             let (action, content_path, size) = match &operation.action {
@@ -517,23 +659,34 @@ fn preview_profile_plan(
     let conflicts = outcome
         .conflicts
         .iter()
-        .take(MAX_PLAN_PREVIEW_ITEMS)
         .map(|conflict| PatchConflictPreview {
             target: plan_target_preview(&conflict.target),
             mods: conflict.mods.iter().map(ToString::to_string).collect(),
         })
         .collect();
-    Ok(PatchPlanPreview {
+    cache.insert(PatchPlanPreview {
+        preview_id: outcome.plan.id().to_string(),
+        page_size: plan_preview::PAGE_SIZE,
+        operation_offset: 0,
+        conflict_offset: 0,
         operation_count,
         required_staging_bytes: outcome.plan.required_staging_bytes(),
         verified_packages: prepared.verified_packages,
         conflict_count,
         installation_bound: false,
-        operations_truncated: operation_count > MAX_PLAN_PREVIEW_ITEMS,
-        conflicts_truncated: conflict_count > MAX_PLAN_PREVIEW_ITEMS,
         operations,
         conflicts,
     })
+}
+
+#[tauri::command]
+fn preview_plan_page(
+    cache: tauri::State<'_, plan_preview::PreviewCache>,
+    preview_id: String,
+    operation_page: usize,
+    conflict_page: usize,
+) -> Result<PatchPlanPreview, String> {
+    cache.page(&preview_id, operation_page, conflict_page)
 }
 
 fn plan_target_preview(target: &AssetTarget) -> PlanTargetPreview {
@@ -578,13 +731,19 @@ fn package_key(mod_id: String, version: String) -> Result<PackageKey, String> {
     })
 }
 
-fn profile_name(product_id: &str) -> &'static str {
-    match product_id {
-        "kh-1.5-2.5" => "Perfil KH 1.5+2.5",
-        "kh-2.8" => "Perfil KH 2.8",
-        "kh3" => "Perfil KH3",
-        _ => "Perfil Kingdom Hearts",
+fn require_game_profile(library: &ModLibrary, profile_id: ProfileId) -> Result<(), String> {
+    let profile = library
+        .profiles
+        .iter()
+        .find(|profile| profile.id == profile_id)
+        .ok_or_else(|| "El perfil no existe".to_owned())?;
+    if profile.game.is_none() {
+        return Err(
+            "Este perfil antiguo es de colección. Crea un perfil para un juego concreto."
+                .to_owned(),
+        );
     }
+    Ok(())
 }
 
 fn profile_state(library: &ModLibrary) -> ProfileState {
@@ -601,6 +760,7 @@ fn profile_state(library: &ModLibrary) -> ProfileState {
                     .find(|product| product.edition == profile.edition.as_str())
                     .map_or_else(|| "custom".to_owned(), |product| product.id.to_owned()),
                 edition: profile.edition.to_string(),
+                game_id: profile.game.as_ref().map(ToString::to_string),
                 mods: profile
                     .mods
                     .iter()
@@ -633,6 +793,7 @@ fn mod_summary_from_manifest(
     manifest: &moogle_mod_package::ModManifest,
 ) -> ModSummary {
     ModSummary {
+        auto_profile_id: None,
         id: manifest.id.to_string(),
         version: manifest.version.to_string(),
         name: manifest.name.clone(),
@@ -653,6 +814,7 @@ fn mod_summary_from_manifest(
 
 fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
     ModSummary {
+        auto_profile_id: None,
         id: record.key.mod_id.to_string(),
         version: record.key.version.to_string(),
         name: record.name.clone(),
@@ -808,25 +970,42 @@ fn display_path(path: &Path) -> String {
 /// Starts the read-only desktop shell.
 pub fn run() {
     tauri::Builder::default()
+        .manage(import_jobs::Pending::default())
+        .manage(import_jobs::Jobs::default())
+        .manage(LibraryWrite::default())
+        .manage(plan_preview::PreviewCache::default())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             discover_installations,
             validate_manual_installation,
+            launch_game,
             inspect_mod_package,
             load_mod_library,
+            mod_presentation::get_mod_presentation,
+            mod_presentation::open_mod_repository,
+            mod_presentation::get_mod_files,
             import_mod_package,
+            import_jobs::cancel_mod_operation,
+            import_jobs::validate_repository_lua,
             download_external_source,
+            inspect_repository_source,
+            import_reviewed_repository,
             remove_mod_package,
             load_profile_state,
             create_profile,
+            rename_profile,
+            delete_profile,
             activate_profile,
             assign_profile_mod,
+            unassign_profile_mod,
             set_profile_mod_enabled,
             move_profile_mod,
             resolve_profile,
-            preview_profile_plan
+            preview_profile_plan,
+            preview_plan_page
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Moogle Workshop desktop");
@@ -865,6 +1044,11 @@ mod tests {
         assert!(!is_git_repository_url(
             "https://mods.example/mod.PAK?download=1"
         ));
+    }
+
+    #[test]
+    fn collection_ids_cannot_be_launched_as_games() {
+        assert!(validate_game_executable("kh-1.5-2.5", "kh-1.5-2.5", Path::new("unused")).is_err());
     }
 
     #[test]

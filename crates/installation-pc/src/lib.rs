@@ -2,7 +2,7 @@
 
 use moogle_domain::{DetectionEvidence, InstallPath};
 use moogle_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeHeader, PeKind, inspect_pe};
-use moogle_product_catalog::{KhProduct, product_by_id};
+use moogle_product_catalog::{KhProduct, game_by_id, product_by_id};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -227,6 +227,38 @@ pub fn validate_product_root_with_limits(
         root: canonical_root,
         candidates,
     })
+}
+
+/// Resolves a concrete title, never falling back to the collection launcher.
+pub fn validate_game_executable(
+    product_id: &str,
+    game_id: &str,
+    root: &Path,
+) -> Result<PathBuf, String> {
+    let game = game_by_id(game_id).ok_or_else(|| "Juego desconocido".to_owned())?;
+    if game.product_id != product_id {
+        return Err("El juego no pertenece a esta instalación".to_owned());
+    }
+    let report = validate_product_root(product_id, root).map_err(|error| error.to_string())?;
+    if !report.is_valid() {
+        return Err("La instalación no supera la validación".to_owned());
+    }
+    for candidate in game.executable_candidates {
+        let path = report.root.join(candidate);
+        if matches!(
+            inspect_candidate(&report.root, &path, &ValidationLimits::default()),
+            CandidateState::Matched(_)
+        ) {
+            let canonical = std::fs::canonicalize(path).map_err(|error| error.to_string())?;
+            if canonical.starts_with(&report.root) {
+                return Ok(canonical);
+            }
+        }
+    }
+    Err(format!(
+        "No se encontró un ejecutable válido de {}. No se abrirá el launcher de la colección.",
+        game.display_name
+    ))
 }
 
 fn inspect_candidate(root: &Path, path: &Path, limits: &ValidationLimits) -> CandidateState {

@@ -81,8 +81,22 @@ impl ModPackage {
 
     /// Verifies every referenced content object by streaming it to an I/O sink.
     pub fn verify_all(&self) -> Result<(), PackageError> {
+        self.verify_all_with_progress(&|_, _| {})
+    }
+
+    /// Reuses the ZIP directory for all entries; reports verified content objects.
+    pub fn verify_all_with_progress(
+        &self,
+        progress: &dyn Fn(u64, u64),
+    ) -> Result<(), PackageError> {
+        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
+        let total = self.content.len() as u64;
+        progress(0, total);
+        let mut completed = 0;
         for (path, expected) in &self.content {
-            self.copy_expected(path, *expected, &mut std::io::sink())?;
+            self.copy_expected_from(&mut archive, path, *expected, &mut std::io::sink())?;
+            completed += 1;
+            progress(completed, total);
         }
         Ok(())
     }
@@ -116,6 +130,17 @@ impl ModPackage {
         expected: ContentExpectation,
         writer: &mut dyn Write,
     ) -> Result<(), PackageError> {
+        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
+        self.copy_expected_from(&mut archive, path, expected, writer)
+    }
+
+    fn copy_expected_from(
+        &self,
+        archive: &mut ZipArchive<File>,
+        path: &VirtualPath,
+        expected: ContentExpectation,
+        writer: &mut dyn Write,
+    ) -> Result<(), PackageError> {
         let metadata = self
             .entries
             .get(path)
@@ -128,7 +153,6 @@ impl ModPackage {
             });
         }
 
-        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
         let mut entry = archive.by_name(path.as_str())?;
         let mut hasher = Sha256::new();
         let mut buffer = [0_u8; 64 * 1024];

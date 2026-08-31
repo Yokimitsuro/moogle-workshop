@@ -31,6 +31,13 @@ export interface ManualValidationResponse {
   validation: ValidationResult;
 }
 
+export interface LaunchResponse {
+  productId: ProductSlot["id"];
+  gameId: string;
+  method: "executable";
+  target: string;
+}
+
 export interface ModVariantSummary {
   id: string;
   games: string[];
@@ -39,6 +46,8 @@ export interface ModVariantSummary {
 }
 
 export interface ModSummary {
+  /** Import-only convenience result; never means game files were patched. */
+  autoProfileId?: string;
   id: string;
   version: string;
   name: string;
@@ -66,6 +75,25 @@ export interface ExternalDownloadResponse {
   importedMod: ModSummary | null;
 }
 
+export interface RepositoryReview {
+  files: string[];
+  scripts: {
+    target: string;
+    source: string;
+    sha256: string | null;
+    referencedApis: string[];
+    analysisIncomplete: boolean;
+  }[];
+  scriptsTruncated: boolean;
+  token: string;
+  title: string;
+  declaredGame: string | null;
+  detectedGame: string | null;
+  commit: string;
+  warnings: string[];
+  canImport: boolean;
+}
+
 export interface ProfileModSummary {
   id: string;
   version: string;
@@ -80,6 +108,7 @@ export interface ProfileSummary {
   name: string;
   productId: ProductSlot["id"] | "custom";
   edition: string;
+  gameId: string | null;
   mods: ProfileModSummary[];
 }
 
@@ -147,13 +176,15 @@ export interface PatchConflictPreview {
 }
 
 export interface PatchPlanPreview {
+  previewId: string;
+  pageSize: number;
+  operationOffset: number;
+  conflictOffset: number;
   operationCount: number;
   requiredStagingBytes: number;
   verifiedPackages: number;
   conflictCount: number;
   installationBound: boolean;
-  operationsTruncated: boolean;
-  conflictsTruncated: boolean;
   operations: PatchOperationPreview[];
   conflicts: PatchConflictPreview[];
 }

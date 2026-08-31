@@ -25,6 +25,26 @@ supported claim. The required hardware and SteamOS checks are tracked in
 
 ## Current read-only evidence
 
+On 2026-08-31 an independent `moogle-formats-bar` core was added for bounded
+directory reading and staged, copy-on-write payload replacement in KH2 BAR
+containers. Synthetic regression cases were authored but not executed in that
+turn (tests are on demand). It is not yet wired into the desktop or PC package
+adapter. No title/build status changes: package access, structured recipes,
+transactional installation/recovery and native runtime loading remain pending.
+
+The desktop library distinguishes seven playable games from the three installation
+roots. Profiles store both game and edition; variants must match both. Legacy
+collection profiles are preserved but cannot be used for new desktop assignments
+or plans until replaced with a game-scoped profile.
+
+On 2026-08-30 the six individual executable paths for 1.5+2.5 and 2.8 were
+observed read-only in owned Steam installations. The paths are listed in
+the product catalog. Direct Windows launching validates the requested game and
+bounded PE executable, then starts that executable without collection-launcher
+fallback. Game startup has not yet been tested; Epic layouts and KH3 paths remain
+experimental. Native Linux/Steam Deck direct launching needs explicit Proton
+integration and currently returns an explanatory error, never a collection launch.
+
 On 2026-08-28, Steam builds 15194255 (1.5+2.5) and 15194283 (2.8) were
 autodetected and passed the bounded collection-executable PE validation on
 Windows. This does not change their researching status: container parsing,

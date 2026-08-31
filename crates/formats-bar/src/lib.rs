@@ -1,0 +1,290 @@
+//! Bounded KH2 BAR directory reading and copy-on-write staged reconstruction.
+//! See docs/formats/kh2-bar.md. This is NOT an installation or DLL loader API.
+use sha2::{Digest as _, Sha256};
+use std::collections::BTreeSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::Path;
+use thiserror::Error;
+
+const MAX_ENTRIES: u64 = 65_536;
+const MAX_CONTAINER: u64 = i32::MAX as u64;
+const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
+const MAX_REPLACEMENTS: usize = 64 * 1024 * 1024;
+
+#[derive(Debug, Error)]
+pub enum BarError {
+    #[error("BAR I/O: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("invalid or unsupported BAR: {0}")]
+    Invalid(&'static str),
+    #[error("BAR resource limit exceeded")]
+    Limit,
+    #[error("BAR entry selector is missing, ambiguous or repeated")]
+    Selector,
+    #[error("BAR rebuild cancelled")]
+    Cancelled,
+    #[error("BAR output verification failed")]
+    Verification,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub kind: u16,
+    pub name: [u8; 4],
+    pub offset: u64,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Directory {
+    pub entries: Vec<Entry>,
+    pub length: u64,
+}
+
+/// Selection by directory position, or exact opaque type and four name bytes.
+#[derive(Debug, Clone, Copy)]
+pub enum Selector {
+    Position(usize),
+    Named { kind: u16, name: [u8; 4] },
+}
+
+pub struct Replacement {
+    pub selector: Selector,
+    pub bytes: Vec<u8>,
+}
+
+fn u32_at(bytes: &[u8], offset: usize) -> u64 {
+    u32::from_le_bytes(bytes[offset..offset + 4].try_into().expect("fixed field")) as u64
+}
+
+/// Reads directory metadata only. The stream must start at this BAR, with its
+/// exact bounded length supplied by the enclosing package adapter.
+pub fn read_directory(input: &mut (impl Read + Seek), length: u64) -> Result<Directory, BarError> {
+    if length < 16 {
+        return Err(BarError::Invalid("truncated header"));
+    }
+    if length > MAX_CONTAINER {
+        return Err(BarError::Limit);
+    }
+    input.seek(SeekFrom::Start(0))?;
+    let mut header = [0u8; 16];
+    input.read_exact(&mut header)?;
+    if header[..4] != *b"BAR\x01" {
+        return Err(BarError::Invalid("signature"));
+    }
+    if header[8..] != [0; 8] {
+        return Err(BarError::Invalid("reserved header fields"));
+    }
+    let count = u32_at(&header, 4);
+    if count > MAX_ENTRIES {
+        return Err(BarError::Limit);
+    }
+    let directory_end = 16 + count * 16;
+    if directory_end > length {
+        return Err(BarError::Invalid("truncated directory"));
+    }
+    let mut entries = Vec::with_capacity(count as usize);
+    let mut ranges = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let mut record = [0u8; 16];
+        input.read_exact(&mut record)?;
+        if record[2..4] != [0; 2] {
+            return Err(BarError::Invalid("linked entries"));
+        }
+        let offset = u32_at(&record, 8);
+        let size = u32_at(&record, 12);
+        if size > MAX_PAYLOAD || offset > MAX_CONTAINER {
+            return Err(BarError::Limit);
+        }
+        if offset + size > length || (offset < directory_end && (size != 0 || offset != 0)) {
+            return Err(BarError::Invalid("entry outside payload area"));
+        }
+        if size != 0 {
+            ranges.push((offset, offset + size));
+        }
+        entries.push(Entry {
+            kind: u16::from_le_bytes([record[0], record[1]]),
+            name: record[4..8].try_into().expect("fixed field"),
+            offset,
+            size,
+        });
+    }
+    ranges.sort_unstable();
+    if ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+        return Err(BarError::Invalid("overlapping entries"));
+    }
+    Ok(Directory { entries, length })
+}
+
+impl Directory {
+    pub fn select(&self, selector: Selector) -> Result<usize, BarError> {
+        match selector {
+            Selector::Position(index) if index < self.entries.len() => Ok(index),
+            Selector::Position(_) => Err(BarError::Selector),
+            Selector::Named { kind, name } => {
+                let mut matches = self
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| entry.kind == kind && entry.name == name);
+                let index = matches.next().ok_or(BarError::Selector)?.0;
+                if matches.next().is_some() {
+                    return Err(BarError::Selector);
+                }
+                Ok(index)
+            }
+        }
+    }
+}
+
+fn check_cancel(cancelled: &impl Fn() -> bool) -> Result<(), BarError> {
+    if cancelled() {
+        Err(BarError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+/// Builds a NEW staged output. On error only that newly created output is
+/// removed; the original input and any preexisting destination remain untouched.
+/// Caller must provide a transaction-owned staging directory, not a game path.
+pub fn rebuild_to_new_file(
+    input: &mut (impl Read + Seek),
+    length: u64,
+    output: &Path,
+    replacements: &[Replacement],
+    cancelled: &impl Fn() -> bool,
+) -> Result<Directory, BarError> {
+    check_cancel(cancelled)?;
+    let original = read_directory(input, length)?;
+    let mut indices = BTreeSet::new();
+    let mut selected = vec![None; original.entries.len()];
+    let mut total = 0usize;
+    for replacement in replacements {
+        total = total
+            .checked_add(replacement.bytes.len())
+            .ok_or(BarError::Limit)?;
+        if total > MAX_REPLACEMENTS {
+            return Err(BarError::Limit);
+        }
+        let index = original.select(replacement.selector)?;
+        if !indices.insert(index) {
+            return Err(BarError::Selector);
+        }
+        selected[index] = Some(replacement.bytes.as_slice());
+    }
+    let mut next_offset = 16 + original.entries.len() as u64 * 16;
+    let mut entries = original.entries.clone();
+    for (index, entry) in entries.iter_mut().enumerate() {
+        next_offset = next_offset.checked_add(127).ok_or(BarError::Limit)? & !127;
+        entry.offset = next_offset;
+        if let Some(bytes) = selected[index] {
+            entry.size = bytes.len() as u64;
+        }
+        next_offset = next_offset.checked_add(entry.size).ok_or(BarError::Limit)?;
+        if next_offset > MAX_CONTAINER {
+            return Err(BarError::Limit);
+        }
+    }
+    check_cancel(cancelled)?;
+    // Never truncate an existing destination, including the original input file.
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .read(true)
+        .write(true)
+        .open(output)?;
+    let planned = Directory {
+        entries,
+        length: next_offset,
+    };
+    let result = write_and_verify(input, &original, &mut file, &planned, &selected, cancelled);
+    drop(file);
+    match result {
+        Ok(()) => Ok(planned),
+        Err(error) => {
+            // Surface cleanup errors instead of silently leaving a partial file.
+            fs::remove_file(output)?;
+            Err(error)
+        }
+    }
+}
+
+fn write_and_verify(
+    input: &mut (impl Read + Seek),
+    original: &Directory,
+    output: &mut File,
+    planned: &Directory,
+    selected: &[Option<&[u8]>],
+    cancelled: &impl Fn() -> bool,
+) -> Result<(), BarError> {
+    output.write_all(b"BAR\x01")?;
+    output.write_all(&(planned.entries.len() as u32).to_le_bytes())?;
+    output.write_all(&[0; 8])?;
+    for entry in &planned.entries {
+        output.write_all(&entry.kind.to_le_bytes())?;
+        output.write_all(&[0; 2])?;
+        output.write_all(&entry.name)?;
+        output.write_all(&(entry.offset as u32).to_le_bytes())?;
+        output.write_all(&(entry.size as u32).to_le_bytes())?;
+    }
+    let mut digests = Vec::with_capacity(planned.entries.len());
+    let mut buffer = [0; 64 * 1024];
+    for (index, entry) in planned.entries.iter().enumerate() {
+        check_cancel(cancelled)?;
+        let position = output.stream_position()?;
+        let gap = entry
+            .offset
+            .checked_sub(position)
+            .ok_or(BarError::Verification)?;
+        if gap > 127 {
+            return Err(BarError::Verification);
+        }
+        output.write_all(&[0u8; 128][..gap as usize])?;
+        let mut digest = Sha256::new();
+        if let Some(bytes) = selected[index] {
+            for chunk in bytes.chunks(buffer.len()) {
+                check_cancel(cancelled)?;
+                output.write_all(chunk)?;
+                digest.update(chunk);
+            }
+        } else {
+            input.seek(SeekFrom::Start(original.entries[index].offset))?;
+            let mut remaining = entry.size;
+            while remaining != 0 {
+                check_cancel(cancelled)?;
+                let size = remaining.min(buffer.len() as u64) as usize;
+                input.read_exact(&mut buffer[..size])?;
+                output.write_all(&buffer[..size])?;
+                digest.update(&buffer[..size]);
+                remaining -= size as u64;
+            }
+        }
+        digests.push(digest.finalize());
+    }
+    output.sync_all()?;
+    if output.metadata()?.len() != planned.length
+        || read_directory(output, planned.length)? != *planned
+    {
+        return Err(BarError::Verification);
+    }
+    for (entry, expected) in planned.entries.iter().zip(digests) {
+        output.seek(SeekFrom::Start(entry.offset))?;
+        let mut remaining = entry.size;
+        let mut digest = Sha256::new();
+        while remaining != 0 {
+            check_cancel(cancelled)?;
+            let size = remaining.min(buffer.len() as u64) as usize;
+            output.read_exact(&mut buffer[..size])?;
+            digest.update(&buffer[..size]);
+            remaining -= size as u64;
+        }
+        if digest.finalize() != expected {
+            return Err(BarError::Verification);
+        }
+    }
+    check_cancel(cancelled)
+}
+
+#[cfg(test)]
+mod tests;

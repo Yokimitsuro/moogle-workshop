@@ -1,9 +1,9 @@
 use moogle_domain::InstallPath;
 use moogle_installation_pc::{
-    CandidateState, PRODUCT_PROBES, ValidationError, ValidationLimits, validate_product_root,
-    validate_product_root_with_limits,
+    CandidateState, PRODUCT_PROBES, ValidationError, ValidationLimits, validate_game_executable,
+    validate_product_root, validate_product_root_with_limits,
 };
-use moogle_product_catalog::KH_PRODUCTS;
+use moogle_product_catalog::{KH_GAMES, KH_PRODUCTS};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -11,6 +11,43 @@ use tempfile::TempDir;
 
 const PE_OFFSET: usize = 0x80;
 const OPTIONAL_SIZE: usize = 0xf0;
+
+#[test]
+fn resolves_each_title_and_never_substitutes_a_collection_launcher() {
+    let bytes = synthetic_pe(0x8664, 0x20b, 0x0022);
+    for game in KH_GAMES {
+        let temp = TempDir::new().expect("temp root");
+        let probe = PRODUCT_PROBES
+            .iter()
+            .find(|probe| probe.product_id == game.product_id)
+            .expect("product probe");
+        write_marker(temp.path(), probe.executable_candidates[0], &bytes);
+        // KH3's root executable is already a concrete game; other products are launchers.
+        if game.product_id != "kh3" {
+            assert!(validate_game_executable(game.product_id, game.id, temp.path()).is_err());
+        }
+        let relative = game.executable_candidates[0];
+        write_marker(temp.path(), relative, &bytes);
+        assert_eq!(
+            validate_game_executable(game.product_id, game.id, temp.path()).expect("game"),
+            fs::canonicalize(temp.path().join(relative)).expect("canonical game")
+        );
+    }
+}
+
+#[test]
+fn game_resolver_rejects_mismatched_collections_and_malformed_games() {
+    assert!(validate_game_executable("kh-2.8", "kh1-final-mix", Path::new("unused")).is_err());
+    assert!(validate_game_executable("kh-1.5-2.5", "kh-1.5-2.5", Path::new("unused")).is_err());
+    let temp = TempDir::new().expect("temp root");
+    write_marker(
+        temp.path(),
+        PRODUCT_PROBES[0].executable_candidates[0],
+        &synthetic_pe(0x8664, 0x20b, 0x0022),
+    );
+    write_marker(temp.path(), "KINGDOM HEARTS FINAL MIX.exe", b"invalid");
+    assert!(validate_game_executable("kh-1.5-2.5", "kh1-final-mix", temp.path()).is_err());
+}
 
 fn synthetic_pe(machine: u16, magic: u16, characteristics: u16) -> Vec<u8> {
     let mut bytes = vec![0_u8; PE_OFFSET + 24 + OPTIONAL_SIZE];

@@ -1,5 +1,8 @@
 //! Canonical three-product catalog shared by store discovery and game adapters.
 
+mod games;
+pub use games::{KH_GAMES, KhGame, game_by_id};
+
 /// One installable Kingdom Hearts PC product and its playable games.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KhProduct {

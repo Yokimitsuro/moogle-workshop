@@ -94,7 +94,8 @@ pub struct ProfileMod {
     pub variant_id: String,
     /// Whether the selection participates in planning.
     pub enabled: bool,
-    /// Precedence from lowest to highest; ties are deterministic.
+    /// Display rank: lowest number is at the top and has highest requested precedence.
+    /// The resolver translates ranks to application order while respecting dependencies.
     pub priority: i32,
 }
 
@@ -105,6 +106,10 @@ pub enum MoveDirection {
     Earlier,
     /// Move one slot later in the profile's precedence order.
     Later,
+    /// Move to the first slot, preserving the relative order of all other mods.
+    First,
+    /// Move to the last slot, preserving the relative order of all other mods.
+    Last,
 }
 
 /// A named set of mod choices for one game edition.
@@ -117,6 +122,9 @@ pub struct ModProfile {
     pub name: String,
     /// Edition targeted by this profile.
     pub edition: EditionId,
+    /// Concrete game; absent only on legacy collection-wide profiles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<GameId>,
     /// Selected mods in user-managed order.
     pub mods: Vec<ProfileMod>,
 }
@@ -149,6 +157,9 @@ impl Default for ModLibrary {
 /// Failure while validating or changing local library state.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum LibraryError {
+    /// The variant belongs to another game, even when the edition is shared.
+    #[error("variant '{variant}' does not support game '{game}'")]
+    IncompatibleGame { variant: String, game: GameId },
     /// State was written by an unsupported schema.
     #[error("unsupported library schema version {0}")]
     UnsupportedSchema(u32),
@@ -317,6 +328,32 @@ impl ModLibrary {
         Ok(self.packages.remove(index))
     }
 
+    /// Explicitly detaches one exact release from every profile before forgetting it.
+    /// Work on a candidate so a validation error never leaves partial removals.
+    pub fn remove_package_with_selections(
+        &mut self,
+        key: &PackageKey,
+    ) -> Result<PackageRecord, LibraryError> {
+        self.package(key)?;
+        let mut candidate = self.clone();
+        for profile in &mut candidate.profiles {
+            if profile
+                .mods
+                .iter()
+                .any(|selection| &selection.package == key)
+            {
+                profile.mods.retain(|selection| &selection.package != key);
+                for (rank, selection) in profile.mods.iter_mut().enumerate() {
+                    selection.priority = i32::try_from(rank).expect("profile size is bounded");
+                }
+            }
+        }
+        let removed = candidate.remove_package(key)?;
+        candidate.validate()?;
+        *self = candidate;
+        Ok(removed)
+    }
+
     /// Creates and activates an empty profile.
     pub fn create_profile(
         &mut self,
@@ -331,10 +368,49 @@ impl ModLibrary {
             id,
             name,
             edition,
+            game: None,
             mods: Vec::new(),
         });
         self.active_profile = Some(id);
         Ok(id)
+    }
+
+    /// Creates and activates a profile scoped to a concrete game and edition.
+    pub fn create_game_profile(
+        &mut self,
+        name: impl Into<String>,
+        edition: EditionId,
+        game: GameId,
+    ) -> Result<ProfileId, LibraryError> {
+        let id = self.create_profile(name, edition)?;
+        self.profile_mut(id)?.game = Some(game);
+        Ok(id)
+    }
+
+    /// Renames metadata only, preserving selections and game identity.
+    pub fn rename_profile(
+        &mut self,
+        id: ProfileId,
+        name: impl Into<String>,
+    ) -> Result<(), LibraryError> {
+        let name = name.into().trim().to_owned();
+        validate_text("profile name", &name)?;
+        self.profile_mut(id)?.name = name;
+        Ok(())
+    }
+
+    /// Removes a profile, never its packages or installed game files.
+    pub fn delete_profile(&mut self, id: ProfileId) -> Result<(), LibraryError> {
+        let index = self
+            .profiles
+            .iter()
+            .position(|profile| profile.id == id)
+            .ok_or(LibraryError::UnknownProfile(id))?;
+        self.profiles.remove(index);
+        if self.active_profile == Some(id) {
+            self.active_profile = None;
+        }
+        Ok(())
     }
 
     /// Selects an existing profile for the UI.
@@ -357,6 +433,7 @@ impl ModLibrary {
         let edition = self.profile(profile_id)?.edition.clone();
         let variant = find_variant(package, &variant_id)?;
         validate_variant_edition(variant, &edition)?;
+        validate_variant_game(variant, self.profile(profile_id)?.game.as_ref())?;
         if self
             .profile(profile_id)?
             .mods
@@ -375,6 +452,41 @@ impl ModLibrary {
             priority,
         });
         sort_profile_mods(profile);
+        Ok(())
+    }
+
+    /// Adds a disabled selection at the bottom, even when old ranks are sparse or maximal.
+    pub fn append_mod(
+        &mut self,
+        profile_id: ProfileId,
+        package_key: PackageKey,
+        variant_id: impl Into<String>,
+    ) -> Result<(), LibraryError> {
+        let mod_id = package_key.mod_id.clone();
+        self.assign_mod(profile_id, package_key, variant_id, 0)?;
+        self.move_mod(profile_id, &mod_id, MoveDirection::Last)?;
+        for (rank, selection) in self.profile_mut(profile_id)?.mods.iter_mut().enumerate() {
+            selection.priority = i32::try_from(rank).expect("profile size is bounded");
+        }
+        Ok(())
+    }
+
+    /// Detaches a mod from one profile only, preserving its package and other profiles.
+    pub fn unassign_mod(
+        &mut self,
+        profile_id: ProfileId,
+        mod_id: &ModId,
+    ) -> Result<(), LibraryError> {
+        let profile = self.profile_mut(profile_id)?;
+        let index = profile
+            .mods
+            .iter()
+            .position(|selection| &selection.package.mod_id == mod_id)
+            .ok_or_else(|| LibraryError::ModNotAssigned(mod_id.clone()))?;
+        profile.mods.remove(index);
+        for (rank, selection) in profile.mods.iter_mut().enumerate() {
+            selection.priority = i32::try_from(rank).expect("profile size is bounded");
+        }
         Ok(())
     }
 
@@ -408,7 +520,8 @@ impl ModLibrary {
         Ok(())
     }
 
-    /// Moves one assigned mod by one slot and normalizes all profile priorities.
+    /// Moves an assigned mod by one slot or to an endpoint, preserving other mods' order.
+    /// Successful moves normalize priorities without changing selections or enabled flags.
     pub fn move_mod(
         &mut self,
         profile_id: ProfileId,
@@ -425,11 +538,16 @@ impl ModLibrary {
         let target = match direction {
             MoveDirection::Earlier => index.checked_sub(1),
             MoveDirection::Later => (index + 1 < profile.mods.len()).then_some(index + 1),
+            MoveDirection::First => (index > 0).then_some(0),
+            MoveDirection::Last => {
+                (index + 1 < profile.mods.len()).then_some(profile.mods.len() - 1)
+            }
         };
         let Some(target) = target else {
             return Ok(false);
         };
-        profile.mods.swap(index, target);
+        let selection = profile.mods.remove(index);
+        profile.mods.insert(target, selection);
         for (priority, selection) in profile.mods.iter_mut().enumerate() {
             selection.priority =
                 i32::try_from(priority).expect("profile mod count is bounded below the i32 range");
@@ -552,7 +670,23 @@ fn validate_selection(
     package: &PackageRecord,
 ) -> Result<(), LibraryError> {
     let variant = find_variant(package, &selection.variant_id)?;
-    validate_variant_edition(variant, &profile.edition)
+    validate_variant_edition(variant, &profile.edition)?;
+    validate_variant_game(variant, profile.game.as_ref())
+}
+
+fn validate_variant_game(
+    variant: &PackageVariant,
+    game: Option<&GameId>,
+) -> Result<(), LibraryError> {
+    if let Some(game) = game
+        && !variant.games.contains(game)
+    {
+        return Err(LibraryError::IncompatibleGame {
+            variant: variant.id.clone(),
+            game: game.clone(),
+        });
+    }
+    Ok(())
 }
 
 fn find_variant<'a>(
@@ -653,6 +787,43 @@ mod tests {
         EditionId::new(value).expect("valid edition")
     }
 
+    #[test]
+    fn game_profiles_reject_another_game_in_the_same_edition() {
+        let mut library = ModLibrary::default();
+        let kh1 = GameId::new("kh1-final-mix").expect("game");
+        let kh2 = GameId::new("kh2-final-mix").expect("game");
+        let mut record = package("audio.kh1", Version::new(1, 0, 0), "pc-hd-1.5-2.5");
+        record.variants[0].games = vec![kh1.clone()];
+        let key = record.key.clone();
+        let variant = record.variants[0].id.clone();
+        library.import_package(record).expect("import");
+        let wrong = library
+            .create_game_profile("KH2", edition("pc-hd-1.5-2.5"), kh2)
+            .expect("profile");
+        assert!(matches!(
+            library.assign_mod(wrong, key.clone(), &variant, 0),
+            Err(LibraryError::IncompatibleGame { .. })
+        ));
+        let right = library
+            .create_game_profile("KH1", edition("pc-hd-1.5-2.5"), kh1)
+            .expect("profile");
+        library
+            .assign_mod(right, key, variant, 0)
+            .expect("matching game");
+        library.validate().expect("valid scoped library");
+        // Loaded state is checked too, not just the UI/assignment command.
+        library
+            .profiles
+            .iter_mut()
+            .find(|profile| profile.id == right)
+            .expect("profile")
+            .game = Some(GameId::new("kh2-final-mix").expect("game"));
+        assert!(matches!(
+            library.validate(),
+            Err(LibraryError::IncompatibleGame { .. })
+        ));
+    }
+
     fn package(mod_id: &str, version: Version, supported_edition: &str) -> PackageRecord {
         PackageRecord {
             key: PackageKey {
@@ -686,6 +857,36 @@ mod tests {
         assert_eq!(library.packages.len(), 1);
         assert_eq!(library.packages[0].name, "Updated title");
         library.validate().expect("valid library");
+    }
+
+    #[test]
+    fn rename_and_delete_only_change_profile_metadata() {
+        let mut library = ModLibrary::default();
+        let record = package("author.mod", Version::new(1, 0, 0), "kh.collection");
+        let key = record.key.clone();
+        library.import_package(record).unwrap();
+        let first = library
+            .create_profile("Original", edition("kh.collection"))
+            .unwrap();
+        library.assign_mod(first, key, "default", 0).unwrap();
+        let second = library
+            .create_profile("Second", edition("kh.collection"))
+            .unwrap();
+        library.rename_profile(first, "  Mi perfil  ").unwrap();
+        assert_eq!(library.profile(first).unwrap().name, "Mi perfil");
+        assert_eq!(library.profile(first).unwrap().mods.len(), 1);
+        assert_eq!(library.active_profile, Some(second));
+        assert!(library.rename_profile(first, " ").is_err());
+        assert!(library.rename_profile(first, "é".repeat(129)).is_err());
+        assert_eq!(library.profile(first).unwrap().name, "Mi perfil");
+        library.delete_profile(first).unwrap();
+        assert_eq!(library.packages.len(), 1);
+        assert_eq!(library.active_profile, Some(second));
+        library.delete_profile(second).unwrap();
+        assert_eq!(library.active_profile, None);
+        assert_eq!(library.packages.len(), 1);
+        assert!(library.delete_profile(first).is_err());
+        library.validate().unwrap();
     }
 
     #[test]
@@ -839,6 +1040,90 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_mod_can_be_removed_from_one_profile_without_affecting_the_other() {
+        let mut library = ModLibrary::default();
+        let record = package("shared.mod", Version::new(1, 0, 0), "kh.collection");
+        let key = record.key.clone();
+        library.import_package(record).unwrap();
+        let first = library
+            .create_profile("First", edition("kh.collection"))
+            .unwrap();
+        let second = library
+            .create_profile("Second", edition("kh.collection"))
+            .unwrap();
+        library.append_mod(first, key.clone(), "default").unwrap();
+        library.append_mod(second, key.clone(), "default").unwrap();
+        library.set_mod_enabled(second, &key.mod_id, true).unwrap();
+        assert!(matches!(
+            library.append_mod(first, key.clone(), "default"),
+            Err(LibraryError::ModAlreadyAssigned(_))
+        ));
+        library.unassign_mod(first, &key.mod_id).unwrap();
+        assert!(library.profile(first).unwrap().mods.is_empty());
+        assert_eq!(library.profile(second).unwrap().mods.len(), 1);
+        assert!(library.profile(second).unwrap().mods[0].enabled);
+        assert_eq!(library.packages.len(), 1);
+        assert!(matches!(
+            library.unassign_mod(first, &key.mod_id),
+            Err(LibraryError::ModNotAssigned(_))
+        ));
+        library.append_mod(first, key, "default").unwrap();
+        library.validate().unwrap();
+    }
+
+    #[test]
+    fn explicit_package_removal_detaches_only_the_exact_release_and_preserves_order() {
+        let mut library = ModLibrary::default();
+        let old = package("shared.mod", Version::new(1, 0, 0), "kh.collection");
+        let old_key = old.key.clone();
+        let mut newer = package("shared.mod", Version::new(2, 0, 0), "kh.collection");
+        newer.path = package_path("shared-mod-v2");
+        let newer_key = newer.key.clone();
+        let other = package("other.mod", Version::new(1, 0, 0), "kh.collection");
+        let other_key = other.key.clone();
+        for record in [old, newer, other] {
+            library.import_package(record).unwrap();
+        }
+        let first = library
+            .create_profile("First", edition("kh.collection"))
+            .unwrap();
+        let second = library
+            .create_profile("Second", edition("kh.collection"))
+            .unwrap();
+        let third = library
+            .create_profile("New version", edition("kh.collection"))
+            .unwrap();
+        library
+            .append_mod(first, old_key.clone(), "default")
+            .unwrap();
+        library
+            .append_mod(first, other_key.clone(), "default")
+            .unwrap();
+        library
+            .append_mod(second, old_key.clone(), "default")
+            .unwrap();
+        library
+            .append_mod(third, newer_key.clone(), "default")
+            .unwrap();
+        library
+            .set_mod_enabled(first, &other_key.mod_id, true)
+            .unwrap();
+        library.remove_package_with_selections(&old_key).unwrap();
+        let remaining = &library.profile(first).unwrap().mods;
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].package, other_key);
+        assert_eq!(remaining[0].priority, 0);
+        assert!(remaining[0].enabled);
+        assert!(library.profile(second).unwrap().mods.is_empty());
+        assert_eq!(library.profile(third).unwrap().mods[0].package, newer_key);
+        assert_eq!(library.packages.len(), 2);
+        assert_eq!(library.active_profile, Some(third));
+        assert!(library.remove_package_with_selections(&old_key).is_err());
+        assert_eq!(library.packages.len(), 2);
+        library.validate().unwrap();
+    }
+
+    #[test]
     fn moving_mods_normalizes_priorities_and_stops_at_boundaries() {
         let target_edition = edition("kh.collection");
         let first = package("first.mod", Version::new(1, 0, 0), target_edition.as_str());
@@ -911,6 +1196,114 @@ mod tests {
                     MoveDirection::Later,
                 )
                 .expect("last boundary is a no-op")
+        );
+    }
+
+    #[test]
+    fn new_mods_append_below_existing_mods_without_overflow() {
+        let target_edition = edition("kh.collection");
+        let mut library = ModLibrary::default();
+        let profile = library
+            .create_profile("Order", target_edition.clone())
+            .unwrap();
+        for id in ["z.mod", "a.mod", "b.mod"] {
+            let record = package(id, Version::new(1, 0, 0), target_edition.as_str());
+            let key = record.key.clone();
+            library.import_package(record).unwrap();
+            library.append_mod(profile, key, "default").unwrap();
+            if id == "z.mod" {
+                library
+                    .set_mod_priority(profile, &ModId::new(id).unwrap(), i32::MAX)
+                    .unwrap();
+            }
+        }
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|item| item.package.mod_id.as_str())
+                .collect::<Vec<_>>(),
+            ["z.mod", "a.mod", "b.mod"]
+        );
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|item| item.priority)
+                .collect::<Vec<_>>(),
+            [0, 1, 2]
+        );
+        assert!(library.profiles[0].mods.iter().all(|item| !item.enabled));
+    }
+
+    #[test]
+    fn endpoint_moves_preserve_other_mods_and_enabled_flags() {
+        let target_edition = edition("kh.collection");
+        let mut library = ModLibrary::default();
+        let profile = library
+            .create_profile("Order", target_edition.clone())
+            .unwrap();
+        for (index, id) in ["a.mod", "b.mod", "c.mod", "d.mod"].iter().enumerate() {
+            let record = package(id, Version::new(1, 0, 0), target_edition.as_str());
+            let key = record.key.clone();
+            library.import_package(record).unwrap();
+            library
+                .assign_mod(profile, key, "default", index as i32 * 10 - 20)
+                .unwrap();
+        }
+        let first = ModId::new("a.mod").unwrap();
+        let last = ModId::new("d.mod").unwrap();
+        library.set_mod_enabled(profile, &first, false).unwrap();
+        assert!(
+            library
+                .move_mod(profile, &last, MoveDirection::First)
+                .unwrap()
+        );
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|selection| selection.package.mod_id.as_str())
+                .collect::<Vec<_>>(),
+            ["d.mod", "a.mod", "b.mod", "c.mod"]
+        );
+        assert!(
+            !library
+                .move_mod(profile, &last, MoveDirection::First)
+                .unwrap()
+        );
+        assert!(
+            library
+                .move_mod(profile, &first, MoveDirection::Last)
+                .unwrap()
+        );
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|selection| selection.package.mod_id.as_str())
+                .collect::<Vec<_>>(),
+            ["d.mod", "b.mod", "c.mod", "a.mod"]
+        );
+        assert!(
+            !library
+                .move_mod(profile, &first, MoveDirection::Last)
+                .unwrap()
+        );
+        assert_eq!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .map(|selection| selection.priority)
+                .collect::<Vec<_>>(),
+            [0, 1, 2, 3]
+        );
+        assert!(!library.profiles[0].mods[3].enabled);
+        assert!(
+            library.profiles[0]
+                .mods
+                .iter()
+                .all(|selection| selection.variant_id == "default")
         );
     }
 }

@@ -4,6 +4,7 @@ use moogle_domain::{ModId, ProfileId};
 use moogle_library::{LibraryError, ModLibrary, PackageKey, PackageRecord, ProfileMod};
 use semver::{Version, VersionReq};
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
@@ -291,11 +292,17 @@ fn topological_order(
     (ordered, cycle)
 }
 
-fn sort_key(enabled: &EnabledMap<'_>, id: &ModId) -> (i32, PackageKey, ModId) {
+fn sort_key(enabled: &EnabledMap<'_>, id: &ModId) -> (Reverse<i32>, PackageKey, ModId) {
     let (selection, _) = enabled
         .get(id)
         .expect("sort key belongs to enabled selections");
-    (selection.priority, selection.package.clone(), id.clone())
+    // Bottom-ranked mods apply first; top-ranked mods apply last. Dependency
+    // edges are still honored by the topological traversal.
+    (
+        Reverse(selection.priority),
+        selection.package.clone(),
+        id.clone(),
+    )
 }
 
 #[cfg(test)]
@@ -386,6 +393,39 @@ mod tests {
         assert_eq!(report.ordered[1].package.mod_id.as_str(), "feature.mod");
         assert_eq!(report.ordered[0].priority, 0);
         assert_eq!(report.ordered[1].priority, 1);
+    }
+
+    #[test]
+    fn top_rank_applies_last_and_moving_to_top_changes_precedence() {
+        let (mut library, profile) = library_with(vec![
+            record("top.mod", "1.0.0"),
+            record("bottom.mod", "1.0.0"),
+        ]);
+        let report = ProfileResolver::resolve(&library, profile).unwrap();
+        assert_eq!(
+            report
+                .ordered
+                .iter()
+                .map(|item| item.package.mod_id.as_str())
+                .collect::<Vec<_>>(),
+            ["bottom.mod", "top.mod"]
+        );
+        library
+            .move_mod(
+                profile,
+                &ModId::new("bottom.mod").unwrap(),
+                moogle_library::MoveDirection::First,
+            )
+            .unwrap();
+        let report = ProfileResolver::resolve(&library, profile).unwrap();
+        assert_eq!(
+            report
+                .ordered
+                .iter()
+                .map(|item| item.package.mod_id.as_str())
+                .collect::<Vec<_>>(),
+            ["top.mod", "bottom.mod"]
+        );
     }
 
     #[test]
@@ -481,7 +521,7 @@ mod tests {
                 .iter()
                 .map(|selection| selection.package.mod_id.as_str())
                 .collect::<Vec<_>>(),
-            ["b.mod", "a.mod"]
+            ["a.mod", "b.mod"]
         );
     }
 }

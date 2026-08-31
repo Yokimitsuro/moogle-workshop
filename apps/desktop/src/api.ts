@@ -1,8 +1,14 @@
+import { t } from "./i18n";
+import { reorderProfileMods, type ModMoveDirection } from "./modOrder";
+import { invokeImport, type ImportOperation } from "./importOperation";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   DiscoveryResponse,
   ExternalDownloadResponse,
+  RepositoryReview,
+  InstallationCandidate,
+  LaunchResponse,
   ManualValidationResponse,
   ModSummary,
   PatchPlanPreview,
@@ -64,7 +70,7 @@ export async function chooseInstallationRoot(): Promise<string | null> {
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Selecciona la carpeta de instalación",
+    title: t("Selecciona la carpeta de instalación"),
   });
   return typeof selected === "string" ? selected : null;
 }
@@ -79,6 +85,26 @@ export async function validateManualInstallation(
   });
 }
 
+export async function launchGame(
+  productId: ProductSlot["id"],
+  gameId: string,
+  installation: InstallationCandidate,
+): Promise<LaunchResponse> {
+  if (!isDesktopRuntime()) {
+    return {
+      productId,
+      gameId,
+      method: "executable",
+      target: installation.root,
+    };
+  }
+  return invoke<LaunchResponse>("launch_game", {
+    productId,
+    gameId,
+    root: installation.root,
+  });
+}
+
 export async function chooseModPackage(): Promise<string | null> {
   if (!isDesktopRuntime()) {
     return null;
@@ -86,7 +112,7 @@ export async function chooseModPackage(): Promise<string | null> {
   const selected = await open({
     directory: false,
     multiple: false,
-    title: "Importa un paquete de Moogle Workshop",
+    title: t("Importa un paquete de Moogle Workshop"),
     filters: [
       { name: "Moogle Workshop mod package", extensions: ["khmod"] },
     ],
@@ -105,13 +131,14 @@ export async function loadModLibrary(): Promise<ModSummary[]> {
   return invoke<ModSummary[]>("load_mod_library");
 }
 
-export async function importModPackage(path: string): Promise<ModSummary> {
-  return invoke<ModSummary>("import_mod_package", { path });
+export async function importModPackage(path: string, operation: ImportOperation): Promise<ModSummary> {
+  return invokeImport<ModSummary>("import_mod_package", { path }, operation);
 }
 
 export async function downloadExternalSource(
   url: string,
   riskAccepted: boolean,
+  operation: ImportOperation,
 ): Promise<ExternalDownloadResponse> {
   if (!isDesktopRuntime()) {
     const isPak = new URL(url).pathname.toLowerCase().endsWith(".pak");
@@ -129,10 +156,10 @@ export async function downloadExternalSource(
       importedMod: null,
     };
   }
-  return invoke<ExternalDownloadResponse>("download_external_source", {
+  return invokeImport<ExternalDownloadResponse>("download_external_source", {
     url,
     riskAccepted,
-  });
+  }, operation);
 }
 
 function classifyPreviewRepository(url: string): boolean {
@@ -141,11 +168,41 @@ function classifyPreviewRepository(url: string): boolean {
     .some((extension) => path.endsWith(extension));
 }
 
+export async function inspectRepositorySource(
+  url: string, riskAccepted: boolean, operation: ImportOperation,
+): Promise<RepositoryReview> {
+  if (!isDesktopRuntime()) {
+    throw new Error(t("Leer el mod.yml remoto requiere abrir la aplicación de escritorio."));
+  }
+  return invokeImport<RepositoryReview>("inspect_repository_source", { url, riskAccepted }, operation);
+}
+
+export async function importReviewedRepository(
+  token: string, selectedGame: string | null, riskAccepted: boolean, operation: ImportOperation,
+): Promise<ExternalDownloadResponse> {
+  if (!isDesktopRuntime()) {
+    throw new Error(t("Importar el repositorio requiere abrir la aplicación de escritorio."));
+  }
+  return invokeImport<ExternalDownloadResponse>("import_reviewed_repository", {
+    token, selectedGame, riskAccepted,
+  }, operation);
+}
+
+export interface LuaCheck { target: string; valid: boolean; error: string | null }
+export async function validateRepositoryLua(token: string, operation: ImportOperation): Promise<LuaCheck[]> {
+  return invokeImport<LuaCheck[]>("validate_repository_lua", { token }, operation);
+}
+
 export async function removeModPackage(
   modId: string,
   version: string,
-): Promise<ModSummary[]> {
-  return invoke<ModSummary[]>("remove_mod_package", { modId, version });
+  confirmedProfileIds: string[],
+): Promise<{ mods: ModSummary[]; profiles: ProfileState }> {
+  return invoke("remove_mod_package", { modId, version, confirmedProfileIds });
+}
+
+export async function unassignModFromProfile(profileId: string, modId: string): Promise<ProfileState> {
+  return invoke<ProfileState>("unassign_profile_mod", { profileId, modId });
 }
 
 export async function loadProfileState(): Promise<ProfileState> {
@@ -157,13 +214,10 @@ export async function loadProfileState(): Promise<ProfileState> {
 
 export async function createModProfile(
   productId: ProductSlot["id"],
+  gameId: string,
+  gameName: string,
 ): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
-    const names: Record<ProductSlot["id"], string> = {
-      "kh-1.5-2.5": "Perfil KH 1.5+2.5",
-      "kh-2.8": "Perfil KH 2.8",
-      kh3: "Perfil KH3",
-    };
     const editions: Record<ProductSlot["id"], string> = {
       "kh-1.5-2.5": "pc-hd-1.5-2.5",
       "kh-2.8": "pc-hd-2.8",
@@ -176,8 +230,9 @@ export async function createModProfile(
         ...browserProfiles.profiles,
         {
           id,
-          name: names[productId],
+          name: t("Perfil ") + gameName,
           productId,
+          gameId,
           edition: editions[productId],
           mods: [],
         },
@@ -185,7 +240,32 @@ export async function createModProfile(
     };
     return browserProfiles;
   }
-  return invoke<ProfileState>("create_profile", { productId });
+  return invoke<ProfileState>("create_profile", { gameId, name: t("Perfil ") + gameName });
+}
+
+export async function renameModProfile(profileId: string, name: string): Promise<ProfileState> {
+  const normalized = name.trim();
+  if (!normalized || new TextEncoder().encode(normalized).length > 256) {
+    throw new Error(t("El nombre del perfil debe tener entre 1 y 256 bytes."));
+  }
+  if (!isDesktopRuntime()) {
+    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
+      (profile) => profile.id === profileId ? { ...profile, name: normalized } : profile,
+    ) };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("rename_profile", { profileId, name: normalized });
+}
+
+export async function deleteModProfile(profileId: string): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = {
+      activeProfile: browserProfiles.activeProfile === profileId ? null : browserProfiles.activeProfile,
+      profiles: browserProfiles.profiles.filter((profile) => profile.id !== profileId),
+    };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("delete_profile", { profileId });
 }
 
 export async function activateModProfile(
@@ -227,20 +307,14 @@ export async function setProfileModEnabled(
 export async function moveProfileMod(
   profileId: string,
   modId: string,
-  direction: "earlier" | "later",
+  direction: ModMoveDirection,
 ): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
     const profiles = browserProfiles.profiles.map((profile) => {
       if (profile.id !== profileId) return profile;
-      const mods = [...profile.mods].sort((left, right) => left.priority - right.priority);
-      const index = mods.findIndex((mod) => mod.id === modId);
-      const target = direction === "earlier" ? index - 1 : index + 1;
-      if (index >= 0 && target >= 0 && target < mods.length) {
-        [mods[index], mods[target]] = [mods[target], mods[index]];
-      }
       return {
         ...profile,
-        mods: mods.map((mod, priority) => ({ ...mod, priority })),
+        mods: reorderProfileMods(profile.mods, modId, direction),
       };
     });
     browserProfiles = { ...browserProfiles, profiles };
@@ -263,11 +337,11 @@ export async function resolveModProfile(
       ordered:
         profile?.mods
           .filter((mod) => mod.enabled)
-          .sort((left, right) => left.priority - right.priority)
-          .map((mod) => ({
+          .sort((left, right) => right.priority - left.priority)
+          .map((mod, priority) => ({
             package: { mod_id: mod.id, version: mod.version },
             variantId: mod.variantId,
-            priority: mod.priority,
+            priority,
           })) ?? [],
       issues: [],
     };
@@ -284,4 +358,8 @@ export async function previewProfilePlan(
     );
   }
   return invoke<PatchPlanPreview>("preview_profile_plan", { profileId });
+}
+
+export async function readPreviewPage(previewId: string, operationPage: number, conflictPage: number): Promise<PatchPlanPreview> {
+  return invoke<PatchPlanPreview>("preview_plan_page", { previewId, operationPage, conflictPage });
 }

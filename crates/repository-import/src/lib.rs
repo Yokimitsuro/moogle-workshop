@@ -13,10 +13,16 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use tempfile::{Builder as TempBuilder, NamedTempFile};
+use tempfile::{Builder as TempBuilder, NamedTempFile, TempDir};
 use thiserror::Error;
 use url::Url;
 use zip::write::SimpleFileOptions;
+
+mod manifest;
+mod presentation;
+mod script_review;
+use manifest::OpenKhManifest;
+pub use script_review::ScriptReview;
 
 const MAX_RECEIVED_BYTES: usize = 2 * 1024 * 1024 * 1024;
 const MAX_OBJECTS: usize = 100_000;
@@ -34,8 +40,141 @@ pub struct RepositoryImport {
     pub reused: bool,
 }
 
+/// Metadata displayed before the user imports a repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryReview {
+    pub token: String,
+    pub title: String,
+    pub declared_game: Option<String>,
+    pub detected_game: Option<String>,
+    pub commit: String,
+    pub warnings: Vec<String>,
+    pub can_import: bool,
+    pub scripts: Vec<ScriptReview>,
+    pub scripts_truncated: bool,
+    pub files: Vec<String>,
+}
+
+/// App-owned checkout kept alive between review and explicit import.
+pub struct PreparedRepository {
+    checkout: TempDir,
+    url: Url,
+    commit: String,
+    review: RepositoryReview,
+}
+
+/// A worker-owned checkout transferred to a parent-owned temporary directory.
+/// Never accept this descriptor from an untrusted frontend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetachedRepository {
+    pub checkout: PathBuf,
+    pub url: String,
+    pub commit: String,
+    pub review: RepositoryReview,
+}
+
+pub type ImportProgress<'a> = &'a dyn Fn(&str, u64, Option<u64>);
+
+impl DetachedRepository {
+    /// Reads the exact bounded source inspected earlier; a changed digest is rejected.
+    pub fn reviewed_script(&self, index: usize) -> Result<Vec<u8>, ImportError> {
+        let script = self
+            .review
+            .scripts
+            .get(index)
+            .ok_or(ImportError::TooLarge)?;
+        safe_virtual_path(&script.source)?;
+        let root = self.checkout.canonicalize()?;
+        let mut path = root.clone();
+        for part in script.source.split('/') {
+            path.push(part);
+            if fs::symlink_metadata(&path)?.file_type().is_symlink() {
+                return Err(ImportError::UnsupportedFile(script.source.clone()));
+            }
+        }
+        if !path.canonicalize()?.starts_with(&root) || !fs::metadata(&path)?.is_file() {
+            return Err(ImportError::UnsafePath(script.source.clone()));
+        }
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(256 * 1024 + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > 256 * 1024 {
+            return Err(ImportError::TooLarge);
+        }
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        if script.sha256.as_deref() != Some(digest.as_str()) {
+            return Err(ImportError::Manifest(
+                "el script cambió después de la revisión".into(),
+            ));
+        }
+        Ok(bytes)
+    }
+
+    pub fn finish(
+        &self,
+        output: &Path,
+        selected_game: Option<&str>,
+        progress: ImportProgress<'_>,
+    ) -> Result<RepositoryImport, ImportError> {
+        fs::create_dir_all(output)?;
+        let url =
+            Url::parse(&self.url).map_err(|error| ImportError::InvalidUrl(error.to_string()))?;
+        translate_checkout_observed(
+            &self.checkout,
+            &url,
+            &self.commit,
+            output,
+            selected_game,
+            progress,
+        )
+    }
+}
+
+impl PreparedRepository {
+    /// The caller must own and clean the enclosing staging directory.
+    pub fn detach(self) -> DetachedRepository {
+        DetachedRepository {
+            checkout: self.checkout.keep(),
+            url: self.url.to_string(),
+            commit: self.commit,
+            review: self.review,
+        }
+    }
+
+    pub fn review(&self) -> &RepositoryReview {
+        &self.review
+    }
+
+    pub fn finish(
+        &self,
+        packages_dir: &Path,
+        selected_game: Option<&str>,
+    ) -> Result<RepositoryImport, ImportError> {
+        fs::create_dir_all(packages_dir)?;
+        translate_checkout(
+            self.checkout.path(),
+            &self.url,
+            &self.commit,
+            packages_dir,
+            selected_game,
+        )
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum ImportError {
+    #[error(
+        "No se pudo acceder al repositorio público. Comprueba la URL exacta: puede no existir, ser privado o requerir permisos. No se ha leído su mod.yml."
+    )]
+    RepositoryUnavailable,
+    #[error("El mod.yml no declara un juego reconocido. Selecciona el juego antes de importar.")]
+    GameSelectionRequired,
+    #[error(
+        "El mod.yml declara '{declared}', pero se seleccionó '{selected}'. No se cambiará el juego declarado."
+    )]
+    GameMismatch { declared: String, selected: String },
     #[error("La URL del repositorio no es válida: {0}")]
     InvalidUrl(String),
     #[error("Por seguridad solo se admiten repositorios Git HTTPS públicos")]
@@ -78,32 +217,6 @@ pub enum ImportError {
     Zip(#[from] zip::result::ZipError),
     #[error("No se pudo serializar el paquete: {0}")]
     Toml(#[from] toml::ser::Error),
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct OpenKhManifest {
-    title: String,
-    #[serde(default)]
-    original_author: Option<String>,
-    #[serde(default)]
-    description: Option<String>,
-    game: String,
-    #[serde(default)]
-    dependencies: Option<serde_yaml_ng::Value>,
-    assets: Vec<OpenKhAsset>,
-}
-
-#[derive(Debug, Deserialize)]
-struct OpenKhAsset {
-    name: String,
-    method: String,
-    source: Vec<OpenKhSource>,
-}
-
-#[derive(Debug, Deserialize)]
-struct OpenKhSource {
-    name: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -155,18 +268,39 @@ pub fn import_repository(
     staging_dir: &Path,
     packages_dir: &Path,
 ) -> Result<RepositoryImport, ImportError> {
+    inspect_repository(input, staging_dir)?.finish(packages_dir, None)
+}
+
+/// Downloads once, reads only metadata and retains the checkout for confirmation.
+pub fn inspect_repository(
+    input: &str,
+    staging_dir: &Path,
+) -> Result<PreparedRepository, ImportError> {
+    inspect_repository_with_progress(input, staging_dir, &|_, _, _| {})
+}
+
+pub fn inspect_repository_with_progress(
+    input: &str,
+    staging_dir: &Path,
+    progress: ImportProgress<'_>,
+) -> Result<PreparedRepository, ImportError> {
+    progress("connecting", 0, None);
     let url = review_repository_url(input)?;
     fs::create_dir_all(staging_dir)?;
-    fs::create_dir_all(packages_dir)?;
     let checkout = TempBuilder::new()
         .prefix("repository-")
         .tempdir_in(staging_dir)?;
 
     let limit_exceeded = Cell::new(false);
     let mut callbacks = RemoteCallbacks::new();
-    callbacks.transfer_progress(|progress| {
-        let within_limits = progress.received_bytes() <= MAX_RECEIVED_BYTES
-            && progress.total_objects() <= MAX_OBJECTS;
+    callbacks.transfer_progress(|stats| {
+        progress(
+            "downloading",
+            stats.received_objects() as u64,
+            Some(stats.total_objects() as u64),
+        );
+        let within_limits =
+            stats.received_bytes() <= MAX_RECEIVED_BYTES && stats.total_objects() <= MAX_OBJECTS;
         limit_exceeded.set(!within_limits);
         within_limits
     });
@@ -177,19 +311,92 @@ pub fn import_repository(
         .depth(1)
         .download_tags(AutotagOption::None)
         .follow_redirects(RemoteRedirect::None);
+    let mut checkout_progress = git2::build::CheckoutBuilder::new();
+    checkout_progress
+        .progress(|_, current, total| progress("checkout", current as u64, Some(total as u64)));
     let cloned = RepoBuilder::new()
+        .with_checkout(checkout_progress)
         .clone_local(CloneLocal::None)
         .fetch_options(fetch)
         .clone(url.as_str(), checkout.path());
     if limit_exceeded.get() {
         return Err(ImportError::TooLarge);
     }
-    let repository = cloned?;
+    let repository = cloned.map_err(friendly_git_error)?;
     let commit = repository.head()?.peel_to_commit()?.id().to_string();
     if checkout.path().join(".gitmodules").exists() {
         return Err(ImportError::Submodules);
     }
-    translate_checkout(checkout.path(), &url, &commit, packages_dir)
+    progress("reviewing", 0, None);
+    let manifest = read_manifest(checkout.path())?;
+    let detected = manifest
+        .game
+        .as_deref()
+        .and_then(|game| map_game(game).ok());
+    let mut warnings = Vec::new();
+    let methods = manifest.unsupported_methods();
+    let dependencies = manifest.dependencies.as_ref().is_some_and(has_dependencies);
+    if !methods.is_empty() {
+        warnings.push(format!(
+            "Operaciones todavía no compatibles: {}",
+            methods.iter().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if dependencies {
+        warnings.push("Las dependencias declaradas todavía no pueden traducirse.".to_owned());
+    }
+    warnings.extend(manifest.copy_blockers());
+    if manifest
+        .target_paths()
+        .iter()
+        .any(|target| privileged_target(target))
+    {
+        warnings.push("Incluye scripts o binarios. Se importan solo como contenido inerte; no se ejecutan ni se instalan automáticamente.".to_owned());
+    }
+    let (scripts, scripts_truncated) = script_review::inspect(checkout.path(), &manifest)?;
+    let token = format!(
+        "{:x}",
+        Sha256::digest(checkout.path().to_string_lossy().as_bytes())
+    );
+    let files = manifest
+        .target_paths()
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let can_import = methods.is_empty() && !dependencies && manifest.copy_blockers().is_empty();
+    let review = RepositoryReview {
+        token,
+        title: manifest.title,
+        declared_game: manifest.game,
+        detected_game: detected.map(|(game, _)| game.to_owned()),
+        commit: commit.clone(),
+        warnings,
+        can_import,
+        scripts,
+        scripts_truncated,
+        files,
+    };
+    Ok(PreparedRepository {
+        checkout,
+        url,
+        commit,
+        review,
+    })
+}
+
+fn friendly_git_error(error: git2::Error) -> ImportError {
+    if matches!(
+        error.code(),
+        git2::ErrorCode::Auth | git2::ErrorCode::NotFound
+    ) || ["status code: 401", "status code: 403", "status code: 404"]
+        .iter()
+        .any(|status| error.message().contains(status))
+    {
+        ImportError::RepositoryUnavailable
+    } else {
+        ImportError::Git(error)
+    }
 }
 
 fn review_repository_url(input: &str) -> Result<Url, ImportError> {
@@ -223,44 +430,96 @@ fn translate_checkout(
     url: &Url,
     commit: &str,
     packages_dir: &Path,
+    selected_game: Option<&str>,
 ) -> Result<RepositoryImport, ImportError> {
+    translate_checkout_observed(
+        root,
+        url,
+        commit,
+        packages_dir,
+        selected_game,
+        &|_, _, _| {},
+    )
+}
+
+fn translate_checkout_observed(
+    root: &Path,
+    url: &Url,
+    commit: &str,
+    packages_dir: &Path,
+    selected_game: Option<&str>,
+    progress: ImportProgress<'_>,
+) -> Result<RepositoryImport, ImportError> {
+    let manifest = read_manifest(root)?;
+    if manifest.dependencies.as_ref().is_some_and(has_dependencies) {
+        return Err(ImportError::Manifest(
+            "las dependencias de OpenKH aún no pueden traducirse de forma segura".to_owned(),
+        ));
+    }
+    let (game, edition) = resolve_game(manifest.game.as_deref(), selected_game)?;
+    let root = root.canonicalize()?;
+    translate_manifest_observed(
+        &root,
+        url,
+        commit,
+        packages_dir,
+        manifest,
+        game,
+        edition,
+        progress,
+    )
+}
+
+fn read_manifest(root: &Path) -> Result<OpenKhManifest, ImportError> {
     let manifest_path = root.join("mod.yml");
-    let metadata = fs::metadata(&manifest_path).map_err(|error| {
+    let metadata = fs::symlink_metadata(&manifest_path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             ImportError::MissingManifest
         } else {
             ImportError::Io(error)
         }
     })?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(ImportError::UnsupportedFile("mod.yml".to_owned()));
+    }
     if metadata.len() > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);
     }
-    let manifest_bytes = fs::read(&manifest_path)?;
-    let manifest: OpenKhManifest = serde_yaml_ng::from_slice(&manifest_bytes)
-        .map_err(|error| ImportError::Manifest(error.to_string()))?;
+    let mut manifest_bytes = Vec::new();
+    File::open(&manifest_path)?
+        .take(MAX_MANIFEST_BYTES + 1)
+        .read_to_end(&mut manifest_bytes)?;
+    if manifest_bytes.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(ImportError::ManifestTooLarge);
+    }
+    let manifest = manifest::parse(&manifest_bytes)?;
     validate_text("title", &manifest.title)?;
     if manifest.assets.is_empty() || manifest.assets.len() > MAX_ASSETS {
         return Err(ImportError::TooLarge);
     }
-    if manifest.dependencies.as_ref().is_some_and(has_dependencies) {
-        return Err(ImportError::Manifest(
-            "las dependencias de OpenKH aún no pueden traducirse de forma segura".to_owned(),
-        ));
-    }
-    let (game, edition) = map_game(&manifest.game)?;
-    let root = root.canonicalize()?;
+    Ok(manifest)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn translate_manifest_observed(
+    root: &Path,
+    url: &Url,
+    commit: &str,
+    packages_dir: &Path,
+    manifest: OpenKhManifest,
+    game: &str,
+    edition: &str,
+    progress: ImportProgress<'_>,
+) -> Result<RepositoryImport, ImportError> {
+    // Validate the entire recipe before hashing or creating any archive. Never
+    // silently import just the copy portion of a mixed-method mod.
+    let copies = manifest.copies()?;
+    progress("hashing", 0, Some(copies.len() as u64));
     let mut sources = BTreeMap::<String, SourceInfo>::new();
     let mut casefolded = BTreeSet::new();
     let mut total_size = 0_u64;
-    for asset in &manifest.assets {
-        if asset.method != "copy" {
-            return Err(ImportError::UnsupportedMethod(asset.method.clone()));
-        }
-        safe_virtual_path(&asset.name)?;
-        if asset.source.len() != 1 {
-            return Err(ImportError::InvalidSourceCount(asset.name.clone()));
-        }
-        let source = &asset.source[0].name;
+    for asset in &copies {
+        let source = &asset.source;
         safe_virtual_path(source)?;
         if sources.contains_key(source) {
             continue;
@@ -275,7 +534,7 @@ fn translate_checkout(
             return Err(ImportError::UnsupportedFile(source.clone()));
         }
         let canonical = path.canonicalize()?;
-        if !canonical.starts_with(&root) {
+        if !canonical.starts_with(root) {
             return Err(ImportError::UnsafePath(source.clone()));
         }
         if file_metadata.len() > MAX_SOURCE_BYTES {
@@ -288,6 +547,11 @@ fn translate_checkout(
             return Err(ImportError::TooLarge);
         }
         let sha256 = hash_file(&canonical, source)?;
+        progress(
+            "hashing",
+            sources.len() as u64 + 1,
+            Some(copies.len() as u64),
+        );
         let package_path = format!("content/openkh/{:08}.bin", sources.len());
         sources.insert(
             source.clone(),
@@ -300,15 +564,14 @@ fn translate_checkout(
         );
     }
 
-    let operations = manifest
-        .assets
+    let operations = copies
         .iter()
         .map(|asset| {
-            let source = &sources[&asset.source[0].name];
+            let source = &sources[&asset.source];
             PackageOperation {
                 kind: "replace",
                 target: PackageTarget {
-                    path: asset.name.clone(),
+                    path: asset.target.clone(),
                 },
                 source: source.package_path.clone(),
                 size: source.size,
@@ -316,7 +579,12 @@ fn translate_checkout(
             }
         })
         .collect();
-    let repository_id = repository_id(url);
+    // Explicit choices for a manifest without a game must never share a cache key.
+    let repository_id = format!(
+        "{}.{}",
+        repository_id(url).chars().take(88).collect::<String>(),
+        game
+    );
     let short_commit = &commit[..commit.len().min(12)];
     let package_manifest = PackageManifest {
         format_version: 1,
@@ -329,7 +597,23 @@ fn translate_checkout(
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or_else(|| "Autor del repositorio".to_owned()),
         ],
-        description: manifest.description,
+        description: Some(format!(
+            "{}\nOrigen: {} @ {}. Juego {} ({}).",
+            manifest.description.unwrap_or_default(),
+            url,
+            commit,
+            game,
+            if manifest
+                .game
+                .as_deref()
+                .and_then(|value| map_game(value).ok())
+                .is_some()
+            {
+                "declarado en mod.yml"
+            } else {
+                "seleccionado por el usuario"
+            }
+        )),
         variants: vec![PackageVariant {
             id: format!("{game}-openkh-copy"),
             games: vec![game.to_owned()],
@@ -341,14 +625,30 @@ fn translate_checkout(
     if toml.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);
     }
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}.khmod"));
+    // Recipe revision: older archives omitted multi destinations. Do not reuse
+    // them; identity/version stays stable so profile selections are preserved.
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe3.khmod"));
     let reused = if output.exists() {
         true
     } else {
-        write_package(&root, &toml, sources.values(), packages_dir, &output)?;
+        let count = sources.len() as u64;
+        let completed = Cell::new(0);
+        progress("packing", 0, Some(count));
+        write_package(
+            root,
+            &toml,
+            sources.values().inspect(|_| {
+                progress("packing", completed.get(), Some(count));
+                completed.set(completed.get() + 1);
+            }),
+            packages_dir,
+            &output,
+        )?;
+        progress("packing", count, Some(count));
         false
     };
     let package_size = fs::metadata(&output)?.len();
+    progress("hashing-package", 0, None);
     let package_sha256 = hash_file(&output, output.to_string_lossy().as_ref())?;
     Ok(RepositoryImport {
         package_path: output,
@@ -383,6 +683,10 @@ fn write_package<'a>(
             ),
         )?;
         io::copy(&mut file, &mut archive)?;
+    }
+    for (name, bytes) in presentation::read_media(root) {
+        archive.start_file(name, options)?;
+        archive.write_all(&bytes)?;
     }
     let temporary = archive.finish()?;
     temporary.as_file().sync_all()?;
@@ -446,14 +750,46 @@ fn has_dependencies(value: &serde_yaml_ng::Value) -> bool {
 }
 
 fn map_game(game: &str) -> Result<(&'static str, &'static str), ImportError> {
-    match game.to_ascii_lowercase().as_str() {
-        "kh1" => Ok(("kh1-final-mix", "pc-hd-1.5-2.5")),
-        "kh2" => Ok(("kh2-final-mix", "pc-hd-1.5-2.5")),
-        "recom" | "com" => Ok(("kh-re-chain-of-memories", "pc-hd-1.5-2.5")),
-        "bbs" => Ok(("kh-birth-by-sleep-final-mix", "pc-hd-1.5-2.5")),
-        "ddd" => Ok(("kh-dream-drop-distance-hd", "pc-hd-2.8")),
+    match game.trim().to_ascii_lowercase().as_str() {
+        "kh1" | "kh1-final-mix" => Ok(("kh1-final-mix", "pc-hd-1.5-2.5")),
+        "kh2" | "kh2-final-mix" => Ok(("kh2-final-mix", "pc-hd-1.5-2.5")),
+        "recom" | "com" | "kh-re-chain-of-memories" => {
+            Ok(("kh-re-chain-of-memories", "pc-hd-1.5-2.5"))
+        }
+        "bbs" | "kh-birth-by-sleep-final-mix" => {
+            Ok(("kh-birth-by-sleep-final-mix", "pc-hd-1.5-2.5"))
+        }
+        "ddd" | "kh-dream-drop-distance-hd" => Ok(("kh-dream-drop-distance-hd", "pc-hd-2.8")),
+        "kh0.2" | "kh02" | "kh-0.2-birth-by-sleep" => Ok(("kh-0.2-birth-by-sleep", "pc-hd-2.8")),
+        "kh3" | "kh3-remind" => Ok(("kh3-remind", "pc-kh3-remind")),
         other => Err(ImportError::UnsupportedGame(other.to_owned())),
     }
+}
+
+fn resolve_game(
+    declared: Option<&str>,
+    selected: Option<&str>,
+) -> Result<(&'static str, &'static str), ImportError> {
+    let declared = declared.and_then(|value| map_game(value).ok());
+    let selected = selected.map(map_game).transpose()?;
+    match (declared, selected) {
+        (Some(declared), Some(selected)) if declared != selected => {
+            Err(ImportError::GameMismatch {
+                declared: declared.0.to_owned(),
+                selected: selected.0.to_owned(),
+            })
+        }
+        (Some(game), _) | (None, Some(game)) => Ok(game),
+        (None, None) => Err(ImportError::GameSelectionRequired),
+    }
+}
+
+fn privileged_target(target: &str) -> bool {
+    let target = target.to_ascii_lowercase();
+    target.starts_with("scripts/")
+        || [".lua", ".dll", ".exe", ".bat", ".cmd", ".ps1"]
+            .iter()
+            .any(|extension| target.ends_with(extension))
 }
 
 fn repository_id(url: &Url) -> String {
@@ -518,6 +854,141 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multi_copy_package_contains_every_target_and_one_shared_payload() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("files")).unwrap();
+        fs::write(checkout.path().join("files/data.bin"), b"synthetic").unwrap();
+        fs::write(checkout.path().join("mod.yml"), "title: Multi\ngame: kh2\nassets:\n- name: msg/us/data.bin\n  method: copy\n  platform: pc\n  multi:\n  - name: msg/fr/data.bin\n  - name: msg\\sp\\data.bin\n  source:\n  - name: files\\data.bin\n").unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/mod").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            &imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().variants[0].operations.len(), 3);
+        let archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
+        assert_eq!(archive.len(), 2); // manifest plus one shared source
+    }
+
+    #[test]
+    fn mixed_recipes_never_create_a_partial_copy_package() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("mod.yml"), "title: Mixed\ngame: kh2\nassets:\n- name: dll/example.dll\n  method: copy\n  source:\n  - name: example.dll\n- name: table.bin\n  method: binarc\n  source:\n  - index: 4\n    method: listpatch\n    source:\n    - name: table.yml\n").unwrap();
+        let result = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/mod").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        );
+        assert!(matches!(result, Err(ImportError::UnsupportedMethod(_))));
+        assert_eq!(fs::read_dir(output.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn game_selection_requires_evidence_or_an_explicit_choice() {
+        assert_eq!(
+            resolve_game(Some(" KH1 "), None).unwrap().0,
+            "kh1-final-mix"
+        );
+        assert!(matches!(
+            resolve_game(None, None),
+            Err(ImportError::GameSelectionRequired)
+        ));
+        assert!(matches!(
+            resolve_game(Some("unknown"), None),
+            Err(ImportError::GameSelectionRequired)
+        ));
+        assert_eq!(
+            resolve_game(None, Some("kh2-final-mix")).unwrap().0,
+            "kh2-final-mix"
+        );
+        assert_eq!(
+            resolve_game(Some("unknown"), Some("kh1-final-mix"))
+                .unwrap()
+                .0,
+            "kh1-final-mix"
+        );
+        assert!(matches!(
+            resolve_game(Some("kh1"), Some("kh2-final-mix")),
+            Err(ImportError::GameMismatch { .. })
+        ));
+        assert!(resolve_game(None, Some("not-a-game")).is_err());
+    }
+
+    #[test]
+    fn missing_yaml_game_is_optional_but_cannot_be_imported_silently() {
+        let yaml = b"title: Example\nassets:\n- name: remastered/a.bin\n  method: copy\n  source:\n  - name: file.bin\n";
+        let manifest: OpenKhManifest = serde_yaml_ng::from_slice(yaml).unwrap();
+        assert!(manifest.game.is_none());
+        assert!(resolve_game(manifest.game.as_deref(), None).is_err());
+    }
+
+    #[test]
+    fn explicit_game_choices_produce_distinct_verified_packages() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("mod.yml"),
+            "title: Example\nassets:\n- name: remastered/a.bin\n  method: copy\n  source:\n  - name: file.bin\n").unwrap();
+        fs::write(checkout.path().join("file.bin"), b"synthetic payload").unwrap();
+        let url = Url::parse("https://example.org/author/mod").unwrap();
+        assert!(matches!(
+            translate_checkout(
+                checkout.path(),
+                &url,
+                "0123456789abcdef",
+                output.path(),
+                None
+            ),
+            Err(ImportError::GameSelectionRequired)
+        ));
+        let mut paths = BTreeSet::new();
+        let mut identities = BTreeSet::new();
+        for game in ["kh1-final-mix", "kh2-final-mix"] {
+            let imported = translate_checkout(
+                checkout.path(),
+                &url,
+                "0123456789abcdef",
+                output.path(),
+                Some(game),
+            )
+            .unwrap();
+            assert!(paths.insert(imported.package_path.clone()));
+            let package = moogle_mod_package::ModPackage::open(
+                &imported.package_path,
+                &moogle_mod_package::PackageLimits::default(),
+            )
+            .unwrap();
+            package.verify_all().unwrap();
+            assert_eq!(package.manifest().variants[0].games[0].as_str(), game);
+            assert!(identities.insert(package.manifest().id.to_string()));
+        }
+    }
+
+    #[test]
+    fn scripts_are_identified_and_http_auth_errors_are_actionable() {
+        assert!(privileged_target("scripts/KHFMDRP.lua"));
+        assert!(privileged_target("plugin.DLL"));
+        assert!(!privileged_target("remastered/audio.bin"));
+        assert!(matches!(
+            friendly_git_error(git2::Error::from_str(
+                "request failed with status code: 401"
+            )),
+            ImportError::RepositoryUnavailable
+        ));
+    }
 
     #[test]
     fn maps_supported_openkh_games_without_openkh_runtime() {

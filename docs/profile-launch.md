@@ -1,0 +1,46 @@
+# Per-game profile selection and launch
+
+Library game cards offer only profiles matching the individual game, product and
+edition. Selection is remembered per game in local UI preferences. Explicitly
+choosing no profile is preserved; removing a remembered profile does not silently
+substitute another. Names come from current profile metadata, so renames appear
+without resetting the choice. On initial load the legacy active profile seeds a
+missing per-game choice, without overwriting an explicit choice of no profile.
+
+The Library selector and the Active badge in Profiles both read the same per-game
+choice map. Several games may have active profiles simultaneously. Clearing KH I
+does not affect KH II. The backend's single legacy active profile now serves only
+as the current editor/preview context in the UI, labelled "Profile being edited";
+changing that editor context does not change launch choices. Newly created profiles
+become the chosen launch profile for their own game. Preferences remain local UI
+metadata, not an assertion about applied mods.
+
+Profiles also have a Play action. It stays on the Profiles screen and uses the
+same validated individual-game executable path as Library, never a collection
+launcher. A missing or incompatible installation disables this action.
+
+## Current limitation
+
+The library has a compact heading and collection filters. Settings' "View games"
+opens only that collection, including unconfigured games; the sidebar Library
+button resets to all games. This navigation filter never changes the per-game
+profile choices or the separate mods/profiles game filter. The controller can
+select the collection buttons; returning from another view preserves the filter.
+
+The installer and in-game Lua bridge are not implemented. Profile launch therefore
+requires explicit confirmation that the mods are **not applied**. Confirmation
+revalidates the profile, makes it active as metadata, remembers the selection, and
+opens the existing installation. Cancel leaves the profile and game untouched.
+No-profile launch also opens the existing installation; it is not a promise of
+vanilla files and does not uninstall manually installed mods.
+
+The picker is a compact trigger with a fixed-position, portal-rendered menu; it
+does not resize game cards and opens above the trigger near the viewport bottom.
+App-owned buttons work with controller input. B/Escape closes the menu or launch
+confirmation, restoring focus. Controller navigation stays inside the open menu
+or confirmation and retains foreground gating. Clicking outside dismisses the
+menu. Scroll/resize closes it rather than leaving it detached from its game.
+
+Unit cases are authored in `gameProfiles.test.ts`; translations are covered by the
+existing catalog checks. Tests and native builds were not run for this change,
+following the user's on-demand verification policy.

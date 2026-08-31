@@ -14,10 +14,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "=2.6.3", features = [] }
 
 [dependencies]
+base64 = "0.22"
 moogle-domain = { path = "../../../crates/domain" }
 moogle-installation-pc = { path = "../../../crates/installation-pc" }
 moogle-library = { path = "../../../crates/library" }
 moogle-library-store = { path = "../../../crates/library-store" }
+moogle-lua-runtime = { path = "../../../crates/lua-runtime" }
 moogle-mod-package = { path = "../../../crates/mod-package" }
 moogle-product-catalog = { path = "../../../crates/product-catalog" }
 moogle-profile-planner = { path = "../../../crates/profile-planner" }
@@ -29,8 +31,11 @@ moogle-store-steam = { path = "../../../crates/store-steam" }
 serde.workspace = true
 serde_json.workspace = true
 semver.workspace = true
+tempfile.workspace = true
+sha2.workspace = true
 tauri = { version = "=2.11.5", features = [] }
 tauri-plugin-dialog = "=2.7.2"
+tauri-plugin-opener = "=2.5.4"
 tauri-plugin-process = "=2.3.1"
 tauri-plugin-updater = "=2.10.1"
 

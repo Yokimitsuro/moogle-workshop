@@ -1,6 +1,9 @@
+import { availableLocales, localeNames, t, useLocale } from "./i18n";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronsUp,
+  ChevronsDown,
   Boxes,
   CheckCircle2,
   ChevronRight,
@@ -12,45 +15,67 @@ import {
   HardDrive,
   Layers3,
   LibraryBig,
-  ListTree,
   PackagePlus,
+  Pencil,
+  Trash2,
+  Play,
   Plus,
   Power,
   RefreshCw,
-  Search,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   TriangleAlert,
   DownloadCloud,
   X,
 } from "lucide-react";
-import { PRODUCT_NAME, PRODUCT_TAGLINE } from "./branding";
+import { PRODUCT_NAME } from "./branding";
+import { ModArtwork, ModDetailPanel, ModGameBadges, useModPresentation, useVisibleMod } from "./ModPresentation";
+import { gameLabels } from "./gameLabels";
+import { GlobalSearch } from "./GlobalSearch";
+import { searchTargetKey, type SearchTarget } from "./localSearch";
+import { profilePreviewKey } from "./profilePreviewKey";
+import { PreviewPagination } from "./PreviewPagination";
+import { ImportProgressPanel, isImportCancelled, useImportOperation } from "./importOperation";
 import moogleLogo from "./assets/logo-mw.png";
-import { parseActiveView, type ActiveView } from "./navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { libraryGames, parseActiveView, type ActiveView, type LibraryCollection } from "./navigation";
+import { compatibleVariant, modsForGame, profilesUsingRelease } from "./gameScope";
+import { ModProfileActions, ProfileModPicker } from "./ModProfileActions";
+import { chosenGameProfile, gameProfileStorageKey, profilesForGame, readGameProfileChoices, seedGameProfileChoices, type GameProfileChoices } from "./gameProfiles";
+import { GameProfilePicker, ProfileLaunchConfirmation } from "./ProfileLaunch";
+import type { ModMoveDirection } from "./modOrder";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   activateModProfile,
   assignModToProfile,
   chooseInstallationRoot,
   chooseModPackage,
   createModProfile,
+  renameModProfile,
+  deleteModProfile,
   discoverInstallations,
   downloadExternalSource,
   importModPackage,
+  inspectRepositorySource,
+  importReviewedRepository,
+  launchGame,
   loadModLibrary,
   loadProfileState,
   moveProfileMod,
   previewProfilePlan,
+  readPreviewPage,
   removeModPackage,
+  unassignModFromProfile,
   resolveModProfile,
   setProfileModEnabled,
   validateManualInstallation,
+  validateRepositoryLua,
+  type LuaCheck,
 } from "./api";
 import type {
   DiscoveryResponse,
   ExternalDownloadResponse,
+  RepositoryReview,
   InstallationCandidate,
   ModSummary,
   PatchOperationPreview,
@@ -71,22 +96,23 @@ import {
 } from "./updates";
 import {
   classifyExternalUrl,
+  gameHintForSource,
   type ExternalSourceReview,
 } from "./externalSources";
-
-const gameLabels: Record<string, string> = {
-  "kh1-final-mix": "KINGDOM HEARTS FINAL MIX",
-  "kh-re-chain-of-memories": "Re:Chain of Memories",
-  "kh2-final-mix": "KINGDOM HEARTS II FINAL MIX",
-  "kh-birth-by-sleep-final-mix": "Birth by Sleep FINAL MIX",
-  "kh-dream-drop-distance-hd": "Dream Drop Distance HD",
-  "kh-0.2-birth-by-sleep": "Birth by Sleep 0.2",
-  "kh3-remind": "KINGDOM HEARTS III + Re Mind",
-};
 
 const emptyProfileState: ProfileState = {
   activeProfile: null,
   profiles: [],
+};
+
+const shortGameLabels: Record<string, string> = {
+  "kh1-final-mix": "KH I",
+  "kh-re-chain-of-memories": "Re:CoM",
+  "kh2-final-mix": "KH II",
+  "kh-birth-by-sleep-final-mix": "BBS",
+  "kh-dream-drop-distance-hd": "DDD",
+  "kh-0.2-birth-by-sleep": "0.2",
+  "kh3-remind": "KH III",
 };
 
 function initialView(): ActiveView {
@@ -96,10 +122,21 @@ function initialView(): ActiveView {
 }
 
 function App() {
+  const importOperation = useImportOperation();
+  const { locale, setPreference } = useLocale();
   const [activeView, setActiveView] = useState<ActiveView>(initialView);
+  const [libraryCollection, setLibraryCollection] = useState<LibraryCollection>("all");
   const [data, setData] = useState<DiscoveryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
+  const [launchingGame, setLaunchingGame] = useState<string | null>(null);
+  const launchLock = useRef(false);
+  const [gameProfileChoices, setGameProfileChoices] = useState<GameProfileChoices>(() => {
+    try { return readGameProfileChoices(localStorage.getItem(gameProfileStorageKey)); }
+    catch { return {}; }
+  });
+  const [pendingLaunch, setPendingLaunch] = useState<{ product: ProductSlot; profile: ProfileSummary } | null>(null);
+  const [selectedGame, setSelectedGame] = useState("all");
   const [importing, setImporting] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceReview, setSourceReview] =
@@ -109,19 +146,31 @@ function App() {
   const [sourceDownloading, setSourceDownloading] = useState(false);
   const [sourceDownload, setSourceDownload] =
     useState<ExternalDownloadResponse | null>(null);
+  const [repositoryReview, setRepositoryReview] = useState<RepositoryReview | null>(null);
+  const [sourceGame, setSourceGame] = useState("");
+  const [luaChecks, setLuaChecks] = useState<LuaCheck[] | null>(null);
   const [mods, setMods] = useState<ModSummary[]>([]);
+  const [focusedMod, setFocusedMod] = useState<string | null>(null);
   const [profileState, setProfileState] =
     useState<ProfileState>(emptyProfileState);
   const [profileBusy, setProfileBusy] = useState(false);
-  const [resolution, setResolution] = useState<ResolutionReport | null>(null);
-  const [planPreview, setPlanPreview] = useState<PatchPlanPreview | null>(null);
-  const [planning, setPlanning] = useState(false);
+  const profileWriteLock = useRef(false);
+  const [modAction, setModAction] = useState<{ kind: "assign" | "remove"; mod: ModSummary } | null>(null);
+  const [modActionError, setModActionError] = useState<string | null>(null);
+  const [profileModTargetId, setProfileModTargetId] = useState<string | null>(null);
   const [clientUpdate, setClientUpdate] = useState<ClientUpdateInfo | null>(null);
   const [updateProgress, setUpdateProgress] = useState<DownloadProgress | null>(null);
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const goBack = useCallback(() => {
+    const searchClose = document.querySelector<HTMLButtonElement>("[data-close-search]");
+    if (searchClose) { searchClose.click(); return; }
+    if (profileModTargetId) { if (!profileWriteLock.current) setProfileModTargetId(null); return; }
+    if (modAction) { if (!profileWriteLock.current) setModAction(null); return; }
+    if (pendingLaunch) { setPendingLaunch(null); return; }
+    const pickerClose = document.querySelector<HTMLButtonElement>("[data-close-profile-picker]");
+    if (pickerClose) { pickerClose.click(); return; }
     if (error) {
       setError(null);
       return;
@@ -133,7 +182,7 @@ function App() {
         ?.focus();
       document.querySelector<HTMLElement>(".content")?.scrollTo({ top: 0 });
     });
-  }, [error]);
+  }, [error, pendingLaunch, modAction, profileModTargetId]);
   const controllerConnected = useControllerNavigation(goBack);
 
   const refresh = useCallback(async () => {
@@ -156,7 +205,10 @@ function App() {
         setError(reason instanceof Error ? reason.message : String(reason)),
       );
     void loadProfileState()
-      .then(setProfileState)
+      .then((state) => {
+        setProfileState(state);
+        setGameProfileChoices((choices) => seedGameProfileChoices(choices, state.profiles, state.activeProfile));
+      })
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : String(reason)),
       );
@@ -170,7 +222,7 @@ function App() {
       setClientUpdate({
         currentVersion: "0.1.0",
         version: "0.1.42",
-        notes: "Mejoras de compatibilidad, estabilidad y navegación con mando.",
+        notes: t("Mejoras de compatibilidad, estabilidad y navegación con mando."),
         date: "2026-08-29T00:00:00Z",
       });
       return;
@@ -229,60 +281,6 @@ function App() {
     }
   }
 
-  const activeProfile = useMemo(
-    () =>
-      profileState.profiles.find(
-        (profile) => profile.id === profileState.activeProfile,
-      ) ?? null,
-    [profileState],
-  );
-
-  useEffect(() => {
-    setPlanPreview(null);
-    if (!profileState.activeProfile) {
-      setResolution(null);
-      return;
-    }
-    let cancelled = false;
-    void resolveModProfile(profileState.activeProfile)
-      .then((report) => {
-        if (!cancelled) setResolution(report);
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) {
-          setError(reason instanceof Error ? reason.message : String(reason));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [profileState]);
-
-  async function generatePlanPreview(profileId: string) {
-    setPlanning(true);
-    setProfileBusy(true);
-    setPlanPreview(null);
-    setError(null);
-    try {
-      setPlanPreview(await previewProfilePlan(profileId));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setPlanning(false);
-      setProfileBusy(false);
-    }
-  }
-
-  const validatedCount = useMemo(
-    () =>
-      data?.products.filter((product) =>
-        product.installations.some(
-          (installation) => installation.validation.state === "validated",
-        ),
-      ).length ?? 0,
-    [data],
-  );
-
   const openView = useCallback((view: ActiveView) => {
     setActiveView(view);
     requestAnimationFrame(() => {
@@ -291,11 +289,39 @@ function App() {
     });
   }, []);
 
+  function openLibrary(collection: LibraryCollection = "all") {
+    setLibraryCollection(collection);
+    openView("library");
+  }
+
+  function navigateSearch(target: SearchTarget) {
+    if (target.kind === "game") {
+      openLibrary(target.productId);
+    } else if (target.kind === "mod") {
+      setSelectedGame("all");
+      setFocusedMod(target.modId + "@" + target.version);
+      openView("mods");
+    } else {
+      setSelectedGame(target.gameId ?? "all");
+      openView("profiles");
+    }
+    requestAnimationFrame(() => {
+      const element = Array.from(document.querySelectorAll<HTMLElement>("[data-search-target]"))
+        .find((item) => item.dataset.searchTarget === searchTargetKey(target));
+      const focus = element?.querySelector<HTMLElement>("button:not([disabled])") ?? element;
+      focus?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+  }
+
   function reviewExternalSource(url = sourceUrl) {
+    setLuaChecks(null);
     setSourceError(null);
     setSourceReview(null);
     setRiskAccepted(false);
     setSourceDownload(null);
+    setRepositoryReview(null);
+    setSourceGame("");
     try {
       const review = classifyExternalUrl(url);
       setSourceUrl(review.normalizedUrl);
@@ -315,25 +341,35 @@ function App() {
     setSourceError(null);
     setSourceDownload(null);
     try {
-      const downloaded = await downloadExternalSource(
-        sourceReview.normalizedUrl,
-        riskAccepted,
-      );
+      if (sourceReview.kind === "git-repository" && !repositoryReview) {
+        const reviewed = await importOperation.run((operation) => inspectRepositorySource(sourceReview.normalizedUrl, riskAccepted, operation));
+        setRepositoryReview(reviewed);
+        setSourceGame(reviewed.detectedGame ?? "");
+        return;
+      }
+      const downloaded = await importOperation.run((operation) => sourceReview.kind === "git-repository" && repositoryReview
+        ? importReviewedRepository(repositoryReview.token, sourceGame || null, riskAccepted, operation)
+        : downloadExternalSource(sourceReview.normalizedUrl, riskAccepted, operation));
       setSourceDownload(downloaded);
       const imported = downloaded.importedMod;
       if (imported) {
-        setMods((current) => [
-          ...current.filter(
-            (item) =>
-              item.id !== imported.id || item.version !== imported.version,
-          ),
-          imported,
-        ]);
+        await acceptImportedMod(imported);
       }
     } catch (reason) {
-      setSourceError(reason instanceof Error ? reason.message : String(reason));
+      if (!isImportCancelled(reason)) setSourceError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setSourceDownloading(false);
+    }
+  }
+
+  async function checkRepositoryLua() {
+    if (!repositoryReview) return;
+    setSourceError(null);
+    setLuaChecks(null);
+    try {
+      setLuaChecks(await importOperation.run((operation) => validateRepositoryLua(repositoryReview.token, operation)));
+    } catch (reason) {
+      if (!isImportCancelled(reason)) setSourceError(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
@@ -348,7 +384,7 @@ function App() {
       const result = await validateManualInstallation(product.id, root);
       const manual: InstallationCandidate = {
         store: "Manual",
-        version: "Selección local",
+        version: t("Selección local"),
         root: result.root,
         validation: result.validation,
       };
@@ -384,6 +420,71 @@ function App() {
     }
   }
 
+  function rememberGameProfile(gameId: string, profileId: string | null) {
+    setGameProfileChoices((current) => ({ ...current, [gameId]: profileId }));
+  }
+
+  function profileForGame(product: ProductSlot, gameId: string) {
+    return chosenGameProfile(profilesForGame(profileState.profiles, product, gameId), gameProfileChoices, gameId);
+  }
+
+  useEffect(() => {
+    try { localStorage.setItem(gameProfileStorageKey, JSON.stringify(gameProfileChoices)); }
+    catch { /* The choice still works for this session if storage is unavailable. */ }
+  }, [gameProfileChoices]);
+
+  function requestGameLaunch(product: ProductSlot, gameId: string, profile: ProfileSummary | null) {
+    if (launchLock.current || profileBusy) return;
+    if (profile) setPendingLaunch({ product, profile });
+    else void launchProduct(product, gameId, null);
+  }
+
+  async function launchProduct(product: ProductSlot, gameId: string, profileId: string | null) {
+    if (launchLock.current || profileBusy) return;
+    const installation = preferredInstallation(product);
+    if (!installation) {
+      setError(t("Configura y valida primero la instalación de esta colección"));
+      return;
+    }
+    launchLock.current = true;
+    setLaunchingGame(gameId);
+    setError(null);
+    try {
+      if (profileId) {
+        // Selection is metadata only; the confirmation explicitly says mods are not applied.
+        const latest = await loadProfileState();
+        if (!profilesForGame(latest.profiles, product, gameId).some((item) => item.id === profileId)) {
+          throw new Error(t("El perfil ya no está disponible para este juego. Elige otro."));
+        }
+        setProfileState(await activateModProfile(profileId));
+        rememberGameProfile(gameId, profileId);
+      }
+      await launchGame(product.id, gameId, installation);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      launchLock.current = false;
+      setLaunchingGame(null);
+    }
+  }
+
+  async function acceptImportedMod(summary: ModSummary) {
+    setMods((current) => [...current.filter((item) => item.id !== summary.id || item.version !== summary.version), summary]);
+    try {
+      const state = await loadProfileState();
+      setProfileState(state);
+      const prepared = state.profiles.find((profile) => profile.id === summary.autoProfileId);
+      if (prepared?.gameId) {
+        rememberGameProfile(prepared.gameId, prepared.id);
+      } else {
+        setModActionError(null);
+        setModAction({ kind: "assign", mod: summary });
+      }
+    } catch {
+      setError(t("El mod se importó, pero no se pudieron actualizar los perfiles. Reinicia la aplicación."));
+    }
+  }
+
   async function importMod() {
     setImporting(true);
     setError(null);
@@ -392,58 +493,95 @@ function App() {
       if (!path) {
         return;
       }
-      const summary = await importModPackage(path);
-      setMods((current) => [
-        ...current.filter((item) => item.path !== summary.path),
-        summary,
-      ]);
+      const summary = await importOperation.run((operation) => importModPackage(path, operation));
+      await acceptImportedMod(summary);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (!isImportCancelled(reason)) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setImporting(false);
     }
   }
 
-  async function removeMod(mod: ModSummary) {
+  async function openModAction(kind: "assign" | "remove", mod: ModSummary) {
+    if (profileWriteLock.current || launchLock.current) return;
+    profileWriteLock.current = true;
+    setProfileBusy(true);
     setError(null);
+    setModActionError(null);
     try {
-      setMods(await removeModPackage(mod.id, mod.version));
+      setProfileState(await loadProfileState());
+      setModAction({ kind, mod });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      profileWriteLock.current = false;
+      setProfileBusy(false);
+    }
+  }
+
+  async function removeMod(mod: ModSummary) {
+    if (profileWriteLock.current || launchLock.current) return;
+    profileWriteLock.current = true;
+    setProfileBusy(true);
+    setModActionError(null);
+    setError(null);
+    try {
+      const result = await removeModPackage(mod.id, mod.version,
+        profilesUsingRelease(profileState.profiles, mod).map((profile) => profile.id));
+      setMods(result.mods);
+      setProfileState(result.profiles);
+      setModAction(null);
+    } catch (reason) {
+      setModActionError(reason instanceof Error ? reason.message : String(reason));
+      try { setProfileState(await loadProfileState()); } catch { /* Keep the original error. */ }
+    } finally {
+      profileWriteLock.current = false;
+      setProfileBusy(false);
     }
   }
 
   async function changeProfiles(action: () => Promise<ProfileState>) {
+    if (launchLock.current || profileWriteLock.current) return;
+    profileWriteLock.current = true;
     setProfileBusy(true);
+    setModActionError(null);
     setError(null);
     try {
       setProfileState(await action());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
+      if (modAction || profileModTargetId) setModActionError(reason instanceof Error ? reason.message : String(reason));
     } finally {
+      profileWriteLock.current = false;
       setProfileBusy(false);
     }
   }
 
-  function addModToActiveProfile(mod: ModSummary) {
-    if (!activeProfile) {
-      setError("Crea o selecciona un perfil antes de añadir mods");
-      return;
-    }
-    const variant = compatibleVariant(mod, activeProfile);
+  function addModToProfile(mod: ModSummary, profile: ProfileSummary) {
+    const variant = compatibleVariant(mod, profile);
     if (!variant) {
-      setError("Este mod no contiene una variante compatible con el perfil");
+      setError(t("Este mod no contiene una variante compatible con el perfil"));
       return;
     }
     void changeProfiles(() =>
       assignModToProfile(
-        activeProfile.id,
+        profile.id,
         mod.id,
         mod.version,
         variant.id,
       ),
     );
   }
+
+  const visibleMods = modsForGame(mods, selectedGame);
+  const profileModTarget = profileState.profiles.find((profile) => profile.id === profileModTargetId);
+  const detailMod = visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version) ?? visibleMods[0];
+  const visibleProfiles = profileState.profiles.filter(
+    (profile) => selectedGame === "all" || profile.gameId === selectedGame,
+  );
+  const selectedProduct = data?.products.find(
+    (product) => product.games.includes(selectedGame),
+  );
 
   return (
     <div className="app-shell">
@@ -452,45 +590,49 @@ function App() {
           <img className="brand-mark" src={moogleLogo} alt="" />
           <div>
             <strong>{PRODUCT_NAME}</strong>
-            <span>{PRODUCT_TAGLINE}</span>
+            <span>{t("Gestor de mods KH no oficial")}</span>
           </div>
         </div>
 
-        <nav className="primary-nav" aria-label="Navegación principal">
+        <nav className="primary-nav" aria-label={t("Navegación principal")}>
           <button
             className={"nav-item " + (activeView === "library" ? "active" : "")}
+            aria-current={activeView === "library" ? "page" : undefined}
             type="button"
             data-controller-home
-            onClick={() => openView("library")}
+            onClick={() => openLibrary()}
           >
             <LibraryBig size={18} />
-            Biblioteca
+            {t("Biblioteca")}
           </button>
           <button
             className={"nav-item " + (activeView === "source" ? "active" : "")}
+            aria-current={activeView === "source" ? "page" : undefined}
             type="button"
             onClick={() => openView("source")}
           >
             <Globe2 size={18} />
-            Añadir por URL
+            {t("Añadir por URL")}
             <span className="nav-count">+</span>
           </button>
           <button
             className={"nav-item " + (activeView === "mods" ? "active" : "")}
+            aria-current={activeView === "mods" ? "page" : undefined}
             type="button"
             onClick={() => openView("mods")}
           >
             <Boxes size={18} />
-            Mis mods
+            {t("Mis mods")}
             <span className="nav-count">{mods.length}</span>
           </button>
           <button
             className={"nav-item " + (activeView === "profiles" ? "active" : "")}
+            aria-current={activeView === "profiles" ? "page" : undefined}
             type="button"
             onClick={() => openView("profiles")}
           >
             <SlidersHorizontal size={18} />
-            Perfiles
+            {t("Perfiles")}
             <span className="nav-count">{profileState.profiles.length}</span>
           </button>
         </nav>
@@ -499,28 +641,25 @@ function App() {
           <div className="safety-note">
             <ShieldCheck size={18} />
             <div>
-              <strong>Modo seguro</strong>
-              <span>Las escrituras están desactivadas</span>
+              <strong>{t("Modo seguro")}</strong>
+              <span>{t("Las escrituras están desactivadas")}</span>
             </div>
           </div>
           <button
             className={"nav-item settings " + (activeView === "settings" ? "active" : "")}
+            aria-current={activeView === "settings" ? "page" : undefined}
             type="button"
             onClick={() => openView("settings")}
           >
             <Settings2 size={18} />
-            Ajustes
+            {t("Ajustes")}
           </button>
         </div>
       </aside>
 
       <main className="content">
         <header className="topbar">
-          <div className="search-shell" aria-hidden="true">
-            <Search size={17} />
-            <span>Buscar juegos y mods…</span>
-            <kbd>Ctrl K</kbd>
-          </div>
+          <GlobalSearch products={data?.products ?? []} mods={mods} profiles={profileState.profiles} onNavigate={navigateSearch} />
           <div className="topbar-actions">
             <span
               className={
@@ -529,19 +668,15 @@ function App() {
               aria-live="polite"
             >
               <Gamepad2 size={14} />
-              {controllerConnected ? "Mando conectado" : "Mando listo"}
-            </span>
-            <span className="local-badge">
-              <span className="status-dot" />
-              Red opcional
+              {controllerConnected ? t("Mando conectado") : t("Mando listo")}
             </span>
             <button
               className="icon-button"
               type="button"
               onClick={() => void refresh()}
               disabled={loading}
-              aria-label="Volver a detectar instalaciones"
-              title="Volver a detectar"
+              aria-label={t("Volver a detectar instalaciones")}
+              title={t("Volver a detectar")}
             >
               <RefreshCw className={loading ? "spinning" : ""} size={18} />
             </button>
@@ -549,6 +684,12 @@ function App() {
         </header>
 
         <div className="page page-view" tabIndex={-1}>
+          {importOperation.progress && <ImportProgressPanel
+            progress={importOperation.progress}
+            cancelling={importOperation.cancelling}
+            cancel={importOperation.cancel}
+          />}
+          {importOperation.notice && <p className="operation-notice" role="status">{importOperation.notice}</p>}
           {clientUpdate && (
             <UpdateBanner
               update={clientUpdate}
@@ -560,68 +701,109 @@ function App() {
           )}
           {activeView === "library" && (
             <>
-          <section className="hero">
-            <div>
-              <div className="eyebrow">
-                <Sparkles size={15} />
-                Biblioteca local
-              </div>
-              <h1>Tus juegos, listos para los mods.</h1>
-              <p>
-                Detectamos las tres instalaciones de PC sin extraer el juego.
-                Selecciona una carpeta manualmente si no aparece.
-              </p>
+          <section className="library-section" aria-label={t("Juegos individuales")}>
+            <div className="section-heading library-heading">
+              <h1>{t("Biblioteca")}</h1>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => openView("settings")}
+              >
+                <Settings2 size={16} />
+                {t("Instalaciones")}
+              </button>
             </div>
-            <div className="hero-stats" aria-label="Resumen de instalaciones">
-              <div>
-                <strong>{data?.detectedCount ?? "—"}</strong>
-                <span>detectadas</span>
-              </div>
-              <div>
-                <strong>{validatedCount}</strong>
-                <span>validadas</span>
-              </div>
-              <div>
-                <strong>3</strong>
-                <span>productos</span>
-              </div>
+            <div className="game-filter collection-filter" role="group" aria-label={t("Filtrar por colección")}>
+              <button type="button" aria-pressed={libraryCollection === "all"} onClick={() => setLibraryCollection("all")}>
+                {t("Todas las colecciones")}
+              </button>
+              {data?.products.map((product) => (
+                <button key={product.id} type="button" aria-pressed={libraryCollection === product.id}
+                  onClick={() => setLibraryCollection(product.id)}>
+                  {shortProductName(product.id)}
+                </button>
+              ))}
+            </div>
+            <div className="library-games" aria-busy={loading}>
+              {libraryGames(data?.products ?? [], libraryCollection).map(({ product, index, gameId }) => {
+                const installation = preferredInstallation(product);
+                const gameProfiles = profilesForGame(profileState.profiles, product, gameId);
+                const launchProfile = profileForGame(product, gameId);
+                return (
+                  <article className={"library-game product-" + (index + 1)} key={gameId}
+                    data-search-target={searchTargetKey({ kind: "game", gameId, productId: product.id })}>
+                    <div className="library-game-mark">
+                      <span>{shortGameLabels[gameId] ?? gameId}</span>
+                    </div>
+                    <div className="library-game-copy">
+                      <span>{shortProductName(product.id)}</span>
+                      <strong>{gameLabels[gameId] ?? gameId}</strong>
+                      <small>
+                        {installation
+                          ? installation.store + t(" · instalación validada")
+                          : t("Instalación no configurada")}
+                      </small>
+                    </div>
+                    <GameProfilePicker gameName={gameLabels[gameId] ?? gameId}
+                      profiles={gameProfiles} selected={launchProfile} disabled={profileBusy || launchingGame !== null}
+                      onSelect={(id) => rememberGameProfile(gameId, id)} />
+                    <div className="library-game-actions">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => {
+                          setSelectedGame(gameId);
+                          openView("mods");
+                        }}
+                      >
+                        <Boxes size={16} />
+                        Mods
+                      </button>
+                      <button
+                        type="button"
+                        className="play-button"
+                        onClick={() =>
+                          installation
+                            ? requestGameLaunch(product, gameId, launchProfile)
+                            : openView("settings")
+                        }
+                        disabled={launchingGame !== null || profileBusy}
+                      >
+                        {launchingGame === gameId ? (
+                          <RefreshCw className="spinning" size={16} />
+                        ) : installation ? (
+                          <Play size={16} fill="currentColor" />
+                        ) : (
+                          <Settings2 size={16} />
+                        )}
+                        {installation ? t("Jugar") : t("Configurar")}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </section>
 
-          <section className="dashboard-grid" aria-label="Accesos de la biblioteca">
-            <button type="button" onClick={() => openView("source")}>
-              <Globe2 size={22} />
-              <span><strong>Añadir por URL</strong><small>Repositorio Git o archivo compatible</small></span>
+          <section className="library-overview" aria-label={t("Resumen de la biblioteca")}>
+            <button type="button" onClick={() => openView("profiles")}>
+              <SlidersHorizontal size={20} />
+              <span>
+                <small>{t("Perfiles")}</small>
+                <strong>{t("{count} perfiles", { count: profileState.profiles.length })}</strong>
+              </span>
               <ChevronRight size={18} />
             </button>
             <button type="button" onClick={() => openView("mods")}>
-              <Boxes size={22} />
-              <span><strong>Mis mods</strong><small>{mods.length} en tu biblioteca local</small></span>
-              <ChevronRight size={18} />
-            </button>
-            <button type="button" onClick={() => openView("profiles")}>
-              <SlidersHorizontal size={22} />
-              <span><strong>Perfiles</strong><small>{profileState.profiles.length} configurados</small></span>
+              <Boxes size={20} />
+              <span>
+                <small>{t("Biblioteca de mods")}</small>
+                <strong>{mods.length === 1 ? t("1 mod importado") : mods.length + t(" mods importados")}</strong>
+              </span>
               <ChevronRight size={18} />
             </button>
           </section>
             </>
-          )}
-
-          {activeView === "settings" && (
-          <section className="milestone-banner settings-status">
-            <div className="milestone-icon">
-              <ShieldCheck size={19} />
-            </div>
-            <div>
-              <strong>Hito de detección en modo lectura</strong>
-              <span>
-                El gestor aún no modifica instalaciones. Primero verificamos
-                cada build de forma independiente.
-              </span>
-            </div>
-            <span className="phase-pill">Fase 1</span>
-          </section>
           )}
 
           {activeView === "source" && (
@@ -630,106 +812,152 @@ function App() {
               <div>
                 <div className="eyebrow">
                   <Globe2 size={15} />
-                  Fuente comunitaria externa
+                  {t("Fuente comunitaria externa")}
                 </div>
-                <h2>Añadir un mod mediante URL</h2>
+                <h2>{t("Añadir un mod mediante URL")}</h2>
                 <p>
-                  Pega cualquier repositorio Git HTTPS o un enlace directo a un formato
-                  reconocido. No existe ningún catálogo remoto integrado.
+                  {t("Pega cualquier repositorio Git HTTPS o un enlace directo a un formato reconocido. No existe ningún catálogo remoto integrado.")}
                 </p>
               </div>
-              <span className="origin-badge">Entrada manual</span>
+              <span className="origin-badge">{t("Entrada manual")}</span>
             </div>
 
             <div className="external-warning" role="note">
               <TriangleAlert size={21} />
               <div>
-                <strong>Contenido externo no verificado</strong>
+                <strong>{t("Contenido externo no verificado")}</strong>
                 <span>
-                  Estos mods no están publicados ni revisados por Moogle
-                  Workshop. Conserva el enlace y autor originales e instala
-                  bajo tu responsabilidad.
+                  {t("Estos mods no están publicados ni revisados por Moogle Workshop. Conserva el enlace y autor originales e instala bajo tu responsabilidad.")}
                 </span>
               </div>
-              <span className="origin-badge">Externo</span>
+              <span className="origin-badge">{t("Externo")}</span>
             </div>
 
             <div className="source-review" id="source-review">
               <div className="source-review-copy">
-                <span className="source-step">Añadir mediante URL</span>
-                <strong>Analiza primero el origen y el formato</strong>
+                <span className="source-step">{t("Añadir mediante URL")}</span>
+                <strong>{t("Analiza primero el origen y el formato")}</strong>
                 <p>
-                  Admite HTTPS, owner/repositorio, .khmod, .pak de KH3 y los
-                  cinco formatos de KHPCPatchManager.
+                  {t("Admite HTTPS, owner/repositorio, .khmod, .pak de KH3 y los cinco formatos de KHPCPatchManager.")}
                 </p>
               </div>
               <div className="source-input-row">
                 <label>
-                  <span className="sr-only">URL externa del mod</span>
+                  <span className="sr-only">{t("URL externa del mod")}</span>
                   <input
                     value={sourceUrl}
+                    disabled={sourceDownloading || !!importOperation.progress}
                     onChange={(event) => {
                       setSourceUrl(event.target.value);
                       setSourceReview(null);
                       setRiskAccepted(false);
                       setSourceDownload(null);
+                      setRepositoryReview(null);
+                      setLuaChecks(null);
+                      setSourceGame("");
+                      setSourceError(null);
                     }}
-                    placeholder="https://… o Autor/Repositorio"
+                    placeholder={t("https://… o Autor/Repositorio")}
                   />
                 </label>
                 <button
                   type="button"
                   className="primary-button"
                   onClick={() => reviewExternalSource()}
-                  disabled={!sourceUrl.trim()}
+                  disabled={!sourceUrl.trim() || sourceDownloading || !!importOperation.progress}
                 >
-                  Analizar URL
+                  {t("Analizar URL")}
                 </button>
               </div>
               {sourceError && (
                 <span className="source-error" role="alert">
-                  {sourceError}
+                  {t(sourceError)}
                 </span>
               )}
               {sourceReview && (
                 <div className="source-result">
-                  <div>
+                  <div className="source-origin">
                     <CheckCircle2 size={18} />
                     <span>
-                      <strong>{sourceReview.label}</strong>
+                      <strong>{t(sourceReview.label)}</strong>
                       <small>{sourceReview.normalizedUrl}</small>
                     </span>
                   </div>
                   <span className={`readiness ${sourceReview.readiness}`}>
                     {sourceReview.readiness === "ready"
-                      ? "Formato reconocido"
+                      ? t("Formato reconocido")
                       : sourceReview.readiness === "translator-required"
-                        ? "Repositorio compatible"
-                        : "Necesita adaptador de juego"}
+                        ? repositoryReview
+                          ? t("Manifiesto leído")
+                          : t("YAML pendiente de leer")
+                        : t("Necesita adaptador de juego")}
                   </span>
                   <label className="risk-check">
                     <input
                       type="checkbox"
                       checked={riskAccepted}
+                      disabled={sourceDownloading}
                       onChange={(event) => setRiskAccepted(event.target.checked)}
                     />
-                    Entiendo que es contenido externo no verificado y que lo
-                    añado bajo mi responsabilidad.
+                    {t("Entiendo que es contenido externo no verificado y que lo añado bajo mi responsabilidad.")}
                   </label>
-                  <p className="compatibility-gate">
+                  <div className="source-game-panel" aria-live="polite">
+                    <span className="source-step">{t("Juego de destino")}</span>
+                    {sourceReview.kind === "git-repository" ? (
+                      repositoryReview ? (
+                        <>
+                          {repositoryReview.detectedGame ? (
+                            <strong>
+                              {gameLabels[repositoryReview.detectedGame] ?? repositoryReview.detectedGame}
+                            </strong>
+                          ) : (
+                            <>
+                              <p>{t("Elige el juego de este mod.")}</p>
+                              <GameFilter
+                                products={data?.products ?? []}
+                                selected={sourceGame}
+                                onChange={setSourceGame}
+                                allowAll={false}
+                                disabled={sourceDownloading}
+                              />
+                              {sourceGame && <p>{t("Elegido por ti:")} {gameLabels[sourceGame] ?? sourceGame}</p>}
+                            </>
+                          )}
+                          {!repositoryReview.canImport && <p className="source-game-warning">{t("Este mod requiere funciones todavía no disponibles. Consulta los detalles.")}</p>}
+                          <RepositoryFiles key={repositoryReview.token} review={repositoryReview}
+                            luaChecks={luaChecks} onCheckLua={() => void checkRepositoryLua()}
+                            busy={!!importOperation.progress || sourceDownload?.state === "imported"} />
+                        </>
+                      ) : (
+                        <p>{t("El juego se detectará al leer el mod.")}</p>
+                      )
+                    ) : (
+                      <p>
+                        {gameHintForSource(sourceReview.kind)
+                          ? t("Destino indicado por el formato: ") + (gameLabels[gameHintForSource(sourceReview.kind)!] ?? "") + t(". El contenido todavía debe verificarse.")
+                          : t("El juego se leerá de las variantes de khmod.toml al descargar y verificar el paquete.")}
+                      </p>
+                    )}
+                  </div>
+                  {!repositoryReview && <p className="compatibility-gate">
                     {riskAccepted
                       ? sourceReview.kind === "git-repository"
-                        ? "Listo para clonar de forma limitada, traducir su mod.yml e importar un .khmod local."
+                        ? repositoryReview
+                          ? t("Repositorio ya descargado. Confirmar importará a la biblioteca sin volver a clonarlo y sin modificar el juego.")
+                          : t("La lectura inicial descarga el repositorio con límites de tamaño. Todavía no lo añade a tu biblioteca.")
                         : sourceReview.kind === "khmod"
-                          ? "Listo para descargar, verificar íntegramente e importar a tu biblioteca."
-                          : "Listo para descargar a cuarentena. No se escribirá nada en la instalación del juego."
-                      : "Debes aceptar el aviso antes de descargar el contenido."}
-                  </p>
+                          ? t("Listo para descargar, verificar íntegramente e importar a tu biblioteca.")
+                          : t("Listo para descargar a cuarentena. No se escribirá nada en la instalación del juego.")
+                      : t("Debes aceptar el aviso antes de descargar el contenido.")}
+                  </p>}
                     <div className="source-actions">
                       <button
                         type="button"
                         className="primary-button"
-                        disabled={!riskAccepted || sourceDownloading}
+                        disabled={!riskAccepted || !!importOperation.progress || sourceDownloading ||
+                          sourceDownload?.state === "imported" ||
+                          (sourceReview.kind === "git-repository" && !!repositoryReview &&
+                            (!repositoryReview.canImport || !sourceGame))}
                         onClick={() => void downloadReviewedSource()}
                       >
                         {sourceDownloading ? (
@@ -738,13 +966,15 @@ function App() {
                           <DownloadCloud size={16} />
                         )}
                         {sourceReview.kind === "git-repository"
-                          ? "Importar repositorio"
+                          ? sourceDownloading
+                            ? repositoryReview ? t("Importando…") : t("Leyendo repositorio…")
+                            : repositoryReview ? t("Confirmar importación") : t("Leer mod.yml")
                           : sourceReview.kind === "khmod"
-                            ? "Descargar y verificar"
-                            : "Descargar a cuarentena"}
+                            ? t("Descargar y verificar")
+                            : t("Descargar a cuarentena")}
                       </button>
                       <small>
-                        HTTPS directo · sin redirecciones · límite por formato
+                        {t("HTTPS directo · sin redirecciones · límite por formato")}
                       </small>
                     </div>
                   {sourceDownload && (
@@ -753,16 +983,22 @@ function App() {
                       <div>
                         <strong>
                           {sourceDownload.state === "imported"
-                            ? "Paquete verificado e importado"
-                            : "Archivo guardado en cuarentena"}
+                            ? t("Importado a la biblioteca · todavía no instalado")
+                            : t("Archivo guardado en cuarentena")}
                         </strong>
+                        {sourceDownload.importedMod && (
+                          <span>
+                            {t("Juegos:")} {[...new Set(sourceDownload.importedMod.variants.flatMap((variant) => variant.games))]
+                              .map((game) => gameLabels[game] ?? game).join(", ")}
+                          </span>
+                        )}
                         <span>
                           {formatBytes(sourceDownload.size)} · SHA-256 {sourceDownload.sha256.slice(0, 12)}…
                         </span>
                         <small>{sourceDownload.path}</small>
                       </div>
                       <span className="quarantine-state">
-                        {sourceDownload.verified ? "Verificado" : "No instalado"}
+                        {sourceDownload.verified ? t("Verificado") : t("No instalado")}
                       </span>
                     </div>
                   )}
@@ -775,19 +1011,34 @@ function App() {
           {error && (
             <div className="error-banner" role="alert">
               <CircleAlert size={19} />
-              <span>{error}</span>
+              <span>{t(error)}</span>
               <button type="button" onClick={() => setError(null)}>
-                Cerrar
+                {t("Cerrar")}
               </button>
             </div>
           )}
 
           {activeView === "settings" && (
           <>
+          <section className="preferences-panel" aria-label={t("Idioma de la aplicación")}>
+            <div>
+              <h2><Globe2 size={20} /> {t("Idioma")}</h2>
+              <p>{t("El idioma se detecta automáticamente. Puedes cambiarlo aquí; si no está disponible, se usa inglés.")}</p>
+              <small>{t("Idioma actual: {language}", { language: localeNames[locale] })}</small>
+            </div>
+            <div className="game-filter" role="group" aria-label={t("Idioma de la aplicación")}>
+              {availableLocales.map((choice) => (
+                <button key={choice} type="button" lang={choice} aria-pressed={locale === choice}
+                  onClick={() => setPreference(choice)}>
+                  {localeNames[choice]}
+                </button>
+              ))}
+            </div>
+          </section>
           <div className="section-heading settings-heading">
             <div>
-              <h2>Instalaciones</h2>
-              <p>Steam, Epic y carpetas seleccionadas manualmente.</p>
+              <h2>{t("Instalaciones")}</h2>
+              <p>{t("Steam, Epic y carpetas seleccionadas manualmente.")}</p>
             </div>
             <button
               className="secondary-button"
@@ -796,7 +1047,7 @@ function App() {
               disabled={loading}
             >
               <RefreshCw className={loading ? "spinning" : ""} size={16} />
-              Detectar de nuevo
+              {t("Detectar de nuevo")}
             </button>
           </div>
 
@@ -817,7 +1068,7 @@ function App() {
                     index={index}
                     busy={busyProduct === product.id}
                     onSelect={() => void selectManualRoot(product)}
-                    onManage={() => openView("mods")}
+                    onManage={() => openLibrary(product.id)}
                   />
                 ))}
           </section>
@@ -828,39 +1079,43 @@ function App() {
           <section className="mods-section view-section" id="mods">
             <div className="section-heading mods-heading">
               <div>
-                <h2>Mods importados</h2>
+                <h2>{t("Mods importados")}</h2>
                 <p>
-                  Lectura segura de metadatos. El contenido no se extrae ni se
-                  instala.
+                  {t("Lectura segura de metadatos. El contenido no se extrae ni se instala.")}
                 </p>
               </div>
               <button
                 className="primary-button"
                 type="button"
                 onClick={() => void importMod()}
-                disabled={importing}
+                disabled={importing || !!importOperation.progress}
               >
                 {importing ? (
                   <RefreshCw className="spinning" size={16} />
                 ) : (
                   <PackagePlus size={16} />
                 )}
-                Importar .khmod
+                {t("Importar .khmod")}
               </button>
             </div>
 
-            {mods.length ? (
+            <GameFilter products={data?.products ?? []} selected={selectedGame} onChange={setSelectedGame} />
+            {visibleMods.length ? (
+              <div className="mods-browser">
               <div className="mod-list">
-                {mods.map((mod) => (
+                {visibleMods.map((mod) => (
                   <ModRow
                     key={mod.path}
                     mod={mod}
-                    activeProfile={activeProfile}
-                    busy={profileBusy}
-                    onAssign={() => addModToActiveProfile(mod)}
-                    onRemove={() => void removeMod(mod)}
+                    selected={mod === detailMod}
+                    onSelect={() => setFocusedMod(mod.id + "@" + mod.version)}
+                    busy={profileBusy || launchingGame !== null}
+                    onAssign={() => void openModAction("assign", mod)}
+                    onRemove={() => void openModAction("remove", mod)}
                   />
                 ))}
+              </div>
+              <ModDetailPanel key={detailMod && JSON.stringify([detailMod.id, detailMod.version, detailMod.path])} mod={detailMod} />
               </div>
             ) : (
               <div className="empty-mods">
@@ -868,19 +1123,18 @@ function App() {
                   <FileArchive size={23} />
                 </div>
                 <div>
-                  <strong>Aún no has importado mods</strong>
+                  <strong>{selectedGame === "all" ? t("Aún no has importado mods") : t("No hay mods importados para este juego")}</strong>
                   <span>
-                    Abre un paquete .khmod para revisar su autor, versión,
-                    juegos y operaciones.
+                    {t("Abre un paquete .khmod para revisar su autor, versión, juegos y operaciones.")}
                   </span>
                 </div>
                 <button
                   className="secondary-button"
                   type="button"
                   onClick={() => void importMod()}
-                  disabled={importing}
+                  disabled={importing || !!importOperation.progress}
                 >
-                  Seleccionar paquete
+                  {t("Seleccionar paquete")}
                 </button>
               </div>
             )}
@@ -891,42 +1145,63 @@ function App() {
           <section className="profiles-section view-section" id="profiles">
             <div className="section-heading profiles-heading">
               <div>
-                <h2>Perfiles</h2>
+                <h2>{t("Perfiles")}</h2>
                 <p>
-                  Agrupa mods por colección. Todavía no se escribirá nada en el
-                  juego.
+                  {t("Agrupa mods por juego, nunca por colección. Todavía no se escribirá nada en el juego.")}
                 </p>
               </div>
               <div className="profile-create-actions">
-                {data?.products.map((product) => (
                   <button
                     className="secondary-button"
                     type="button"
-                    key={product.id}
-                    disabled={profileBusy}
+                    disabled={profileBusy || !selectedProduct}
                     onClick={() =>
-                      void changeProfiles(() => createModProfile(product.id))
+                      selectedProduct && void changeProfiles(async () => {
+                        const state = await createModProfile(selectedProduct.id, selectedGame, gameLabels[selectedGame] ?? selectedGame);
+                        if (state.activeProfile) rememberGameProfile(selectedGame, state.activeProfile);
+                        return state;
+                      })
                     }
                   >
                     <Plus size={15} />
-                    {shortProductName(product.id)}
+                    {t("Crear perfil del juego seleccionado")}
                   </button>
-                ))}
               </div>
             </div>
 
-            {profileState.profiles.length ? (
+            <GameFilter products={data?.products ?? []} selected={selectedGame} onChange={setSelectedGame} />
+            {visibleProfiles.length ? (
               <div className="profile-grid">
-                {profileState.profiles.map((profile) => (
+                {visibleProfiles.map((profile) => (
                   <ProfileCard
                     key={profile.id}
                     profile={profile}
-                    active={profile.id === profileState.activeProfile}
-                    busy={profileBusy}
+                    packages={mods}
+                    active={!!data?.products.some((product) =>
+                      profileForGame(product, profile.gameId ?? "")?.id === profile.id)}
+                    onAddMods={() => {
+                      setModActionError(null);
+                      setProfileModTargetId(profile.id);
+                      void changeProfiles(() => activateModProfile(profile.id));
+                    }}
+                    busy={profileBusy || launchingGame !== null}
+                    launching={launchingGame === profile.gameId}
+                    canPlay={!!data?.products.some((product) =>
+                      !!preferredInstallation(product) && profilesForGame([profile], product, profile.gameId ?? "").length > 0)}
+                    onPlay={() => {
+                      const product = data?.products.find((item) =>
+                        profilesForGame([profile], item, profile.gameId ?? "").length > 0);
+                      if (product && profile.gameId) requestGameLaunch(product, profile.gameId, profile);
+                    }}
+                    onRename={(name) => void changeProfiles(() => renameModProfile(profile.id, name))}
+                    onRemoveMod={(modId) => void changeProfiles(() => unassignModFromProfile(profile.id, modId))}
+                    onDelete={() => void changeProfiles(() => deleteModProfile(profile.id))}
                     onActivate={() =>
-                      void changeProfiles(() =>
-                        activateModProfile(profile.id),
-                      )
+                      void changeProfiles(async () => {
+                        const state = await activateModProfile(profile.id);
+                        if (profile.gameId) rememberGameProfile(profile.gameId, profile.id);
+                        return state;
+                      })
                     }
                     onToggle={(modId, enabled) =>
                       void changeProfiles(() =>
@@ -945,23 +1220,13 @@ function App() {
               <div className="empty-profiles">
                 <SlidersHorizontal size={23} />
                 <div>
-                  <strong>Crea tu primer perfil</strong>
+                  <strong>{t("Crea tu primer perfil")}</strong>
                   <span>
-                    Elige una de las tres colecciones. Podrás manejarlo con
-                    D-pad, A y B.
+                    {t("Elige un juego en el filtro superior. Podrás manejarlo con D-pad, A y B.")}
                   </span>
                 </div>
               </div>
             )}
-            {activeProfile && resolution && (
-              <ResolutionPanel
-                report={resolution}
-                busy={planning}
-                hasPreview={planPreview !== null}
-                onPreview={() => void generatePlanPreview(activeProfile.id)}
-              />
-            )}
-            {planPreview && <PlanPreviewPanel preview={planPreview} />}
           </section>
           )}
 
@@ -969,7 +1234,7 @@ function App() {
             <details className="warning-panel">
               <summary>
                 <CircleAlert size={17} />
-                {data.warnings.length} avisos de detección
+                {data.warnings.length} {t("avisos de detección")}
               </summary>
               <ul>
                 {data.warnings.map((warning) => (
@@ -980,6 +1245,25 @@ function App() {
           )}
         </div>
       </main>
+      {profileModTarget && <ProfileModPicker profile={profileModTarget} mods={mods}
+        busy={profileBusy} error={modActionError} onAssign={(mod) => addModToProfile(mod, profileModTarget)}
+        onClose={() => { if (!profileWriteLock.current) setProfileModTargetId(null); }}
+        onBrowse={() => {
+          setProfileModTargetId(null);
+          setSelectedGame(profileModTarget.gameId ?? "all");
+          openView("mods");
+        }} />}
+      {modAction && <ModProfileActions kind={modAction.kind} mod={modAction.mod} profiles={profileState.profiles}
+        busy={profileBusy} error={modActionError} onClose={() => { if (!profileWriteLock.current) setModAction(null); }}
+        onAssign={(profile) => addModToProfile(modAction.mod, profile)}
+        onRemove={() => void removeMod(modAction.mod)} />}
+      {pendingLaunch && <ProfileLaunchConfirmation profile={pendingLaunch.profile}
+        gameName={gameLabels[pendingLaunch.profile.gameId ?? ""] ?? ""}
+        onCancel={() => setPendingLaunch(null)} onConfirm={() => {
+          const { product, profile } = pendingLaunch;
+          setPendingLaunch(null);
+          if (profile.gameId) void launchProduct(product, profile.gameId, profile.id);
+        }} />}
     </div>
   );
 }
@@ -1004,17 +1288,17 @@ function UpdateBanner({
         <DownloadCloud size={22} />
       </div>
       <div className="update-copy">
-        <span>ACTUALIZACIÓN DISPONIBLE</span>
+        <span>{t("ACTUALIZACIÓN DISPONIBLE")}</span>
         <strong>
-          {PRODUCT_NAME} {update.version} ya está listo
+          {PRODUCT_NAME} {update.version} {t("ya está listo")}
         </strong>
         <p>
           {error ??
             update.notes ??
-            `Versión instalada: ${update.currentVersion}. Descarga firmada y verificada por Tauri.`}
+            t("Versión instalada: {version}. Descarga firmada y verificada por Tauri.", { version: update.currentVersion })}
         </p>
         {busy && (
-          <div className="update-progress" aria-label="Progreso de actualización">
+          <div className="update-progress" aria-label={t("Progreso de actualización")}>
             <span style={{ width: `${percent ?? 12}%` }} />
           </div>
         )}
@@ -1027,11 +1311,11 @@ function UpdateBanner({
         )}
         {busy
           ? percent === null
-            ? "Descargando…"
-            : `Descargando ${percent}%`
+            ? t("Descargando…")
+            : t("Descargando {percent}%", { percent })
           : error
-            ? "Reintentar"
-            : "Actualizar ahora"}
+            ? t("Reintentar")
+            : t("Actualizar ahora")}
       </button>
     </section>
   );
@@ -1039,73 +1323,58 @@ function UpdateBanner({
 
 function ModRow({
   mod,
-  activeProfile,
+  selected,
+  onSelect,
   busy,
   onAssign,
   onRemove,
 }: {
   mod: ModSummary;
-  activeProfile: ProfileSummary | null;
+  selected: boolean;
+  onSelect: () => void;
   busy: boolean;
   onAssign: () => void;
   onRemove: () => void;
 }) {
-  const operations = mod.variants.reduce(
-    (total, variant) => total + variant.operationCount,
-    0,
-  );
-  const games = Array.from(
-    new Set(mod.variants.flatMap((variant) => variant.games)),
-  );
-  const alreadyAssigned =
-    activeProfile?.mods.some((selection) => selection.id === mod.id) ?? false;
-  const canAssign = !!activeProfile && !!compatibleVariant(mod, activeProfile);
+  const { ref, visible } = useVisibleMod();
+  const { data: presentation } = useModPresentation(mod, false, visible);
   return (
-    <article className="mod-row">
-      <div className="mod-file-icon">
-        <FileArchive size={20} />
-      </div>
+    <article className={"mod-row " + (selected ? "selected" : "")} onMouseEnter={onSelect} onFocusCapture={onSelect}
+      data-search-target={searchTargetKey({ kind: "mod", modId: mod.id, version: mod.version })}>
+      <button className="mod-select" type="button" onClick={onSelect}
+        aria-label={t("Ver detalles de {name}", { name: mod.name })} aria-pressed={selected}>
+      <ModArtwork source={presentation.icon} />
       <div className="mod-main">
+        <div ref={ref}>
         <div className="mod-title">
           <strong>{mod.name}</strong>
-          <span>{mod.version}</span>
           <span className="inspected-pill">
             <ShieldCheck size={12} />
-            Verificado
+            {t("Verificado")}
           </span>
         </div>
         <p>{mod.authors.join(", ")}</p>
-        <small title={mod.path}>{mod.path}</small>
-      </div>
-      <div className="mod-metrics">
-        <div>
-          <strong>{games.length}</strong>
-          <span>juegos</span>
-        </div>
-        <div>
-          <strong>{mod.variants.length}</strong>
-          <span>variantes</span>
-        </div>
-        <div>
-          <strong>{operations}</strong>
-          <span>operaciones</span>
+        <ModGameBadges mod={mod} />
+        <p className="mod-description-excerpt">{presentation.description || t("Ver descripción e imágenes")}</p>
         </div>
       </div>
+      </button>
       <button
         className="assign-mod"
         type="button"
         onClick={onAssign}
-        disabled={busy || !canAssign || alreadyAssigned}
+        disabled={busy}
       >
         <Plus size={15} />
-        {alreadyAssigned ? "Añadido" : "Añadir"}
+        {t("Añadir a perfiles")}
       </button>
       <button
         className="remove-mod"
         type="button"
+        disabled={busy}
         onClick={onRemove}
-        aria-label={"Quitar " + mod.name}
-        title="Quitar de la biblioteca"
+        aria-label={t("Quitar ") + mod.name}
+        title={t("Quitar de la biblioteca")}
       >
         <X size={16} />
       </button>
@@ -1115,203 +1384,324 @@ function ModRow({
 
 function ProfileCard({
   profile,
+  packages,
   active,
+  onAddMods,
   busy,
+  launching,
+  canPlay,
+  onPlay,
   onActivate,
   onToggle,
   onMove,
+  onRename,
+  onDelete,
+  onRemoveMod,
 }: {
   profile: ProfileSummary;
+  packages: ModSummary[];
   active: boolean;
+  onAddMods: () => void;
   busy: boolean;
+  launching: boolean;
+  canPlay: boolean;
+  onPlay: () => void;
   onActivate: () => void;
   onToggle: (modId: string, enabled: boolean) => void;
-  onMove: (modId: string, direction: "earlier" | "later") => void;
+  onMove: (modId: string, direction: ModMoveDirection) => void;
+  onRename: (name: string) => void;
+  onDelete: () => void;
+  onRemoveMod: (modId: string) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [draftName, setDraftName] = useState(profile.name);
   const enabledCount = profile.mods.filter((mod) => mod.enabled).length;
+  const profileCard = useRef<HTMLElement>(null);
+  const removingMod = useRef<string | null>(null);
+  useEffect(() => {
+    if (busy || !removingMod.current) return;
+    const removed = !profile.mods.some((mod) => mod.id === removingMod.current);
+    removingMod.current = null;
+    if (removed && document.activeElement === document.body) {
+      profileCard.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+    }
+  }, [busy, profile.mods]);
+  const movedButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (busy || !movedButton.current) return;
+    const button = movedButton.current;
+    movedButton.current = null;
+    if (!button.isConnected || (document.activeElement !== document.body && document.activeElement !== button)) return;
+    // Native disabled buttons can lose focus during a save. Stay on the moved mod,
+    // using an available control if it has just reached the first/last position.
+    const target = button.disabled
+      ? button.closest(".profile-mod-row")?.querySelector<HTMLButtonElement>("button:not([disabled])")
+      : button;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [busy, profile.mods]);
+  function moveMod(button: HTMLButtonElement, modId: string, direction: ModMoveDirection) {
+    movedButton.current = button;
+    onMove(modId, direction);
+  }
   return (
-    <article className={"profile-card " + (active ? "active" : "")}>
+    <article ref={profileCard} className={"profile-card " + (active ? "active" : "")}
+      data-search-target={searchTargetKey({ kind: "profile", profileId: profile.id, gameId: profile.gameId })}>
       <div className="profile-card-header">
         <div>
-          <span>{shortProductName(profile.productId)}</span>
+          <span>{profile.gameId ? gameLabels[profile.gameId] ?? profile.gameId : t("Perfil antiguo de colección · crea uno por juego")}</span>
           <h3>{profile.name}</h3>
         </div>
         <button
           className={active ? "active-profile-button" : "secondary-button"}
           type="button"
-          disabled={busy || active}
+          disabled={busy || active || !profile.gameId}
           onClick={onActivate}
         >
-          {active ? "Activo" : "Usar perfil"}
+          {active ? t("Activo") : t("Usar perfil")}
         </button>
       </div>
       <div className="profile-summary">
         <span>{profile.mods.length} mods</span>
-        <span>{enabledCount} activos</span>
+        <span>{enabledCount} {t("activos")}</span>
         <span>{profile.edition}</span>
+      </div>
+      <div className="profile-management">
+        {!editing && !confirmDelete && <>
+          <button type="button" className="secondary-button" disabled={busy || !profile.gameId}
+            onClick={onAddMods}><Plus size={15} />{t("Añadir mods")}</button>
+          <button type="button" className="play-button" disabled={busy || !canPlay} onClick={onPlay}
+            title={canPlay ? t("Jugar") : t("Configura y valida primero la instalación de esta colección")}>
+            {launching ? <RefreshCw className="spinning" size={15} /> : <Play size={15} fill="currentColor" />}
+            {t("Jugar")}
+          </button>
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => { setDraftName(profile.name); setEditing(true); }}>
+            <Pencil size={15} /> {t("Renombrar")}
+          </button>
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => setConfirmDelete(true)}><Trash2 size={15} /> {t("Borrar perfil")}</button>
+        </>}
+        {editing && <form className="profile-edit" onSubmit={(event) => {
+          event.preventDefault();
+          if (!draftName.trim() || busy) return;
+          onRename(draftName.trim()); setEditing(false);
+        }}>
+          <label>{t("Nombre del perfil")}
+            <input autoFocus value={draftName} maxLength={256} disabled={busy}
+              onChange={(event) => setDraftName(event.target.value)} />
+          </label>
+          <button type="submit" className="primary-button" disabled={busy || !draftName.trim()}>{t("Guardar")}</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditing(false)}>{t("Cancelar")}</button>
+        </form>}
+        {confirmDelete && <div className="profile-delete-confirm" role="group" aria-label={t("Confirmar borrado de perfil")}>
+          <p>{t("Se borrará este perfil. Los mods importados y los archivos del juego se conservan.")}</p>
+          <button type="button" className="danger-button" disabled={busy} onClick={() => { onDelete(); setConfirmDelete(false); }}>{t("Sí, borrar perfil")}</button>
+          <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>{t("Cancelar")}</button>
+        </div>}
       </div>
       {profile.mods.length ? (
         <div className="profile-mod-list">
+          <p className="profile-order-hint">{t("Arriba: mayor prioridad. Los nuevos mods se añaden al final.")}</p>
           {profile.mods.map((mod, index) => (
             <div className="profile-mod-row" key={mod.id}>
-              <div className="priority-controls">
+              <div className="priority-controls" role="group" aria-label={t("Orden de prioridad de {name}", { name: mod.name })}>
                 <button
                   type="button"
-                  disabled={busy || index === 0}
-                  onClick={() => onMove(mod.id, "earlier")}
-                  aria-label={"Mover " + mod.name + " antes"}
+                  disabled={busy || !profile.gameId || index === 0}
+                  onClick={(event) => moveMod(event.currentTarget, mod.id, "earlier")}
+                  aria-label={t("Subir {name} una posición", { name: mod.name })}
+                  title={t("Subir {name} una posición", { name: mod.name })}
                 >
                   <ArrowUp size={14} />
                 </button>
                 <button
                   type="button"
-                  disabled={busy || index === profile.mods.length - 1}
-                  onClick={() => onMove(mod.id, "later")}
-                  aria-label={"Mover " + mod.name + " después"}
+                  disabled={busy || !profile.gameId || index === 0}
+                  onClick={(event) => moveMod(event.currentTarget, mod.id, "first")}
+                  aria-label={t("Llevar {name} al principio", { name: mod.name })}
+                  title={t("Llevar {name} al principio", { name: mod.name })}
+                >
+                  <ChevronsUp size={16} />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !profile.gameId || index === profile.mods.length - 1}
+                  onClick={(event) => moveMod(event.currentTarget, mod.id, "later")}
+                  aria-label={t("Bajar {name} una posición", { name: mod.name })}
+                  title={t("Bajar {name} una posición", { name: mod.name })}
                 >
                   <ArrowDown size={14} />
                 </button>
+                <button
+                  type="button"
+                  disabled={busy || !profile.gameId || index === profile.mods.length - 1}
+                  onClick={(event) => moveMod(event.currentTarget, mod.id, "last")}
+                  aria-label={t("Llevar {name} al final", { name: mod.name })}
+                  title={t("Llevar {name} al final", { name: mod.name })}
+                >
+                  <ChevronsDown size={16} />
+                </button>
               </div>
+              <ModArtwork mod={packages.find((item) => item.id === mod.id && item.version === mod.version)} />
               <div>
                 <strong>{mod.name}</strong>
                 <span>
-                  Prioridad {mod.priority + 1} · {mod.version} · {mod.variantId}
+                  {t("Prioridad")} {index + 1} · {mod.version}
                 </span>
               </div>
               <button
                 className={"power-button " + (mod.enabled ? "enabled" : "")}
                 type="button"
-                disabled={busy}
+                disabled={busy || !profile.gameId}
                 onClick={() => onToggle(mod.id, !mod.enabled)}
                 aria-label={
-                  (mod.enabled ? "Desactivar " : "Activar ") + mod.name
+                  (mod.enabled ? t("Desactivar ") : t("Activar ")) + mod.name
                 }
               >
                 <Power size={15} />
-                {mod.enabled ? "Activo" : "Inactivo"}
+                {mod.enabled ? t("Activo") : t("Inactivo")}
               </button>
+              <button type="button" className="profile-remove-mod" disabled={busy}
+                title={t("Quitar del perfil")} aria-label={t("Quitar del perfil") + ": " + mod.name}
+                onClick={() => { removingMod.current = mod.id; onRemoveMod(mod.id); }}><Trash2 size={15} /></button>
             </div>
           ))}
         </div>
       ) : (
         <p className="profile-empty-copy">
-          Selecciona “Añadir” en un mod compatible.
+          {t("Selecciona “Añadir” en un mod compatible.")}
         </p>
       )}
+      <ProfilePlanDetails profile={profile} packages={packages} busy={busy} />
     </article>
   );
 }
 
-function ResolutionPanel({
-  report,
-  busy,
-  hasPreview,
-  onPreview,
-}: {
-  report: ResolutionReport;
-  busy: boolean;
-  hasPreview: boolean;
-  onPreview: () => void;
+function ProfilePlanDetails({ profile, packages, busy }: {
+  profile: ProfileSummary; packages: ModSummary[]; busy: boolean;
 }) {
-  const ready = report.issues.length === 0;
-  return (
-    <div
-      className={"resolution-panel " + (ready ? "ready" : "blocked")}
-      role={ready ? "status" : "alert"}
-    >
-      <div className="resolution-title">
-        {ready ? <CheckCircle2 size={19} /> : <TriangleAlert size={19} />}
-        <div>
-          <strong>
-            {ready
-              ? "Perfil listo para generar el plan"
-              : `${report.issues.length} problemas bloquean el plan`}
-          </strong>
-          <span>
-            {report.ordered.length} mods activos en orden determinista
-          </span>
-        </div>
-      </div>
-      {!ready && (
-        <ul>
-          {report.issues.map((issue, index) => (
-            <li key={issue.kind + index}>{describeIssue(issue)}</li>
-          ))}
-        </ul>
-      )}
-      {ready && (
-        <button
-          className="plan-preview-button"
-          type="button"
-          disabled={busy}
-          onClick={onPreview}
-        >
-          {busy ? (
-            <RefreshCw className="spinning" size={15} />
-          ) : (
-            <ListTree size={15} />
-          )}
-          {busy
-            ? "Verificando paquetes…"
-            : hasPreview
-              ? "Regenerar vista previa"
-              : "Generar vista previa"}
-        </button>
-      )}
-    </div>
-  );
+  const [open, setOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<{
+    key: string; report: ResolutionReport | null; preview: PatchPlanPreview | null; error: string | null;
+  } | null>(null);
+  const key = profilePreviewKey(profile, packages) + ":" + retry;
+  const hasMods = profile.mods.some((mod) => mod.enabled);
+  useEffect(() => {
+    if (!open || busy || !profile.gameId || !hasMods) return;
+    setResult(null);
+    let cancelled = false;
+    // Rapid ordering changes settle before expensive package verification begins.
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const report = await resolveModProfile(profile.id);
+          if (cancelled) return;
+          if (report.profile !== profile.id) throw new Error("Profile mismatch");
+          const preview = report.issues.length ? null : await previewProfilePlan(profile.id);
+          if (!cancelled) setResult({ key, report, preview, error: null });
+        } catch (reason) {
+          if (!cancelled) setResult({ key, report: null, preview: null,
+            error: reason instanceof Error ? reason.message : String(reason) });
+        }
+      })();
+    }, 160);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [open, busy, key, profile.id, profile.gameId, hasMods]);
+  const current = result?.key === key ? result : null;
+  return <details className="profile-plan-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>{t("Vista previa de cambios (avanzado)")}</summary>
+    {open && <div>
+      <p>{t("Cambios previstos para {profile}. Consultarlos es opcional; todavía no se aplican al juego.", { profile: profile.name })}</p>
+      {!profile.gameId ? <p>{t("Perfil antiguo de colección · crea uno por juego")}</p>
+        : !hasMods ? <p>{t("Este perfil no tiene mods activados.")}</p>
+        : busy || !current ? <p role="status"><RefreshCw className="spinning" size={14} /> {t("Verificando paquetes…")}</p>
+        : current.error ? <div role="alert">
+          <p>{t("No se pudo calcular la vista previa.")}</p><p>{t(current.error)}</p>
+          <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>{t("Reintentar")}</button>
+        </div> : current.report?.issues.length ? <div role="alert">
+          <strong>{t("Problemas de compatibilidad")}</strong>
+          <ul>{current.report.issues.map((issue, index) => <li key={index}>{describeIssue(issue)}</li>)}</ul>
+        </div> : current.preview ? <PlanPreviewPanel key={current.preview.previewId} preview={current.preview} onRefresh={() => setRetry((value) => value + 1)} /> : null}
+    </div>}
+  </details>;
 }
 
-function PlanPreviewPanel({ preview }: { preview: PatchPlanPreview }) {
+function PlanPreviewPanel({ preview: initialPreview, onRefresh }: { preview: PatchPlanPreview; onRefresh: () => void }) {
+  const titleId = useId();
+  const [preview, setPreview] = useState(initialPreview);
+  const [request, setRequest] = useState({ operations: 0, conflicts: 0 });
+  const [loading, setLoading] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const operationList = useRef<HTMLDivElement>(null);
+  const conflictList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (request.operations === 0 && request.conflicts === 0 && preview === initialPreview) return;
+    let cancelled = false;
+    setLoading(true); setPageError(false);
+    void readPreviewPage(initialPreview.previewId, request.operations, request.conflicts).then((page) => {
+      if (cancelled) return;
+      if (page.previewId !== initialPreview.previewId) throw new Error("Preview mismatch");
+      setPreview(page);
+    }).catch(() => { if (!cancelled) setPageError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // Only a page selection starts a request; the returned page must not trigger another one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPreview.previewId, request.operations, request.conflicts]);
+  useEffect(() => { operationList.current?.scrollTo({ top: 0 }); }, [preview.operationOffset]);
+  useEffect(() => { conflictList.current?.scrollTo({ top: 0 }); }, [preview.conflictOffset]);
   return (
-    <section className="plan-preview-panel" aria-labelledby="plan-preview-title">
+    <section className="plan-preview-panel" aria-labelledby={titleId} aria-busy={loading}>
       <div className="plan-preview-heading">
         <div>
-          <span className="section-kicker">PATCHPLAN VERIFICADO</span>
-          <h3 id="plan-preview-title">Vista previa determinista</h3>
+          <h3 id={titleId}>{t("Cambios previstos")}</h3>
         </div>
         <div className="plan-metrics">
           <span>
-            <strong>{preview.operationCount}</strong> operaciones
+            <strong>{preview.operationCount}</strong> {t("operaciones")}
           </span>
           <span>
             <strong>{formatBytes(preview.requiredStagingBytes)}</strong> staging
           </span>
           <span>
-            <strong>{preview.verifiedPackages}</strong> paquetes verificados
+            <strong>{preview.verifiedPackages}</strong> {t("paquetes verificados")}
           </span>
         </div>
       </div>
 
       {!preview.installationBound && (
         <div className="plan-boundary-note">
-          Esta es una vista lógica y no instalable: aún no está vinculada a una
-          instalación ni puede escribir en el juego.
+          {t("Esta es una vista lógica y no instalable: aún no está vinculada a una instalación ni puede escribir en el juego.")}
         </div>
       )}
 
       {preview.conflictCount > 0 && (
         <div className="plan-conflicts">
-          <strong>{preview.conflictCount} colisiones requieren revisión</strong>
+          <strong>{preview.conflictCount} {t("colisiones requieren revisión")}</strong>
+          <div ref={conflictList} id={`${titleId}-conflicts`} className="plan-conflict-list">
           {preview.conflicts.map((conflict) => (
             <div
               className="plan-conflict-row"
               key={`${conflict.target.kind}:${conflict.target.value}`}
+              tabIndex={0}
             >
               <code>{conflict.target.value}</code>
               <span>{conflict.mods.join(" → ")}</span>
             </div>
           ))}
-          {preview.conflictsTruncated && (
-            <small>Se muestran únicamente las primeras 200 colisiones.</small>
-          )}
+          </div>
+          <PreviewPagination total={preview.conflictCount} offset={preview.conflictOffset} pageSize={preview.pageSize}
+            busy={loading} controls={`${titleId}-conflicts`} onPage={(conflicts) => setRequest((current) => ({ ...current, conflicts }))} />
         </div>
       )}
 
-      <div className="plan-operation-list">
+      <div className="plan-operation-list" ref={operationList} id={`${titleId}-operations`}>
         {preview.operations.length ? (
           preview.operations.map((operation) => (
-            <div className="plan-operation-row" key={operation.order}>
+            <div className="plan-operation-row" key={operation.order} tabIndex={0}>
               <span className="plan-operation-order">
                 {String(operation.order).padStart(3, "0")}
               </span>
@@ -1331,22 +1721,22 @@ function PlanPreviewPanel({ preview }: { preview: PatchPlanPreview }) {
             </div>
           ))
         ) : (
-          <p className="plan-empty">El perfil no contiene operaciones activas.</p>
+          <p className="plan-empty">{t("El perfil no contiene operaciones activas.")}</p>
         )}
       </div>
-      {preview.operationsTruncated && (
-        <p className="plan-truncated">
-          Se muestran las primeras 200 de {preview.operationCount} operaciones.
-        </p>
-      )}
+      <PreviewPagination total={preview.operationCount} offset={preview.operationOffset} pageSize={preview.pageSize}
+        busy={loading} controls={`${titleId}-operations`} onPage={(operations) => setRequest((current) => ({ ...current, operations }))} />
+      {loading && <p role="status">{t("Cargando página…")}</p>}
+      {pageError && <div role="alert"><p>{t("No se pudo cargar la página. Actualiza la vista previa para continuar.")}</p>
+        <button type="button" className="secondary-button" onClick={onRefresh}>{t("Actualizar vista previa")}</button></div>}
     </section>
   );
 }
 
 function actionLabel(action: PatchOperationPreview["action"]): string {
-  if (action === "replace") return "Reemplazar";
-  if (action === "add") return "Añadir";
-  return "Eliminar";
+  if (action === "replace") return t("Reemplazar");
+  if (action === "add") return t("Añadir");
+  return t("Eliminar");
 }
 
 function formatBytes(bytes: number): string {
@@ -1364,23 +1754,70 @@ function formatBytes(bytes: number): string {
 function describeIssue(issue: ResolutionIssue): string {
   switch (issue.kind) {
     case "missingDependency":
-      return `${issue.source} necesita ${issue.dependency} ${issue.requirement}`;
+      return t("{source} necesita {dependency} {requirement}", { source: issue.source, dependency: issue.dependency, requirement: issue.requirement });
     case "disabledDependency":
-      return `${issue.source} necesita que actives ${issue.dependency}`;
+      return t("{source} necesita que actives {dependency}", { source: issue.source, dependency: issue.dependency });
     case "incompatibleDependencyVersion":
-      return `${issue.dependency} ${issue.actual} no cumple ${issue.requirement} para ${issue.source}`;
+      return t("{dependency} {actual} no cumple {requirement} para {source}", { dependency: issue.dependency, actual: issue.actual, requirement: issue.requirement, source: issue.source });
     case "declaredConflict":
-      return `${issue.first} entra en conflicto con ${issue.second}`;
+      return t("{first} entra en conflicto con {second}", { first: issue.first, second: issue.second });
     case "dependencyCycle":
-      return `Ciclo de dependencias: ${issue.mods.join(" → ")}`;
+      return t("Ciclo de dependencias: {mods}", { mods: issue.mods.join(" → ") });
   }
 }
 
-function compatibleVariant(mod: ModSummary, profile: ProfileSummary) {
-  return mod.variants.find(
-    (variant) =>
-      variant.editions.length === 0 ||
-      variant.editions.includes(profile.edition),
+function RepositoryFiles({ review, luaChecks, onCheckLua, busy }: {
+  review: RepositoryReview; luaChecks: LuaCheck[] | null; onCheckLua: () => void; busy: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details className="repository-files" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary>{t("Archivos que modifica ({count})", { count: review.files.length })}</summary>
+      {expanded && <div className="repository-files-content">
+        <p>{t("Rutas declaradas por el mod. Importar no modifica el juego.")}</p>
+        {review.scripts.length > 0 && <>
+          <p>{t("Incluye Lua. Importarlo no autoriza su ejecución.")}</p>
+          <button type="button" className="secondary-button" disabled={busy} onClick={onCheckLua}>{t("Comprobar Lua")}</button>
+          <p>{t("Comprueba la sintaxis sin ejecutar scripts. El puente con el juego aún no está disponible.")}</p>
+          {luaChecks && <ul className="lua-check-results">{luaChecks.map((check) => <li key={check.target}>
+            <code>{check.target}</code>: {check.valid ? t("Sintaxis válida") : check.error}
+          </li>)}</ul>}
+        </>}
+        {review.warnings.map((warning) => <p className="source-game-warning" key={warning}>{t(warning)}</p>)}
+        <ul>{review.files.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
+      </div>}
+    </details>
+  );
+}
+
+function GameFilter({
+  products, selected, onChange, allowAll = true, disabled = false,
+}: {
+  products: ProductSlot[];
+  selected: string;
+  onChange: (gameId: string) => void;
+  allowAll?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="game-filter" role="group" aria-label={t("Filtrar por juego")}>
+      {allowAll && <button type="button" disabled={disabled} aria-pressed={selected === "all"} onClick={() => onChange("all")}>
+        {t("Todos los juegos")}
+      </button>}
+      {products.flatMap((product) => product.games.map((gameId) => (
+        <button
+          type="button"
+          key={gameId}
+          disabled={disabled}
+          aria-pressed={selected === gameId}
+          title={gameLabels[gameId] ?? gameId}
+          aria-label={gameLabels[gameId] ?? gameId}
+          onClick={() => onChange(gameId)}
+        >
+          {shortGameLabels[gameId] ?? gameId}
+        </button>
+      )))}
+    </div>
   );
 }
 
@@ -1399,7 +1836,13 @@ interface ProductCardProps {
   onManage: () => void;
 }
 
-function ProductCard({ product, index, busy, onSelect, onManage }: ProductCardProps) {
+function ProductCard({
+  product,
+  index,
+  busy,
+  onSelect,
+  onManage,
+}: ProductCardProps) {
   const isInstalled = product.installations.length > 0;
   const isValidated = product.installations.some(
     (installation) => installation.validation.state === "validated",
@@ -1417,7 +1860,7 @@ function ProductCard({ product, index, busy, onSelect, onManage }: ProductCardPr
       <div className="card-body">
         <div className="card-title-row">
           <div>
-            <span className="collection-label">Colección PC</span>
+            <span className="collection-label">{t("Colección PC")}</span>
             <h3>{product.displayName}</h3>
           </div>
           <span
@@ -1427,10 +1870,10 @@ function ProductCard({ product, index, busy, onSelect, onManage }: ProductCardPr
             }
           >
             {isValidated
-              ? "Validada"
+              ? t("Validada")
               : isInstalled
-                ? "Revisar"
-                : "No encontrada"}
+                ? t("Revisar")
+                : t("No encontrada")}
           </span>
         </div>
 
@@ -1452,8 +1895,8 @@ function ProductCard({ product, index, busy, onSelect, onManage }: ProductCardPr
             <div className="empty-installation">
               <HardDrive size={20} />
               <div>
-                <strong>No detectado</strong>
-                <span>Busca automáticamente o elige su carpeta.</span>
+                <strong>{t("No detectado")}</strong>
+                <span>{t("Busca automáticamente o elige su carpeta.")}</span>
               </div>
             </div>
           )}
@@ -1471,20 +1914,34 @@ function ProductCard({ product, index, busy, onSelect, onManage }: ProductCardPr
             ) : (
               <FolderOpen size={16} />
             )}
-            Elegir carpeta
+            {t("Elegir carpeta")}
           </button>
           <button
             className="manage-button"
             type="button"
-            disabled={!isValidated}
             onClick={onManage}
           >
-            Ver mods
+            {t("Ver juegos")}
             <ChevronRight size={16} />
           </button>
         </div>
       </div>
     </article>
+  );
+}
+
+function preferredInstallation(
+  product: ProductSlot,
+): InstallationCandidate | null {
+  const validated = product.installations.filter(
+    (installation) => installation.validation.state === "validated",
+  );
+  return (
+    validated.find(
+      (installation) => installation.store.toLowerCase() === "steam",
+    ) ??
+    validated[0] ??
+    null
   );
 }
 

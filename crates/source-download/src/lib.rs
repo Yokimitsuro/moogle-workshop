@@ -173,6 +173,14 @@ pub fn download_to_quarantine(
     input: &str,
     quarantine_dir: &Path,
 ) -> Result<QuarantinedSource, DownloadError> {
+    download_with_progress(input, quarantine_dir, &|_, _| {})
+}
+
+pub fn download_with_progress(
+    input: &str,
+    quarantine_dir: &Path,
+    progress: &dyn Fn(u64, Option<u64>),
+) -> Result<QuarantinedSource, DownloadError> {
     let reviewed = review_source_url(input)?;
     let url = Url::parse(&reviewed.normalized_url)
         .map_err(|error| DownloadError::InvalidUrl(error.to_string()))?;
@@ -193,13 +201,14 @@ pub fn download_to_quarantine(
         .header("Accept", "application/octet-stream")
         .header("User-Agent", "Moogle-Workshop/0.1")
         .send()?;
-    persist_response(response, &reviewed, quarantine_dir)
+    persist_response(response, &reviewed, quarantine_dir, progress)
 }
 
 fn persist_response(
     response: Response,
     reviewed: &ReviewedSource,
     quarantine_dir: &Path,
+    progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<QuarantinedSource, DownloadError> {
     if !response.status().is_success() {
         return Err(DownloadError::HttpStatus(response.status().as_u16()));
@@ -212,13 +221,25 @@ fn persist_response(
             limit: reviewed.kind.max_bytes(),
         });
     }
-    persist_reader(response, reviewed, quarantine_dir)
+    let total = response.content_length();
+    persist_reader_observed(response, reviewed, quarantine_dir, total, progress)
 }
 
+#[cfg(test)]
 fn persist_reader(
+    reader: impl Read,
+    reviewed: &ReviewedSource,
+    quarantine_dir: &Path,
+) -> Result<QuarantinedSource, DownloadError> {
+    persist_reader_observed(reader, reviewed, quarantine_dir, None, &|_, _| {})
+}
+
+fn persist_reader_observed(
     mut reader: impl Read,
     reviewed: &ReviewedSource,
     quarantine_dir: &Path,
+    total: Option<u64>,
+    progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<QuarantinedSource, DownloadError> {
     fs::create_dir_all(quarantine_dir)?;
     let mut temporary = NamedTempFile::new_in(quarantine_dir)?;
@@ -242,6 +263,7 @@ fn persist_reader(
         }
         hasher.update(&buffer[..read]);
         temporary.write_all(&buffer[..read])?;
+        progress(size, total);
     }
     temporary.flush()?;
     temporary.as_file().sync_all()?;

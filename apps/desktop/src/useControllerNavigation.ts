@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { canUseController, ControllerFocusGate } from "./controllerFocus";
 
 export type Direction = "up" | "down" | "left" | "right";
 export type ControllerAction = Direction | "accept" | "back";
@@ -23,7 +25,9 @@ interface HeldAction {
 }
 
 function focusableElements(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+  const scope = document.querySelector<HTMLDialogElement>("dialog[data-controller-dialog][open]")
+    ?? document.querySelector<HTMLElement>("[data-controller-popover]") ?? document;
+  return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
     .filter((element) => {
       const style = window.getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -175,17 +179,53 @@ export function keyboardAction(key: string): KeyboardAction | null {
  */
 export function useControllerNavigation(onBack: () => void): boolean {
   const [connected, setConnected] = useState(false);
+  const onBackRef = useRef(onBack);
+  useLayoutEffect(() => { onBackRef.current = onBack; }, [onBack]);
 
   useEffect(() => {
     let animationFrame = 0;
     const held = new Map<ControllerAction, HeldAction>();
+    const focusGate = new ControllerFocusGate();
+    let nativeFocused: boolean | undefined;
+    let windowFocused = document.hasFocus();
+    let disposed = false;
+    let focusRevision = 0;
+    let unlistenNative: (() => void) | undefined;
+    const hasInputFocus = () => canUseController(
+      !document.hidden, windowFocused && document.hasFocus(), nativeFocused,
+    );
+    const resetInput = () => { held.clear(); focusGate.reset(); };
+    const onBlur = () => { windowFocused = false; resetInput(); };
+    const onFocus = () => { windowFocused = true; resetInput(); };
+    const onVisibilityChange = () => { windowFocused = document.hasFocus(); resetInput(); };
+
+    if ("__TAURI_INTERNALS__" in window) {
+      nativeFocused = false;
+      const appWindow = getCurrentWindow();
+      void appWindow.onFocusChanged(({ payload }) => {
+        if (disposed) return;
+        focusRevision += 1;
+        nativeFocused = payload;
+        resetInput();
+      }).then(async (unlisten) => {
+        if (disposed) { unlisten(); return; }
+        unlistenNative = unlisten;
+        const revision = focusRevision;
+        const focused = await appWindow.isFocused();
+        if (!disposed && revision === focusRevision) nativeFocused = focused;
+      }).catch(() => {
+        // DOM focus remains mandatory if the native API is unavailable.
+        if (!disposed) nativeFocused = undefined;
+      });
+    }
 
     const runAction = (action: ControllerAction) => {
+      if (!hasInputFocus()) { resetInput(); return; }
       markInputMethod("controller");
       if (action === "accept") {
         activateFocusedElement();
       } else if (action === "back") {
-        onBack();
+        onBackRef.current();
       } else {
         moveFocus(action);
       }
@@ -201,6 +241,11 @@ export function useControllerNavigation(onBack: () => void): boolean {
           current === hasController ? current : hasController,
         );
         const pressed = pressedActions(gamepads);
+        if (!focusGate.allow(hasInputFocus(), pressed)) {
+          held.clear();
+          animationFrame = window.requestAnimationFrame(poll);
+          return;
+        }
         const actions: ControllerAction[] = [
           "up",
           "down",
@@ -229,12 +274,14 @@ export function useControllerNavigation(onBack: () => void): boolean {
             state.nextRepeatAt = now + REPEAT_INTERVAL_MS;
           }
         }
+      } else {
+        resetInput();
       }
       animationFrame = window.requestAnimationFrame(poll);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isTextEntry(event.target)) {
+      if (event.defaultPrevented || !hasInputFocus() || isTextEntry(event.target)) {
         return;
       }
       const action = keyboardAction(event.key);
@@ -245,15 +292,17 @@ export function useControllerNavigation(onBack: () => void): boolean {
       } else if (action === "back") {
         event.preventDefault();
         markInputMethod("keyboard");
-        onBack();
+        onBackRef.current();
       }
     };
     const onPointerDown = () => markInputMethod("pointer");
     const onGamepadConnection = () => {
-      markInputMethod("controller");
+      if (hasInputFocus()) markInputMethod("controller");
+      resetInput();
       setConnected(true);
     };
     const onGamepadDisconnection = () => {
+      resetInput();
       setConnected(
         "getGamepads" in navigator &&
           Array.from(navigator.getGamepads()).some(
@@ -262,19 +311,28 @@ export function useControllerNavigation(onBack: () => void): boolean {
       );
     };
 
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("gamepadconnected", onGamepadConnection);
     window.addEventListener("gamepaddisconnected", onGamepadDisconnection);
     animationFrame = window.requestAnimationFrame(poll);
     return () => {
+      disposed = true;
+      unlistenNative?.();
+      resetInput();
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("gamepadconnected", onGamepadConnection);
       window.removeEventListener("gamepaddisconnected", onGamepadDisconnection);
     };
-  }, [onBack]);
+  }, []);
 
   return connected;
 }

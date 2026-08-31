@@ -15,6 +15,19 @@ export interface ExternalSourceReview {
   readiness: "ready" | "translator-required" | "adapter-required";
 }
 
+/** A format hint is not proof that a downloaded file belongs to that game. */
+export function gameHintForSource(kind: ExternalSourceKind): string | null {
+  const hints: Partial<Record<ExternalSourceKind, string>> = {
+    "kh3-pak": "kh3-remind",
+    kh1pcpatch: "kh1-final-mix",
+    kh2pcpatch: "kh2-final-mix",
+    compcpatch: "kh-re-chain-of-memories",
+    bbspcpatch: "kh-birth-by-sleep-final-mix",
+    dddpcpatch: "kh-dream-drop-distance-hd",
+  };
+  return hints[kind] ?? null;
+}
+
 const sourceExtensions: Record<
   string,
   {

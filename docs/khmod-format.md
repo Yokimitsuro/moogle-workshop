@@ -56,8 +56,8 @@ description = "Optional human-readable description"
 
 [[variants]]
 id = "kh2-pc"
-games = ["kh2"]
-editions = ["1.5+2.5"]
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
 stores = ["steam"]
 
 [[variants.operations]]
@@ -172,6 +172,39 @@ may become configurable later, but relaxing them must remain an explicit user
 or policy decision.
 
 Only stored and Deflate-compressed entries are accepted in version 1.
+
+### Presentation reading
+
+The desktop reads plain-text description and optional artwork without extracting
+payloads or the game. media/icon.png (also .jpg/.jpeg/.webp) is the small icon;
+up to three other raster files under media/ are previews. Image MIME type comes
+from its signature, not its filename. Header dimensions are bounded before
+passing bytes to the webview; browser decoding failures fall back to a generic
+icon. SVG, HTML and remote image URLs are not displayed.
+
+Limits: 2 MiB and two million pixels per icon; 2 MiB and eight million pixels
+per preview; 8192 pixels per dimension. One request attempts at most 16 image
+reads and 8 MiB of declared media. Previews are loaded only when the user selects
+or focuses a mod; offscreen icons are loaded lazily. Presentation metadata does
+not become a patch operation and does not grant script execution.
+
+The icon byte cap matches previews so bounded community icons (for example a
+1024×1024 PNG of about 1.7 MB) are not silently dropped. Importer and reader share
+the same icon limit. The webview generates aspect-preserving thumbnails capped
+at 128×128 before caching icons; full-size gallery previews remain separate.
+Icons and previews are separate: a missing/invalid icon uses the generic glyph,
+never a gallery preview. Reimport is required to recover an original icon omitted
+by an older importer. Repository cache revision media2 avoids reusing that older
+archive; the previous archive and existing profile selections are preserved.
+
+The desktop extracts the importer's strict, trailing v1 attribution from the
+description into a separate HTTPS repository link. Invalid/unrecognized text
+remains plain text; arbitrary description links are not automatically opened.
+The game badge is derived from variant game IDs, not names or descriptions.
+Technical details load declared targets in pages of at most 100 with a bounded
+scroll area (including named or opaque targets and replace/add/remove labels).
+This reads only the validated manifest, never payloads or installed game files,
+and does not indicate that a declared change has been applied.
 
 ## Trust model
 

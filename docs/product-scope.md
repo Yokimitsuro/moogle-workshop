@@ -26,7 +26,10 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 
 - Any integrated catalog, plus a Moogle Workshop-hosted server, accounts,
   uploads, reviews, and social functionality.
-- Arbitrary executable plugins or scripts.
+- Arbitrary executable plugins. Lua game-script compatibility is now requested;
+  inventory exists, while the independent execution runtime remains pending
+  behind per-script consent and a validated game/build adapter (see
+  [Lua runtime](lua-runtime.md)).
 - Visual asset editors, converters, or a general-purpose game data explorer.
 - Full-game extraction, which will exist only as an optional creator workflow.
 

@@ -1,3 +1,16 @@
+import type { ProductSlot } from "./types";
+
+export type LibraryCollection = "all" | ProductSlot["id"];
+
+/** Preserve the catalog index (and collection color) when narrowing the library. */
+export function libraryGames(products: ProductSlot[], collection: LibraryCollection) {
+  return products.flatMap((product, index) =>
+    collection === "all" || product.id === collection
+      ? product.games.map((gameId) => ({ product, index, gameId }))
+      : [],
+  );
+}
+
 export type ActiveView = "library" | "source" | "mods" | "profiles" | "settings";
 
 const views = new Set<ActiveView>([

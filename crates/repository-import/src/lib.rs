@@ -1,7 +1,7 @@
-//! Independent importer for public, declarative OpenKH-style repositories.
+//! Independent importer for public, declarative legacy repositories.
 //!
-//! No OpenKH code or runtime is used. The translator only consumes the public
-//! `mod.yml` contract documented in `docs/openkh-repository-compat.md`.
+//! No third-party code or runtime is used. The translator consumes only the
+//! documented `mod.yml` data contract.
 
 use git2::build::{CloneLocal, RepoBuilder};
 use git2::{AutotagOption, FetchOptions, ProxyOptions, RemoteCallbacks, RemoteRedirect};
@@ -21,7 +21,9 @@ use zip::write::SimpleFileOptions;
 mod manifest;
 mod presentation;
 mod script_review;
-use manifest::OpenKhManifest;
+use manifest::{
+    LegacyManifest, NativeAction, NativeListPatchKind, NativeMessageLanguage, NativeSelector,
+};
 pub use script_review::ScriptReview;
 
 const MAX_RECEIVED_BYTES: usize = 2 * 1024 * 1024 * 1024;
@@ -46,6 +48,14 @@ pub struct RepositoryImport {
 pub struct RepositoryReview {
     pub token: String,
     pub title: String,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub previews: Vec<String>,
     pub declared_game: Option<String>,
     pub detected_game: Option<String>,
     pub commit: String,
@@ -209,7 +219,7 @@ pub enum ImportError {
     GitLfs(String),
     #[error("El repositorio supera los límites seguros de tamaño u objetos")]
     TooLarge,
-    #[error("El juego OpenKH '{0}' todavía no tiene una equivalencia declarada")]
+    #[error("Legacy game identifier '{0}' does not have a declared mapping yet")]
     UnsupportedGame(String),
     #[error("Error al leer o crear el paquete: {0}")]
     Io(#[from] io::Error),
@@ -240,9 +250,82 @@ struct PackageVariant {
 }
 
 #[derive(Debug, Serialize)]
-struct PackageOperation {
-    kind: &'static str,
-    target: PackageTarget,
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum PackageOperation {
+    Replace {
+        target: PackageTarget,
+        source: String,
+        size: u64,
+        sha256: String,
+    },
+    ListPatch {
+        target: PackageTarget,
+        table: &'static str,
+        source: String,
+        size: u64,
+        sha256: String,
+    },
+    Transform {
+        target: PackageTarget,
+        recipe: PackageArchiveRecipe,
+    },
+}
+
+#[derive(Debug, Serialize)]
+struct PackageArchiveRecipe {
+    format: &'static str,
+    entries: Vec<PackageArchiveEntry>,
+}
+
+#[derive(Debug, Serialize)]
+struct PackageArchiveEntry {
+    selector: PackageArchiveSelector,
+    action: PackageArchiveAction,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+enum PackageArchiveSelector {
+    Position { position: u32 },
+    Named { kind: u16, name: String },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum PackageArchiveAction {
+    Replace {
+        source: String,
+        size: u64,
+        sha256: String,
+    },
+    ListPatch {
+        table: &'static str,
+        source: String,
+        size: u64,
+        sha256: String,
+    },
+    MessagePatch {
+        format: &'static str,
+        language: &'static str,
+        source: String,
+        size: u64,
+        sha256: String,
+    },
+    SpawnPoint {
+        source: String,
+        size: u64,
+        sha256: String,
+    },
+    AreaDataScript {
+        sources: Vec<PackageArchiveContent>,
+    },
+    Transform {
+        recipe: Box<PackageArchiveRecipe>,
+    },
+}
+
+#[derive(Debug, Serialize)]
+struct PackageArchiveContent {
     source: String,
     size: u64,
     sha256: String,
@@ -346,6 +429,10 @@ pub fn inspect_repository_with_progress(
         warnings.push("Las dependencias declaradas todavía no pueden traducirse.".to_owned());
     }
     warnings.extend(manifest.copy_blockers());
+    let recipe_error = manifest.native_assets().err();
+    if let Some(error) = &recipe_error {
+        warnings.push(format!("This recipe is not importable yet: {error}"));
+    }
     if manifest
         .target_paths()
         .iter()
@@ -364,10 +451,19 @@ pub fn inspect_repository_with_progress(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let can_import = methods.is_empty() && !dependencies && manifest.copy_blockers().is_empty();
+    let can_import = !dependencies && recipe_error.is_none();
+    let (icon, previews) = presentation::review_artwork(checkout.path());
     let review = RepositoryReview {
         token,
         title: manifest.title,
+        author: manifest
+            .original_author
+            .map(|text| text.chars().take(512).collect()),
+        description: manifest
+            .description
+            .map(|text| text.chars().take(16_384).collect()),
+        icon,
+        previews,
         declared_game: manifest.game,
         detected_game: detected.map(|(game, _)| game.to_owned()),
         commit: commit.clone(),
@@ -453,7 +549,7 @@ fn translate_checkout_observed(
     let manifest = read_manifest(root)?;
     if manifest.dependencies.as_ref().is_some_and(has_dependencies) {
         return Err(ImportError::Manifest(
-            "las dependencias de OpenKH aún no pueden traducirse de forma segura".to_owned(),
+            "Legacy dependencies cannot be translated safely yet".to_owned(),
         ));
     }
     let (game, edition) = resolve_game(manifest.game.as_deref(), selected_game)?;
@@ -470,7 +566,7 @@ fn translate_checkout_observed(
     )
 }
 
-fn read_manifest(root: &Path) -> Result<OpenKhManifest, ImportError> {
+fn read_manifest(root: &Path) -> Result<LegacyManifest, ImportError> {
     let manifest_path = root.join("mod.yml");
     let metadata = fs::symlink_metadata(&manifest_path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
@@ -506,20 +602,47 @@ fn translate_manifest_observed(
     url: &Url,
     commit: &str,
     packages_dir: &Path,
-    manifest: OpenKhManifest,
+    manifest: LegacyManifest,
     game: &str,
     edition: &str,
     progress: ImportProgress<'_>,
 ) -> Result<RepositoryImport, ImportError> {
     // Validate the entire recipe before hashing or creating any archive. Never
     // silently import just the copy portion of a mixed-method mod.
-    let copies = manifest.copies()?;
-    progress("hashing", 0, Some(copies.len() as u64));
+    let assets = manifest.native_assets()?;
+    fn collect_sources(action: &NativeAction, output: &mut BTreeSet<String>) {
+        match action {
+            NativeAction::Copy(path) => {
+                output.insert(path.clone());
+            }
+            NativeAction::ListPatch { source, .. } => {
+                output.insert(source.clone());
+            }
+            NativeAction::MessagePatch { source, .. } => {
+                output.insert(source.clone());
+            }
+            NativeAction::SpawnPoint { source } => {
+                output.insert(source.clone());
+            }
+            NativeAction::AreaDataScript { sources } => {
+                output.extend(sources.iter().cloned());
+            }
+            NativeAction::Archive(tree) => {
+                for entry in &tree.entries {
+                    collect_sources(&entry.action, output);
+                }
+            }
+        }
+    }
+    let mut declared_sources = BTreeSet::new();
+    for asset in &assets {
+        collect_sources(&asset.action, &mut declared_sources);
+    }
+    progress("hashing", 0, Some(declared_sources.len() as u64));
     let mut sources = BTreeMap::<String, SourceInfo>::new();
     let mut casefolded = BTreeSet::new();
     let mut total_size = 0_u64;
-    for asset in &copies {
-        let source = &asset.source;
+    for source in &declared_sources {
         safe_virtual_path(source)?;
         if sources.contains_key(source) {
             continue;
@@ -550,9 +673,9 @@ fn translate_manifest_observed(
         progress(
             "hashing",
             sources.len() as u64 + 1,
-            Some(copies.len() as u64),
+            Some(declared_sources.len() as u64),
         );
-        let package_path = format!("content/openkh/{:08}.bin", sources.len());
+        let package_path = format!("content/source/{:08}.bin", sources.len());
         sources.insert(
             source.clone(),
             SourceInfo {
@@ -564,18 +687,152 @@ fn translate_manifest_observed(
         );
     }
 
-    let operations = copies
+    fn archive_recipe(
+        action: &NativeAction,
+        sources: &BTreeMap<String, SourceInfo>,
+    ) -> PackageArchiveRecipe {
+        let NativeAction::Archive(tree) = action else {
+            unreachable!("archive_recipe receives only archive actions");
+        };
+        PackageArchiveRecipe {
+            format: "bar_v1",
+            entries: tree
+                .entries
+                .iter()
+                .map(|entry| PackageArchiveEntry {
+                    selector: match &entry.selector {
+                        NativeSelector::Position(position) => PackageArchiveSelector::Position {
+                            position: *position,
+                        },
+                        NativeSelector::Named { kind, name } => PackageArchiveSelector::Named {
+                            kind: *kind,
+                            name: name.clone(),
+                        },
+                    },
+                    action: match &entry.action {
+                        NativeAction::Copy(path) => {
+                            let source = &sources[path];
+                            PackageArchiveAction::Replace {
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        }
+                        NativeAction::ListPatch { kind, source } => {
+                            let source = &sources[source];
+                            PackageArchiveAction::ListPatch {
+                                table: match kind {
+                                    NativeListPatchKind::Treasure => "kh2_treasure",
+                                    NativeListPatchKind::ObjectEntry => "kh2_object_entry",
+                                    NativeListPatchKind::LocalSet => "kh2_local_set",
+                                    NativeListPatchKind::Item => "kh2_item",
+                                    NativeListPatchKind::Libretto => "kh2_libretto",
+                                },
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        }
+                        NativeAction::MessagePatch { language, source } => {
+                            let source = &sources[source];
+                            PackageArchiveAction::MessagePatch {
+                                format: "kh2_system",
+                                language: match language {
+                                    NativeMessageLanguage::En => "en",
+                                    NativeMessageLanguage::Fr => "fr",
+                                    NativeMessageLanguage::Gr => "gr",
+                                    NativeMessageLanguage::It => "it",
+                                    NativeMessageLanguage::Sp => "sp",
+                                    NativeMessageLanguage::Jp => "jp",
+                                },
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        }
+                        NativeAction::SpawnPoint { source } => {
+                            let source = &sources[source];
+                            PackageArchiveAction::SpawnPoint {
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        }
+                        NativeAction::AreaDataScript {
+                            sources: script_sources,
+                        } => PackageArchiveAction::AreaDataScript {
+                            sources: script_sources
+                                .iter()
+                                .map(|path| {
+                                    let source = &sources[path];
+                                    PackageArchiveContent {
+                                        source: source.package_path.clone(),
+                                        size: source.size,
+                                        sha256: source.sha256.clone(),
+                                    }
+                                })
+                                .collect(),
+                        },
+                        NativeAction::Archive(_) => PackageArchiveAction::Transform {
+                            recipe: Box::new(archive_recipe(&entry.action, sources)),
+                        },
+                    },
+                })
+                .collect(),
+        }
+    }
+    let structured = assets.iter().any(|asset| {
+        matches!(
+            asset.action,
+            NativeAction::Archive(_)
+                | NativeAction::ListPatch { .. }
+                | NativeAction::MessagePatch { .. }
+                | NativeAction::SpawnPoint { .. }
+                | NativeAction::AreaDataScript { .. }
+        )
+    });
+    let operations = assets
         .iter()
-        .map(|asset| {
-            let source = &sources[&asset.source];
-            PackageOperation {
-                kind: "replace",
+        .map(|asset| match &asset.action {
+            NativeAction::Copy(path) => {
+                let source = &sources[path];
+                PackageOperation::Replace {
+                    target: PackageTarget {
+                        path: asset.target.clone(),
+                    },
+                    source: source.package_path.clone(),
+                    size: source.size,
+                    sha256: source.sha256.clone(),
+                }
+            }
+            NativeAction::Archive(_) => PackageOperation::Transform {
                 target: PackageTarget {
                     path: asset.target.clone(),
                 },
-                source: source.package_path.clone(),
-                size: source.size,
-                sha256: source.sha256.clone(),
+                recipe: archive_recipe(&asset.action, &sources),
+            },
+            NativeAction::ListPatch { kind, source } => {
+                let source = &sources[source];
+                PackageOperation::ListPatch {
+                    target: PackageTarget {
+                        path: asset.target.clone(),
+                    },
+                    table: match kind {
+                        NativeListPatchKind::Treasure => "kh2_treasure",
+                        NativeListPatchKind::ObjectEntry => "kh2_object_entry",
+                        NativeListPatchKind::LocalSet => "kh2_local_set",
+                        NativeListPatchKind::Item => "kh2_item",
+                        NativeListPatchKind::Libretto => "kh2_libretto",
+                    },
+                    source: source.package_path.clone(),
+                    size: source.size,
+                    sha256: source.sha256.clone(),
+                }
+            }
+            NativeAction::MessagePatch { .. }
+            | NativeAction::SpawnPoint { .. }
+            | NativeAction::AreaDataScript { .. } => {
+                unreachable!("structured patches are valid only inside archive recipes")
             }
         })
         .collect();
@@ -587,7 +844,7 @@ fn translate_manifest_observed(
     );
     let short_commit = &commit[..commit.len().min(12)];
     let package_manifest = PackageManifest {
-        format_version: 1,
+        format_version: if structured { 2 } else { 1 },
         id: repository_id.clone(),
         name: manifest.title,
         version: format!("0.0.0+git.{short_commit}"),
@@ -615,7 +872,7 @@ fn translate_manifest_observed(
             }
         )),
         variants: vec![PackageVariant {
-            id: format!("{game}-openkh-copy"),
+            id: format!("{game}-repository-recipe"),
             games: vec![game.to_owned()],
             editions: vec![edition.to_owned()],
             operations,
@@ -625,9 +882,10 @@ fn translate_manifest_observed(
     if toml.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);
     }
-    // Recipe revision: older archives omitted multi destinations. Do not reuse
-    // them; identity/version stays stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe3.khmod"));
+    // Recipe revision: older archives omitted multi destinations or typed
+    // message patches. Do not reuse them; identity/version stays stable so
+    // profile selections are preserved.
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe13.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -885,7 +1143,7 @@ mod tests {
     fn mixed_recipes_never_create_a_partial_copy_package() {
         let checkout = tempfile::tempdir().unwrap();
         let output = tempfile::tempdir().unwrap();
-        fs::write(checkout.path().join("mod.yml"), "title: Mixed\ngame: kh2\nassets:\n- name: dll/example.dll\n  method: copy\n  source:\n  - name: example.dll\n- name: table.bin\n  method: binarc\n  source:\n  - index: 4\n    method: listpatch\n    source:\n    - name: table.yml\n").unwrap();
+        fs::write(checkout.path().join("mod.yml"), "title: Mixed\ngame: kh2\nassets:\n- name: dll/example.dll\n  method: copy\n  source:\n  - name: example.dll\n- name: table.bin\n  method: binarc\n  source:\n  - name: item\n    type: List\n    method: listpatch\n    source:\n    - name: table.yml\n      type: unknown_table\n").unwrap();
         let result = translate_checkout(
             checkout.path(),
             &Url::parse("https://example.org/team/mod").unwrap(),
@@ -895,6 +1153,430 @@ mod tests {
         );
         assert!(matches!(result, Err(ImportError::UnsupportedMethod(_))));
         assert_eq!(fs::read_dir(output.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn indexed_archive_copy_becomes_a_verified_native_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("files")).unwrap();
+        fs::write(checkout.path().join("files/replacement.bin"), b"synthetic").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Archive fixture\ngame: kh2\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - index: 2\n    method: copy\n    source:\n    - name: files/replacement.bin\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/archive-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().format_version, 2);
+        assert!(matches!(
+            package.manifest().variants[0].operations[0].action(&package.manifest().id),
+            moogle_domain::PatchAction::Transform(_)
+        ));
+    }
+
+    #[test]
+    fn treasure_list_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/treasures.yml"),
+            b"2: { ItemId: 347 }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: List fixture\ngame: kh2\nassets:\n- name: system.bin\n  method: binarc\n  source:\n  - name: trsr\n    type: List\n    method: listpatch\n    source:\n    - name: data/treasures.yml\n      type: trsr\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/list-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: *b"trsr"
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2Treasure,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn root_object_entry_patch_becomes_a_verified_v2_operation() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/objects.yml"),
+            b"1: { ModelName: CHANGED }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Object fixture\ngame: kh2\nassets:\n- name: 00objentry.bin\n  method: listpatch\n  source:\n  - name: data/objects.yml\n    type: objentry\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/object-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().format_version, 2);
+        assert!(matches!(
+            package.manifest().variants[0].operations[0].action(&package.manifest().id),
+            moogle_domain::PatchAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2ObjectEntry,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn local_set_patch_becomes_a_verified_positional_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/localset.yml"),
+            b"- { ProgramId: 0x1301, MapNumber: 1 }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Localset fixture\ngame: kh2\nassets:\n- name: 07localset.bin\n  type: list\n  method: binarc\n  source:\n  - index: 4\n    type: list\n    method: listpatch\n    source:\n    - name: data/localset.yml\n      type: localset\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/localset-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Position(4)
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2LocalSet,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn item_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/items.yml"),
+            b"Items: [{ Id: 1, Name: 2 }]",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Item fixture\ngame: kh2\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: item\n    type: list\n    method: listpatch\n    source:\n    - name: data/items.yml\n      type: item\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/item-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: *b"item"
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2Item,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn libretto_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/libretto.yml"),
+            b"- { TalkMessageId: 0x1301, Type: 2, Contents: [{ CodeType: 1, Unknown: 1, TextId: 0x5501 }] }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Libretto fixture\ngame: kh2\nassets:\n- name: libretto-hb.bar\n  method: binarc\n  source:\n  - name: hb\n    type: list\n    method: listpatch\n    source:\n    - name: data/libretto.yml\n      type: libretto\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/libretto-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: [b'h', b'b', 0, 0]
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2Libretto,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn message_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/messages.yml"),
+            b"- id: 0x10\n  en: Synthetic\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Message fixture\ngame: kh2\nassets:\n- name: msg/us/sys.bar\n  method: binarc\n  source:\n  - name: sys\n    type: list\n    method: kh2msg\n    source:\n    - name: data/messages.yml\n      language: en\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/message-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: [b's', b'y', b's', 0]
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::MessagePatch {
+                kind: moogle_domain::MessagePatchKind::Kh2System {
+                    language: moogle_domain::MessageLanguage::English
+                },
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn spawnpoint_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/b_40.yml"),
+            b"- Type: 1\n  Id: 20\n  Entities: []\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Spawn fixture\ngame: kh2\nassets:\n- name: ard/wi03.ard\n  method: binarc\n  source:\n  - name: b_40\n    type: AreaDataSpawn\n    method: spawnpoint\n    source:\n    - name: data/b_40.yml\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/spawn-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 12,
+                name: *b"b_40"
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::SpawnPoint { source }
+                if source.size > 0 && source.path.as_str().starts_with("content/source/")
+        ));
+    }
+
+    #[test]
+    fn area_data_script_becomes_a_verified_ordered_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("scripts")).unwrap();
+        fs::write(
+            checkout.path().join("scripts/base.asm"),
+            b"Program 1\nMapScript 3\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("scripts/override.asm"),
+            b"Program 1\nMapScript 7\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Area script fixture\ngame: kh2\nassets:\n- name: ard/us/hb01.ard\n  method: binarc\n  source:\n  - name: evt\n    type: AreaDataScript\n    method: areadatascript\n    source:\n    - name: scripts/base.asm\n    - name: scripts/override.asm\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/area-script-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 13,
+                name: [b'e', b'v', b't', 0]
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::AreaDataScript { sources }
+                if sources.len() == 2
+                    && sources.iter().all(|source| {
+                        source.size > 0 && source.path.as_str().starts_with("content/source/")
+                    })
+        ));
     }
 
     #[test]
@@ -931,7 +1613,7 @@ mod tests {
     #[test]
     fn missing_yaml_game_is_optional_but_cannot_be_imported_silently() {
         let yaml = b"title: Example\nassets:\n- name: remastered/a.bin\n  method: copy\n  source:\n  - name: file.bin\n";
-        let manifest: OpenKhManifest = serde_yaml_ng::from_slice(yaml).unwrap();
+        let manifest: LegacyManifest = serde_yaml_ng::from_slice(yaml).unwrap();
         assert!(manifest.game.is_none());
         assert!(resolve_game(manifest.game.as_deref(), None).is_err());
     }
@@ -991,7 +1673,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_supported_openkh_games_without_openkh_runtime() {
+    fn maps_supported_legacy_game_ids_without_an_external_runtime() {
         assert_eq!(map_game("kh1").unwrap(), ("kh1-final-mix", "pc-hd-1.5-2.5"));
         assert_eq!(
             map_game("ddd").unwrap(),
@@ -1016,28 +1698,8 @@ mod tests {
     #[test]
     fn parses_the_documented_copy_subset() {
         let yaml = b"title: Example\noriginalAuthor: Tester\ngame: kh1\ndependencies:\nassets:\n- name: remastered/a.bin\n  method: copy\n  source:\n  - name: files/a.bin\n";
-        let manifest: OpenKhManifest = serde_yaml_ng::from_slice(yaml).unwrap();
+        let manifest: LegacyManifest = serde_yaml_ng::from_slice(yaml).unwrap();
         assert_eq!(manifest.assets.len(), 1);
         assert_eq!(manifest.assets[0].method, "copy");
-    }
-
-    #[test]
-    #[ignore = "requires the public network and a large third-party repository"]
-    fn imports_the_real_khespmix_repository_and_verifies_the_package() {
-        let storage = tempfile::tempdir().unwrap();
-        let imported = import_repository(
-            "https://github.com/EcosDelDoblaje/KHESPMIX",
-            &storage.path().join("staging"),
-            &storage.path().join("packages"),
-        )
-        .unwrap();
-        let package = moogle_mod_package::ModPackage::open(
-            &imported.package_path,
-            &moogle_mod_package::PackageLimits::default(),
-        )
-        .unwrap();
-        package.verify_all().unwrap();
-        assert_eq!(package.manifest().name, "KH1SpanishMix");
-        assert_eq!(package.manifest().variants[0].operations.len(), 3_079);
     }
 }

@@ -1,0 +1,218 @@
+//! Play prepares the selected snapshot and launches only after successful completion.
+use super::*;
+
+#[tauri::command]
+pub async fn run_profile_launch(
+    app: tauri::AppHandle,
+    root: String,
+    product_id: String,
+    game_id: String,
+    profile_id: Option<String>,
+    operation_id: String,
+    lua_consent_key: Option<String>,
+) -> Result<Preparation> {
+    operation_id
+        .parse::<TransactionId>()
+        .map_err(|e| e.to_string())?;
+    let job = Arc::new(Job {
+        cancel: AtomicBool::new(false),
+        progress: Mutex::new(Progress {
+            operation_id,
+            phase: "checking".into(),
+            completed: 0,
+            total: 0,
+            cancellable: true,
+        }),
+    });
+    {
+        let jobs = app.state::<Jobs>();
+        let mut slot = jobs.0.lock().map_err(|e| e.to_string())?;
+        if slot.is_some() {
+            return Err("An installation is already running.".into());
+        }
+        *slot = Some(job.clone());
+    }
+    let running = Running(app.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _running = running;
+        let root = Path::new(&root);
+        let executable = crate::validate_game_executable(&product_id, &game_id, root)?;
+        ensure_launchable(root)?;
+        let library_write = app.state::<LibraryWrite>();
+        let _guard = library_write.lock().map_err(|e| e.to_string())?;
+        let library = app_library_store(&app)?.load().map_err(|e| e.to_string())?;
+        let profile = profile_id
+            .map(|id| id.parse::<ProfileId>().map_err(|e| e.to_string()))
+            .transpose()?;
+        let stage = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| e.to_string())?
+            .join("pc-hd-staging");
+        require_stopped_clients()?;
+        let steam = moogle_store_steam::ensure_installation_idle(root)?;
+        let mut before_write = || {
+            require_stopped_clients()?;
+            if moogle_store_steam::ensure_installation_idle(root)? != steam {
+                return Err(
+                    "Steam changed the installation metadata. Wait for game updates to finish."
+                        .into(),
+                );
+            }
+            Ok(())
+        };
+        let prepared = prepare_for_play_with_runtime(
+            &library,
+            profile,
+            &game_id,
+            root,
+            &stage,
+            &job,
+            &mut before_write,
+            lua_consent_key.as_deref(),
+        )?;
+        if let Preparation::LuaConsent { .. } = prepared {
+            return Ok(prepared);
+        }
+        before_write()?;
+        ensure_launchable(root)?;
+        {
+            // Cancellation and the final launch hand-off share this lock.
+            let mut progress = job.progress.lock().map_err(|e| e.to_string())?;
+            if job.cancel.load(Ordering::Acquire) {
+                return Err("Preparation cancelled; the game was not started.".into());
+            }
+            progress.cancellable = false;
+            progress.phase = "launching".into();
+        }
+        crate::start_game_process(&executable)?;
+        Ok(Preparation::Ready)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+pub(super) fn prepare_for_play(
+    library: &moogle_library::ModLibrary,
+    profile: Option<ProfileId>,
+    game: &str,
+    root: &Path,
+    stage: &Path,
+    job: &Job,
+    before_write: &mut dyn FnMut() -> Result<()>,
+) -> Result<()> {
+    match prepare_for_play_with_runtime(
+        library,
+        profile,
+        game,
+        root,
+        stage,
+        job,
+        before_write,
+        None,
+    )? {
+        Preparation::Ready => Ok(()),
+        _ => Err("Lua runtime consent required".into()),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_for_play_with_runtime(
+    library: &moogle_library::ModLibrary,
+    profile: Option<ProfileId>,
+    game: &str,
+    root: &Path,
+    stage: &Path,
+    job: &Job,
+    before_write: &mut dyn FnMut() -> Result<()>,
+    lua_consent_key: Option<&str>,
+) -> Result<Preparation> {
+    if !job.report("checking", 0, 0) {
+        return Err("Preparation cancelled.".into());
+    }
+    ensure_launchable(root)?;
+    let selected = profile
+        .map(|id| {
+            library
+                .profiles
+                .iter()
+                .find(|p| p.id == id)
+                .ok_or_else(|| "Profile no longer exists".to_owned())
+        })
+        .transpose()?;
+    if selected.is_some_and(|p| p.game.as_ref().map(|g| g.as_str()) != Some(game)) {
+        return Err("The selected profile belongs to a different game.".into());
+    }
+    if !matches!(game, GAME | KH2_GAME) {
+        if selected.is_some_and(|p| p.mods.iter().any(|m| m.enabled)) {
+            return Err("Installing mods for this game is not supported yet. The game was not started with a partial profile.".into());
+        }
+        // Unsupported games must not remove a managed snapshot in the shared collection.
+        return Ok(Preparation::Ready);
+    }
+    let state = status(root)?;
+    if state
+        .transactions
+        .iter()
+        .flat_map(|t| &t.files)
+        .any(|path| {
+            let path = path.replace('\\', "/").to_ascii_lowercase();
+            !((path.starts_with("image/dt/kh1_") || path.starts_with("image/dt/kh2_"))
+                && (path.ends_with(".hed") || path.ends_with(".pkg")))
+                && !lua_backend::OWNED_FILES
+                    .iter()
+                    .any(|owned| owned.eq_ignore_ascii_case(&path))
+        })
+    {
+        return Err("The installation contains a snapshot outside the supported PC HD scope. Use recovery in Settings.".into());
+    }
+    if let Some(profile) = profile {
+        std::fs::create_dir_all(stage).map_err(|e| e.to_string())?;
+        apply_with_runtime(
+            library,
+            profile,
+            root,
+            "dt",
+            stage,
+            job,
+            before_write,
+            lua_consent_key,
+        )
+    } else {
+        before_write()?;
+        restore_originals(root, &mut |event| job.event(event))?;
+        Ok(Preparation::Ready)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Integration coverage uses only generated temporary installations.
+    #[test]
+    fn cancellation_prevents_even_a_vanilla_launch_preparation() {
+        let job = Job {
+            cancel: AtomicBool::new(true),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 0,
+                cancellable: true,
+            }),
+        };
+        assert!(
+            prepare_for_play(
+                &moogle_library::ModLibrary::default(),
+                None,
+                GAME,
+                Path::new("unused"),
+                Path::new("unused"),
+                &job,
+                &mut || Ok(())
+            )
+            .is_err()
+        );
+    }
+}

@@ -1,4 +1,6 @@
-use moogle_domain::{ContentRef, Digest, PatchAction};
+use moogle_domain::{
+    ArchiveEntryAction, ArchiveEntrySelector, ArchiveFormat, ContentRef, Digest, PatchAction,
+};
 use moogle_mod_package::{MANIFEST_NAME, ModManifest, ModPackage, PackageError, PackageLimits};
 use sha2::{Digest as ShaDigest, Sha256};
 use std::fs::File;
@@ -176,6 +178,397 @@ fn first_content(manifest: &ModManifest) -> ContentRef {
         PatchAction::Replace(content) => content,
         _ => panic!("fixture should contain a replacement"),
     }
+}
+
+fn recipe_manifest(version: u32, nested: &str) -> String {
+    let first = digest(b"first");
+    let second = digest(b"second");
+    format!(
+        r#"format_version = {version}
+id = "example.recipe"
+name = "Synthetic recipe"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "obj/example.bar" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "position", position = 1 }}
+action = {{ kind = "replace", source = "content/first.bin", size = 5, sha256 = "{first}" }}
+
+{nested}
+"#
+    )
+    .replace("SECOND_DIGEST", &second.to_string())
+}
+
+#[test]
+fn version_two_recipe_parses_recursively_and_verifies_every_leaf() {
+    let directory = TempDir::new().unwrap();
+    let nested = r#"[[variants.operations.recipe.entries]]
+selector = { by = "position", position = 2 }
+
+[variants.operations.recipe.entries.action]
+kind = "transform"
+
+[variants.operations.recipe.entries.action.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries.action.recipe.entries]]
+selector = { by = "named", kind = 7, name = "tex" }
+action = { kind = "replace", source = "content/second.bin", size = 6, sha256 = "SECOND_DIGEST" }
+"#;
+    let path = write_package(
+        &directory,
+        &recipe_manifest(2, nested),
+        &[
+            ("content/first.bin", b"first"),
+            ("content/second.bin", b"second"),
+        ],
+    );
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected native archive recipe");
+    };
+    assert_eq!(recipe.format, ArchiveFormat::BarV1);
+    assert_eq!(
+        recipe.entries[0].selector,
+        ArchiveEntrySelector::Position(1)
+    );
+    let ArchiveEntryAction::Transform(nested) = &recipe.entries[1].action else {
+        panic!("expected nested recipe");
+    };
+    assert_eq!(
+        nested.entries[0].selector,
+        ArchiveEntrySelector::Named {
+            kind: 7,
+            name: [b't', b'e', b'x', 0],
+        }
+    );
+}
+
+#[test]
+fn recipes_require_v2_and_reject_duplicate_or_invalid_selectors() {
+    let directory = TempDir::new().unwrap();
+    let v1 = write_package(
+        &directory,
+        &recipe_manifest(1, ""),
+        &[("content/first.bin", b"first")],
+    );
+    assert!(matches!(
+        ModPackage::open(v1, &PackageLimits::default()),
+        Err(PackageError::Manifest(
+            moogle_mod_package::ManifestError::RecipeRequiresVersion2
+        ))
+    ));
+
+    let duplicate = r#"[[variants.operations.recipe.entries]]
+selector = { by = "position", position = 1 }
+action = { kind = "replace", source = "content/second.bin", size = 6, sha256 = "SECOND_DIGEST" }
+"#;
+    let duplicate_path = write_package(
+        &directory,
+        &recipe_manifest(2, duplicate),
+        &[
+            ("content/first.bin", b"first"),
+            ("content/second.bin", b"second"),
+        ],
+    );
+    assert!(matches!(
+        ModPackage::open(duplicate_path, &PackageLimits::default()),
+        Err(PackageError::Manifest(
+            moogle_mod_package::ManifestError::DuplicateRecipeSelector
+        ))
+    ));
+}
+
+#[test]
+fn version_two_list_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"2: { ItemId: 347 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.list-patch"
+name = "Synthetic list patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "system.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "trsr" }}
+action = {{ kind = "list_patch", table = "kh2_treasure", source = "content/treasures.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/treasures.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Treasure,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
+fn version_two_root_object_list_patch_verifies_its_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"1: { ModelName: CHANGED }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.object-list-patch"
+name = "Synthetic object list patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "list_patch"
+target = {{ path = "00objentry.bin" }}
+table = "kh2_object_entry"
+source = "content/objects.yml"
+size = {}
+sha256 = "{}"
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/objects.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    assert!(matches!(
+        package.manifest().variants[0].operations[0].action(&package.manifest().id),
+        PatchAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2ObjectEntry,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
+fn version_two_local_set_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { ProgramId: 0x1301, MapNumber: 1 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.local-set-patch"
+name = "Synthetic localset patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "07localset.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "position", position = 4 }}
+action = {{ kind = "list_patch", table = "kh2_local_set", source = "content/localset.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/localset.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2LocalSet,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
+fn version_two_item_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"Items: [{ Id: 1, Name: 2 }]";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.item-patch"
+name = "Synthetic item patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "03system.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "item" }}
+action = {{ kind = "list_patch", table = "kh2_item", source = "content/items.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/items.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Item,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
+fn version_two_libretto_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { TalkMessageId: 0x1301, Type: 2, Contents: [{ CodeType: 1, Unknown: 1, TextId: 0x5501 }] }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.libretto-patch"
+name = "Synthetic libretto patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "libretto-hb.bar" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "hb" }}
+action = {{ kind = "list_patch", table = "kh2_libretto", source = "content/libretto.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/libretto.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Libretto,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
+fn version_two_area_data_script_verifies_every_ordered_source() {
+    let directory = TempDir::new().unwrap();
+    let first = b"Program 1\nMapScript 3\n";
+    let second = b"Program 1\nMapScript 7\n";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.area-script"
+name = "Synthetic area script"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2"
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "ard/us/hb01.ard" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 13, name = "evt" }}
+action = {{ kind = "area_data_script", sources = [
+  {{ source = "content/first.asm", size = {}, sha256 = "{}" }},
+  {{ source = "content/second.asm", size = {}, sha256 = "{}" }}
+] }}
+"#,
+        first.len(),
+        digest(first),
+        second.len(),
+        digest(second)
+    );
+    let path = write_package(
+        &directory,
+        &manifest,
+        &[("content/first.asm", first), ("content/second.asm", second)],
+    );
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::AreaDataScript { sources } if sources.len() == 2
+    ));
 }
 
 #[test]

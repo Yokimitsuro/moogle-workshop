@@ -1,0 +1,739 @@
+//! Local replacement/addition engine with adapter-supplied snapshot validation.
+use crate::filesystem_io::*;
+use crate::{
+    InstallationId, JournalEntry, PatchPlan, StagedBuild, StagedBuildError, TransactionId,
+    TransactionJournal, TransactionState,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use tempfile::NamedTempFile;
+use thiserror::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallControl {
+    Continue,
+    Cancel,
+}
+
+/// Byte progress is per file. State events follow a persisted state boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallEvent {
+    State(TransactionState),
+    Bytes {
+        phase: &'static str,
+        entry: usize,
+        completed: u64,
+        total: u64,
+    },
+    BeforeReplace(usize),
+    AfterReplace(usize),
+    BeforeRestore(usize),
+    AfterRestore(usize),
+}
+
+#[derive(Debug, Error)]
+pub enum InstallError {
+    #[error("installation I/O failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("invalid recovery journal: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Build(#[from] StagedBuildError),
+    #[error("unsafe or unsupported installation path: {0}")]
+    UnsafePath(PathBuf),
+    #[error("file is missing, modified, or failed verification: {0}")]
+    Changed(PathBuf),
+    #[error("another installer is using this installation")]
+    Busy,
+    #[error("restore or recover transaction {0} before applying another profile")]
+    Pending(TransactionId),
+    #[error("installation cancelled; original files restored")]
+    Cancelled,
+    #[error("installation resource limit exceeded")]
+    Limit,
+    #[error("insufficient disk space: need {required} bytes, available {available}")]
+    Space { required: u64, available: u64 },
+    #[error("invalid transaction: {0}")]
+    Invalid(&'static str),
+    #[error("transaction {id} needs recovery: {cause}; rollback failed: {recovery}")]
+    RecoveryRequired {
+        id: TransactionId,
+        cause: String,
+        recovery: String,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Record {
+    root: PathBuf,
+    journal: TransactionJournal,
+    /// Write-ahead intent for absent parents of Add operations. No recursive deletion.
+    #[serde(default)]
+    created_directories: Vec<crate::InstallPath>,
+}
+
+/// Holds an OS lock until dropped. Application/game files must not be modified
+/// by another program during a transaction. See the documented threat model.
+pub struct FileInstaller {
+    root: PathBuf,
+    workspace: PathBuf,
+    installation: InstallationId,
+    _lock: File,
+    #[cfg(test)]
+    available_override: Option<u64>,
+}
+
+impl FileInstaller {
+    /// Opens recovery metadata only when it already exists. Does not create or
+    /// alter files. The persisted owner is the stable identity across restarts.
+    pub fn open_existing(installation_root: &Path) -> Result<Option<Self>, InstallError> {
+        let root = root(installation_root)?;
+        let workspace = root.join(WORKSPACE);
+        match fs::symlink_metadata(&workspace) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+            Ok(_) => (),
+        }
+        node(&workspace, true)?;
+        let marker = workspace.join("owner.json");
+        node(&marker, false)?;
+        let owner = serde_json::from_slice(&read_bounded(&marker, 128)?)?;
+        Self::open(&root, owner).map(Some)
+    }
+
+    pub fn installation_id(&self) -> InstallationId {
+        self.installation
+    }
+
+    /// Opens an existing installation, not a drive root, without following links.
+    /// The ID must be stable across application restarts.
+    pub fn open(
+        installation_root: &Path,
+        installation: InstallationId,
+    ) -> Result<Self, InstallError> {
+        let root = root(installation_root)?;
+        if root.parent().is_none() {
+            return Err(InstallError::UnsafePath(root));
+        }
+        let workspace = root.join(WORKSPACE);
+        let marker = workspace.join("owner.json");
+        if !workspace.try_exists()? {
+            // Publish initialization as a directory, never a half-written marker.
+            let bootstrap = tempfile::Builder::new()
+                .prefix(".moogle-init-")
+                .tempdir_in(&root)?;
+            let mut file = File::create_new(bootstrap.path().join("owner.json"))?;
+            file.write_all(&serde_json::to_vec(&installation)?)?;
+            file.sync_all()?;
+            drop(file);
+            File::create_new(bootstrap.path().join("lock"))?.sync_all()?;
+            sync_directory(bootstrap.path())?;
+            fs::rename(bootstrap.path(), &workspace)?;
+            sync_directory(&root)?;
+        }
+        node(&workspace, true)?;
+        if node(&marker, false)?.len() > 128 {
+            return Err(InstallError::Invalid("owner marker"));
+        }
+        let owner: InstallationId = serde_json::from_slice(&read_bounded(&marker, 128)?)?;
+        if owner != installation {
+            return Err(InstallError::Invalid("installation identity differs"));
+        }
+        let lock_path = workspace.join("lock");
+        node(&lock_path, false)?;
+        let lock = File::options().read(true).write(true).open(lock_path)?;
+        match lock.try_lock() {
+            Ok(()) => (),
+            Err(std::fs::TryLockError::WouldBlock) => return Err(InstallError::Busy),
+            Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+        Ok(Self {
+            root,
+            workspace,
+            installation,
+            _lock: lock,
+            #[cfg(test)]
+            available_override: None,
+        })
+    }
+
+    /// Includes committed and interrupted records. Corrupt records block writes.
+    pub fn transactions(&self) -> Result<Vec<TransactionJournal>, InstallError> {
+        node(&self.workspace, true)?;
+        let mut records = Vec::new();
+        for (count, entry) in fs::read_dir(&self.workspace)?.enumerate() {
+            if count > MAX_ENTRIES {
+                return Err(InstallError::Limit);
+            }
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name
+                .to_str()
+                .ok_or(InstallError::Invalid("transaction directory name"))?;
+            if matches!(name, "owner.json" | "lock") || name.starts_with(".prepare-") {
+                continue;
+            }
+            let id = name
+                .parse::<TransactionId>()
+                .map_err(|_| InstallError::Invalid("transaction directory name"))?;
+            if name != id.to_string() {
+                return Err(InstallError::Invalid("noncanonical transaction ID"));
+            }
+            records.push(self.load(id)?.journal);
+        }
+        records.sort_by_key(|journal| journal.id);
+        Ok(records)
+    }
+
+    /// Snapshots adapter output, invokes structural validation on that snapshot,
+    /// backs up originals, and applies replacements. Ordinary errors/cancellation
+    /// roll back automatically. Panics/process termination require recover().
+    pub fn install(
+        &mut self,
+        plan: &PatchPlan,
+        build: &StagedBuild,
+        validate: impl FnOnce(&StagedBuild) -> Result<(), InstallError>,
+        observer: &mut Observer<'_>,
+    ) -> Result<TransactionId, InstallError> {
+        build.validate_for(plan)?;
+        if plan.installation() != self.installation {
+            return Err(InstallError::Invalid("plan installation differs"));
+        }
+        if build.changes.is_empty() || build.changes.len() > MAX_ENTRIES {
+            return Err(InstallError::Limit);
+        }
+        if let Some(pending) = self
+            .transactions()?
+            .iter()
+            .find(|j| j.state() != TransactionState::RolledBack)
+        {
+            return Err(InstallError::Pending(pending.id));
+        }
+        let staging = root(&build.staging_root)?;
+        if staging.starts_with(&self.root) || self.root.starts_with(&staging) {
+            return Err(InstallError::Invalid(
+                "adapter staging must be separate from the installation",
+            ));
+        }
+        let mut keys = BTreeSet::new();
+        let mut created_directories = Vec::new();
+        let mut directory_keys = BTreeSet::new();
+        let mut required = MAX_JOURNAL;
+        let mut largest = 0;
+        for (i, change) in build.changes.iter().enumerate() {
+            if !keys.insert(portable(&change.destination)?) {
+                return Err(InstallError::Invalid("aliased destinations"));
+            }
+            let (target, missing) = destination_at(
+                &self.root,
+                &change.destination,
+                change.original_digest.is_none(),
+            )?;
+            for parent in missing {
+                if directory_keys.insert(portable(&parent)?) {
+                    created_directories.push(parent);
+                }
+            }
+            expect_hash(&target, change.original_digest, observer, i)?;
+            if target.try_exists()? && node(&target, false)?.permissions().readonly() {
+                return Err(InstallError::Invalid("read-only destination"));
+            }
+            let source = file_at(&staging, &change.staged_path)?;
+            if node(&source, false)?.permissions().readonly() {
+                return Err(InstallError::Invalid("read-only staged output"));
+            }
+            expect_hash(&source, Some(change.new_digest), observer, i)?;
+            let new = node(&source, false)?.len();
+            let old = if change.original_digest.is_some() {
+                node(&target, false)?.len()
+            } else {
+                0
+            };
+            required = required
+                .checked_add(new)
+                .and_then(|v| v.checked_add(old))
+                .ok_or(InstallError::Limit)?;
+            largest = largest.max(new).max(old);
+        }
+        if created_directories.len() > MAX_ENTRIES {
+            return Err(InstallError::Limit);
+        }
+        if !directory_keys.is_disjoint(&keys) {
+            return Err(InstallError::Invalid("file/directory destination alias"));
+        }
+        self.check_space(required.checked_add(largest).ok_or(InstallError::Limit)?)?;
+        let mut record = Record {
+            root: self.root.clone(),
+            journal: TransactionJournal::new(self.installation, plan.id()),
+            created_directories,
+        };
+        for (i, change) in build.changes.iter().enumerate() {
+            record.journal.entries.push(JournalEntry {
+                destination: change.destination.clone(),
+                staged_path: relative(format!("staged/{i}.bin")),
+                backup_path: change
+                    .original_digest
+                    .map(|_| relative(format!("backups/{i}.bin"))),
+                original_digest: change.original_digest,
+                new_digest: change.new_digest,
+            });
+        }
+        let bootstrap = tempfile::Builder::new()
+            .prefix(".prepare-")
+            .tempdir_in(&self.workspace)?;
+        fs::create_dir(bootstrap.path().join("staged"))?;
+        fs::create_dir(bootstrap.path().join("backups"))?;
+        fs::create_dir(bootstrap.path().join("working"))?;
+        write_record(bootstrap.path(), &record)?;
+        fs::rename(bootstrap.path(), self.directory(record.journal.id))?;
+        sync_directory(&self.workspace)?;
+        let id = record.journal.id;
+        let result = self.apply(&mut record, build, &staging, validate, observer);
+        match result {
+            Ok(()) => Ok(id),
+            Err(cause) => {
+                // Reload persisted state, never trust an in-memory transition whose save failed.
+                match self.rollback(id, &mut |event| {
+                    observer(event);
+                    InstallControl::Continue
+                }) {
+                    Ok(()) => Err(cause),
+                    Err(recovery) => Err(InstallError::RecoveryRequired {
+                        id,
+                        cause: cause.to_string(),
+                        recovery: recovery.to_string(),
+                    }),
+                }
+            }
+        }
+    }
+
+    fn apply(
+        &self,
+        record: &mut Record,
+        build: &StagedBuild,
+        staging: &Path,
+        validate: impl FnOnce(&StagedBuild) -> Result<(), InstallError>,
+        observer: &mut Observer<'_>,
+    ) -> Result<(), InstallError> {
+        emit(observer, InstallEvent::State(TransactionState::Planned))?;
+        let directory = self.directory(record.journal.id);
+        let mut snapshot = build.clone();
+        snapshot.staging_root = directory.clone();
+        for (i, entry) in record.journal.entries.iter().enumerate() {
+            let source = file_at(staging, &build.changes[i].staged_path)?;
+            let target = file_at(&directory, &entry.staged_path)?;
+            let temporary = copy_verified(
+                &source,
+                target.parent().unwrap(),
+                entry.new_digest,
+                observer,
+                "staging",
+                i,
+            )?;
+            publish(temporary, &target, false)?;
+            snapshot.changes[i].staged_path = entry.staged_path.clone();
+        }
+        self.transition(record, TransactionState::Staged, observer)?;
+        validate(&snapshot)?;
+        // Validator success never substitutes for content verification.
+        for (i, entry) in record.journal.entries.iter().enumerate() {
+            expect_hash(
+                &file_at(&directory, &entry.staged_path)?,
+                Some(entry.new_digest),
+                observer,
+                i,
+            )?;
+        }
+        self.transition(record, TransactionState::Validated, observer)?;
+        for (i, entry) in record.journal.entries.iter().enumerate() {
+            let (target, _) = destination_at(
+                &self.root,
+                &entry.destination,
+                entry.original_digest.is_none(),
+            )?;
+            expect_hash(&target, entry.original_digest, observer, i)?;
+            if let (Some(path), Some(digest)) = (&entry.backup_path, entry.original_digest) {
+                let backup = file_at(&directory, path)?;
+                let temporary = copy_verified(
+                    &target,
+                    backup.parent().unwrap(),
+                    digest,
+                    observer,
+                    "backup",
+                    i,
+                )?;
+                publish(temporary, &backup, false)?;
+            }
+        }
+        self.transition(record, TransactionState::BackedUp, observer)?;
+        self.transition(record, TransactionState::Committing, observer)?;
+        // Intent is durable before a directory or game file is created. All
+        // publication still happens under the same lock and rollback journal.
+        for parent in &record.created_directories {
+            let target = file_at(&self.root, parent)?;
+            fs::create_dir(&target)?;
+            sync_directory(target.parent().unwrap())?;
+        }
+        for (i, entry) in record.journal.entries.iter().enumerate() {
+            emit(observer, InstallEvent::BeforeReplace(i))?;
+            let target = file_at(&self.root, &entry.destination)?;
+            expect_hash(&target, entry.original_digest, observer, i)?;
+            let source = file_at(&directory, &entry.staged_path)?;
+            self.check_space(
+                node(&source, false)?
+                    .len()
+                    .checked_add(MAX_JOURNAL)
+                    .ok_or(InstallError::Limit)?,
+            )?;
+            let temporary = copy_verified(
+                &source,
+                &directory.join("working"),
+                entry.new_digest,
+                observer,
+                "installing",
+                i,
+            )?;
+            if let Some(path) = &entry.backup_path {
+                let backup = file_at(&directory, path)?;
+                expect_hash(&backup, entry.original_digest, observer, i)?;
+                temporary
+                    .as_file()
+                    .set_permissions(node(&backup, false)?.permissions())?;
+                temporary.as_file().sync_all()?;
+            }
+            // Check again after a potentially long copy, immediately before publication.
+            expect_hash(
+                &file_at(&self.root, &entry.destination)?,
+                entry.original_digest,
+                observer,
+                i,
+            )?;
+            publish(temporary, &target, entry.original_digest.is_some())?;
+            emit(observer, InstallEvent::AfterReplace(i))?;
+            expect_hash(&target, Some(entry.new_digest), observer, i)?;
+        }
+        for (i, entry) in record.journal.entries.iter().enumerate() {
+            expect_hash(
+                &file_at(&self.root, &entry.destination)?,
+                Some(entry.new_digest),
+                observer,
+                i,
+            )?;
+        }
+        // No cancellation after the committed record is durable.
+        record
+            .journal
+            .transition(TransactionState::Committed)
+            .map_err(|_| InstallError::Invalid("state transition"))?;
+        write_record(&directory, record)?;
+        observer(InstallEvent::State(TransactionState::Committed));
+        Ok(())
+    }
+
+    /// Records the application's verified selection only after a successful commit.
+    /// Missing keys (including old journals) never count as an unchanged selection.
+    pub fn remember_selection(
+        &mut self,
+        id: TransactionId,
+        key: crate::Digest,
+    ) -> Result<(), InstallError> {
+        let mut record = self.load(id)?;
+        if record.journal.state() != TransactionState::Committed {
+            return Err(InstallError::Invalid(
+                "selection requires a committed transaction",
+            ));
+        }
+        record.journal.selection_key = Some(key);
+        write_record(&self.directory(id), &record)
+    }
+
+    /// Read-only verification before reusing an already installed selection.
+    pub fn verify_committed(
+        &self,
+        id: TransactionId,
+        observer: &mut Observer<'_>,
+    ) -> Result<(), InstallError> {
+        let record = self.load(id)?;
+        if record.journal.state() != TransactionState::Committed {
+            return Err(InstallError::Invalid("transaction is not committed"));
+        }
+        for (index, entry) in record.journal.entries.iter().enumerate() {
+            expect_hash(
+                &file_at(&self.root, &entry.destination)?,
+                Some(entry.new_digest),
+                observer,
+                index,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Restores only known installed hashes. Unknown external edits stop recovery.
+    /// Cancellation is ignored during restoration so it cannot leave a half-rollback.
+    pub fn rollback(
+        &mut self,
+        id: TransactionId,
+        observer: &mut Observer<'_>,
+    ) -> Result<(), InstallError> {
+        let mut record = self.load(id)?;
+        let state = record.journal.state();
+        if state == TransactionState::RolledBack {
+            return Ok(());
+        }
+        let directory = self.directory(id);
+        if matches!(
+            state,
+            TransactionState::Committing
+                | TransactionState::Committed
+                | TransactionState::RollingBack
+        ) {
+            let mut never_cancel = |event| {
+                observer(event);
+                InstallControl::Continue
+            };
+            // Validate every recovery source before restoring any file.
+            for (i, entry) in record.journal.entries.iter().enumerate() {
+                if let Some(path) = &entry.backup_path {
+                    expect_hash(
+                        &file_at(&directory, path)?,
+                        entry.original_digest,
+                        &mut never_cancel,
+                        i,
+                    )?;
+                }
+                let current = hash(
+                    &destination_at(
+                        &self.root,
+                        &entry.destination,
+                        entry.original_digest.is_none(),
+                    )?
+                    .0,
+                    &mut never_cancel,
+                    i,
+                )?;
+                if current != entry.original_digest && current != Some(entry.new_digest) {
+                    return Err(InstallError::Changed(
+                        self.root.join(entry.destination.as_path()),
+                    ));
+                }
+            }
+            if state != TransactionState::RollingBack {
+                self.transition(
+                    &mut record,
+                    TransactionState::RollingBack,
+                    &mut never_cancel,
+                )?;
+            }
+            for (i, entry) in record.journal.entries.iter().enumerate().rev() {
+                never_cancel(InstallEvent::BeforeRestore(i));
+                let (target, _) = destination_at(
+                    &self.root,
+                    &entry.destination,
+                    entry.original_digest.is_none(),
+                )?;
+                let current = hash(&target, &mut never_cancel, i)?;
+                if current != entry.original_digest {
+                    if current != Some(entry.new_digest) {
+                        return Err(InstallError::Changed(target));
+                    }
+                    if let (Some(path), Some(digest)) = (&entry.backup_path, entry.original_digest)
+                    {
+                        let backup = file_at(&directory, path)?;
+                        self.check_space(
+                            node(&backup, false)?
+                                .len()
+                                .checked_add(MAX_JOURNAL)
+                                .ok_or(InstallError::Limit)?,
+                        )?;
+                        let temporary = copy_verified(
+                            &backup,
+                            &directory.join("working"),
+                            digest,
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        )?;
+                        expect_hash(
+                            &file_at(&self.root, &entry.destination)?,
+                            Some(entry.new_digest),
+                            &mut never_cancel,
+                            i,
+                        )?;
+                        publish(temporary, &target, true)?;
+                    } else {
+                        // Only the exact file introduced by this transaction is removed.
+                        expect_hash(&target, Some(entry.new_digest), &mut never_cancel, i)?;
+                        fs::remove_file(&target)?;
+                        sync_directory(target.parent().unwrap())?;
+                    }
+                }
+                never_cancel(InstallEvent::AfterRestore(i));
+                expect_hash(&target, entry.original_digest, &mut never_cancel, i)?;
+            }
+            for parent in record.created_directories.iter().rev() {
+                let target = self.root.join(parent.as_path());
+                match root(&target) {
+                    Ok(_) => {
+                        // Preserve anything added by another program. Never recurse.
+                        match fs::remove_dir(&target) {
+                            Ok(()) => sync_directory(target.parent().unwrap())?,
+                            Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => (),
+                            Err(e) => return Err(e.into()),
+                        }
+                    }
+                    Err(InstallError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => (),
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        // Pre-commit states have never changed a game file.
+        record
+            .journal
+            .transition(TransactionState::RolledBack)
+            .map_err(|_| InstallError::Invalid("rollback transition"))?;
+        write_record(&directory, &record)?;
+        observer(InstallEvent::State(TransactionState::RolledBack));
+        Ok(())
+    }
+
+    /// Startup recovery rolls back incomplete work, but preserves committed mods.
+    pub fn recover(&mut self, observer: &mut Observer<'_>) -> Result<(), InstallError> {
+        for journal in self.transactions()? {
+            if !matches!(
+                journal.state(),
+                TransactionState::Committed | TransactionState::RolledBack
+            ) {
+                self.rollback(journal.id, observer)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn directory(&self, id: TransactionId) -> PathBuf {
+        self.workspace.join(id.to_string())
+    }
+
+    fn transition(
+        &self,
+        record: &mut Record,
+        state: TransactionState,
+        observer: &mut Observer<'_>,
+    ) -> Result<(), InstallError> {
+        record
+            .journal
+            .transition(state)
+            .map_err(|_| InstallError::Invalid("state transition"))?;
+        write_record(&self.directory(record.journal.id), record)?;
+        emit(observer, InstallEvent::State(state))
+    }
+
+    fn check_space(&self, required: u64) -> Result<(), InstallError> {
+        let available = fs2::available_space(&self.root)?;
+        #[cfg(test)]
+        let available = self.available_override.unwrap_or(available);
+        if available < required {
+            return Err(InstallError::Space {
+                required,
+                available,
+            });
+        }
+        Ok(())
+    }
+
+    fn load(&self, id: TransactionId) -> Result<Record, InstallError> {
+        // Revalidate the root and intermediate directory on every recovery load.
+        if root(&self.root)? != self.root {
+            return Err(InstallError::Invalid("installation root changed"));
+        }
+        node(&self.workspace, true)?;
+        let directory = self.directory(id);
+        node(&directory, true)?;
+        let record: Record =
+            serde_json::from_slice(&read_bounded(&directory.join("journal.json"), MAX_JOURNAL)?)?;
+        let journal = &record.journal;
+        if record.root != self.root
+            || journal.installation != self.installation
+            || journal.id != id
+            || journal.schema_version != 1
+        {
+            return Err(InstallError::Invalid("journal identity or schema"));
+        }
+        if journal.entries.is_empty() || journal.entries.len() > MAX_ENTRIES {
+            return Err(InstallError::Limit);
+        }
+        let mut keys = BTreeSet::new();
+        for (i, entry) in journal.entries.iter().enumerate() {
+            if !keys.insert(portable(&entry.destination)?)
+                || entry.staged_path != relative(format!("staged/{i}.bin"))
+                || entry.backup_path
+                    != entry
+                        .original_digest
+                        .map(|_| relative(format!("backups/{i}.bin")))
+            {
+                return Err(InstallError::Invalid("journal entry mapping"));
+            }
+        }
+        if record.created_directories.len() > MAX_ENTRIES {
+            return Err(InstallError::Limit);
+        }
+        let mut parents = BTreeSet::new();
+        for parent in &record.created_directories {
+            let key = portable(parent)?;
+            if !parents.insert(key.clone())
+                || keys.contains(&key)
+                || !journal.entries.iter().any(|entry| {
+                    entry.original_digest.is_none()
+                        && entry.destination.as_path().starts_with(parent.as_path())
+                })
+                || journal.entries.iter().any(|entry| {
+                    entry.original_digest.is_some()
+                        && entry.destination.as_path().starts_with(parent.as_path())
+                })
+            {
+                return Err(InstallError::Invalid("journal directory mapping"));
+            }
+        }
+        Ok(record)
+    }
+}
+
+fn relative(value: String) -> crate::InstallPath {
+    crate::InstallPath::new(value).expect("generated relative path")
+}
+
+fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, InstallError> {
+    if node(path, false)?.len() > limit {
+        return Err(InstallError::Limit);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(InstallError::Limit);
+    }
+    Ok(bytes)
+}
+
+fn write_record(directory: &Path, record: &Record) -> Result<(), InstallError> {
+    node(directory, true)?;
+    let path = directory.join("journal.json");
+    if path.try_exists()? {
+        node(&path, false)?;
+    }
+    let bytes = serde_json::to_vec(record)?;
+    if bytes.len() as u64 > MAX_JOURNAL {
+        return Err(InstallError::Limit);
+    }
+    let mut temporary = NamedTempFile::new_in(directory)?;
+    temporary.write_all(&bytes)?;
+    temporary.as_file().sync_all()?;
+    publish(temporary, &path, true)
+}
+
+#[cfg(test)]
+#[path = "filesystem_tests.rs"]
+mod tests;

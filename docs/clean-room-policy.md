@@ -1,6 +1,6 @@
 # Independent implementation policy
 
-Moogle Workshop is a new implementation and must remain build-time and runtime independent from OpenKh.
+Moogle Workshop is a new implementation and must remain build-time and runtime independent from third-party mod managers.
 
 ## Allowed sources
 
@@ -12,9 +12,9 @@ Moogle Workshop is a new implementation and must remain build-time and runtime i
 
 ## Prohibited inputs
 
-- Copied or mechanically translated OpenKh source code.
-- References to OpenKh assemblies, NuGet packages, executables, configuration, or extracted data directories.
+- Copied or mechanically translated third-party manager source code.
+- References to third-party manager assemblies, packages, executables, configuration, or extracted data directories.
 - Committed copyrighted game files, keys, credentials, or private user data.
-- Tests whose only oracle is calling OpenKh at runtime.
+- Tests whose only oracle is calling another manager at runtime.
 
 Public behavior compatibility is acceptable; implementation dependency is not. Format discoveries must be expressed as field specifications and validated by fixtures owned by this project before production code relies on them.

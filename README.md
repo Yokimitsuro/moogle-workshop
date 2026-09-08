@@ -5,11 +5,12 @@ Moogle Workshop is an independent, cross-platform Mod Manager for supported King
 Moogle Workshop is an unofficial community project and is not affiliated with
 or endorsed by Square Enix or Disney.
 
-The current milestone provides the desktop shell, local library/profile flows,
-safe package inspection, dependency/conflict resolution, patch-plan preview,
-and manual intake of external Git or direct-file mod sources.
-It still cannot modify a game installation; transactional application and the
-first game adapters remain the next implementation stage.
+The current development milestone provides the desktop shell, local
+library/profile flows, safe package inspection, dependency/conflict resolution,
+patch-plan preview, manual intake of external Git or direct-file mod sources,
+and experimental transactional PC adapters. Supported adapter operations stage,
+verify, back up, apply, recover, and roll back without extracting the complete
+game. Compatibility remains explicitly scoped per operation and build.
 
 ![Prominent in-app update notice](docs/screenshots/update-banner.png)
 
@@ -18,7 +19,7 @@ first game adapters remain the next implementation stage.
 - Local-first desktop application for Windows, Linux, and Steam Deck.
 - Multigame support through isolated adapters.
 - Declarative mod packages, dependency resolution, conflict reporting, transactional installation, validation, backup, and rollback.
-- No runtime or build dependency on OpenKh.
+- No runtime or build dependency on third-party mod managers.
 - No integrated mod catalog, server, accounts, uploads, or reviews in the
   initial product. External sources are entered manually and never required for
   local mods.

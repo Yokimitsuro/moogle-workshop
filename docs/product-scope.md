@@ -2,7 +2,7 @@
 
 ## Goal
 
-Replace the user-facing capabilities of the OpenKH Mod Manager with a new, independent product that supports multiple Kingdom Hearts games without requiring a full game extraction.
+Provide an independent mod manager for multiple Kingdom Hearts games without requiring a full game extraction.
 
 The first product is the Mod Manager. Editors, converters, extractors, research utilities, and other creator tools are later, optional products.
 
@@ -20,16 +20,18 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 - Rebuild only affected containers through streaming access.
 - Validate staged output before installation.
 - Install transactionally with backups, a durable journal, and rollback.
+- Optionally prepare KH1 Lua profiles through explicitly trusted standalone
+  [LuaBackend Hook](lua-backend-integration.md), without a third-party manager dependency.
+  This is experimental and not yet validated in retail gameplay.
 - Operate on Windows, Linux, and Steam Deck, including supported Proton installations.
 
 ## Deferred capabilities
 
 - Any integrated catalog, plus a Moogle Workshop-hosted server, accounts,
   uploads, reviews, and social functionality.
-- Arbitrary executable plugins. Lua game-script compatibility is now requested;
-  inventory exists, while the independent execution runtime remains pending
-  behind per-script consent and a validated game/build adapter (see
-  [Lua runtime](lua-runtime.md)).
+- Arbitrary executable plugins. Lua inventory and an optional approved external
+  runtime are implemented; the independent restricted execution worker still
+  requires a validated game/build contract (see [Lua runtime](lua-runtime.md)).
 - Visual asset editors, converters, or a general-purpose game data explorer.
 - Full-game extraction, which will exist only as an optional creator workflow.
 

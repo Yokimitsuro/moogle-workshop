@@ -7,6 +7,8 @@ use moogle_store_epic::{DiscoveryLimits as EpicLimits, discover_epic_auto};
 use moogle_store_steam::{DiscoveryLimits as SteamLimits, discover_steam_auto};
 use std::path::{Path, PathBuf};
 
+mod kh1;
+
 #[derive(Debug, Parser)]
 #[command(
     name = "moogle-workshop",
@@ -20,6 +22,56 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Inspect KH1 HED directories; never extracts or changes installed files.
+    InspectKh1 {
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+        /// Optional base asset path, e.g. al01.ard, whose remastered entries to list.
+        #[arg(long)]
+        asset: Option<String>,
+    },
+    /// Inspect KH2 HED directories; never extracts or changes installed files.
+    InspectKh2 {
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+        /// Optional base asset path whose remastered entries should be listed.
+        #[arg(long)]
+        asset: Option<String>,
+    },
+    /// Build/validate a KH1 .khmod in temporary staging, then discard it. No installation.
+    CheckKh1Mod {
+        package: PathBuf,
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        language: String,
+        /// Exact variant ID from the package manifest.
+        #[arg(long)]
+        variant: String,
+        /// Existing directory outside the game for temporary files.
+        #[arg(long)]
+        staging_parent: PathBuf,
+    },
+    /// Build/validate a KH2 .khmod in temporary staging, then discard it. No installation.
+    CheckKh2Mod {
+        package: PathBuf,
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        language: String,
+        /// Exact variant ID from the package manifest.
+        #[arg(long)]
+        variant: String,
+        /// Existing directory outside the game for temporary files.
+        #[arg(long)]
+        staging_parent: PathBuf,
+    },
     /// Prints the current private-development milestone.
     Status,
     /// Inspects manifest metadata without extracting or hashing package content.
@@ -67,12 +119,45 @@ fn main() {
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
+        Command::InspectKh1 {
+            root,
+            language,
+            asset,
+        } => kh1::inspect(&root, &language, asset.as_deref())?,
+        Command::InspectKh2 {
+            root,
+            language,
+            asset,
+        } => kh1::inspect_kh2(&root, &language, asset.as_deref())?,
+        Command::CheckKh1Mod {
+            package,
+            root,
+            language,
+            variant,
+            staging_parent,
+        } => {
+            kh1::check_mod(&package, &root, &language, &variant, &staging_parent)?;
+        }
+        Command::CheckKh2Mod {
+            package,
+            root,
+            language,
+            variant,
+            staging_parent,
+        } => {
+            kh1::check_kh2_mod(&package, &root, &language, &variant, &staging_parent)?;
+        }
         Command::Status => {
             println!("Moogle Workshop: installation validation milestone");
             println!("Store discovery: Steam and Epic");
             println!("Installation validation: read-only PC collection markers");
-            println!("Game adapters: not implemented");
-            println!("Installation writes: disabled");
+            println!("KH1 adapter: experimental remastered-asset staging and transactional core");
+            println!(
+                "KH2 adapter: experimental direct remastered-asset staging and transactional core"
+            );
+            println!(
+                "CLI commands: inspection and dry-run validation only; installation writes disabled"
+            );
         }
         Command::Inspect { package } => {
             let package = ModPackage::open(package, &PackageLimits::default())?;

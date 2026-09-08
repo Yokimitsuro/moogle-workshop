@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 moogle-mod-package = { path = "../mod-package" }
+base64 = "0.22"
 git2.workspace = true
 serde.workspace = true
 serde_yaml_ng.workspace = true
@@ -20,3 +21,6 @@ zip.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+moogle-domain = { path = "../domain" }

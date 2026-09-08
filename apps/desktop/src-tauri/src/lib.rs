@@ -24,9 +24,13 @@ use tauri::Manager;
 
 mod default_profile;
 mod import_jobs;
+mod lua_backend_download;
 mod mod_presentation;
 mod plan_preview;
-pub use import_jobs::run_worker_if_requested;
+mod profile_install;
+pub fn run_worker_if_requested() -> bool {
+    moogle_lua_runtime::worker::run_if_requested() || import_jobs::run_worker_if_requested()
+}
 type LibraryWrite = Mutex<()>;
 
 #[derive(Debug, Clone, Serialize)]
@@ -211,10 +215,15 @@ fn validate_manual_installation(
 
 #[tauri::command]
 fn launch_game(
+    app: tauri::AppHandle,
     product_id: String,
     game_id: String,
     root: String,
 ) -> Result<LaunchResponse, String> {
+    if app.state::<profile_install::Jobs>().busy() {
+        return Err("Wait for installation or restoration to finish before launching.".into());
+    }
+    profile_install::ensure_launchable(Path::new(&root))?;
     let executable = validate_game_executable(&product_id, &game_id, Path::new(&root))?;
     start_game_process(&executable)?;
     Ok(LaunchResponse {
@@ -645,6 +654,16 @@ fn preview_profile_plan(
                     Some(content.size),
                 ),
                 PatchAction::Remove => ("remove", None, None),
+                PatchAction::ListPatch { patches, .. } => (
+                    "list_patch",
+                    None,
+                    patches
+                        .iter()
+                        .try_fold(0_u64, |total, patch| total.checked_add(patch.size)),
+                ),
+                PatchAction::Transform(recipe) => {
+                    ("transform", None, recipe.required_staging_bytes().ok())
+                }
             };
             PatchOperationPreview {
                 order: index + 1,
@@ -967,13 +986,21 @@ fn display_path(path: &Path) -> String {
     }
 }
 
-/// Starts the read-only desktop shell.
+/// Starts the desktop manager.
 pub fn run() {
     tauri::Builder::default()
         .manage(import_jobs::Pending::default())
         .manage(import_jobs::Jobs::default())
         .manage(LibraryWrite::default())
         .manage(plan_preview::PreviewCache::default())
+        .manage(profile_install::Jobs::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<profile_install::Jobs>().busy()
+            {
+                api.prevent_close();
+            }
+        })
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -982,6 +1009,11 @@ pub fn run() {
             discover_installations,
             validate_manual_installation,
             launch_game,
+            profile_install::profile_install_status,
+            profile_install::profile_install_progress,
+            profile_install::cancel_profile_install,
+            profile_install::run_profile_install,
+            profile_install::play::run_profile_launch,
             inspect_mod_package,
             load_mod_library,
             mod_presentation::get_mod_presentation,

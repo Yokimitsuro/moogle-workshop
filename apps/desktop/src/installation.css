@@ -1,0 +1,18 @@
+
+.installation-dialog { width: min(680px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+.installation-root { display: block; padding: 12px; background: #090e19; border-radius: 10px; overflow-wrap: anywhere; font-size: 12px; }
+.installation-status { margin: 16px 0; padding: 14px; border: 1px solid #3c4861; border-radius: 10px; font-size: 14px; }
+.installation-dialog p { font-size: 14px; line-height: 1.5; }
+.installation-consent { display: flex; gap: 12px; align-items: start; margin: 20px 0; font-size: 14px; line-height: 1.5; }
+.installation-consent input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #809cff; }
+.installation-error { color: #ffaaaa; overflow-wrap: anywhere; }
+.installation-result { color: #64dfb8; }
+.installation-files { max-height: 170px; overflow-y: auto; overflow-wrap: anywhere; font-size: 12px; }
+.installation-progress progress { width: 100%; height: 16px; accent-color: #75d4bc; }
+.installation-progress small { display: block; font-size: 12px; color: #a8b7d6; }
+.installation-dialog .profile-launch-actions { flex-wrap: wrap; }
+.lua-runtime-consent { border: 1px solid #827345; border-radius: 12px; padding: 16px; margin: 18px 0; }
+.lua-runtime-consent h3 { margin-top: 0; }
+.lua-script-list { max-height: 150px; overflow-y: auto; overflow-wrap: anywhere; font-size: 0.85rem; padding-left: 22px; }
+.lua-consent-checkbox { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.lua-consent-checkbox input { flex: 0 0 auto; margin-top: 4px; }

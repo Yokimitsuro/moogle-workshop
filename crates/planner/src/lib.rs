@@ -101,13 +101,13 @@ impl PatchPlanner {
 
         for mod_intent in mods {
             for operation in mod_intent.operations {
-                if let PatchAction::Replace(content) | PatchAction::Add(content) = &operation.action
-                    && content.package != mod_intent.mod_id
-                {
-                    return Err(PlannerError::ContentOwnerMismatch {
-                        mod_id: mod_intent.mod_id,
-                        content_owner: content.package.clone(),
-                    });
+                for content in operation.action.content_refs() {
+                    if content.package != mod_intent.mod_id {
+                        return Err(PlannerError::ContentOwnerMismatch {
+                            mod_id: mod_intent.mod_id,
+                            content_owner: content.package.clone(),
+                        });
+                    }
                 }
 
                 let target_sources = target_mods.entry(operation.target.clone()).or_default();

@@ -8,7 +8,10 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
+moogle-adapter-api = { path = "../../crates/adapter-api" }
+moogle-adapter-kh1-pc = { path = "../../crates/adapter-kh1-pc" }
 moogle-domain = { path = "../../crates/domain" }
+moogle-formats-pc-package = { path = "../../crates/formats-pc-package" }
 moogle-installation-pc = { path = "../../crates/installation-pc" }
 moogle-mod-package = { path = "../../crates/mod-package" }
 moogle-product-catalog = { path = "../../crates/product-catalog" }

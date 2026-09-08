@@ -69,7 +69,7 @@ external source
   -> staging / validation / backup / commit / rollback
 ```
 
-Repository manifests such as OpenKH `mod.yml` need an independently implemented
+Legacy repository manifests such as `mod.yml` need an independently implemented
 translator.
 Unsupported asset methods are reported and rejected rather than silently
 ignored. PC patch files need a ZIP structure specification, synthetic fixtures,
@@ -77,17 +77,12 @@ and collection-specific adapters before installation is enabled.
 
 ## Public behavior references
 
-- OpenKH Mods Manager user documentation describes GitHub `owner/repository`
-  installation and archive installation:
-  <https://openkh.dev/tool/GUI.ModsManager/>
-- OpenKH creator documentation describes public `mod.yml` fields and asset
-  methods:
-  <https://openkh.dev/tool/GUI.ModsManager/creatingMods.html>
+- Public community documentation describes repository installation, `mod.yml`
+  fields, and declarative asset methods. Moogle Workshop consumes only that
+  published data contract and does not depend on another manager's code.
 - KHPCPatchManager documents the five `*pcpatch` extensions and its patch
   workflow:
   <https://github.com/AntonioDePau/KHPCPatchManager>
 - Epic documents Unreal `.pak` packaging under a project's `Content/Paks`
   directory:
   <https://dev.epicgames.com/documentation/unreal-engine/packaging-your-project>
-- KH3Randomizer documents the KH3 community `Content/Paks/~mods` placement:
-  <https://github.com/WaterKH/KH3RandomizerWebsite>

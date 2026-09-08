@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { t } from "./i18n";
+import type { InstallProgress } from "./ProfileInstallation";
+import type { ProfileSummary } from "./types";
+import "./installation.css";
+
+type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; version: string; scripts: string[]; replacementFiles: string[] };
+
+/** One Play request, including under React Strict Mode. Native code owns preparation and launch. */
+export function ProfilePlay({ root, productId, gameId, gameName, profile, onClose }: {
+  root: string; productId: string; gameId: string; gameName: string;
+  profile: ProfileSummary | null; onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const execution = useRef<Promise<PlayResult> | null>(null);
+  const operationId = useRef(crypto.randomUUID());
+  const running = useRef(true);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<InstallProgress | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [luaConsent, setLuaConsent] = useState<Extract<PlayResult, { status: "luaConsent" }> | null>(null);
+  const [acceptedKey, setAcceptedKey] = useState<string | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  useEffect(() => {
+    const origin = document.activeElement;
+    const element = dialog.current;
+    element?.showModal();
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    execution.current ??= invoke<PlayResult>("run_profile_launch", {
+      root, productId, gameId, profileId: profile?.id ?? null, operationId: operationId.current,
+      luaConsentKey: acceptedKey,
+    });
+    void execution.current.then((result) => {
+      if (!alive) return;
+      if (result.status === "luaConsent") { setLuaConsent(result); setAcknowledged(false); }
+      else onClose();
+    }, (reason) => {
+      if (alive) setError(String(reason));
+    }).finally(() => {
+      running.current = false;
+      if (alive) { setBusy(false); setProgress(null); }
+    });
+    async function poll() {
+      try {
+        const value = await invoke<InstallProgress | null>("profile_install_progress");
+        if (alive && value?.operationId === operationId.current) setProgress(value);
+      } catch { /* The operation result, not the progress poll, determines success. */ }
+      if (alive && running.current) timer = setTimeout(() => void poll(), 250);
+    }
+    void poll();
+    return () => {
+      alive = false; clearTimeout(timer); element?.close();
+      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
+    };
+    // Only explicit consent can start a second request. Hover/focus/rerenders cannot.
+  }, [acceptedKey]);
+  function approveLua() {
+    if (running.current || !luaConsent || !acknowledged) return;
+    running.current = true;
+    execution.current = null;
+    operationId.current = crypto.randomUUID();
+    setBusy(true); setError(null); setProgress(null); setCancelling(false);
+    setAcceptedKey(luaConsent.key); setLuaConsent(null);
+  }
+  async function cancel() {
+    if (cancelling || progress?.cancellable === false) return;
+    setCancelling(true);
+    try { await invoke("cancel_profile_install", { operationId: operationId.current }); }
+    catch (reason) { setError(String(reason)); setCancelling(false); }
+  }
+  return <dialog ref={dialog} className="profile-launch-dialog installation-dialog" data-controller-dialog
+    aria-labelledby="prepare-play-title"
+    onCancel={(event) => { event.preventDefault(); if (!running.current) onClose(); }}>
+    <h2 id="prepare-play-title">{t("Preparando el juego")}</h2>
+    <p>{gameName}</p>
+    <p>{t("Perfil")}: <strong>{profile?.name ?? t("Sin perfil")}</strong></p>
+    <p>{t("Los cambios de mods se aplican antes de jugar. Si el perfil no ha cambiado, no se reconstruye.")}</p>
+    {luaConsent && !busy && <LuaConsentReview luaConsent={luaConsent} acknowledged={acknowledged} setAcknowledged={setAcknowledged} />}
+    {busy && <div className="installation-progress" role="status">
+      <p>{cancelling ? t("Cancelando; espera a que termine la restauración…") : t("Procesando archivos…")}</p>
+      <progress aria-label={t("Progreso del archivo actual")} max={progress?.total || 1}
+        value={progress?.total ? progress.completed : undefined} />
+      {progress && progress.total > 0 && <small>{Math.floor(progress.completed / progress.total * 100)}%</small>}
+      <p>{t("No cierres la aplicación ni inicies el juego hasta terminar.")}</p>
+    </div>}
+    {error && <p className="installation-error" role="alert">{error}</p>}
+    <div className="profile-launch-actions">
+      {luaConsent && !busy && <button type="button" className="primary-button" disabled={!acknowledged}
+        onClick={approveLua}>{luaConsent.replacementFiles.length > 0 ? t("Guardar copia y jugar") : t("Autorizar y jugar")}</button>}
+      {busy && <button type="button" className="secondary-button" autoFocus
+        disabled={cancelling || !progress?.cancellable} onClick={() => void cancel()}>{t("Cancelar")}</button>}
+      <button type="button" className="secondary-button" data-close-installation disabled={busy}
+        onClick={onClose}>{t("Cerrar")}</button>
+    </div>
+  </dialog>;
+}
+
+export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: {
+  luaConsent: Extract<PlayResult, { status: "luaConsent" }>;
+  acknowledged: boolean; setAcknowledged: (value: boolean) => void;
+}) {
+  return <section className="lua-runtime-consent">
+      <h3>{t("Este perfil necesita LuaBackend Hook")}</h3>
+      <p>{t("Se descargará LuaBackend Hook {version} de su repositorio oficial y se verificará su hash.", { version: luaConsent.version })}</p>
+      <p>{t("Los scripts y el motor externo se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios como Discord. Usa solo mods de confianza y conserva una copia de tus partidas.")}</p>
+      <details><summary>{t("Scripts que se ejecutarán ({count})", { count: luaConsent.scripts.length })}</summary>
+        <ul className="lua-script-list">{luaConsent.scripts.map((script) => <li key={script}>{script}</li>)}</ul>
+      </details>
+      <p>{t("Solo se cargarán los scripts de este perfil. Al desactivar los mods y jugar se restaurará la configuración anterior, incluidos sus scripts si los tenía.")}</p>
+      {luaConsent.replacementFiles.length > 0 && <div role="note">
+        <h4>{t("Cargador existente detectado")}</h4>
+        <p>{t("Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.")}</p>
+        <ul>{luaConsent.replacementFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
+      </div>}
+      <label className="lua-consent-checkbox"><input type="checkbox" checked={acknowledged}
+        onChange={(event) => setAcknowledged(event.target.checked)} />
+        <span>{luaConsent.replacementFiles.length > 0
+          ? t("Confío en estos scripts y autorizo sustituir los archivos indicados conservando una copia recuperable.")
+          : t("Confío en estos scripts y autorizo instalar el motor externo para este perfil.")}</span>
+      </label>
+  </section>;
+}

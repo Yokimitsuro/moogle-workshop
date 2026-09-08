@@ -44,3 +44,11 @@ docs/
 ```
 
 The desktop UI calls a narrow Rust application API. It does not receive arbitrary filesystem permissions and never implements patching behavior in TypeScript.
+
+The experimental [filesystem transaction engine](filesystem-transactions.md)
+now implements owned snapshots, verified backups, commit, cancellation and
+restart recovery. The experimental [KH1 PC adapter](kh1-pc-adapter.md) now builds
+affected HED/PKG pairs and connects its validated output to that engine. Both
+are tested against temporary installations. The desktop now exposes explicit
+experimental KH1 reconciliation before Play and recovery in Settings; see
+[desktop installation](desktop-installation.md).

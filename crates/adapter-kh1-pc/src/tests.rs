@@ -1,0 +1,2422 @@
+use super::*;
+use moogle_adapter_api::AdapterError;
+use moogle_domain::{
+    ArchiveEntryAction, ArchiveEntryRecipe, ArchiveEntrySelector, ArchiveFormat, ArchiveRecipe,
+    ListPatchKind, MessageLanguage, MessagePatchKind, ModId, PatchOperation, VirtualPath,
+};
+use moogle_formats_bar::{Selector as BarSelector, read_directory, read_entry_bounded};
+use moogle_formats_pc_package::path_hash;
+use moogle_transaction::TransactionState;
+use std::fs;
+use std::io::{Cursor, Read, Seek, SeekFrom};
+
+fn put(bytes: &mut [u8], at: usize, value: u32) {
+    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+fn fixture_pair(base: &str) -> (Vec<u8>, Vec<u8>) {
+    let mut pkg = vec![0; 112];
+    put(&mut pkg, 0, 4);
+    put(&mut pkg, 4, 1);
+    put(&mut pkg, 8, u32::MAX);
+    put(&mut pkg, 12, 0x91827364);
+    pkg[16..25].copy_from_slice(b"voice.bin");
+    put(&mut pkg, 48, 68);
+    put(&mut pkg, 52, 23);
+    put(&mut pkg, 56, 20);
+    put(&mut pkg, 60, u32::MAX);
+    pkg[64..80].fill(0xa1);
+    pkg[80..112].fill(0xb2);
+    let mut hed = vec![0; 32];
+    hed[..16].copy_from_slice(&path_hash(base));
+    put(&mut hed, 24, 112);
+    put(&mut hed, 28, 4);
+    (hed, pkg)
+}
+
+fn bar_fixture() -> Vec<u8> {
+    let mut bytes = vec![0; 260];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 2);
+    bytes[16..18].copy_from_slice(&1_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"ONE0");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, 4);
+    bytes[32..34].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[36..40].copy_from_slice(b"TWO0");
+    put(&mut bytes, 40, 256);
+    put(&mut bytes, 44, 4);
+    bytes[128..132].copy_from_slice(b"old1");
+    bytes[256..260].copy_from_slice(b"old2");
+    bytes
+}
+
+fn treasure_table_fixture() -> Vec<u8> {
+    vec![
+        3, 0, 2, 0, 2, 0, 91, 1, 0, 4, 9, 3, 52, 18, 7, 0, 7, 0, 8, 0, 1, 8, 2, 1, 33, 0, 9, 0,
+    ]
+}
+
+fn object_table_fixture() -> Vec<u8> {
+    let mut table = vec![0; 112];
+    table[..4].copy_from_slice(&3_u32.to_le_bytes());
+    table[4..8].copy_from_slice(&1_u32.to_le_bytes());
+    table[8..12].copy_from_slice(&1_u32.to_le_bytes());
+    table[12] = 4;
+    table[16..21].copy_from_slice(b"MODEL");
+    table
+}
+
+fn treasure_bar_fixture() -> Vec<u8> {
+    let table = treasure_table_fixture();
+    let mut bytes = vec![0; 128 + table.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"trsr");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, table.len() as u32);
+    bytes[128..].copy_from_slice(&table);
+    bytes
+}
+
+fn local_set_table_fixture() -> Vec<u8> {
+    vec![1, 0, 0, 0, 2, 0, 0, 0, 0x33, 0, 9, 0, 0x40, 0, 0x10, 0]
+}
+
+fn local_set_bar_fixture() -> Vec<u8> {
+    let table = local_set_table_fixture();
+    let mut bytes = vec![0; 128 + table.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 5);
+    let record = 16 + 4 * 16;
+    bytes[record..record + 2].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[record + 4..record + 8].copy_from_slice(b"locs");
+    put(&mut bytes, record + 8, 128);
+    put(&mut bytes, record + 12, table.len() as u32);
+    bytes[128..].copy_from_slice(&table);
+    bytes
+}
+
+fn item_table_fixture() -> Vec<u8> {
+    let mut table = Vec::new();
+    table.extend_from_slice(&6_u32.to_le_bytes());
+    table.extend_from_slice(&1_u32.to_le_bytes());
+    let mut item = [0_u8; 24];
+    item[..2].copy_from_slice(&1_u16.to_le_bytes());
+    item[2] = 2;
+    item[8..10].copy_from_slice(&10_u16.to_le_bytes());
+    table.extend_from_slice(&item);
+    table.extend_from_slice(&0_u32.to_le_bytes());
+    table.extend_from_slice(&1_u32.to_le_bytes());
+    let mut stat = [0_u8; 16];
+    stat[..2].copy_from_slice(&7_u16.to_le_bytes());
+    stat[4] = 2;
+    table.extend_from_slice(&stat);
+    table
+}
+
+fn item_bar_fixture() -> Vec<u8> {
+    let table = item_table_fixture();
+    let mut bytes = vec![0; 128 + table.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"item");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, table.len() as u32);
+    bytes[128..].copy_from_slice(&table);
+    bytes
+}
+
+fn libretto_table_fixture() -> Vec<u8> {
+    let mut table = Vec::new();
+    table.extend_from_slice(&3_u32.to_le_bytes());
+    table.extend_from_slice(&1_u32.to_le_bytes());
+    table.extend_from_slice(&10_u16.to_le_bytes());
+    table.extend_from_slice(&2_u16.to_le_bytes());
+    table.extend_from_slice(&16_u32.to_le_bytes());
+    table.extend_from_slice(&0_u32.to_le_bytes());
+    table
+}
+
+fn libretto_bar_fixture() -> Vec<u8> {
+    let table = libretto_table_fixture();
+    let mut bytes = vec![0; 128 + table.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"hb\0\0");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, table.len() as u32);
+    bytes[128..].copy_from_slice(&table);
+    bytes
+}
+
+fn message_list_fixture() -> Vec<u8> {
+    vec![1, 0, 0, 0, 1, 0, 0, 0, 0x10, 0, 0, 0, 16, 0, 0, 0, 0x2e, 0]
+}
+
+fn message_bar_fixture() -> Vec<u8> {
+    let messages = message_list_fixture();
+    let mut bytes = vec![0; 128 + messages.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"sys\0");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, messages.len() as u32);
+    bytes[128..].copy_from_slice(&messages);
+    bytes
+}
+
+fn spawnpoint_bar_fixture() -> Vec<u8> {
+    let original_spawn = [2, 0, 0, 0, 0, 0, 0, 0];
+    let mut bytes = vec![0; 128 + original_spawn.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&12_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"b_40");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, original_spawn.len() as u32);
+    bytes[128..].copy_from_slice(&original_spawn);
+    bytes
+}
+
+fn area_script_bar_fixture() -> Vec<u8> {
+    let original_script = [
+        1, 0, 8, 0, 0xaa, 0xbb, 0xcc, 0xdd, 2, 0, 4, 0, 0xff, 0xff, 0, 0,
+    ];
+    let mut bytes = vec![0; 128 + original_script.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&13_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"evt\0");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, original_script.len() as u32);
+    bytes[128..].copy_from_slice(&original_script);
+    bytes
+}
+
+fn plaintext_bar_pair(base: &str) -> (Vec<u8>, Vec<u8>) {
+    plaintext_pair_with_bar(base, &bar_fixture())
+}
+
+fn plaintext_pair_with_bar(base: &str, bar: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let padded_base = (bar.len() + 15) & !15;
+    let total = 64 + padded_base + 32;
+    let mut pkg = vec![0; total];
+    put(&mut pkg, 0, bar.len() as u32);
+    put(&mut pkg, 4, 1);
+    put(&mut pkg, 8, u32::MAX - 1);
+    put(&mut pkg, 12, 0x91827364);
+    pkg[16..25].copy_from_slice(b"voice.bin");
+    put(&mut pkg, 48, (64 + bar.len()) as u32);
+    put(&mut pkg, 52, 23);
+    put(&mut pkg, 56, 20);
+    put(&mut pkg, 60, u32::MAX);
+    pkg[64..64 + bar.len()].copy_from_slice(bar);
+    pkg[64 + padded_base..].fill(0xb2);
+    let mut hed = vec![0; 32];
+    hed[..16].copy_from_slice(&path_hash(base));
+    put(&mut hed, 24, total as u32);
+    put(&mut hed, 28, bar.len() as u32);
+    (hed, pkg)
+}
+fn fake_pe() -> Vec<u8> {
+    let mut pe = vec![0; 0x188];
+    pe[..2].copy_from_slice(b"MZ");
+    put(&mut pe, 0x3c, 0x80);
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+    pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+    pe[0x94..0x96].copy_from_slice(&0xf0u16.to_le_bytes());
+    pe[0x96..0x98].copy_from_slice(&0x22u16.to_le_bytes());
+    pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+    pe
+}
+struct Fixture {
+    temp: TempDir,
+    game: PathBuf,
+    stage: PathBuf,
+    id: InstallationId,
+}
+impl Fixture {
+    fn new() -> Self {
+        let temp = TempDir::new().unwrap();
+        let game = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(game.join("Image/dt")).unwrap();
+        fs::create_dir(&stage).unwrap();
+        for name in [
+            "KINGDOM HEARTS FINAL MIX.exe",
+            "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe",
+        ] {
+            fs::write(game.join(name), fake_pe()).unwrap();
+        }
+        for (i, name) in KH1_PACKAGES.iter().enumerate() {
+            let (h, p) = fixture_pair(&format!("room{i}.ard"));
+            fs::write(game.join(format!("Image/dt/{name}.hed")), h).unwrap();
+            fs::write(game.join(format!("Image/dt/{name}.pkg")), p).unwrap();
+        }
+        Self {
+            temp,
+            game,
+            stage,
+            id: InstallationId::new(),
+        }
+    }
+    fn adapter(&self) -> Kh1PcAdapter {
+        Kh1PcAdapter::open(&self.game, "dt", self.id, &mut |_| true).unwrap()
+    }
+    fn plan(&self, extra: Option<&str>) -> PatchPlan {
+        let mut operations = vec![operation(
+            "remastered/room0.ard/voice.bin",
+            b"replacement voice",
+        )];
+        if let Some(path) = extra {
+            operations.push(operation(path, b"replacement voice"));
+        }
+        PatchPlan::new(self.id, operations).unwrap()
+    }
+    fn assert_original(&self) {
+        for (i, name) in KH1_PACKAGES.iter().enumerate() {
+            let (h, p) = fixture_pair(&format!("room{i}.ard"));
+            assert_eq!(
+                fs::read(self.game.join(format!("Image/dt/{name}.hed"))).unwrap(),
+                h
+            );
+            assert_eq!(
+                fs::read(self.game.join(format!("Image/dt/{name}.pkg"))).unwrap(),
+                p
+            );
+        }
+    }
+}
+fn operation(path: &str, bytes: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.voice").unwrap(),
+        path: VirtualPath::new("content/voice").unwrap(),
+        size: bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(bytes).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Replace(content),
+    }
+}
+
+fn archive_operation(path: &str, selector: ArchiveEntrySelector, bytes: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.archive").unwrap(),
+        path: VirtualPath::new("content/archive-entry").unwrap(),
+        size: bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(bytes).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector,
+                action: ArchiveEntryAction::Replace(content),
+            }],
+        }),
+    }
+}
+
+fn treasure_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
+    treasure_patch_operation_from(path, "test.treasure-patch", "content/treasures.yml", yaml)
+}
+
+fn treasure_patch_operation_from(
+    path: &str,
+    package: &str,
+    source: &str,
+    yaml: &[u8],
+) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new(package).unwrap(),
+        path: VirtualPath::new(source).unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 2,
+                    name: *b"trsr",
+                },
+                action: ArchiveEntryAction::ListPatch {
+                    kind: ListPatchKind::Kh2Treasure,
+                    patches: vec![content],
+                },
+            }],
+        }),
+    }
+}
+
+fn object_patch_operation_from(package: &str, source: &str, yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new(package).unwrap(),
+        path: VirtualPath::new(source).unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new("00objentry.bin").unwrap()),
+        action: PatchAction::ListPatch {
+            kind: ListPatchKind::Kh2ObjectEntry,
+            patches: vec![content],
+        },
+    }
+}
+
+fn local_set_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.local-set-patch").unwrap(),
+        path: VirtualPath::new("content/localset.yml").unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Position(4),
+                action: ArchiveEntryAction::ListPatch {
+                    kind: ListPatchKind::Kh2LocalSet,
+                    patches: vec![content],
+                },
+            }],
+        }),
+    }
+}
+
+fn item_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.item-patch").unwrap(),
+        path: VirtualPath::new("content/items.yml").unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 2,
+                    name: *b"item",
+                },
+                action: ArchiveEntryAction::ListPatch {
+                    kind: ListPatchKind::Kh2Item,
+                    patches: vec![content],
+                },
+            }],
+        }),
+    }
+}
+
+fn libretto_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.libretto-patch").unwrap(),
+        path: VirtualPath::new("content/libretto.yml").unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 2,
+                    name: [b'h', b'b', 0, 0],
+                },
+                action: ArchiveEntryAction::ListPatch {
+                    kind: ListPatchKind::Kh2Libretto,
+                    patches: vec![content],
+                },
+            }],
+        }),
+    }
+}
+
+fn message_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
+    message_patch_operation_with_language(path, yaml, MessageLanguage::English)
+}
+
+fn message_patch_operation_with_language(
+    path: &str,
+    yaml: &[u8],
+    language: MessageLanguage,
+) -> PatchOperation {
+    let mut operation =
+        message_patch_operation_from(path, "test.message-patch", "content/messages.yml", yaml);
+    let PatchAction::Transform(recipe) = &mut operation.action else {
+        unreachable!("message patch helper always creates an archive recipe");
+    };
+    let ArchiveEntryAction::MessagePatch { kind, .. } = &mut recipe.entries[0].action else {
+        unreachable!("message patch helper always creates a message action");
+    };
+    *kind = MessagePatchKind::Kh2System { language };
+    operation
+}
+
+fn message_patch_operation_from(
+    path: &str,
+    package: &str,
+    source: &str,
+    yaml: &[u8],
+) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new(package).unwrap(),
+        path: VirtualPath::new(source).unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 2,
+                    name: *b"sys\0",
+                },
+                action: ArchiveEntryAction::MessagePatch {
+                    kind: MessagePatchKind::Kh2System {
+                        language: MessageLanguage::English,
+                    },
+                    patches: vec![content],
+                },
+            }],
+        }),
+    }
+}
+
+fn spawnpoint_operation(path: &str, yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.spawnpoint").unwrap(),
+        path: VirtualPath::new("content/spawnpoint.yml").unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 12,
+                    name: *b"b_40",
+                },
+                action: ArchiveEntryAction::SpawnPoint { source: content },
+            }],
+        }),
+    }
+}
+
+fn area_script_operation(path: &str, script: &[u8]) -> PatchOperation {
+    area_script_operation_from(path, "test.area-script", "content/area-script.asm", script)
+}
+
+fn area_script_operation_from(
+    path: &str,
+    package: &str,
+    source: &str,
+    script: &[u8],
+) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new(package).unwrap(),
+        path: VirtualPath::new(source).unwrap(),
+        size: script.len() as u64,
+        digest: Digest::new(Sha256::digest(script).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 13,
+                    name: *b"evt\0",
+                },
+                action: ArchiveEntryAction::AreaDataScript {
+                    sources: vec![content],
+                },
+            }],
+        }),
+    }
+}
+struct Provider(&'static [u8]);
+impl ContentProvider for Provider {
+    fn copy_to(
+        &self,
+        _: &ContentRef,
+        writer: &mut dyn Write,
+    ) -> std::result::Result<(), AdapterError> {
+        writer.write_all(self.0)?;
+        Ok(())
+    }
+}
+
+struct PathProvider(&'static [(&'static str, &'static [u8])]);
+impl ContentProvider for PathProvider {
+    fn copy_to(
+        &self,
+        content: &ContentRef,
+        writer: &mut dyn Write,
+    ) -> std::result::Result<(), AdapterError> {
+        let bytes = self
+            .0
+            .iter()
+            .find_map(|(path, bytes)| (content.path.as_str() == *path).then_some(*bytes))
+            .expect("test content must be registered");
+        writer.write_all(bytes)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
+    let f = Fixture::new();
+    let original = plaintext_bar_pair("room0.ard");
+    fs::write(f.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(f.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        f.id,
+        vec![archive_operation(
+            "room0.ard",
+            ArchiveEntrySelector::Position(1),
+            b"new-two",
+        )],
+    )
+    .unwrap();
+    let prepared = f
+        .adapter()
+        .prepare(&plan, &Provider(b"new-two"), &f.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(f.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut pkg = File::open(f.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let directory = read_directory(&mut Cursor::new(&rebuilt), rebuilt.len() as u64).unwrap();
+    for (selector, expected) in [
+        (BarSelector::Position(0), b"old1".as_slice()),
+        (BarSelector::Position(1), b"new-two".as_slice()),
+    ] {
+        let entry = &directory.entries[directory.select(selector).unwrap()];
+        let start = entry.offset as usize;
+        assert_eq!(&rebuilt[start..start + entry.size as usize], expected);
+    }
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&f.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh1_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn root_object_patches_compose_install_and_restore_exact_originals() {
+    const LOW: &[u8] = b"1: { ModelName: LOW }";
+    const HIGH: &[u8] = b"1: { AnimationName: HIGH }";
+    const CONTENT: &[(&str, &[u8])] = &[("content/low.yml", LOW), ("content/high.yml", HIGH)];
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("00objentry.bin", &object_table_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            object_patch_operation_from("test.object-low", "content/low.yml", LOW),
+            object_patch_operation_from("test.object-high", "content/high.yml", HIGH),
+        ],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &PathProvider(CONTENT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(&rebuilt[16..19], b"LOW");
+    assert_eq!(&rebuilt[48..52], b"HIGH");
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn invalid_root_object_patch_fails_without_staging_or_game_changes() {
+    const YAML: &[u8] = b"1: { UnknownField: true }";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("00objentry.bin", &object_table_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![object_patch_operation_from(
+            "test.object-invalid",
+            "content/invalid.yml",
+            YAML,
+        )],
+    )
+    .unwrap();
+    assert!(
+        fixture
+            .adapter()
+            .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn message_patch_is_staged_inside_bar_and_never_changes_game_before_install() {
+    let f = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("msg/us/sys.bar", &message_bar_fixture());
+    fs::write(f.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(f.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let yaml = b"- id: 0x10\n  en: Hello\n- id: 0x20\n  en: New\n";
+    let plan = PatchPlan::new(f.id, vec![message_patch_operation("msg/us/sys.bar", yaml)]).unwrap();
+    let prepared = f
+        .adapter()
+        .prepare(&plan, &Provider(yaml), &f.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(f.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(f.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let messages = read_entry_bounded(
+        &mut Cursor::new(&rebuilt),
+        rebuilt.len() as u64,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"sys\0",
+        },
+        moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(messages[4..8].try_into().unwrap()), 2);
+    assert_eq!(
+        u32::from_le_bytes(messages[8..12].try_into().unwrap()),
+        0x10
+    );
+    assert_eq!(
+        u32::from_le_bytes(messages[16..20].try_into().unwrap()),
+        0x20
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&f.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn spawnpoint_is_compiled_inside_bar_installed_and_rolled_back() {
+    const YAML: &[u8] = b"- Type: 1\n  Id: 20\n  Entities:\n  - ObjectId: 570\n    PositionX: -370\n    PositionY: -410\n    PositionZ: 870\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &spawnpoint_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![spawnpoint_operation("kh2_room0.ard", YAML)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let spawn = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 12,
+            name: *b"b_40",
+        },
+        moogle_formats_kh2_spawnpoint::MAX_SPAWNPOINT_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(
+        spawn,
+        moogle_formats_kh2_spawnpoint::compile_spawnpoint(YAML, &|| false).unwrap()
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn unsupported_spawnpoint_data_fails_before_installation_changes() {
+    const YAML: &[u8] = b"- Signals: [{ Id: 1 }]\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &spawnpoint_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![spawnpoint_operation("kh2_room0.ard", YAML)],
+    )
+    .unwrap();
+
+    assert!(
+        fixture
+            .adapter()
+            .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn area_script_is_patched_inside_bar_installed_and_rolled_back() {
+    const SCRIPT: &[u8] = b"Program 2\nMapScript 7\n\nProgram 3\nBgm Default Default\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &area_script_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![area_script_operation("kh2_room0.ard", SCRIPT)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(SCRIPT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let script = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 13,
+            name: *b"evt\0",
+        },
+        moogle_formats_kh2_areascript::MAX_AREA_SCRIPT_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(&script[..8], &[1, 0, 8, 0, 0xaa, 0xbb, 0xcc, 0xdd]);
+    assert_eq!(u16::from_le_bytes([script[8], script[9]]), 2);
+    assert_eq!(u16::from_le_bytes([script[20], script[21]]), 3);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn unsupported_area_script_fails_before_installation_changes() {
+    const SCRIPT: &[u8] = b"Program 2\nUnsupportedCommand 7\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &area_script_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![area_script_operation("kh2_room0.ard", SCRIPT)],
+    )
+    .unwrap();
+
+    assert!(
+        fixture
+            .adapter()
+            .prepare(&plan, &Provider(SCRIPT), &fixture.stage, &mut |_| true)
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn area_scripts_compose_low_to_high_precedence() {
+    const LOW: &[u8] = b"Program 2\nMapScript 3\n";
+    const HIGH: &[u8] = b"Program 2\nMapScript 9\n";
+    const CONTENT: &[(&str, &[u8])] = &[("content/low.asm", LOW), ("content/high.asm", HIGH)];
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &area_script_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            area_script_operation_from("kh2_room0.ard", "test.area-low", "content/low.asm", LOW),
+            area_script_operation_from("kh2_room0.ard", "test.area-high", "content/high.asm", HIGH),
+        ],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &PathProvider(CONTENT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let script = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 13,
+            name: *b"evt\0",
+        },
+        moogle_formats_kh2_areascript::MAX_AREA_SCRIPT_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(&script[16..20], &[9, 0, 0, 0]);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn unverified_japanese_message_patch_is_rejected_before_staging() {
+    const YAML: &[u8] = b"- id: 0x10\n  jp: Test\n";
+    let fixture = Kh2Fixture::new();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![message_patch_operation_with_language(
+            "msg/jp/sys.bar",
+            YAML,
+            MessageLanguage::Japanese,
+        )],
+    )
+    .unwrap();
+
+    assert!(matches!(
+        fixture.adapter().validate_plan(&plan, &mut |_| true),
+        Err(Error::Unsupported(_))
+    ));
+    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    fixture.assert_original();
+}
+
+#[test]
+fn message_patches_compose_low_to_high_precedence() {
+    const LOWER: &[u8] = b"- id: 0x10\n  en: Lower\n- id: 0x20\n  en: Added\n";
+    const HIGHER: &[u8] = b"- id: 0x10\n  en: Higher\n";
+    const CONTENT: &[(&str, &[u8])] =
+        &[("content/lower.yml", LOWER), ("content/higher.yml", HIGHER)];
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("msg/us/sys.bar", &message_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            message_patch_operation_from(
+                "msg/us/sys.bar",
+                "test.message-lower",
+                "content/lower.yml",
+                LOWER,
+            ),
+            message_patch_operation_from(
+                "msg/us/sys.bar",
+                "test.message-higher",
+                "content/higher.yml",
+                HIGHER,
+            ),
+        ],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &PathProvider(CONTENT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let messages = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"sys\0",
+        },
+        moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(messages[4..8].try_into().unwrap()), 2);
+    let first_offset = u32::from_le_bytes(messages[12..16].try_into().unwrap()) as usize;
+    let second_offset = u32::from_le_bytes(messages[20..24].try_into().unwrap()) as usize;
+    assert_eq!(messages[first_offset], 0x35); // uppercase H from the higher patch
+    assert_eq!(messages[second_offset], 0x2e); // uppercase A retained from lower patch
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn archive_recipes_for_distinct_entries_compose_in_plan_order() {
+    let f = Fixture::new();
+    let original = plaintext_bar_pair("room0.ard");
+    fs::write(f.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(f.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        f.id,
+        vec![
+            archive_operation("room0.ard", ArchiveEntrySelector::Position(0), b"shared"),
+            archive_operation("room0.ard", ArchiveEntrySelector::Position(1), b"shared"),
+        ],
+    )
+    .unwrap();
+    let prepared = f
+        .adapter()
+        .prepare(&plan, &Provider(b"shared"), &f.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(f.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut pkg = File::open(f.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let directory = read_directory(&mut Cursor::new(&rebuilt), rebuilt.len() as u64).unwrap();
+    for position in 0..2 {
+        let entry = &directory.entries[directory.select(BarSelector::Position(position)).unwrap()];
+        let start = entry.offset as usize;
+        assert_eq!(&rebuilt[start..start + entry.size as usize], b"shared");
+    }
+    drop(pkg);
+    drop(prepared);
+    FileInstaller::open_existing(&f.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn archive_recipe_fails_closed_for_opaque_base_and_invalid_selector() {
+    let f = Fixture::new();
+    let plan = PatchPlan::new(
+        f.id,
+        vec![archive_operation(
+            "room0.ard",
+            ArchiveEntrySelector::Position(0),
+            b"new",
+        )],
+    )
+    .unwrap();
+    assert!(
+        f.adapter()
+            .prepare(&plan, &Provider(b"new"), &f.stage, &mut |_| true)
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+    f.assert_original();
+
+    let original = plaintext_bar_pair("room0.ard");
+    fs::write(f.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(f.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let invalid = PatchPlan::new(
+        f.id,
+        vec![archive_operation(
+            "room0.ard",
+            ArchiveEntrySelector::Position(99),
+            b"new",
+        )],
+    )
+    .unwrap();
+    assert!(
+        f.adapter()
+            .prepare(&invalid, &Provider(b"new"), &f.stage, &mut |_| true)
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn archive_recipe_cancellation_removes_every_partial_stage() {
+    let f = Fixture::new();
+    let original = plaintext_bar_pair("room0.ard");
+    fs::write(f.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(f.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        f.id,
+        vec![archive_operation(
+            "room0.ard",
+            ArchiveEntrySelector::Position(1),
+            b"new-two",
+        )],
+    )
+    .unwrap();
+    let mut total = 0;
+    drop(
+        f.adapter()
+            .prepare(&plan, &Provider(b"new-two"), &f.stage, &mut |_| {
+                total += 1;
+                true
+            })
+            .unwrap(),
+    );
+    for stop in 0..total {
+        let mut calls = 0;
+        assert!(
+            f.adapter()
+                .prepare(&plan, &Provider(b"new-two"), &f.stage, &mut |_| {
+                    let proceed = calls != stop;
+                    calls += 1;
+                    proceed
+                })
+                .is_err(),
+            "cancel {stop}"
+        );
+        assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+        assert_eq!(
+            fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+            original.1
+        );
+    }
+}
+
+#[test]
+fn lua_and_assets_share_one_recoverable_snapshot_including_a_new_script_directory() {
+    for assets in [false, true] {
+        let f = Fixture::new();
+        let plan = if assets {
+            f.plan(None)
+        } else {
+            PatchPlan::new(f.id, vec![]).unwrap()
+        };
+        let prepared = f
+            .adapter()
+            .prepare(
+                &plan,
+                &Provider(b"replacement voice"),
+                &f.stage,
+                &mut |_| true,
+            )
+            .unwrap()
+            .with_lua_backend(
+                lua_backend::BackendFiles::synthetic(&f.game),
+                &lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap(),
+                &mut |_| true,
+            )
+            .unwrap();
+        let id = prepared
+            .install(&mut |_| true, &mut |_| InstallControl::Continue)
+            .unwrap();
+        for name in lua_backend::OWNED_FILES {
+            assert!(f.game.join(name).is_file());
+        }
+        let mut installer = FileInstaller::open_existing(&f.game).unwrap().unwrap();
+        installer
+            .verify_committed(id, &mut |_| InstallControl::Continue)
+            .unwrap();
+        installer
+            .rollback(id, &mut |_| InstallControl::Continue)
+            .unwrap();
+        f.assert_original();
+        for name in lua_backend::OWNED_FILES {
+            assert!(!f.game.join(name).exists());
+        }
+        assert!(!f.game.join(lua_backend::SCRIPT_DIR).exists());
+    }
+}
+
+#[test]
+fn builds_installs_and_restores_only_affected_pair_without_extracting_game() {
+    let f = Fixture::new();
+    let adapter = f.adapter();
+    let plan = f.plan(None);
+    let prepared = adapter
+        .prepare(
+            &plan,
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 2);
+    f.assert_original();
+    let staged = prepared.build().staging_root.clone();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let h = fs::read(f.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut p = File::open(f.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(h), p.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut p, &index.entries()[0]).unwrap();
+    assert_eq!(bundle.sections[0].storage_code, -2);
+    assert_eq!(bundle.sections[0].decoded_size, 17);
+    p.seek(SeekFrom::Start(bundle.sections[0].physical_offset))
+        .unwrap();
+    let mut actual = [0; 17];
+    p.read_exact(&mut actual).unwrap();
+    assert_eq!(&actual, b"replacement voice");
+    drop(p);
+    drop(prepared);
+    assert!(!staged.exists()); // durable installer snapshot must survive this
+    let mut installer = FileInstaller::open(&f.game, f.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    f.assert_original();
+    assert_eq!(
+        installer.transactions().unwrap()[0].state(),
+        TransactionState::RolledBack
+    );
+}
+
+fn prepare_loader(f: &Fixture, reviewed: &lua_backend::LoaderState) -> PreparedKh1Build {
+    f.adapter()
+        .prepare(
+            &f.plan(None),
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true,
+        )
+        .unwrap()
+        .with_lua_backend(
+            lua_backend::BackendFiles::synthetic(&f.game),
+            reviewed,
+            &mut |_| true,
+        )
+        .unwrap()
+}
+
+fn existing_loader(f: &Fixture) -> lua_backend::LoaderState {
+    fs::write(f.game.join("DBGHELP.dll"), b"original opaque loader").unwrap();
+    fs::write(
+        f.game.join("LuaBackend.toml"),
+        b"original opaque configuration",
+    )
+    .unwrap();
+    fs::create_dir(f.game.join("scripts")).unwrap();
+    fs::write(
+        f.game.join("scripts/unrelated.lua"),
+        b"do not run or change",
+    )
+    .unwrap();
+    lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap()
+}
+
+fn assert_loader_restored(f: &Fixture) {
+    f.assert_original();
+    assert_eq!(
+        fs::read(f.game.join("DBGHELP.dll")).unwrap(),
+        b"original opaque loader"
+    );
+    assert_eq!(
+        fs::read(f.game.join("LuaBackend.toml")).unwrap(),
+        b"original opaque configuration"
+    );
+    assert_eq!(
+        fs::read(f.game.join("scripts/unrelated.lua")).unwrap(),
+        b"do not run or change"
+    );
+    assert!(!f.game.join(lua_backend::SCRIPT_DIR).exists());
+}
+
+#[test]
+fn loader_backups_survive_reopen_and_profile_switches_without_adopting_our_runtime() {
+    let f = Fixture::new();
+    let reviewed = existing_loader(&f);
+    assert_eq!(
+        reviewed.replacement_files(),
+        ["DBGHELP.dll", "LuaBackend.toml"]
+    );
+    for _ in 0..2 {
+        let built = prepare_loader(&f, &reviewed);
+        let id = built
+            .install(&mut |_| true, &mut |_| InstallControl::Continue)
+            .unwrap();
+        drop(built);
+        let mut installer = FileInstaller::open_existing(&f.game).unwrap().unwrap();
+        installer
+            .verify_committed(id, &mut |_| InstallControl::Continue)
+            .unwrap();
+        let journal = installer
+            .transactions()
+            .unwrap()
+            .into_iter()
+            .find(|j| j.id == id)
+            .unwrap();
+        let managed: Vec<_> = journal
+            .entries
+            .into_iter()
+            .map(|e| {
+                (
+                    e.destination.as_path().to_string_lossy().into_owned(),
+                    e.original_digest,
+                )
+            })
+            .collect();
+        assert_eq!(
+            lua_backend::inspect_installation(&f.game, &managed, &mut |_| true).unwrap(),
+            reviewed
+        );
+        installer
+            .rollback(id, &mut |_| InstallControl::Continue)
+            .unwrap();
+        drop(installer);
+        assert_loader_restored(&f);
+    }
+}
+
+#[test]
+fn loader_replacement_cancellation_and_interruption_restore_originals_and_allow_retry() {
+    // Two containers and three runtime files; exercise both sides of every replacement.
+    for crash in [false, true] {
+        for after in [false, true] {
+            for stop in 1..=5 {
+                let f = Fixture::new();
+                let reviewed = existing_loader(&f);
+                let built = prepare_loader(&f, &reviewed);
+                let mut seen = 0;
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    built.install(&mut |_| true, &mut |event| {
+                        if matches!(
+                            (&event, after),
+                            (InstallEvent::BeforeReplace(_), false)
+                                | (InstallEvent::AfterReplace(_), true)
+                        ) {
+                            seen += 1;
+                            if seen == stop {
+                                assert!(!crash, "simulated process interruption");
+                                return InstallControl::Cancel;
+                            }
+                        }
+                        InstallControl::Continue
+                    })
+                }));
+                assert!(result.is_err() || result.unwrap().is_err());
+                drop(built);
+                let mut installer = FileInstaller::open_existing(&f.game).unwrap().unwrap();
+                installer
+                    .recover(&mut |_| InstallControl::Continue)
+                    .unwrap();
+                drop(installer);
+                assert_loader_restored(&f);
+                let retry = prepare_loader(&f, &reviewed);
+                let id = retry
+                    .install(&mut |_| true, &mut |_| InstallControl::Continue)
+                    .unwrap();
+                FileInstaller::open_existing(&f.game)
+                    .unwrap()
+                    .unwrap()
+                    .rollback(id, &mut |_| InstallControl::Continue)
+                    .unwrap();
+                assert_loader_restored(&f);
+            }
+        }
+    }
+}
+
+#[test]
+fn loader_changed_after_review_or_staging_is_never_overwritten() {
+    for after_staging in [false, true] {
+        let f = Fixture::new();
+        let reviewed = existing_loader(&f);
+        let built = after_staging.then(|| prepare_loader(&f, &reviewed));
+        fs::write(f.game.join("DBGHELP.dll"), b"changed by another program").unwrap();
+        if let Some(built) = built {
+            assert!(
+                built
+                    .install(&mut |_| true, &mut |_| InstallControl::Continue)
+                    .is_err()
+            );
+        } else {
+            assert!(
+                f.adapter()
+                    .prepare(
+                        &f.plan(None),
+                        &Provider(b"replacement voice"),
+                        &f.stage,
+                        &mut |_| true
+                    )
+                    .unwrap()
+                    .with_lua_backend(
+                        lua_backend::BackendFiles::synthetic(&f.game),
+                        &reviewed,
+                        &mut |_| true
+                    )
+                    .is_err()
+            );
+        }
+        assert_eq!(
+            fs::read(f.game.join("DBGHELP.dll")).unwrap(),
+            b"changed by another program"
+        );
+        f.assert_original();
+    }
+}
+
+#[test]
+fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
+    for name in [
+        "DINPUT8.dll",
+        "lua54.dll",
+        ".moogle-lua-kh1/foreign.lua",
+        ".moogle-lua-kh1/profile.lua",
+    ] {
+        let f = Fixture::new();
+        fs::create_dir_all(f.game.join(".moogle-lua-kh1")).unwrap();
+        fs::write(f.game.join(name), b"existing content").unwrap();
+        assert!(lua_backend::inspect_installation(&f.game, &[], &mut |_| true).is_err());
+        assert_eq!(fs::read(f.game.join(name)).unwrap(), b"existing content");
+    }
+}
+
+#[test]
+fn another_loader_appearing_after_staging_blocks_commit() {
+    let f = Fixture::new();
+    let reviewed = existing_loader(&f);
+    let built = prepare_loader(&f, &reviewed);
+    fs::write(f.game.join("DINPUT8.dll"), b"another installer").unwrap();
+    assert!(
+        built
+            .install(&mut |_| true, &mut |_| InstallControl::Continue)
+            .is_err()
+    );
+    assert_loader_restored(&f);
+    assert!(FileInstaller::open_existing(&f.game).unwrap().is_none());
+}
+
+#[test]
+fn all_targets_are_resolved_before_writes_and_no_partial_lua_install_is_allowed() {
+    let f = Fixture::new();
+    let a = f.adapter();
+    for extra in [
+        "scripts/mod.lua",
+        "dll/mod.dll",
+        "missing-base.ard",
+        "remastered/missing.ard/voice.bin",
+        "remastered/room0.ard/missing.bin",
+    ] {
+        assert!(
+            a.prepare(
+                &f.plan(Some(extra)),
+                &Provider(b"replacement voice"),
+                &f.stage,
+                &mut |_| true
+            )
+            .is_err()
+        );
+        f.assert_original();
+        assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+    }
+    assert!(!f.game.join(".moogle-workshop-transactions").exists());
+}
+
+#[test]
+fn cancellation_at_every_prepare_event_removes_staging_and_preserves_originals() {
+    let f = Fixture::new();
+    let a = f.adapter();
+    let plan = f.plan(None);
+    let mut count = 0;
+    drop(
+        a.prepare(
+            &plan,
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| {
+                count += 1;
+                true
+            },
+        )
+        .unwrap(),
+    );
+    for stop in 0..count {
+        let mut calls = 0;
+        assert!(
+            a.prepare(
+                &plan,
+                &Provider(b"replacement voice"),
+                &f.stage,
+                &mut |_| {
+                    let result = calls != stop;
+                    calls += 1;
+                    result
+                }
+            )
+            .is_err(),
+            "cancel {stop}"
+        );
+        assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+        f.assert_original();
+    }
+}
+
+#[test]
+fn transaction_cancellation_restores_the_package_pair() {
+    let f = Fixture::new();
+    let prepared = f
+        .adapter()
+        .prepare(
+            &f.plan(None),
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    let result = prepared.install(&mut |_| true, &mut |event| {
+        if event == InstallEvent::AfterReplace(0) {
+            InstallControl::Cancel
+        } else {
+            InstallControl::Continue
+        }
+    });
+    assert!(matches!(
+        result,
+        Err(Error::Install(InstallError::Cancelled))
+    ));
+    f.assert_original();
+}
+
+#[test]
+fn interrupted_pair_commit_recovers_both_files_after_reopen() {
+    let f = Fixture::new();
+    let prepared = f
+        .adapter()
+        .prepare(
+            &f.plan(None),
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        prepared.install(&mut |_| true, &mut |event| {
+            if event == InstallEvent::AfterReplace(0) {
+                panic!("simulated interruption between PKG and HED");
+            }
+            InstallControl::Continue
+        })
+    }));
+    assert!(result.is_err());
+    drop(prepared);
+    let mut installer = FileInstaller::open(&f.game, f.id).unwrap();
+    installer
+        .recover(&mut |_| InstallControl::Continue)
+        .unwrap();
+    f.assert_original();
+}
+
+#[test]
+fn modified_inputs_and_staged_output_are_rejected() {
+    let f = Fixture::new();
+    let a = f.adapter();
+    let p = f.plan(None);
+    assert!(
+        a.prepare(&p, &Provider(b"bad data"), &f.stage, &mut |_| true)
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+    let prepared = a
+        .prepare(&p, &Provider(b"replacement voice"), &f.stage, &mut |_| true)
+        .unwrap();
+    let path = prepared
+        .build
+        .staging_root
+        .join(prepared.build.changes[0].staged_path.as_path());
+    fs::write(&path, b"tamper").unwrap();
+    assert!(
+        prepared
+            .install(&mut |_| true, &mut |_| InstallControl::Continue)
+            .is_err()
+    );
+    f.assert_original();
+    drop(prepared);
+    fs::write(&a.executable, b"changed executable").unwrap();
+    assert!(
+        a.prepare(&p, &Provider(b"replacement voice"), &f.stage, &mut |_| true)
+            .is_err()
+    );
+}
+
+#[test]
+fn wrong_identity_language_aliases_and_staging_inside_game_fail_closed() {
+    let f = Fixture::new();
+    let a = f.adapter();
+    assert!(Kh1PcAdapter::open(&f.game, "../dt", f.id, &mut |_| true).is_err());
+    assert!(Kh1PcAdapter::open(&f.game, "en", f.id, &mut |_| true).is_err());
+    assert!(
+        a.prepare(
+            &PatchPlan::new(InstallationId::new(), f.plan(None).operations().to_vec()).unwrap(),
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true
+        )
+        .is_err()
+    );
+    assert!(
+        a.prepare(
+            &f.plan(None),
+            &Provider(b"replacement voice"),
+            &f.game.join("Image"),
+            &mut |_| true
+        )
+        .is_err()
+    );
+    let (h, p) = fixture_pair("room0.ard");
+    fs::write(f.game.join("Image/dt/kh1_second.hed"), h).unwrap();
+    fs::write(f.game.join("Image/dt/kh1_second.pkg"), p).unwrap();
+    assert!(matches!(
+        f.adapter().prepare(
+            &f.plan(None),
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true
+        ),
+        Err(Error::Missing(_))
+    ));
+    assert_eq!(fs::read_dir(f.temp.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn highest_precedence_operation_is_the_only_payload_requested() {
+    let f = Fixture::new();
+    let plan = PatchPlan::new(
+        f.id,
+        vec![
+            operation("remastered/room0.ard/voice.bin", b"old"),
+            operation("remastered/room0.ard/voice.bin", b"replacement voice"),
+        ],
+    )
+    .unwrap();
+    assert!(
+        f.adapter()
+            .prepare(
+                &plan,
+                &Provider(b"replacement voice"),
+                &f.stage,
+                &mut |_| true
+            )
+            .is_ok()
+    );
+}
+
+struct Kh2Fixture {
+    _temp: TempDir,
+    game: PathBuf,
+    stage: PathBuf,
+    id: InstallationId,
+}
+
+impl Kh2Fixture {
+    fn new() -> Self {
+        let temp = TempDir::new().unwrap();
+        let game = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(game.join("Image/dt")).unwrap();
+        fs::create_dir(&stage).unwrap();
+        for name in [
+            "KINGDOM HEARTS II FINAL MIX.exe",
+            "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe",
+        ] {
+            fs::write(game.join(name), fake_pe()).unwrap();
+        }
+        for (index, name) in KH2_PACKAGES.iter().enumerate() {
+            let (hed, pkg) = fixture_pair(&format!("kh2_room{index}.ard"));
+            fs::write(game.join(format!("Image/dt/{name}.hed")), hed).unwrap();
+            fs::write(game.join(format!("Image/dt/{name}.pkg")), pkg).unwrap();
+        }
+        Self {
+            _temp: temp,
+            game,
+            stage,
+            id: InstallationId::new(),
+        }
+    }
+
+    fn adapter(&self) -> Kh2PcAdapter {
+        Kh2PcAdapter::open(&self.game, "dt", self.id, &mut |_| true).unwrap()
+    }
+
+    fn plan(&self) -> PatchPlan {
+        PatchPlan::new(
+            self.id,
+            vec![operation(
+                "remastered/kh2_room0.ard/voice.bin",
+                b"replacement voice",
+            )],
+        )
+        .unwrap()
+    }
+
+    fn assert_original(&self) {
+        for (index, name) in KH2_PACKAGES.iter().enumerate() {
+            let (hed, pkg) = fixture_pair(&format!("kh2_room{index}.ard"));
+            assert_eq!(
+                fs::read(self.game.join(format!("Image/dt/{name}.hed"))).unwrap(),
+                hed
+            );
+            assert_eq!(
+                fs::read(self.game.join(format!("Image/dt/{name}.pkg"))).unwrap(),
+                pkg
+            );
+        }
+    }
+}
+
+#[test]
+fn kh2_reads_six_pairs_installs_one_pair_and_restores_exact_originals() {
+    let fixture = Kh2Fixture::new();
+    let adapter = fixture.adapter();
+    assert_eq!(adapter.packages().len(), 6);
+    assert!(
+        adapter
+            .fingerprint()
+            .starts_with("kh2-final-mix-pc-observed-")
+    );
+    let prepared = adapter
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement voice"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 2);
+    assert!(prepared.build().changes.iter().all(|change| {
+        change
+            .destination
+            .as_path()
+            .to_string_lossy()
+            .contains("kh2_first")
+    }));
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(prepared);
+    let mut installer = FileInstaller::open(&fixture.game, fixture.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    fixture.assert_original();
+}
+
+#[test]
+fn kh2_complete_base_asset_is_staged_installed_and_rolled_back() {
+    let fixture = Kh2Fixture::new();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![operation("kh2_room0.ard", b"replacement voice")],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(
+            &plan,
+            &Provider(b"replacement voice"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    assert_eq!(index.entries()[0].original_size, 17);
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    assert_eq!(bundle.base_stored_size, 32);
+    pkg.seek(SeekFrom::Start(bundle.base_offset)).unwrap();
+    let mut actual = [0; 17];
+    pkg.read_exact(&mut actual).unwrap();
+    assert_eq!(&actual, b"replacement voice");
+    drop(pkg);
+    drop(prepared);
+
+    let mut installer = FileInstaller::open(&fixture.game, fixture.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    fixture.assert_original();
+}
+
+#[test]
+fn kh2_treasure_list_patch_is_installed_and_rolled_back_exactly() {
+    const YAML: &[u8] = b"2:\n  ItemId: 347\n  EventId: 4660\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &treasure_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![treasure_patch_operation("kh2_room0.ard", YAML)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let table = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"trsr",
+        },
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(&table[6..8], &347_u16.to_le_bytes());
+    assert_eq!(&table[12..14], &4660_u16.to_le_bytes());
+    drop(pkg);
+    drop(prepared);
+
+    let mut installer = FileInstaller::open(&fixture.game, fixture.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn treasure_list_patches_compose_low_to_high_precedence() {
+    const LOWER: &[u8] = b"2:\n  ItemId: 100\n  EventId: 4660\n";
+    const HIGHER: &[u8] = b"2:\n  ItemId: 200\n";
+    const CONTENT: &[(&str, &[u8])] =
+        &[("content/lower.yml", LOWER), ("content/higher.yml", HIGHER)];
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &treasure_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            treasure_patch_operation_from(
+                "kh2_room0.ard",
+                "test.treasure-lower",
+                "content/lower.yml",
+                LOWER,
+            ),
+            treasure_patch_operation_from(
+                "kh2_room0.ard",
+                "test.treasure-higher",
+                "content/higher.yml",
+                HIGHER,
+            ),
+        ],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &PathProvider(CONTENT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let table = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"trsr",
+        },
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(&table[6..8], &200_u16.to_le_bytes());
+    assert_eq!(&table[12..14], &4660_u16.to_le_bytes());
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn treasure_list_patch_is_game_gated_and_cancellable_without_partial_stage() {
+    const YAML: &[u8] = b"2: { ItemId: 347 }";
+    let kh1 = Fixture::new();
+    let kh1_plan =
+        PatchPlan::new(kh1.id, vec![treasure_patch_operation("room0.ard", YAML)]).unwrap();
+    assert!(matches!(
+        kh1.adapter().validate_plan(&kh1_plan, &mut |_| true),
+        Err(Error::Unsupported(_))
+    ));
+    kh1.assert_original();
+
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &treasure_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![treasure_patch_operation("kh2_room0.ard", YAML)],
+    )
+    .unwrap();
+    let calls = std::cell::Cell::new(0);
+    fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| {
+            calls.set(calls.get() + 1);
+            true
+        })
+        .unwrap();
+    for stop in 1..=calls.get() {
+        let current = std::cell::Cell::new(0);
+        let result = fixture
+            .adapter()
+            .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| {
+                current.set(current.get() + 1);
+                current.get() != stop
+            });
+        assert!(result.is_err(), "cancel boundary {stop}");
+        assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+        assert_eq!(
+            fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+            original.1
+        );
+    }
+}
+
+#[test]
+fn kh2_local_set_patch_is_installed_and_rolled_back_exactly() {
+    const YAML: &[u8] =
+        b"- { ProgramId: 0x40, MapNumber: 7 }\n- { ProgramId: 0x1301, MapNumber: 1 }\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("07localset.bin", &local_set_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![local_set_patch_operation("07localset.bin", YAML)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let table = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Position(4),
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(table[4..8].try_into().unwrap()), 3);
+    assert_eq!(&table[12..16], &[0x40, 0, 7, 0]);
+    assert_eq!(&table[16..20], &[0x01, 0x13, 1, 0]);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn local_set_list_patch_rejects_the_wrong_container_or_selector_before_staging() {
+    const YAML: &[u8] = b"- { ProgramId: 0x1301, MapNumber: 1 }";
+    let fixture = Kh2Fixture::new();
+    for mut operation in [
+        local_set_patch_operation("kh2_room0.ard", YAML),
+        local_set_patch_operation("07localset.bin", YAML),
+    ] {
+        if let PatchAction::Transform(recipe) = &mut operation.action
+            && operation.target == AssetTarget::Path(VirtualPath::new("07localset.bin").unwrap())
+        {
+            recipe.entries[0].selector = ArchiveEntrySelector::Position(3);
+        }
+        let plan = PatchPlan::new(fixture.id, vec![operation]).unwrap();
+        assert!(matches!(
+            fixture.adapter().validate_plan(&plan, &mut |_| true),
+            Err(Error::Unsupported(_))
+        ));
+        assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn kh2_item_patch_is_installed_and_rolled_back_exactly() {
+    const YAML: &[u8] = b"Items:\n- { Id: 1, Name: 100 }\n- { Id: 2, Type: Keyblade, InsertAfter: 1 }\nStats:\n- { Id: 7, Attack: 9 }\n";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("03system.bin", &item_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan =
+        PatchPlan::new(fixture.id, vec![item_patch_operation("03system.bin", YAML)]).unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let table = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"item",
+        },
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(table[4..8].try_into().unwrap()), 2);
+    assert_eq!(u16::from_le_bytes(table[16..18].try_into().unwrap()), 100);
+    assert_eq!(u16::from_le_bytes(table[32..34].try_into().unwrap()), 2);
+    assert_eq!(table[34], 2);
+    let stats = 8 + 2 * 24;
+    assert_eq!(table[stats + 8 + 4], 9);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn item_list_patch_rejects_the_wrong_container_or_selector_before_staging() {
+    const YAML: &[u8] = b"Items: [{ Id: 1, Name: 2 }]";
+    let fixture = Kh2Fixture::new();
+    for mut operation in [
+        item_patch_operation("system.bin", YAML),
+        item_patch_operation("03system.bin", YAML),
+    ] {
+        if let PatchAction::Transform(recipe) = &mut operation.action
+            && operation.target == AssetTarget::Path(VirtualPath::new("03system.bin").unwrap())
+        {
+            recipe.entries[0].selector = ArchiveEntrySelector::Named {
+                kind: 2,
+                name: *b"trsr",
+            };
+        }
+        let plan = PatchPlan::new(fixture.id, vec![operation]).unwrap();
+        assert!(matches!(
+            fixture.adapter().validate_plan(&plan, &mut |_| true),
+            Err(Error::Unsupported(_))
+        ));
+        assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn kh2_libretto_patch_is_installed_and_rolled_back_exactly() {
+    const YAML: &[u8] = b"- { TalkMessageId: 0x1301, Type: 2, Contents: [{ CodeType: 1, Unknown: 1, TextId: 0x5501 }] }";
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("libretto-hb.bar", &libretto_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![libretto_patch_operation("libretto-hb.bar", YAML)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let table = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: [b'h', b'b', 0, 0],
+        },
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(table[4..8].try_into().unwrap()), 2);
+    assert_eq!(&table[16..20], &[0x01, 0x13, 2, 0]);
+    assert_eq!(u32::from_le_bytes(table[20..24].try_into().unwrap()), 28);
+    assert_eq!(&table[28..36], &[1, 0, 1, 0, 0x01, 0x55, 0, 0]);
+    assert_eq!(&table[36..40], &[0; 4]);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn libretto_patch_rejects_a_mismatched_world_or_selector_before_staging() {
+    const YAML: &[u8] = b"- { TalkMessageId: 0x1301, Type: 2, Contents: [] }";
+    let fixture = Kh2Fixture::new();
+    for mut operation in [
+        libretto_patch_operation("libretto-tt.bar", YAML),
+        libretto_patch_operation("libretto-hb.bin", YAML),
+        libretto_patch_operation("libretto-hb.bar", YAML),
+    ] {
+        if let PatchAction::Transform(recipe) = &mut operation.action
+            && operation.target == AssetTarget::Path(VirtualPath::new("libretto-hb.bar").unwrap())
+        {
+            recipe.entries[0].selector = ArchiveEntrySelector::Named {
+                kind: 2,
+                name: [b't', b't', 0, 0],
+            };
+        }
+        let plan = PatchPlan::new(fixture.id, vec![operation]).unwrap();
+        assert!(matches!(
+            fixture.adapter().validate_plan(&plan, &mut |_| true),
+            Err(Error::Unsupported(_))
+        ));
+        assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn kh2_cancellation_restores_originals_and_lua_is_rejected() {
+    let fixture = Kh2Fixture::new();
+    let prepared = fixture
+        .adapter()
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement voice"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert!(
+        prepared
+            .with_lua_backend(
+                lua_backend::BackendFiles::synthetic(&fixture.game),
+                &lua_backend::inspect_installation(&fixture.game, &[], &mut |_| true).unwrap(),
+                &mut |_| true,
+            )
+            .is_err()
+    );
+    fixture.assert_original();
+
+    let prepared = fixture
+        .adapter()
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement voice"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert!(
+        prepared
+            .install(&mut |_| true, &mut |event| {
+                if event == InstallEvent::AfterReplace(0) {
+                    InstallControl::Cancel
+                } else {
+                    InstallControl::Continue
+                }
+            })
+            .is_err()
+    );
+    fixture.assert_original();
+}

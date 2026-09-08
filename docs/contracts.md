@@ -20,4 +20,9 @@ This milestone defines compile-time boundaries before any real game format is im
 
 ## Current safety boundary
 
-The CLI exposes only a `status` command. No production adapter or installer exists yet, so this milestone cannot modify a game installation.
+The CLI exposes read-only inspection and disposable staging commands. The
+desktop exposes experimental KH1 profile application and recovery through
+`FileInstaller`; it does not deploy profiles automatically on Play.
+No verified production game adapter exists yet. See
+[filesystem transactions](filesystem-transactions.md) for its validation callback,
+locking, supported paths, crash guarantees and limitations.

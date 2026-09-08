@@ -1,5 +1,9 @@
 //! Transaction contracts and recoverable installation state.
 
+mod filesystem;
+mod filesystem_io;
+pub use filesystem::{FileInstaller, InstallControl, InstallError, InstallEvent};
+
 use moogle_domain::{Digest, InstallPath, InstallationId, PatchPlan, PlanId, TransactionId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -22,6 +26,8 @@ pub enum TransactionState {
     Committing,
     /// Every installed destination matches the planned digest.
     Committed,
+    /// Restoration has started and must be resumed after interruption.
+    RollingBack,
     /// Original destination state has been restored.
     RolledBack,
 }
@@ -41,6 +47,16 @@ impl TransactionState {
                 | (Self::BackedUp, Self::RolledBack)
                 | (Self::Committing, Self::RolledBack)
                 | (Self::Committed, Self::RolledBack)
+                | (
+                    Self::Planned
+                        | Self::Staged
+                        | Self::Validated
+                        | Self::BackedUp
+                        | Self::Committing
+                        | Self::Committed,
+                    Self::RollingBack
+                )
+                | (Self::RollingBack, Self::RolledBack)
         )
     }
 }
@@ -95,6 +111,9 @@ pub struct TransactionJournal {
     pub installation: InstallationId,
     /// Immutable plan being installed.
     pub plan_id: PlanId,
+    /// Application selection fingerprint, recorded only after commit.
+    #[serde(default)]
+    pub selection_key: Option<Digest>,
     /// Last durable state.
     state: TransactionState,
     /// Destinations and expected digests.
@@ -110,6 +129,7 @@ impl TransactionJournal {
             id: TransactionId::new(),
             installation,
             plan_id,
+            selection_key: None,
             state: TransactionState::Planned,
             entries: Vec::new(),
         }

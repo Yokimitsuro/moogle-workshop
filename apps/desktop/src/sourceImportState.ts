@@ -1,0 +1,22 @@
+import type { ExternalSourceKind } from "./externalSources";
+import type { RepositoryReview } from "./types";
+
+interface SourceImportInput {
+  kind: ExternalSourceKind | null;
+  review: Pick<RepositoryReview, "canImport"> | null;
+  game: string;
+  riskAccepted: boolean;
+  downloading: boolean;
+  operationActive: boolean;
+  imported: boolean;
+}
+
+/** A blocked import is not a running job: only real work may show a busy cursor. */
+export function sourceImportState(input: SourceImportInput) {
+  const repository = input.kind === "git-repository";
+  const unsupported = repository && input.review?.canImport === false;
+  const busy = input.downloading;
+  const disabled = !input.kind || !input.riskAccepted || busy || input.operationActive ||
+    input.imported || unsupported || (repository && !!input.review && !input.game);
+  return { disabled, unsupported, busy };
+}

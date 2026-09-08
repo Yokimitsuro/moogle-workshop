@@ -1,0 +1,141 @@
+# Legacy repository compatibility
+
+Status: independent compatibility subset, recipe revision 13.
+
+Moogle Workshop does not use, link, execute, or build another mod manager. This translator
+only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
+small documented data subset into the native `.khmod` format.
+
+Supported fields:
+
+- `title`, `originalAuthor`, `description`, and `game`;
+- an empty or null `dependencies` value;
+- `assets` entries with `name`, `method: copy`, and exactly one leaf `source.name`;
+  existing complete PC base assets and remastered sections are routed to the
+  game adapter without changing the repository data;
+- `method: binarc` containing bounded positional `index` selectors or exact
+  symbolic `(type, name)` selectors and `copy` leaves. These become native
+  version-2 archive recipes rather than flattened whole-file replacements.
+  Verified symbolic selector mappings currently include `Binary`, `List`,
+  `Bdx`, `AreaDataSpawn`, `AreaDataScript`, `Event`, `imgd`, `seqd`, and
+  `Unknown41`. Inert `type` metadata on a direct-copy source leaf is accepted
+  without changing the copied bytes;
+- `method: listpatch` for the KH2 `trsr` table, nested under an exact
+  `type: List`, `name: trsr` archive selector and containing exactly one plain
+  YAML source. It becomes a typed native treasure-table patch rather than an
+  opaque file replacement;
+- top-level `method: listpatch` for `00objentry.bin` with one plain
+  `type: objentry` YAML source. It becomes a typed root-table operation.
+  Existing records retain their original order and undeclared bytes; new IDs
+  are appended in numeric order after strict validation;
+- nested `method: listpatch` with one plain `type: localset` YAML source for
+  position 4 of `07localset.bin`. Existing records retain their order and new
+  program IDs are appended in numeric order after strict validation;
+- nested `method: listpatch` with one plain `type: item` YAML source for the
+  exact `item` list entry of `03system.bin`. Item and statistic edits preserve
+  undeclared bytes; validated new records use explicit anchors or source order;
+- nested `method: listpatch` with one plain `type: libretto` YAML source for a
+  world-specific `libretto-xx.bar`. The exact two-byte BAR entry name must match
+  the target suffix; message routing edits preserve unmodified blocks and append
+  validated new IDs in source order;
+- `method: kh2msg` for a `type: List` BAR entry and exactly one plain YAML
+  source with an explicit `language`. The translator preserves it as a typed
+  message patch; international system text is encoded independently and
+  bounded. Japanese text and unverified commands fail closed;
+- `method: spawnpoint` for an exact `type: AreaDataSpawn` BAR entry and
+  exactly one plain YAML source. The source is compiled into the independently
+  specified version-two spawn layout with bounded groups, entities, event
+  activators, walk paths and return parameters. Non-empty signal records fail
+  closed until their binary layout is verified;
+- `method: areadatascript` for an exact `type: AreaDataScript` BAR entry
+  and one or more plain declarative sources. Sources are preserved in declared
+  order and compiled by the independent bounded implementation. Declared
+  program IDs replace matching programs while undeclared original programs are
+  preserved byte-for-byte. Unknown commands block the complete profile;
+- `multi: [{name: ...}]` expands into separate logical replacements with a shared
+  verified payload; exact repeated target/source pairs are deduplicated;
+- backslashes in repository and logical paths are normalized to `/` before
+  traversal, absolute-path and case-collision checks; `platform: pc` is accepted.
+
+The YAML reader recognizes nested source recipes and container selectors using
+`index` instead of `name`. File leaves still require a name. The accepted YAML
+tree is bounded to depth 32 and 500,000 value nodes, in addition to the 1 MiB
+source cap and 50,000 expanded destination cap. Native package recipes are
+independently bounded to depth 16 and 65,536 entries.
+
+Package routing (`package`), non-PC selectors, duplicate selectors, unknown
+asset options, unsupported symbolic archive types, every other list table, and
+every method other than the listed subset fail closed instead of being silently
+dropped. Any unsupported recipe blocks the entire package, including otherwise
+supported copies; no partial complex-mod import is marked successful.
+
+The native PC adapters currently execute root `00objentry.bin` patches and one
+archive level with direct copy leaves, the typed KH2 treasure-table list patch,
+typed KH2 system-message
+patches, typed KH2 spawnpoint compilation, and ordered KH2 area-script patches
+against an existing base
+asset stored in independently verified plaintext form. Multiple patches for the
+same object table, treasure table, message list, or area-script program compose
+from low to high precedence; a later edit overrides only the fields or program
+IDs it declares.
+The archive is rebuilt in staging and then
+committed through the same journaled HED/PKG transaction as ordinary
+replacements. Nested archive execution, other root list tables,
+Japanese messages, unverified area-script commands, and spawnpoint signals
+and native binary recipes remain blocked. The model and importer may preserve a nested tree, but adapter
+validation rejects unsupported portions before any game write.
+
+Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`,
+`kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. This is metadata
+mapping, not a claim that all installation adapters exist.
+
+The desktop first downloads and reviews a repository, displays its declared game,
+then asks for confirmation. One app-owned checkout is retained until import,
+replacement by another review, or app exit. Confirmation never reclones.
+The frontend receives a checkout-bound token, not an arbitrary filesystem path.
+
+The summary shows the game name. Declared target paths, privileged-content
+details and Lua syntax checking live in a collapsed details section.
+Imports/downloads run in a killable helper with measured phase progress;
+see import-operations.md for cancellation and temporary-file ownership.
+
+Optional icon and preview rasters are now preserved under media/ in the generated
+package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each with
+.png/.jpg/.jpeg/.webp, at repository root or inside media/. Root takes precedence.
+At most one icon and three previews are copied after bounded raster checks;
+invalid, oversized or symlinked images are ignored. No network image fetch occurs.
+Previously generated packages did not retain these files and require reimport.
+The recipe13 cache suffix prevents reimport from silently reusing a package that
+predates current media, multi-destination, spawnpoint, area-script, root
+object-table, local-set, item-table, or libretto-table recipes. Mod ID, version and profile membership are
+unchanged; old archives are retained. Gallery previews are never substituted
+for missing icons.
+
+Optional `icon.png` and `preview.png` files are treated as bounded presentation
+media and never as patch content.
+
+Missing or unrecognized `game` values require explicit selection. Neither the
+title nor the URL name is evidence of the game. Known declarations cannot be
+overridden with a different title. Game selection is included in package identity
+and cache filenames, preventing reuse of an archive for the wrong game.
+
+Clone HTTP 401/403/404 errors explain that the public repository may be missing,
+private or inaccessible. They are not reported as unsupported mod formats.
+
+Script and binary targets are displayed as privileged requirements during review.
+Importing retains these payloads as inert content, never executing them.
+Repository paths become package payloads and asset names become logical adapter
+targets. Importing creates and verifies a local `.khmod`; it does not write to a
+game installation and it never executes Lua or native binaries.
+
+Safety boundaries:
+
+- public HTTPS only, port 443, no credentials, proxies, redirects, submodules,
+  local destinations, or symbolic links;
+- shallow clone with 2 GiB received-data and 100,000-object limits;
+- at most 50,000 assets, 4 GiB per source, and 16 GiB total;
+- Git LFS pointer files are rejected instead of being mistaken for payloads;
+- unsupported methods and non-empty dependencies fail explicitly.
+
+Future methods require their own written semantics, synthetic fixtures, parser
+limits, adapter mapping, and transaction tests before they can be enabled.

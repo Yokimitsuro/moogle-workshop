@@ -78,6 +78,17 @@ pub fn prepare_profile_plan(
     installation: InstallationId,
     limits: &PackageLimits,
 ) -> Result<ProfilePlan, ProfilePlanningError> {
+    prepare_profile_plan_with_progress(library, profile_id, installation, limits, &mut |_, _| true)
+}
+
+/// Cancellable package verification; returning false stops before game writes.
+pub fn prepare_profile_plan_with_progress(
+    library: &ModLibrary,
+    profile_id: ProfileId,
+    installation: InstallationId,
+    limits: &PackageLimits,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> Result<ProfilePlan, ProfilePlanningError> {
     let resolution = ProfileResolver::resolve(library, profile_id)?;
     if !resolution.can_plan() {
         return Ok(ProfilePlan {
@@ -97,7 +108,7 @@ pub fn prepare_profile_plan(
         let package = ModPackage::open(&record.path, limits)
             .map_err(|source| package_access_error(&record.key, source))?;
         package
-            .verify_all()
+            .verify_all_cancellable(progress)
             .map_err(|source| package_access_error(&record.key, source))?;
         if package_record(&package) != *record {
             return Err(ProfilePlanningError::PackageMetadataChanged {

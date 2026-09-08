@@ -1,14 +1,16 @@
 # Lua compatibility: independent runtime work
 
-Status: independent Lua 5.4 interpreter and worker syntax checks implemented.
-The native game bridge is NOT implemented; in-game execution is not available.
+Desktop KH1 Play now has an experimental, explicitly consented
+[standalone LuaBackend Hook integration](lua-backend-integration.md).
+It uses the external runtime's actual APIs, outside our restricted worker.
+It has not been validated in a real game. The independent interpreter/worker and
+Windows memory host remain separate experimental infrastructure; retail-build
+mapping, legacy APIs and Discord transport for that worker are still pending.
 Import never evaluates source, installs a DLL, or changes a game.
 
 ## Evidence
 
-The public mod [KHESPMIX](https://github.com/EcosDelDoblaje/KHESPMIX)
-declares a Lua copy operation. Read-only inspection of its author-provided
-KHFMDRP.lua on 2026-08-30 identified:
+Read-only inspection of user-supplied package metadata and scripts identified:
 
 - Lifecycle callbacks: _OnInit and _OnFrame.
 - Game identity, backend type and engine-version checks.
@@ -29,9 +31,12 @@ strings and miss dynamically computed calls. This is NEVER a permission decision
 Limits: 128 scripts, 256 KiB/source, 4 MiB/review. Larger/non-UTF-8 sources are
 marked incomplete. Symlinks and unsafe source paths are rejected.
 
-## Required execution boundary
+## Independent worker execution boundary
 
-1. Separate worker process, independent from OpenKH. Do not embed privileged
+These restrictions describe our independent worker. The user-approved optional
+native hook has a different, explicitly disclosed [trust boundary](lua-backend-integration.md).
+
+1. Separate worker process, independent from third-party managers. Do not embed privileged
    untrusted execution in the Tauri UI process.
 2. Validated game/build adapter supplies lifecycle and explicit bounded memory
    access. No default addresses, collection launcher, or fallback to another build.
@@ -49,7 +54,7 @@ marked incomplete. Symlinks and unsafe source paths are rejected.
 ## Interpreter implementation
 
 The independent moogle-lua-runtime crate embeds Lua 5.4 through mlua 0.12.0
-(vendored Lua; no OpenKH runtime). Its ScriptRuntime implements loading, _OnInit,
+(vendored Lua; no external manager runtime). Its ScriptRuntime implements loading, _OnInit,
 _OnFrame, revocation and explicitly granted host callbacks. A host must provide
 a positively identified game/build and enforce address allowlists. There is no
 default live-memory implementation and no default Discord connection.
@@ -80,5 +85,6 @@ authored but not executed, respecting the user's test policy.
 Reference: [mlua's Lua API](https://docs.rs/mlua/0.12.0/mlua/struct.Lua.html)
 documents library selection, memory limits and instruction hooks.
 
-The manager still lacks transactional game installation and a verified KH1
-container adapter. Script inventory does not remove either prerequisite.
+The manager installs KH1 remastered containers and approved LuaBackend profile
+files transactionally. It never treats arbitrary native mods as ordinary assets.
+See [game bridge](lua-game-bridge.md) for the independent worker's remaining gates.

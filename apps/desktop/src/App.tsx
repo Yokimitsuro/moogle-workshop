@@ -37,12 +37,16 @@ import { searchTargetKey, type SearchTarget } from "./localSearch";
 import { profilePreviewKey } from "./profilePreviewKey";
 import { PreviewPagination } from "./PreviewPagination";
 import { ImportProgressPanel, isImportCancelled, useImportOperation } from "./importOperation";
+import { sourceImportState } from "./sourceImportState";
+import { RepositoryModSummary } from "./RepositoryModSummary";
 import moogleLogo from "./assets/logo-mw.png";
 import { libraryGames, parseActiveView, type ActiveView, type LibraryCollection } from "./navigation";
 import { compatibleVariant, modsForGame, profilesUsingRelease } from "./gameScope";
 import { ModProfileActions, ProfileModPicker } from "./ModProfileActions";
 import { chosenGameProfile, gameProfileStorageKey, profilesForGame, readGameProfileChoices, seedGameProfileChoices, type GameProfileChoices } from "./gameProfiles";
-import { GameProfilePicker, ProfileLaunchConfirmation } from "./ProfileLaunch";
+import { GameProfilePicker } from "./ProfileLaunch";
+import { ProfilePlay } from "./ProfilePlay";
+import { ProfileInstallation } from "./ProfileInstallation";
 import type { ModMoveDirection } from "./modOrder";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
@@ -58,7 +62,6 @@ import {
   importModPackage,
   inspectRepositorySource,
   importReviewedRepository,
-  launchGame,
   loadModLibrary,
   loadProfileState,
   moveProfileMod,
@@ -135,7 +138,8 @@ function App() {
     try { return readGameProfileChoices(localStorage.getItem(gameProfileStorageKey)); }
     catch { return {}; }
   });
-  const [pendingLaunch, setPendingLaunch] = useState<{ product: ProductSlot; profile: ProfileSummary } | null>(null);
+  const [pendingLaunch, setPendingLaunch] = useState<{ product: ProductSlot; gameId: string; root: string; profile: ProfileSummary | null } | null>(null);
+  const [installationTarget, setInstallationTarget] = useState<{ root: string; profile: ProfileSummary | null } | null>(null);
   const [selectedGame, setSelectedGame] = useState("all");
   const [importing, setImporting] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
@@ -148,6 +152,11 @@ function App() {
     useState<ExternalDownloadResponse | null>(null);
   const [repositoryReview, setRepositoryReview] = useState<RepositoryReview | null>(null);
   const [sourceGame, setSourceGame] = useState("");
+  const sourceImport = sourceImportState({
+    kind: sourceReview?.kind ?? null, review: repositoryReview, game: sourceGame,
+    riskAccepted, downloading: sourceDownloading, operationActive: !!importOperation.progress,
+    imported: sourceDownload?.state === "imported",
+  });
   const [luaChecks, setLuaChecks] = useState<LuaCheck[] | null>(null);
   const [mods, setMods] = useState<ModSummary[]>([]);
   const [focusedMod, setFocusedMod] = useState<string | null>(null);
@@ -164,6 +173,8 @@ function App() {
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const goBack = useCallback(() => {
+    const installClose = document.querySelector<HTMLButtonElement>("[data-close-installation]");
+    if (installClose) { installClose.click(); return; }
     const searchClose = document.querySelector<HTMLButtonElement>("[data-close-search]");
     if (searchClose) { searchClose.click(); return; }
     if (profileModTargetId) { if (!profileWriteLock.current) setProfileModTargetId(null); return; }
@@ -247,7 +258,7 @@ function App() {
     }
     const previewSource = new URLSearchParams(window.location.search).get("preview-source");
     if (previewSource === "git") {
-      const previewUrl = "https://github.com/EcosDelDoblaje/KHESPMIX";
+      const previewUrl = "https://example.org/community/sample-mod";
       setSourceUrl(previewUrl);
       setSourceReview(classifyExternalUrl(previewUrl));
       setRiskAccepted(true);
@@ -336,7 +347,7 @@ function App() {
   }
 
   async function downloadReviewedSource() {
-    if (!sourceReview) return;
+    if (!sourceReview || sourceImport.disabled) return;
     setSourceDownloading(true);
     setSourceError(null);
     setSourceDownload(null);
@@ -435,8 +446,7 @@ function App() {
 
   function requestGameLaunch(product: ProductSlot, gameId: string, profile: ProfileSummary | null) {
     if (launchLock.current || profileBusy) return;
-    if (profile) setPendingLaunch({ product, profile });
-    else void launchProduct(product, gameId, null);
+    void launchProduct(product, gameId, profile?.id ?? null);
   }
 
   async function launchProduct(product: ProductSlot, gameId: string, profileId: string | null) {
@@ -450,16 +460,18 @@ function App() {
     setLaunchingGame(gameId);
     setError(null);
     try {
+      let selected: ProfileSummary | null = null;
       if (profileId) {
-        // Selection is metadata only; the confirmation explicitly says mods are not applied.
+        // Re-read the selection; the native Play job validates it again before applying.
         const latest = await loadProfileState();
-        if (!profilesForGame(latest.profiles, product, gameId).some((item) => item.id === profileId)) {
+        selected = profilesForGame(latest.profiles, product, gameId).find((item) => item.id === profileId) ?? null;
+        if (!selected) {
           throw new Error(t("El perfil ya no está disponible para este juego. Elige otro."));
         }
         setProfileState(await activateModProfile(profileId));
         rememberGameProfile(gameId, profileId);
       }
-      await launchGame(product.id, gameId, installation);
+      setPendingLaunch({ product, gameId, root: installation.root, profile: selected });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -642,7 +654,7 @@ function App() {
             <ShieldCheck size={18} />
             <div>
               <strong>{t("Modo seguro")}</strong>
-              <span>{t("Las escrituras están desactivadas")}</span>
+              <span>{t("Instalación con confirmación y recuperación")}</span>
             </div>
           </div>
           <button
@@ -902,6 +914,7 @@ function App() {
                     {t("Entiendo que es contenido externo no verificado y que lo añado bajo mi responsabilidad.")}
                   </label>
                   <div className="source-game-panel" aria-live="polite">
+                    {repositoryReview && <RepositoryModSummary key={repositoryReview.token} review={repositoryReview} />}
                     <span className="source-step">{t("Juego de destino")}</span>
                     {sourceReview.kind === "git-repository" ? (
                       repositoryReview ? (
@@ -923,7 +936,7 @@ function App() {
                               {sourceGame && <p>{t("Elegido por ti:")} {gameLabels[sourceGame] ?? sourceGame}</p>}
                             </>
                           )}
-                          {!repositoryReview.canImport && <p className="source-game-warning">{t("Este mod requiere funciones todavía no disponibles. Consulta los detalles.")}</p>}
+                          {!repositoryReview.canImport && <p id="source-import-blocked" className="source-game-warning">{t("Importación bloqueada: este mod requiere funciones todavía no disponibles. No hay ninguna importación en curso. Consulta los detalles de los archivos.")}</p>}
                           <RepositoryFiles key={repositoryReview.token} review={repositoryReview}
                             luaChecks={luaChecks} onCheckLua={() => void checkRepositoryLua()}
                             busy={!!importOperation.progress || sourceDownload?.state === "imported"} />
@@ -954,18 +967,21 @@ function App() {
                       <button
                         type="button"
                         className="primary-button"
-                        disabled={!riskAccepted || !!importOperation.progress || sourceDownloading ||
-                          sourceDownload?.state === "imported" ||
-                          (sourceReview.kind === "git-repository" && !!repositoryReview &&
-                            (!repositoryReview.canImport || !sourceGame))}
+                        disabled={sourceImport.disabled}
+                        aria-busy={sourceImport.busy}
+                        aria-describedby={sourceImport.unsupported ? "source-import-blocked" : undefined}
                         onClick={() => void downloadReviewedSource()}
                       >
-                        {sourceDownloading ? (
+                        {sourceImport.busy ? (
                           <RefreshCw className="spinning" size={16} />
+                        ) : sourceImport.unsupported ? (
+                          <TriangleAlert size={16} />
                         ) : (
                           <DownloadCloud size={16} />
                         )}
-                        {sourceReview.kind === "git-repository"
+                        {sourceImport.unsupported && !sourceImport.busy
+                          ? t("Importación no disponible")
+                          : sourceReview.kind === "git-repository"
                           ? sourceDownloading
                             ? repositoryReview ? t("Importando…") : t("Leyendo repositorio…")
                             : repositoryReview ? t("Confirmar importación") : t("Leer mod.yml")
@@ -1072,6 +1088,12 @@ function App() {
                   />
                 ))}
           </section>
+          {data?.products.filter((product) => product.id === "kh-1.5-2.5").map((product) => {
+            const installation = preferredInstallation(product);
+            return installation && <button type="button" className="secondary-button" key={product.id}
+              onClick={() => setInstallationTarget({ root: installation.root, profile: null })}>
+              {t("KH1: instalación y recuperación")}</button>;
+          })}
           </>
           )}
 
@@ -1147,7 +1169,7 @@ function App() {
               <div>
                 <h2>{t("Perfiles")}</h2>
                 <p>
-                  {t("Agrupa mods por juego, nunca por colección. Todavía no se escribirá nada en el juego.")}
+                  {t("Activa o desactiva los mods y pulsa Jugar. Los cambios se aplicarán antes de iniciar el juego.")}
                 </p>
               </div>
               <div className="profile-create-actions">
@@ -1257,13 +1279,12 @@ function App() {
         busy={profileBusy} error={modActionError} onClose={() => { if (!profileWriteLock.current) setModAction(null); }}
         onAssign={(profile) => addModToProfile(modAction.mod, profile)}
         onRemove={() => void removeMod(modAction.mod)} />}
-      {pendingLaunch && <ProfileLaunchConfirmation profile={pendingLaunch.profile}
-        gameName={gameLabels[pendingLaunch.profile.gameId ?? ""] ?? ""}
-        onCancel={() => setPendingLaunch(null)} onConfirm={() => {
-          const { product, profile } = pendingLaunch;
-          setPendingLaunch(null);
-          if (profile.gameId) void launchProduct(product, profile.gameId, profile.id);
-        }} />}
+      {installationTarget && <ProfileInstallation root={installationTarget.root} profile={installationTarget.profile}
+        onClose={() => setInstallationTarget(null)} />}
+      {pendingLaunch && <ProfilePlay root={pendingLaunch.root} productId={pendingLaunch.product.id}
+        gameId={pendingLaunch.gameId} profile={pendingLaunch.profile}
+        gameName={gameLabels[pendingLaunch.gameId] ?? pendingLaunch.gameId}
+        onClose={() => setPendingLaunch(null)} />}
     </div>
   );
 }

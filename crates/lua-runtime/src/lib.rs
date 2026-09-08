@@ -6,11 +6,15 @@ use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::rc::Rc;
 
+mod memory_api;
+pub mod supervisor;
+pub mod worker;
+
 pub const MAX_SOURCE_BYTES: usize = 256 * 1024;
 const MAX_MEMORY: usize = 16 * 1024 * 1024;
 const INSTRUCTIONS: u64 = 1_000_000;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Binding {
     pub script_sha256: String,
     pub profile: String,
@@ -18,14 +22,14 @@ pub struct Binding {
     pub build: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Permissions {
     pub memory_read: bool,
     pub memory_write: bool,
     pub discord: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Grant {
     pub binding: Binding,
     pub permissions: Permissions,
@@ -38,6 +42,22 @@ pub trait Host {
     fn hertz(&self) -> u32;
     fn read_byte(&self, address: u64) -> Result<u8, String>;
     fn write_byte(&self, address: u64, value: u8) -> Result<(), String>;
+    /// One bounded transfer. Multi-byte access must be implemented explicitly by
+    /// the adapter, not emulated as potentially partial byte writes.
+    fn read_memory(&self, address: u64, length: usize) -> Result<Vec<u8>, String> {
+        if length == 1 {
+            self.read_byte(address).map(|v| vec![v])
+        } else {
+            Err("Multi-byte reads are not supported by this host".into())
+        }
+    }
+    fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), String> {
+        if let [value] = bytes {
+            self.write_byte(address, *value)
+        } else {
+            Err("Multi-byte writes are not supported by this host".into())
+        }
+    }
     fn presence(&self, operation: &str, value: &str, detail: Option<&str>) -> Result<(), String>;
     fn log(&self, message: &str);
 }
@@ -146,28 +166,7 @@ impl ScriptRuntime {
             return Err(error("Invalid adapter frame rate"));
         }
         globals.set("GetHertz", lua.create_function(move |_, ()| Ok(hertz))?)?;
-        let can_read = grant.permissions.memory_read;
-        let read_host = host.clone();
-        globals.set(
-            "ReadByte",
-            lua.create_function(move |_, address: u64| {
-                if !can_read {
-                    return Err(error("Memory-read permission denied"));
-                }
-                read_host.read_byte(address).map_err(error)
-            })?,
-        )?;
-        let can_write = grant.permissions.memory_write;
-        let write_host = host.clone();
-        globals.set(
-            "WriteByte",
-            lua.create_function(move |_, (address, value): (u64, u8)| {
-                if !can_write {
-                    return Err(error("Memory-write permission denied"));
-                }
-                write_host.write_byte(address, value).map_err(error)
-            })?,
-        )?;
+        memory_api::register(&lua, host.clone(), &grant.permissions)?;
         for name in [
             "InitializeRPC",
             "UpdateDetails",

@@ -82,7 +82,7 @@ struct AppState {
 }
 
 #[derive(Debug, Error)]
-enum MetadataError {
+pub(crate) enum MetadataError {
     #[error("cannot read metadata: {0}")]
     Io(#[from] std::io::Error),
     #[error("file is {actual} bytes; maximum is {maximum}")]
@@ -263,7 +263,7 @@ fn inspect_known_products(
     }
 }
 
-fn inspect_product(
+pub(crate) fn inspect_product(
     host: &HostPlatform,
     steamapps: &Path,
     manifest_path: &Path,
@@ -349,7 +349,7 @@ fn parse_library_folders(
     Ok(folders)
 }
 
-fn read_limited_utf8(path: &Path, maximum: u64) -> Result<String, MetadataError> {
+pub(crate) fn read_limited_utf8(path: &Path, maximum: u64) -> Result<String, MetadataError> {
     let metadata = std::fs::metadata(path)?;
     if metadata.len() > maximum {
         return Err(MetadataError::TooLarge {

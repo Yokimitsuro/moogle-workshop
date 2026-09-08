@@ -1,0 +1,561 @@
+use super::*;
+
+#[test]
+fn interrupted_commit_blocks_launch_and_recovers_without_the_profile() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    let mut checks = 0;
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = apply(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || {
+                checks += 1;
+                if checks == 4 {
+                    panic!("synthetic crash between pair replacements");
+                }
+                Ok(())
+            },
+        );
+    }));
+    assert!(stopped.is_err());
+    assert!(ensure_launchable(&f.root).is_err());
+    f.library = ModLibrary::default();
+    restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
+    ensure_launchable(&f.root).unwrap();
+    f.original();
+}
+#[test]
+fn game_start_during_commit_rolls_back_and_reports_non_cancellable_restore() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    let mut checks = 0;
+    let error = apply(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || {
+            checks += 1;
+            if checks == 4 {
+                Err("Game started".into())
+            } else {
+                Ok(())
+            }
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("Game started"));
+    assert!(!f.job.progress.lock().unwrap().cancellable);
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+}
+
+use moogle_domain::{Digest, EditionId, GameId};
+use moogle_formats_pc_package::path_hash;
+use moogle_library::ModLibrary;
+use sha2::Sha256;
+use std::fs;
+use tempfile::TempDir;
+use zip::write::SimpleFileOptions;
+
+fn put(bytes: &mut [u8], at: usize, value: u32) {
+    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+fn pair(base: &str) -> (Vec<u8>, Vec<u8>) {
+    let mut pkg = vec![0; 112];
+    put(&mut pkg, 0, 4);
+    put(&mut pkg, 4, 1);
+    put(&mut pkg, 8, u32::MAX);
+    pkg[16..25].copy_from_slice(b"voice.bin");
+    put(&mut pkg, 48, 68);
+    put(&mut pkg, 52, 23);
+    put(&mut pkg, 56, 20);
+    put(&mut pkg, 60, u32::MAX);
+    pkg[64..80].fill(0xa1);
+    pkg[80..].fill(0xb2);
+    let mut hed = vec![0; 32];
+    hed[..16].copy_from_slice(&path_hash(base));
+    put(&mut hed, 24, 112);
+    put(&mut hed, 28, 4);
+    (hed, pkg)
+}
+fn pe() -> Vec<u8> {
+    let mut bytes = vec![0; 0x188];
+    bytes[..2].copy_from_slice(b"MZ");
+    put(&mut bytes, 0x3c, 0x80);
+    bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+    bytes[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+    bytes[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+    bytes[0x94..0x96].copy_from_slice(&0xf0u16.to_le_bytes());
+    bytes[0x96..0x98].copy_from_slice(&0x22u16.to_le_bytes());
+    bytes[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+    bytes
+}
+struct Fixture {
+    temp: TempDir,
+    root: PathBuf,
+    stage: PathBuf,
+    library: ModLibrary,
+    profile: ProfileId,
+    job: Job,
+    game: &'static str,
+    package_prefix: &'static str,
+}
+impl Fixture {
+    fn new() -> Self {
+        Self::new_for(
+            GAME,
+            "KINGDOM HEARTS FINAL MIX.exe",
+            "kh1",
+            &["first", "second", "third", "fourth", "fifth"],
+        )
+    }
+
+    fn new_kh2() -> Self {
+        Self::new_for(
+            KH2_GAME,
+            "KINGDOM HEARTS II FINAL MIX.exe",
+            "kh2",
+            &["first", "second", "third", "fourth", "fifth", "sixth"],
+        )
+    }
+
+    fn new_for(
+        game: &'static str,
+        executable: &str,
+        package_prefix: &'static str,
+        packages: &[&str],
+    ) -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(root.join("Image/dt")).unwrap();
+        fs::create_dir(&stage).unwrap();
+        for name in [executable, "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe"] {
+            fs::write(root.join(name), pe()).unwrap();
+        }
+        for (i, name) in packages.iter().enumerate() {
+            let (hed, pkg) = pair(&format!("room{i}.ard"));
+            fs::write(
+                root.join(format!("Image/dt/{package_prefix}_{name}.hed")),
+                hed,
+            )
+            .unwrap();
+            fs::write(
+                root.join(format!("Image/dt/{package_prefix}_{name}.pkg")),
+                pkg,
+            )
+            .unwrap();
+        }
+        let mut library = ModLibrary::default();
+        let profile = library
+            .create_game_profile(
+                "Test",
+                EditionId::new(EDITION).unwrap(),
+                GameId::new(game).unwrap(),
+            )
+            .unwrap();
+        Self {
+            temp,
+            root,
+            stage,
+            library,
+            profile,
+            job: Job {
+                cancel: AtomicBool::new(false),
+                progress: Mutex::new(Progress {
+                    operation_id: "test".into(),
+                    phase: "checking".into(),
+                    completed: 0,
+                    total: 0,
+                    cancellable: true,
+                }),
+            },
+            game,
+            package_prefix,
+        }
+    }
+    fn add(&mut self, id: &str, target: &str, restriction: &str) {
+        let bytes = b"synthetic replacement";
+        let hash = Digest::new(Sha256::digest(bytes).into());
+        let manifest = format!(
+            r#"format_version = 1
+id = "{id}"
+name = "{id}"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+[[variants]]
+id = "default"
+games = ["{game}"]
+editions = ["{EDITION}"]
+{restriction}
+[[variants.operations]]
+kind = "replace"
+target = {{ path = "{target}" }}
+source = "content/file.bin"
+size = {size}
+sha256 = "{hash}"
+"#,
+            size = bytes.len(),
+            game = self.game,
+        );
+        let path = self.temp.path().join(format!("{id}.khmod"));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file(
+            moogle_mod_package::MANIFEST_NAME,
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(manifest.as_bytes()).unwrap();
+        zip.start_file("content/file.bin", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(bytes).unwrap();
+        zip.finish().unwrap();
+        let record = package_record(&ModPackage::open(path, &PackageLimits::default()).unwrap());
+        let key = record.key.clone();
+        self.library.import_package(record).unwrap();
+        self.library
+            .assign_mod(self.profile, key.clone(), "default", 1)
+            .unwrap();
+        self.library
+            .set_mod_enabled(self.profile, &key.mod_id, true)
+            .unwrap();
+    }
+    fn apply(&self) -> Result<()> {
+        apply(
+            &self.library,
+            self.profile,
+            &self.root,
+            "dt",
+            &self.stage,
+            &self.job,
+            &mut || Ok(()),
+        )
+    }
+    fn original(&self) {
+        let (h, p) = pair("room0.ard");
+        assert_eq!(
+            fs::read(
+                self.root
+                    .join(format!("Image/dt/{}_first.hed", self.package_prefix)),
+            )
+            .unwrap(),
+            h
+        );
+        assert_eq!(
+            fs::read(
+                self.root
+                    .join(format!("Image/dt/{}_first.pkg", self.package_prefix)),
+            )
+            .unwrap(),
+            p
+        );
+    }
+}
+
+#[test]
+fn desktop_profile_pipeline_applies_and_restores_kh2_direct_replacements() {
+    let mut fixture = Fixture::new_kh2();
+    fixture.add("kh2.voice.mod", "remastered/room0.ard/voice.bin", "");
+    fixture.apply().unwrap();
+    let status = status(&fixture.root).unwrap();
+    assert_eq!(status.transactions.len(), 1);
+    assert_eq!(status.transactions[0].state, TransactionState::Committed);
+    assert!(
+        status.transactions[0]
+            .files
+            .iter()
+            .all(|path| path.replace('\\', "/").contains("Image/dt/kh2_first."))
+    );
+    restore_originals(&fixture.root, &mut |_| InstallControl::Continue).unwrap();
+    fixture.original();
+}
+#[test]
+fn desktop_profile_pipeline_applies_restores_and_reuses_persisted_identity() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    let first = status(&f.root).unwrap();
+    assert_eq!(first.transactions.len(), 1);
+    assert_eq!(first.transactions[0].state, TransactionState::Committed);
+    assert_eq!(first.transactions[0].files.len(), 2);
+    ensure_launchable(&f.root).unwrap();
+    f.apply().unwrap();
+    assert_eq!(
+        status(&f.root).unwrap().transactions[0].id,
+        first.transactions[0].id
+    );
+    let id = FileInstaller::open_existing(&f.root)
+        .unwrap()
+        .unwrap()
+        .installation_id();
+    restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+    f.apply().unwrap();
+    assert_eq!(
+        FileInstaller::open_existing(&f.root)
+            .unwrap()
+            .unwrap()
+            .installation_id(),
+        id
+    );
+    // Recovery does not need a profile or the source packages.
+    f.library = ModLibrary::default();
+    restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
+    f.original();
+}
+#[test]
+fn unapproved_lua_never_partially_installs_the_compatible_mod() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.add("script.mod", "scripts/runtime.lua", "");
+    assert!(f.apply().unwrap_err().contains("not supported"));
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+#[test]
+fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
+    let mut f = Fixture::new();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let review = |f: &Fixture, consent: Option<&str>| {
+        apply_with_runtime(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || panic!("review must not reach a write boundary"),
+            consent,
+        )
+        .unwrap()
+    };
+    let Preparation::LuaConsent {
+        key: first,
+        scripts,
+        ..
+    } = review(&f, None)
+    else {
+        panic!("consent missing")
+    };
+    assert_eq!(scripts.len(), 1);
+    fs::write(f.root.join("DBGHELP.dll"), b"existing loader").unwrap();
+    fs::write(f.root.join("LuaBackend.toml"), b"existing config").unwrap();
+    let Preparation::LuaConsent {
+        key: loader_key,
+        replacement_files,
+        ..
+    } = review(&f, Some(&first))
+    else {
+        panic!("loader replacement requires new consent")
+    };
+    assert_ne!(first, loader_key);
+    assert_eq!(replacement_files, ["DBGHELP.dll", "LuaBackend.toml"]);
+    fs::write(f.root.join("DBGHELP.dll"), b"updated existing loader").unwrap();
+    let Preparation::LuaConsent {
+        key: changed_key, ..
+    } = review(&f, Some(&loader_key))
+    else {
+        panic!("changed original requires new consent")
+    };
+    assert_ne!(loader_key, changed_key);
+    assert_eq!(
+        fs::read(f.root.join("DBGHELP.dll")).unwrap(),
+        b"updated existing loader"
+    );
+    assert_eq!(
+        fs::read(f.root.join("LuaBackend.toml")).unwrap(),
+        b"existing config"
+    );
+    f.add("another.mod", "scripts/another.lua", "");
+    let Preparation::LuaConsent { key: second, .. } = review(&f, Some(&first)) else {
+        panic!("stale consent accepted")
+    };
+    assert_ne!(first, second);
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+
+#[test]
+fn changed_game_process_before_commit_leaves_originals_and_no_journal() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    assert!(
+        apply(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || Err("Game started".into())
+        )
+        .unwrap_err()
+        .contains("Game started")
+    );
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+}
+#[test]
+fn cancellation_and_variant_restrictions_block_writes() {
+    for restriction in ["stores = [\"steam\"]", "builds = [\"wrong-build\"]", ""] {
+        let mut f = Fixture::new();
+        f.add("voice.mod", "remastered/room0.ard/voice.bin", restriction);
+        if restriction.is_empty() {
+            f.job.cancel.store(true, Ordering::Release);
+        }
+        assert!(f.apply().is_err());
+        f.original();
+        assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+        assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+    }
+}
+#[test]
+fn cancellation_during_package_verification_has_in_payload_checkpoints() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    let package = ModPackage::open(&f.library.packages[0].path, &PackageLimits::default()).unwrap();
+    let mut calls = 0;
+    assert!(
+        package
+            .verify_all_cancellable(&mut |_, _| {
+                calls += 1;
+                calls < 2
+            })
+            .is_err()
+    );
+    assert_eq!(calls, 2); // first checkpoint, then inside the payload writer
+    f.original();
+}
+
+#[test]
+fn unchanged_profile_is_verified_but_not_rebuilt_and_external_edits_block_reuse() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    let before = status(&f.root).unwrap().transactions[0].id;
+    f.library.rename_profile(f.profile, "Renamed").unwrap();
+    f.apply().unwrap();
+    assert_eq!(status(&f.root).unwrap().transactions[0].id, before);
+    let path = f.root.join("Image/dt/kh1_first.pkg");
+    fs::write(&path, b"external change").unwrap();
+    assert!(f.apply().is_err());
+    assert_eq!(fs::read(path).unwrap(), b"external change");
+}
+
+#[test]
+fn changed_profile_is_reconciled_and_disabling_all_mods_restores_originals() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    let before = status(&f.root).unwrap().transactions[0].id;
+    f.add("other.mod", "remastered/room1.ard/voice.bin", "");
+    f.apply().unwrap();
+    assert_ne!(status(&f.root).unwrap().transactions[0].id, before);
+    let profile = f
+        .library
+        .profiles
+        .iter_mut()
+        .find(|p| p.id == f.profile)
+        .unwrap();
+    for item in &mut profile.mods {
+        item.enabled = false;
+    }
+    f.apply().unwrap();
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+}
+
+#[test]
+fn unsupported_switch_leaves_the_previous_snapshot_untouched() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    let before = status(&f.root).unwrap().transactions[0].id;
+    let bytes = fs::read(f.root.join("Image/dt/kh1_first.pkg")).unwrap();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    assert!(f.apply().is_err());
+    assert_eq!(status(&f.root).unwrap().transactions[0].id, before);
+    assert_eq!(
+        fs::read(f.root.join("Image/dt/kh1_first.pkg")).unwrap(),
+        bytes
+    );
+}
+
+#[test]
+fn no_profile_restores_only_its_game_and_wrong_game_profiles_cannot_launch() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    let before = status(&f.root).unwrap().transactions[0].id;
+    play::prepare_for_play(
+        &f.library,
+        None,
+        "kh-birth-by-sleep-final-mix",
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(status(&f.root).unwrap().transactions[0].id, before);
+    assert!(
+        play::prepare_for_play(
+            &f.library,
+            Some(f.profile),
+            "kh-birth-by-sleep-final-mix",
+            &f.root,
+            &f.stage,
+            &f.job,
+            &mut || Ok(())
+        )
+        .is_err()
+    );
+    play::prepare_for_play(
+        &f.library,
+        None,
+        GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+}
+
+#[test]
+fn cancellation_during_a_switch_stops_after_restoration_without_reinstalling() {
+    let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    f.add("other.mod", "remastered/room1.ard/voice.bin", "");
+    assert!(
+        apply(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || {
+                f.job.cancel.store(true, Ordering::Release);
+                Ok(())
+            }
+        )
+        .is_err()
+    );
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+}

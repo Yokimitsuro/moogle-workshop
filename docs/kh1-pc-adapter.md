@@ -1,0 +1,141 @@
+# Experimental KH1 PC adapter
+
+Implemented in `moogle-adapter-kh1-pc` with independent
+[HED/PKG parsing and rebuilding](formats/pc-hed-pkg.md).
+
+## What works in the core
+
+- Validate the collection marker and the concrete KH1 AMD64 executable.
+- Read the five `Image/<language>/kh1_*.hed` indexes without extraction.
+- Replace an existing complete base asset without decrypting its original.
+- Decode base assets stored as plaintext, encoded bytes, or encoded zlib, then
+  rebuild one level of an existing BAR from direct, digest-verified copy leaves.
+- Map `remastered/<base path>/<section name>` into the correct package.
+- Resolve the complete plan before writing even temporary output. Missing,
+  ambiguous, empty or unsupported targets block the entire plan.
+- Stage only affected HED/PKG pairs with bounded streaming copies, SHA-256
+  verification, disk-space checks and cancellation. Unaffected encoded assets
+  remain byte-for-byte copies; rebuilt assets use the observed plaintext storage
+  form. No external tools are required at runtime.
+- Connect prepared output to `FileInstaller`: snapshot validation, backups,
+  installation, cancellation and journal recovery work on synthetic fixtures.
+- Preserve priority: the final/highest-precedence replacement in a PatchPlan wins.
+
+`Kh1PcAdapter::open(root, language, stable_installation_id, observer)` supplies a
+concrete adapter. `prepare(plan, ContentProvider, staging_parent, observer)`
+returns an owning `PreparedKh1Build`; dropping it removes only its newly created
+temporary staging. `PreparedKh1Build::install` binds that exact plan/output to
+the filesystem engine and revalidates the engine-owned snapshot before commit.
+The existing `FileInstaller` handles rollback and recovery using the same stable
+installation ID. No installer logic lives in the UI.
+
+The application must validate profile game, edition, store and build constraints
+before preparing a plan, persist the installation ID, and keep the game/store
+updater stopped throughout install and recovery. The low-level API does not stop
+processes, infer a store, or invent a supported retail build from a valid PE file.
+Observed fingerprints include the executable hash, language directory, HED
+hashes and package lengths; affected packages are additionally hashed in full
+before/after staging and by the transaction engine before replacement.
+
+## CLI inspection and dry run
+
+From the repository root, this built native CLI performs read-only inspection:
+
+```powershell
+.\target\debug\moogle-workshop.exe inspect-kh1 --root 'Z:\Program Files (x86)\Steam\steamapps\common\KINGDOM HEARTS -HD 1.5+2.5 ReMIX-' --language dt
+```
+
+Add `--asset al01.ard` to decode the bounded base into an I/O sink, print only
+its decoded size, storage mode and SHA-256, and list its remastered descriptors.
+No decoded bytes are retained. `dt` was observed in the owned Steam build; it is
+not inferred from the UI language.
+Other package-directory names are accepted explicitly but are not verified
+Steam/Epic layout claims.
+
+`check-kh1-mod <file.khmod> --root <game-root> --language dt --variant <id>
+--staging-parent <existing-directory>` builds and validates the selected mod,
+then deletes its temporary output. It never installs or launches. Staging must
+be in a separate directory outside the game, preferably on the same volume.
+This can copy gigabytes: only run it when a full staged dry run is wanted.
+It refuses unresolved dependencies, unsupported store/build restrictions and
+wrong-game variants rather than guessing compatibility.
+
+## Evidence and remaining work
+
+Synthetic tests cover changed-size and empty payloads, unmodified data retention,
+corrupt tables, limits, priority, cancellation, staging cleanup, tampering,
+installation/rollback and interrupted replacement between PKG and HED. Archive
+recipe tests additionally cover preserved entries, rebuilt payload verification,
+opaque-base and invalid-selector rejection, cancellation at every observed
+preparation boundary, and exact rollback.
+The existing transaction suite also covers actual helper-process termination.
+Validation on 2026-08-31: all 35 focused tests passed (8 format, 8 adapter,
+19 transaction); CLI compilation, strict Clippy, formatting and diff checks passed.
+No frontend or desktop rebuild was needed because this change has no UI edits.
+
+Read-only CLI validation on 2026-08-31 successfully opened the five owned Steam
+build-15194255 `dt` pairs (3,759 index records) and the 193 remastered descriptors
+of `al01.ard`. No copyrighted payloads or keys were saved to the repository.
+No installed game file was modified and no game launch was attempted.
+
+The desktop now prepares profiles automatically from Play, with persisted
+transaction ownership, recovery UI and Windows game/client checks; see
+[desktop installation](desktop-installation.md). A controlled real
+install/launch/restore cycle remains required before claiming build support.
+Restore previous changes before applying another profile; no incremental switching.
+
+New/deleted assets, nested archive recipes, non-copy structured edits, and
+arbitrary native mods remain unsupported. Direct KH1 Lua operations now use optional
+[LuaBackend Hook](lua-backend-integration.md) with separate consent and the same
+transaction as containers. The native hook executes only after the game starts;
+the adapter never evaluates scripts. Unsupported operations still block the whole
+profile. Its synthetic tests pass; it is not validated in retail gameplay.
+Existing DBGHELP/configuration files can be replaced after explicit backup consent.
+Their original hashes are bound to the review and their bytes remain recoverable
+across profile switches. Other loader types still block this workflow.
+
+Windows has synthetic install/restore evidence. Linux/Steam Deck, Epic and other
+builds still require their own validation. Basic permissions are preserved by
+the installer; exact ACL/timestamp/ADS and Windows power-loss guarantees are not
+claimed. Retained transaction backups follow the engine's documented policy.
+
+## Experimental KH2 direct replacements
+
+The same independently implemented PC HED/PKG engine now exposes
+`Kh2PcAdapter` for `kh2-final-mix`. It validates the individual
+`KINGDOM HEARTS II FINAL MIX.exe` executable and requires the six explicit
+`Image/<language>/kh2_{first..sixth}.hed/.pkg` pairs. It accepts complete existing
+base-asset and `remastered/<base path>/<section name>` replacements, resolves the whole
+profile before restoration, stages outside the game, and commits through the
+same journaled transaction engine. KH1 LuaBackend files are rejected for KH2.
+
+The CLI offers the corresponding read-only command:
+
+```powershell
+.\target\debug\moogle-workshop.exe inspect-kh2 --root '<1.5+2.5 installation>' --language dt
+```
+
+On 2026-09-08 this command read the six owned Steam `dt` indexes: 1,116
+records in `kh2_first`; 8,995 each in `kh2_second` through `kh2_fifth`;
+and 8,980 in `kh2_sixth`. It read index metadata and package lengths only.
+No package was rebuilt, no installed file was changed, and no game was launched.
+
+Synthetic tests cover six-pair detection, base and remastered replacement,
+single-pair staging, transactional installation, cancellation, exact rollback,
+and rejection of the KH1 Lua
+runtime. Desktop Play now dispatches KH2 profiles to this adapter and restores
+the previous collection snapshot before switching. This is experimental
+evidence, not a supported retail-build claim.
+
+Top-level `00objentry.bin` patches and single-level BAR recipes with direct
+copy leaves, treasure-list patches, position-4 local-set patches, item-table
+patches for the exact `item` entry of `03system.bin`, world-specific libretto
+patches with matching target and entry names, and international
+system-message patches use the same staged reconstructor as KH1.
+The containing base may use any of the three independently verified storage
+modes. Root object patches are applied to decoded content during staging and
+committed through the same recoverable HED/PKG transaction. Encoded remastered
+sections, nested recipes, other structured methods,
+new/deleted assets, privileged runtimes and randomizer integration remain
+blocked. They require independently documented operation contracts and
+synthetic format fixtures before connection.

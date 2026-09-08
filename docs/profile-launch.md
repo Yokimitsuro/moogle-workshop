@@ -27,18 +27,28 @@ button resets to all games. This navigation filter never changes the per-game
 profile choices or the separate mods/profiles game filter. The controller can
 select the collection buttons; returning from another view preserves the filter.
 
-The installer and in-game Lua bridge are not implemented. Profile launch therefore
-requires explicit confirmation that the mods are **not applied**. Confirmation
-revalidates the profile, makes it active as metadata, remembers the selection, and
-opens the existing installation. Cancel leaves the profile and game untouched.
-No-profile launch also opens the existing installation; it is not a promise of
-vanilla files and does not uninstall manually installed mods.
+Play uses one native preparation-and-launch job for both Library and Profiles.
+Enable/disable/order edits save the desired selection; they do not write while
+the user edits. Play verifies packages and synchronizes that selection first.
+Unchanged KH1 snapshots are hash-verified, not rebuilt. Changed selections restore
+the preceding owned snapshot, then apply a fresh plan. No profile or all mods
+disabled restores Moogle Workshop's KH1 changes before launch. Manually installed
+mods are not owned by this manager and are not removed.
+
+This remains the [experimental KH1 remastered installer](desktop-installation.md),
+not all-game mod support. Unsupported game profiles, Lua and structured recipes
+block launch rather than silently dropping mods. A failed/cancelled preparation
+does not launch. After commit, cancellation can stop launch but does not undo
+that completed snapshot. Interrupted jobs require recovery from Settings.
+Steam can remain open when its installation metadata is recognized as idle.
 
 The picker is a compact trigger with a fixed-position, portal-rendered menu; it
 does not resize game cards and opens above the trigger near the viewport bottom.
-App-owned buttons work with controller input. B/Escape closes the menu or launch
-confirmation, restoring focus. Controller navigation stays inside the open menu
-or confirmation and retains foreground gating. Clicking outside dismisses the
+App-owned buttons work with controller input. B/Escape closes the menu or an idle
+preparation dialog, restoring focus. Controller navigation stays inside the open menu
+or preparation dialog and retains foreground gating. The preparation dialog
+cannot close during writes; cancellation waits for a consistent state.
+Clicking outside dismisses the
 menu. Scroll/resize closes it rather than leaving it detached from its game.
 
 Unit cases are authored in `gameProfiles.test.ts`; translations are covered by the

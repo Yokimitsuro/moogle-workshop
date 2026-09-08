@@ -8,15 +8,18 @@ pub use presentation::{MAX_ICON_BYTES, PackagePresentation, PresentationImage, i
 
 pub use error::{ManifestError, PackageError};
 pub use manifest::{
-    ConflictSpec, DependencySpec, ModManifest, OpaqueTarget, OperationSpec, PathTarget, TargetSpec,
-    VariantManifest,
+    ArchiveEntryActionSpec, ArchiveEntryRecipeSpec, ArchiveRecipeSpec, ArchiveSelectorSpec,
+    ConflictSpec, DependencySpec, ListPatchKindSpec, MessageLanguageSpec, MessagePatchFormatSpec,
+    ModManifest, OpaqueTarget, OperationSpec, PathTarget, TargetSpec, VariantManifest,
 };
 pub use package::ModPackage;
 
 /// Required root manifest name.
 pub const MANIFEST_NAME: &str = "khmod.toml";
 /// Current manifest schema version.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
+/// Oldest package schema accepted for simple file operations.
+pub const MIN_FORMAT_VERSION: u32 = 1;
 
 /// Resource limits applied before any package content is trusted.
 #[derive(Debug, Clone, PartialEq, Eq)]

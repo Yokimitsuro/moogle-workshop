@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import appSource from "./App.tsx?raw";
+import playSource from "./ProfilePlay.tsx?raw";
+
+describe("Play preparation wiring", () => {
+  it("uses one native preparation-and-launch job for profiles and vanilla play", () => {
+    expect(playSource).toContain('invoke<PlayResult>("run_profile_launch"');
+    expect(playSource).toContain("execution.current ??=");
+    expect(playSource).toContain("profileId: profile?.id ?? null");
+    expect(appSource).not.toContain("await launchGame(");
+    expect(appSource).not.toContain("ProfileLaunchConfirmation");
+    expect(appSource).not.toContain('t("Instalar / restaurar mods")');
+  });
+  it("requires explicit confirmation bound to the reviewed profile content", () => {
+    expect(playSource).toContain("luaConsentKey: acceptedKey");
+    expect(playSource).toContain("if (running.current || !luaConsent || !acknowledged) return;");
+    expect(playSource).toContain("onClick={approveLua}");
+    expect(playSource).not.toContain("onFocus={approveLua}");
+  });
+  it("keeps cancellation and close behavior tied to native completion", () => {
+    expect(playSource).toContain('invoke("cancel_profile_install"');
+    expect(playSource).toContain("data-close-installation disabled={busy}");
+    expect(playSource).toContain("if (!running.current) onClose()");
+    expect(playSource).toContain("value?.operationId === operationId.current");
+    expect(playSource).not.toContain("onMouseEnter");
+  });
+});

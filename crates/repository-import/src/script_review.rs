@@ -1,5 +1,5 @@
 //! Read-only Lua inventory. These hints NEVER authorize execution or prove safety.
-use super::{ImportError, OpenKhManifest, safe_virtual_path};
+use super::{ImportError, LegacyManifest, safe_virtual_path};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -23,7 +23,7 @@ pub struct ScriptReview {
 
 pub(super) fn inspect(
     root: &Path,
-    manifest: &OpenKhManifest,
+    manifest: &LegacyManifest,
 ) -> Result<(Vec<ScriptReview>, bool), ImportError> {
     let mut scripts = Vec::new();
     let mut total = 0;
@@ -154,7 +154,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let source = "function _OnFrame() ConsolePrint('synthetic') end";
         fs::write(temp.path().join("test.lua"), source).unwrap();
-        let manifest: OpenKhManifest = serde_yaml_ng::from_str(
+        let manifest: LegacyManifest = serde_yaml_ng::from_str(
             "title: Test\nassets:\n- name: scripts/test.lua\n  method: copy\n  source:\n  - name: test.lua\n"
         ).unwrap();
         let (review, truncated) = inspect(temp.path(), &manifest).unwrap();

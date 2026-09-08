@@ -73,6 +73,27 @@ pub enum ManifestError {
     /// One content source has conflicting declarations.
     #[error("content source '{0}' has inconsistent size or digest declarations")]
     InconsistentContent(VirtualPath),
+    /// Structured recipes require the version-two manifest schema.
+    #[error("archive recipes require khmod format version 2")]
+    RecipeRequiresVersion2,
+    /// A recipe contains no mutations.
+    #[error("archive recipe must contain at least one entry mutation")]
+    EmptyRecipe,
+    /// An area-script action contains no declarative sources.
+    #[error("area-data script action must contain at least one source")]
+    EmptyAreaDataScript,
+    /// Recursive archive nesting exceeds the validated limit.
+    #[error("archive recipe nesting exceeds the supported depth")]
+    RecipeTooDeep,
+    /// Total recursive entry mutations exceed the validated limit.
+    #[error("archive recipe contains too many entry mutations")]
+    RecipeTooLarge,
+    /// Two mutations select the same entry in one parent archive.
+    #[error("archive recipe selects the same entry more than once")]
+    DuplicateRecipeSelector,
+    /// A symbolic archive name is not representable as four ASCII bytes.
+    #[error("archive recipe entry name '{0}' must contain one to four printable ASCII bytes")]
+    InvalidRecipeName(String),
 }
 
 /// Structural, resource-limit, manifest, or content-integrity failure.

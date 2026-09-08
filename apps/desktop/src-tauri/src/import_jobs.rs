@@ -352,6 +352,8 @@ pub fn import(
         .ok_or("Esta revisión ya no está disponible. Vuelve a leer el mod.yml.")?;
     // The worker rereads mod.yml; do not send the potentially large UI inventory.
     repository.review.files.clear();
+    repository.review.icon = None;
+    repository.review.previews.clear();
     repository.review.scripts.clear();
     repository.review.warnings.clear();
     let directory = session(&app)?;
@@ -424,6 +426,8 @@ pub async fn validate_repository_lua(
             .map(|pending| pending.repository.clone())
             .ok_or("Esta revisión ya no está disponible. Vuelve a leer el mod.yml.")?;
         repository.review.files.clear();
+        repository.review.icon = None;
+        repository.review.previews.clear();
         repository.review.warnings.clear();
         let Output::Lua(checks) = worker(&job, Request::Lua { repository })? else {
             return Err("Unexpected worker result".into());

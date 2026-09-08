@@ -138,6 +138,41 @@ impl Directory {
     }
 }
 
+/// Reads one selected payload into memory under an explicit caller-owned cap.
+///
+/// This is intended only for small structured formats that must be parsed
+/// before replacement. Large opaque assets continue to stream through the
+/// rebuild path.
+pub fn read_entry_bounded(
+    input: &mut (impl Read + Seek),
+    length: u64,
+    selector: Selector,
+    maximum: usize,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Vec<u8>, BarError> {
+    check_cancel(cancelled)?;
+    let directory = read_directory(input, length)?;
+    let index = directory.select(selector)?;
+    let entry = &directory.entries[index];
+    let size = usize::try_from(entry.size).map_err(|_| BarError::Limit)?;
+    if size > maximum {
+        return Err(BarError::Limit);
+    }
+    input.seek(SeekFrom::Start(entry.offset))?;
+    let mut output = Vec::with_capacity(size);
+    let mut remaining = size;
+    let mut buffer = [0_u8; 64 * 1024];
+    while remaining != 0 {
+        check_cancel(cancelled)?;
+        let chunk = remaining.min(buffer.len());
+        input.read_exact(&mut buffer[..chunk])?;
+        output.extend_from_slice(&buffer[..chunk]);
+        remaining -= chunk;
+    }
+    check_cancel(cancelled)?;
+    Ok(output)
+}
+
 fn check_cancel(cancelled: &impl Fn() -> bool) -> Result<(), BarError> {
     if cancelled() {
         Err(BarError::Cancelled)

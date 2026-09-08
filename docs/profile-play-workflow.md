@@ -1,0 +1,53 @@
+# Automatic preparation before Play
+
+Library and Profiles share one native `run_profile_launch` command. The native
+job holds the application job slot and library metadata lock through preparation
+and process creation. No separate renderer launch call can race that job.
+
+1. Validate the requested individual executable and profile game.
+2. Reject interrupted journals, unreadable metadata, running games and unsupported
+   profile capabilities. Preparation never executes mod scripts.
+3. Verify packages and compute an ordered, content-based selection receipt.
+4. If the committed receipt matches, rehash installed destinations without a rebuild.
+5. Otherwise validate all proposed targets before restoring the preceding snapshot,
+   then build and install from originals through the existing transaction engine.
+6. Launch only after success and a final cancellation/process/store check.
+
+KH1 profiles containing direct Lua operations have an explicit consent step
+before download/staging of optional [LuaBackend Hook](lua-backend-integration.md).
+The runtime, generated configuration and priority-ordered scripts participate in
+the same transaction as assets. They execute in the game only after launch, with
+the external runtime's permissions rather than the independent worker's limits.
+
+No profile or an entirely disabled KH1 profile restores owned KH1 changes before
+launch. Launching another game in the collection does not restore KH1's snapshot.
+Unsupported enabled profiles for other games fail explicitly. Restoration remains
+in Settings for interrupted jobs, including when profile/package metadata is gone.
+
+## Steam
+
+Steam and steamwebhelper are no longer process blockers. For a conventional
+`steamapps/common` installation, bounded known-product manifests must positively
+match that installation, use the conservatively accepted StateFlags value `4`,
+and show no unfinished download/staging byte counts. This is a strict whitelist,
+not a complete interpretation of Steam's undocumented states; unknown states fail
+closed. The exact manifest snapshot is checked again before commit/replacements
+and launch. The manager never edits Steam metadata or terminates Steam.
+
+These checks and destination hashes do not create an OS-level exclusion against
+Steam starting an update at an arbitrary moment. Keep game updates/verification
+stopped during preparation. Epic's conservative launcher-process gate remains
+until an equivalent store-specific update check exists. Linux writes remain gated.
+
+## Cancellation and validation
+
+Cancellation is cooperative and stops game launch. A restoration already in
+progress must finish; cancellation after a committed snapshot stops launch but
+does not undo that completed installation. If a switch fails after restoration,
+the game may be back on originals; the error is shown and launch is blocked.
+External edits are never overwritten to force recovery.
+
+Regression cases were added for receipt reuse, profile changes, disable-all,
+no-profile, wrong-game isolation, unsupported switches, cancellation and Steam
+manifest gates. Test code is compilation-checked but tests are not run without
+the user's request. No real game files were modified during development.

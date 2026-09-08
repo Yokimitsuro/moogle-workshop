@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Play, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { t } from "./i18n";
 import type { ProfileSummary } from "./types";
 
@@ -84,30 +84,4 @@ export function GameProfilePicker({ gameName, profiles, selected, disabled, onSe
       <button className="game-profile-menu-close" type="button" data-close-profile-picker onClick={() => close()}>{t("Cancelar")}</button>
     </div>, document.body)}
   </div>;
-}
-
-export function ProfileLaunchConfirmation({ profile, gameName, onCancel, onConfirm }: {
-  profile: ProfileSummary; gameName: string; onCancel: () => void; onConfirm: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const origin = document.activeElement;
-    const element = dialog.current;
-    element?.showModal();
-    return () => {
-      element?.close();
-      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
-    };
-  }, []);
-  return <dialog ref={dialog} className="profile-launch-dialog" data-controller-dialog
-    aria-labelledby="profile-launch-title" aria-describedby="profile-launch-note"
-    onCancel={(event) => { event.preventDefault(); onCancel(); }}>
-    <h2 id="profile-launch-title">{gameName}</h2>
-    <p>{t("Perfil para jugar")}: <strong>{profile.name}</strong></p>
-    <p id="profile-launch-note">{t("Este perfil se recordará, pero sus mods todavía no se aplican al juego. Se abrirá la instalación tal como está.")}</p>
-    <div className="profile-launch-actions">
-      <button type="button" className="secondary-button" autoFocus onClick={onCancel}>{t("Cancelar")}</button>
-      <button type="button" className="play-button" onClick={onConfirm}><Play size={16} />{t("Abrir sin aplicar mods")}</button>
-    </div>
-  </dialog>;
 }

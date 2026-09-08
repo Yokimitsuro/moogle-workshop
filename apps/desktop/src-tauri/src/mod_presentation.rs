@@ -167,6 +167,8 @@ fn file_page(manifest: &ModManifest, offset: usize) -> ModFilePage {
                 OperationSpec::Replace { .. } => "replace",
                 OperationSpec::Add { .. } => "add",
                 OperationSpec::Remove { .. } => "remove",
+                OperationSpec::ListPatch { .. } => "list_patch",
+                OperationSpec::Transform { .. } => "transform",
             },
             target: plan_target_preview(&operation.target()).value,
             variant: variant.id.clone(),

@@ -101,6 +101,51 @@ impl ModPackage {
         Ok(())
     }
 
+    /// Cancellable verification, including checkpoints within large payloads.
+    pub fn verify_all_cancellable(
+        &self,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Result<(), PackageError> {
+        struct Sink<'a> {
+            progress: &'a mut dyn FnMut(u64, u64) -> bool,
+            completed: u64,
+            total: u64,
+        }
+        impl std::io::Write for Sink<'_> {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if !(self.progress)(self.completed, self.total) {
+                    return Err(std::io::Error::other("Package verification cancelled"));
+                }
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
+        let total = self.content.len() as u64;
+        for (completed, (path, expected)) in self.content.iter().enumerate() {
+            let completed = completed as u64;
+            if !progress(completed, total) {
+                return Err(std::io::Error::other("Package verification cancelled").into());
+            }
+            self.copy_expected_from(
+                &mut archive,
+                path,
+                *expected,
+                &mut Sink {
+                    progress,
+                    completed,
+                    total,
+                },
+            )?;
+        }
+        if !progress(total, total) {
+            return Err(std::io::Error::other("Package verification cancelled").into());
+        }
+        Ok(())
+    }
+
     /// Streams one declared content reference into a writer while verifying size and SHA-256.
     pub fn copy_content_to(
         &self,

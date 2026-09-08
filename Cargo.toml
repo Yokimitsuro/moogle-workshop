@@ -3,13 +3,20 @@ members = [
     "apps/cli",
     "apps/desktop/src-tauri",
     "crates/adapter-api",
+    "crates/adapter-kh1-pc",
     "crates/domain",
     "crates/formats-bar",
+    "crates/formats-kh2-message",
+    "crates/formats-kh2-list",
+    "crates/formats-kh2-areascript",
+    "crates/formats-kh2-spawnpoint",
     "crates/formats-pe",
+    "crates/formats-pc-package",
     "crates/installation-pc",
     "crates/library",
     "crates/library-store",
     "crates/lua-runtime",
+    "crates/process-memory",
     "crates/mod-package",
     "crates/planner",
     "crates/profile-planner",
@@ -33,6 +40,7 @@ publish = false
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
 dirs = "6"
+flate2 = "1"
 git2 = { version = "0.21", default-features = false, features = ["https", "vendored-libgit2"] }
 keyvalues-serde = "0.2"
 reqwest = { version = "0.13.4", default-features = false, features = ["blocking", "rustls"] }

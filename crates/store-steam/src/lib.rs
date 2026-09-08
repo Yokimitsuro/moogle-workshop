@@ -3,6 +3,8 @@
 mod catalog;
 mod discovery;
 mod roots;
+mod update_guard;
+pub use update_guard::ensure_installation_idle;
 
 pub use catalog::{KH_STEAM_PRODUCTS, SteamProduct, product_by_app_id};
 pub use discovery::{

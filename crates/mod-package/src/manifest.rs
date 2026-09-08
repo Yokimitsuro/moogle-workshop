@@ -1,7 +1,8 @@
-use crate::{FORMAT_VERSION, ManifestError, PackageLimits};
+use crate::{FORMAT_VERSION, MIN_FORMAT_VERSION, ManifestError, PackageLimits};
 use moogle_domain::{
-    AssetKey, AssetNamespace, AssetTarget, ContentRef, Digest, EditionId, GameId, ModId,
-    PatchAction, StoreId, VirtualPath,
+    ArchiveEntryAction, ArchiveEntryRecipe, ArchiveEntrySelector, ArchiveFormat, ArchiveRecipe,
+    AssetKey, AssetNamespace, AssetTarget, ContentRef, Digest, EditionId, GameId, ListPatchKind,
+    MessageLanguage, MessagePatchKind, ModId, PatchAction, StoreId, VirtualPath,
 };
 use semver::{Version, VersionReq};
 use serde::Deserialize;
@@ -117,6 +118,307 @@ pub enum OperationSpec {
         /// Game asset to remove.
         target: TargetSpec,
     },
+    /// Patch an existing root list table using a verified declarative source.
+    ListPatch {
+        /// Game list asset to patch.
+        target: TargetSpec,
+        /// Independently implemented table layout.
+        table: ListPatchKindSpec,
+        /// Package-relative patch under `content/`.
+        source: VirtualPath,
+        /// Expected uncompressed patch size.
+        size: u64,
+        /// Expected SHA-256 patch digest.
+        sha256: Digest,
+    },
+    /// Rebuild an existing archive using a bounded native recipe.
+    Transform {
+        /// Game asset containing the outer archive.
+        target: TargetSpec,
+        /// Recursive recipe interpreted by the selected adapter.
+        recipe: ArchiveRecipeSpec,
+    },
+}
+
+/// A native recursive archive recipe encoded in a package manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchiveRecipeSpec {
+    /// Independently implemented archive format.
+    pub format: ArchiveFormatSpec,
+    /// Ordered entry mutations.
+    pub entries: Vec<ArchiveEntryRecipeSpec>,
+}
+
+/// Archive formats available to declarative package recipes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArchiveFormatSpec {
+    /// Version-one BAR directory and payload layout.
+    BarV1,
+}
+
+/// Structured list-table formats available to native recipes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListPatchKindSpec {
+    /// KH2 treasure table.
+    Kh2Treasure,
+    /// KH2 object-entry table.
+    Kh2ObjectEntry,
+    /// KH2 localset table.
+    Kh2LocalSet,
+    /// KH2 item and item-stat tables.
+    Kh2Item,
+    /// KH2 talk-message routing table.
+    Kh2Libretto,
+}
+
+/// Message formats available to native recipes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessagePatchFormatSpec {
+    Kh2System,
+}
+
+/// Language columns accepted by a message patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageLanguageSpec {
+    En,
+    Fr,
+    Gr,
+    It,
+    Sp,
+    Jp,
+}
+
+/// One selected entry and its requested action.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchiveEntryRecipeSpec {
+    /// Stable selector evaluated against the original parent archive.
+    pub selector: ArchiveSelectorSpec,
+    /// Leaf replacement or nested transformation.
+    pub action: ArchiveEntryActionSpec,
+}
+
+/// One verified declarative source used by a multi-source archive action.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchiveContentSpec {
+    pub source: VirtualPath,
+    pub size: u64,
+    pub sha256: Digest,
+}
+
+/// Strict entry selectors for native archive recipes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ArchiveSelectorSpec {
+    /// Zero-based directory position.
+    Position { position: u32 },
+    /// Exact numeric kind and one-to-four-byte ASCII name.
+    Named { kind: u16, name: String },
+}
+
+/// Strict actions inside an archive recipe.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ArchiveEntryActionSpec {
+    /// Replace the selected entry with immutable package content.
+    Replace {
+        source: VirtualPath,
+        size: u64,
+        sha256: Digest,
+    },
+    /// Patch a selected structured list using one verified declarative source.
+    ListPatch {
+        table: ListPatchKindSpec,
+        source: VirtualPath,
+        size: u64,
+        sha256: Digest,
+    },
+    /// Patch a selected message list using one verified declarative source.
+    MessagePatch {
+        format: MessagePatchFormatSpec,
+        language: MessageLanguageSpec,
+        source: VirtualPath,
+        size: u64,
+        sha256: Digest,
+    },
+    /// Compile a declarative KH2 spawnpoint source.
+    SpawnPoint {
+        source: VirtualPath,
+        size: u64,
+        sha256: Digest,
+    },
+    /// Patch a KH2 area-script entry while preserving undeclared programs.
+    AreaDataScript { sources: Vec<ArchiveContentSpec> },
+    /// Interpret the selected entry as another bounded archive.
+    Transform { recipe: Box<ArchiveRecipeSpec> },
+}
+
+impl ArchiveRecipeSpec {
+    fn to_domain(&self, package: &ModId) -> ArchiveRecipe {
+        ArchiveRecipe {
+            format: match self.format {
+                ArchiveFormatSpec::BarV1 => ArchiveFormat::BarV1,
+            },
+            entries: self
+                .entries
+                .iter()
+                .map(|entry| ArchiveEntryRecipe {
+                    selector: entry.selector.to_domain(),
+                    action: entry.action.to_domain(package),
+                })
+                .collect(),
+        }
+    }
+
+    fn collect_content<'a>(&'a self, output: &mut Vec<(&'a VirtualPath, u64, Digest)>) {
+        for entry in &self.entries {
+            match &entry.action {
+                ArchiveEntryActionSpec::Replace {
+                    source,
+                    size,
+                    sha256,
+                }
+                | ArchiveEntryActionSpec::ListPatch {
+                    source,
+                    size,
+                    sha256,
+                    ..
+                }
+                | ArchiveEntryActionSpec::MessagePatch {
+                    source,
+                    size,
+                    sha256,
+                    ..
+                }
+                | ArchiveEntryActionSpec::SpawnPoint {
+                    source,
+                    size,
+                    sha256,
+                } => {
+                    output.push((source, *size, *sha256));
+                }
+                ArchiveEntryActionSpec::AreaDataScript { sources } => {
+                    output.extend(
+                        sources
+                            .iter()
+                            .map(|source| (&source.source, source.size, source.sha256)),
+                    );
+                }
+                ArchiveEntryActionSpec::Transform { recipe } => recipe.collect_content(output),
+            }
+        }
+    }
+}
+
+impl ArchiveSelectorSpec {
+    fn to_domain(&self) -> ArchiveEntrySelector {
+        match self {
+            Self::Position { position } => ArchiveEntrySelector::Position(*position),
+            Self::Named { kind, name } => {
+                let mut bytes = [0; 4];
+                bytes[..name.len()].copy_from_slice(name.as_bytes());
+                ArchiveEntrySelector::Named {
+                    kind: *kind,
+                    name: bytes,
+                }
+            }
+        }
+    }
+}
+
+impl ArchiveEntryActionSpec {
+    fn to_domain(&self, package: &ModId) -> ArchiveEntryAction {
+        match self {
+            Self::Replace {
+                source,
+                size,
+                sha256,
+            } => ArchiveEntryAction::Replace(ContentRef {
+                package: package.clone(),
+                path: source.clone(),
+                size: *size,
+                digest: *sha256,
+            }),
+            Self::ListPatch {
+                table,
+                source,
+                size,
+                sha256,
+            } => ArchiveEntryAction::ListPatch {
+                kind: match table {
+                    ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
+                    ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
+                    ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
+                    ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
+                    ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
+                },
+                patches: vec![ContentRef {
+                    package: package.clone(),
+                    path: source.clone(),
+                    size: *size,
+                    digest: *sha256,
+                }],
+            },
+            Self::MessagePatch {
+                format,
+                language,
+                source,
+                size,
+                sha256,
+            } => ArchiveEntryAction::MessagePatch {
+                kind: match format {
+                    MessagePatchFormatSpec::Kh2System => MessagePatchKind::Kh2System {
+                        language: match language {
+                            MessageLanguageSpec::En => MessageLanguage::English,
+                            MessageLanguageSpec::Fr => MessageLanguage::French,
+                            MessageLanguageSpec::Gr => MessageLanguage::German,
+                            MessageLanguageSpec::It => MessageLanguage::Italian,
+                            MessageLanguageSpec::Sp => MessageLanguage::Spanish,
+                            MessageLanguageSpec::Jp => MessageLanguage::Japanese,
+                        },
+                    },
+                },
+                patches: vec![ContentRef {
+                    package: package.clone(),
+                    path: source.clone(),
+                    size: *size,
+                    digest: *sha256,
+                }],
+            },
+            Self::SpawnPoint {
+                source,
+                size,
+                sha256,
+            } => ArchiveEntryAction::SpawnPoint {
+                source: ContentRef {
+                    package: package.clone(),
+                    path: source.clone(),
+                    size: *size,
+                    digest: *sha256,
+                },
+            },
+            Self::AreaDataScript { sources } => ArchiveEntryAction::AreaDataScript {
+                sources: sources
+                    .iter()
+                    .map(|source| ContentRef {
+                        package: package.clone(),
+                        path: source.source.clone(),
+                        size: source.size,
+                        digest: source.sha256,
+                    })
+                    .collect(),
+            },
+            Self::Transform { recipe } => {
+                ArchiveEntryAction::Transform(Box::new(recipe.to_domain(package)))
+            }
+        }
+    }
 }
 
 impl OperationSpec {
@@ -124,9 +426,11 @@ impl OperationSpec {
     #[must_use]
     pub fn target(&self) -> AssetTarget {
         match self {
-            Self::Replace { target, .. } | Self::Add { target, .. } | Self::Remove { target } => {
-                target.to_domain()
-            }
+            Self::Replace { target, .. }
+            | Self::Add { target, .. }
+            | Self::Remove { target }
+            | Self::ListPatch { target, .. }
+            | Self::Transform { target, .. } => target.to_domain(),
         }
     }
 
@@ -157,10 +461,32 @@ impl OperationSpec {
                 digest: *sha256,
             }),
             Self::Remove { .. } => PatchAction::Remove,
+            Self::ListPatch {
+                table,
+                source,
+                size,
+                sha256,
+                ..
+            } => PatchAction::ListPatch {
+                kind: match table {
+                    ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
+                    ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
+                    ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
+                    ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
+                    ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
+                },
+                patches: vec![ContentRef {
+                    package: package.clone(),
+                    path: source.clone(),
+                    size: *size,
+                    digest: *sha256,
+                }],
+            },
+            Self::Transform { recipe, .. } => PatchAction::Transform(recipe.to_domain(package)),
         }
     }
 
-    pub(crate) fn content(&self) -> Option<(&VirtualPath, u64, Digest)> {
+    pub(crate) fn content(&self) -> Vec<(&VirtualPath, u64, Digest)> {
         match self {
             Self::Replace {
                 source,
@@ -173,8 +499,19 @@ impl OperationSpec {
                 size,
                 sha256,
                 ..
-            } => Some((source, *size, *sha256)),
-            Self::Remove { .. } => None,
+            }
+            | Self::ListPatch {
+                source,
+                size,
+                sha256,
+                ..
+            } => vec![(source, *size, *sha256)],
+            Self::Remove { .. } => Vec::new(),
+            Self::Transform { recipe, .. } => {
+                let mut content = Vec::new();
+                recipe.collect_content(&mut content);
+                content
+            }
         }
     }
 }
@@ -229,7 +566,7 @@ pub(crate) fn validate_manifest(
     manifest: &ModManifest,
     limits: &PackageLimits,
 ) -> Result<BTreeMap<VirtualPath, ContentExpectation>, ManifestError> {
-    if manifest.format_version != FORMAT_VERSION {
+    if !(MIN_FORMAT_VERSION..=FORMAT_VERSION).contains(&manifest.format_version) {
         return Err(ManifestError::UnsupportedVersion(manifest.format_version));
     }
     validate_display_text("name", &manifest.name, 256)?;
@@ -278,6 +615,13 @@ pub(crate) fn validate_manifest(
 
         let mut targets = BTreeSet::new();
         for operation in &variant.operations {
+            if matches!(
+                operation,
+                OperationSpec::Transform { .. } | OperationSpec::ListPatch { .. }
+            ) && manifest.format_version < 2
+            {
+                return Err(ManifestError::RecipeRequiresVersion2);
+            }
             let target = operation.target();
             if !targets.insert(target.clone()) {
                 return Err(ManifestError::DuplicateTarget {
@@ -285,7 +629,10 @@ pub(crate) fn validate_manifest(
                     target,
                 });
             }
-            if let Some((source, size, digest)) = operation.content() {
+            if let OperationSpec::Transform { recipe, .. } = operation {
+                validate_recipe(recipe, 1, &mut 0)?;
+            }
+            for (source, size, digest) in operation.content() {
                 if !source.as_str().starts_with("content/") {
                     return Err(ManifestError::ContentOutsideRoot(source.clone()));
                 }
@@ -306,6 +653,49 @@ pub(crate) fn validate_manifest(
         }
     }
     Ok(content)
+}
+
+fn validate_recipe(
+    recipe: &ArchiveRecipeSpec,
+    depth: usize,
+    entry_count: &mut usize,
+) -> Result<(), ManifestError> {
+    const MAX_RECIPE_DEPTH: usize = 16;
+    const MAX_RECIPE_ENTRIES: usize = 65_536;
+    if depth > MAX_RECIPE_DEPTH {
+        return Err(ManifestError::RecipeTooDeep);
+    }
+    if recipe.entries.is_empty() {
+        return Err(ManifestError::EmptyRecipe);
+    }
+    let mut selectors = BTreeSet::new();
+    for entry in &recipe.entries {
+        *entry_count = entry_count
+            .checked_add(1)
+            .ok_or(ManifestError::RecipeTooLarge)?;
+        if *entry_count > MAX_RECIPE_ENTRIES {
+            return Err(ManifestError::RecipeTooLarge);
+        }
+        if !selectors.insert(entry.selector.clone()) {
+            return Err(ManifestError::DuplicateRecipeSelector);
+        }
+        if let ArchiveSelectorSpec::Named { name, .. } = &entry.selector
+            && (name.is_empty()
+                || name.len() > 4
+                || !name.bytes().all(|byte| byte.is_ascii_graphic()))
+        {
+            return Err(ManifestError::InvalidRecipeName(name.clone()));
+        }
+        if let ArchiveEntryActionSpec::Transform { recipe } = &entry.action {
+            validate_recipe(recipe, depth + 1, entry_count)?;
+        }
+        if let ArchiveEntryActionSpec::AreaDataScript { sources } = &entry.action
+            && sources.is_empty()
+        {
+            return Err(ManifestError::EmptyAreaDataScript);
+        }
+    }
+    Ok(())
 }
 
 fn validate_display_text(

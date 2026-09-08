@@ -106,6 +106,45 @@ fn named_selection_rejects_ambiguity_while_positions_remain_available() {
 }
 
 #[test]
+fn bounded_entry_reads_exact_payload_and_honours_limits_and_cancellation() {
+    let data = golden();
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(&data),
+            data.len() as u64,
+            Selector::Named {
+                kind: 2,
+                name: *b"trsr"
+            },
+            2,
+            &|| false,
+        )
+        .unwrap(),
+        b"DE"
+    );
+    assert!(matches!(
+        read_entry_bounded(
+            &mut Cursor::new(&data),
+            data.len() as u64,
+            Selector::Position(0),
+            2,
+            &|| false,
+        ),
+        Err(BarError::Limit)
+    ));
+    assert!(matches!(
+        read_entry_bounded(
+            &mut Cursor::new(&data),
+            data.len() as u64,
+            Selector::Position(0),
+            3,
+            &|| true,
+        ),
+        Err(BarError::Cancelled)
+    ));
+}
+
+#[test]
 fn rebuilds_one_payload_and_preserves_the_other_and_original() {
     for selector in [
         Selector::Position(0),

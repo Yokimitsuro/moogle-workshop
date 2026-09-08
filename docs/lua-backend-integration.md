@@ -1,0 +1,94 @@
+# Optional standalone LuaBackend Hook
+
+## Scope and status — 2026-09-05
+
+The user approved this optional runtime instead of waiting for the independent
+memory worker to reproduce its compatibility. Desktop Play now routes direct
+`scripts/<name>.lua` operations in KH1 FINAL MIX PC profiles to this integration.
+Existing remastered replacements and Lua can share a profile; a script-only
+profile is also accepted. Other games, nested script resources, arbitrary native
+mods, base-asset edits and KH2 structured recipes remain unsupported. No partial
+profile is launched to hide an unsupported operation.
+
+This is experimental, not verified retail gameplay. No game was started, game
+installation modified, or imported script executed during development. Automated
+verification uses synthetic executables, loaders, containers and script fixtures.
+The independent restricted worker remains separate and is not enabled by Play.
+
+## Consent, download and ownership
+
+1. Play verifies the complete profile and existing installation before returning
+   a Lua review. Review/import alone never downloads a runtime or runs scripts.
+2. A separate unchecked acknowledgement explains unsandboxed native execution,
+   filesystem/memory access, possible Discord/network effects and save backups.
+   Only an explicit Authorize and play click continues.
+3. Consent binds the ordered operations/content hashes, profile, game, edition,
+   package language, executable hash, root, original loader/config hashes and runtime version/hash. Changed
+   selections require another review. A committed identical selection is rehashed
+   and reused without rebuilding; its successful receipt records that approval.
+4. Download the pinned standalone release directly from the author's public
+   repository, with bounded HTTPS redirects, 10-second connect and 30-second total
+   timeouts, cancellation checkpoints, size limits and mandatory SHA-256 checking.
+   A stalled network read can delay cancellation until the timeout. Only a
+   verified complete archive enters the application cache; partial downloads do
+   not block retries. The DLL is not bundled or executed by the manager.
+5. Stage `DBGHELP.dll`, an independently generated `LuaBackend.toml` and
+   `.moogle-lua-kh1/profile.lua` in the same transaction as affected HED/PKG pairs.
+   The generated config points KH1 only at that absolute owned directory and
+   specifies empty script lists for the other games. It does not load unrelated
+   scripts from Documents or consume another manager's configuration.
+6. Existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
+   replacement review with an unchecked acknowledgement and **Back up and play**.
+   Their exact bytes are backed up by the same recoverable transaction before
+   replacement. Configuration is opaque: it is not parsed, executed or adopted.
+   Originals are bounded to 64 MiB per file and hashed before consent, checked
+   again before staging and at transaction preflight. A changed file revokes
+   approval. Profile switches preserve the first journaled originals, not our DLL.
+   The notice explains that the loader/configuration is shared by the collection.
+   `DINPUT8.dll`, `lua54.dll`, links and unknown owned-directory entries still
+   block replacement; these require their original installer's removal workflow.
+7. Turning mods off, choosing no profile and pressing Play restores owned files,
+   including any previous loader/configuration and its previous script behavior.
+   Cancellation during commit also restores them; interrupted journals are
+   recoverable without profiles or packages. Empty created directories are removed
+   non-recursively; unrelated files are preserved. Backups/journals and the verified
+   download cache are retained. Existing installation directories are not removed.
+
+Pinned release: **v1.9.1-hook**, `DBGHELP.zip`, 440,843 bytes, SHA-256
+`61889ff6f7af080d9f65db8c5ded8e3521311999aaa23e2b62d9cf172d818fd0`.
+The expected archive has two entries; the native DLL is 935,424 bytes. The
+release's sample configuration is not installed. The archive was inspected in
+memory during research, without installation or execution.
+
+## Script behavior and limitations
+
+The generated profile dispatcher uses LuaBackend's real host APIs and hooked
+game callbacks, not a fabricated identity in our worker. Scripts have separate
+global environments. Same-path conflicts keep the highest-priority mod; remaining
+scripts initialize and receive frame callbacks from low to high priority so that
+the topmost mod writes last. No script is evaluated during compilation/review.
+Bounds are 128 scripts, 256 KiB per UTF-8 source, 4 MiB in total.
+
+A callback error stops subsequent profile callbacks and logs the offending script
+in the backend console. Earlier memory writes cannot be rolled back; restart the
+game before retrying. There is no desktop runtime-error IPC yet. This is not a
+sandbox, an infinite-loop deadline, or protection from a native crash. The native
+runtime and scripts run with the game's permissions, which is why consent and
+trusted mods are required. This integration does not validate every script offset
+for the user's build and does not guarantee correctness of any individual mod.
+
+Panacea is a separate asset-loader capability and is not added here. Archipelago
+requires per-game seed formats/recipes, dependency ordering, client integration
+and real check/item exchange testing. Neither Archipelago nor complex KH2 overhaul
+mods are advertised as working by adding Lua alone.
+
+## Primary references
+
+- [Standalone runtime](https://github.com/Sirius902/LuaBackend)
+- [Author's installation contract](https://github.com/Sirius902/LuaBackend/blob/hook/INSTALL.md)
+- [Author's API documentation](https://github.com/Sirius902/LuaBackend/blob/hook/DOCUMENT.md)
+- [Pinned release and original source](https://github.com/Sirius902/LuaBackend/releases/tag/v1.9.1-hook)
+
+The upstream project identifies its license as GPL-3.0. It is fetched separately
+from the author's release, not embedded into or copied into this repository. No
+third-party manager source, assembly, extracted game data or executable was used.

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct OpenKhManifest {
+pub(super) struct LegacyManifest {
     pub title: String,
     #[serde(default)]
     pub original_author: Option<String>,
@@ -57,19 +57,76 @@ pub(super) struct Source {
     #[serde(default)]
     pub source: Vec<Source>,
     #[serde(default, rename = "type")]
-    pub _kind: Option<String>,
+    pub kind: Option<String>,
     #[serde(default)]
-    pub _language: Option<String>,
+    pub language: Option<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
 
-pub(super) struct CopyAsset {
+#[derive(Debug, Clone)]
+pub(super) struct NativeAsset {
     pub target: String,
-    pub source: String,
+    pub action: NativeAction,
 }
 
-pub(super) fn parse(bytes: &[u8]) -> Result<OpenKhManifest, ImportError> {
+#[derive(Debug, Clone)]
+pub(super) enum NativeAction {
+    Copy(String),
+    Archive(ArchiveTree),
+    ListPatch {
+        kind: NativeListPatchKind,
+        source: String,
+    },
+    MessagePatch {
+        language: NativeMessageLanguage,
+        source: String,
+    },
+    SpawnPoint {
+        source: String,
+    },
+    AreaDataScript {
+        sources: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NativeListPatchKind {
+    Treasure,
+    ObjectEntry,
+    LocalSet,
+    Item,
+    Libretto,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NativeMessageLanguage {
+    En,
+    Fr,
+    Gr,
+    It,
+    Sp,
+    Jp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum NativeSelector {
+    Position(u32),
+    Named { kind: u16, name: String },
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct ArchiveTree {
+    pub entries: Vec<ArchiveTreeEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct ArchiveTreeEntry {
+    pub selector: NativeSelector,
+    pub action: NativeAction,
+}
+
+pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);
     }
@@ -102,7 +159,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<OpenKhManifest, ImportError> {
         Ok(())
     }
     budget(&value, 0, &mut 500_000)?;
-    let mut manifest: OpenKhManifest = serde_yaml_ng::from_value(value)
+    let mut manifest: LegacyManifest = serde_yaml_ng::from_value(value)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
     validate_text("title", &manifest.title)?;
     if manifest.assets.is_empty() || manifest.assets.len() > MAX_ASSETS {
@@ -159,7 +216,7 @@ fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
     Ok(())
 }
 
-impl OpenKhManifest {
+impl LegacyManifest {
     pub fn target_paths(&self) -> Vec<String> {
         self.assets
             .iter()
@@ -173,7 +230,10 @@ impl OpenKhManifest {
     pub fn unsupported_methods(&self) -> BTreeSet<String> {
         fn walk(source: &Source, result: &mut BTreeSet<String>) {
             if let Some(method) = &source.method
-                && method != "copy"
+                && !matches!(
+                    method.as_str(),
+                    "copy" | "binarc" | "listpatch" | "kh2msg" | "spawnpoint" | "areadatascript"
+                )
             {
                 result.insert(method.clone());
             }
@@ -183,7 +243,7 @@ impl OpenKhManifest {
         }
         let mut result = BTreeSet::new();
         for asset in &self.assets {
-            if asset.method != "copy" {
+            if !matches!(asset.method.as_str(), "copy" | "binarc" | "listpatch") {
                 result.insert(asset.method.clone());
             }
             for source in &asset.source {
@@ -235,33 +295,360 @@ impl OpenKhManifest {
         issues.into_iter().collect()
     }
 
-    pub fn copies(&self) -> Result<Vec<CopyAsset>, ImportError> {
+    /// Converts the independently documented copy/archive/list subset into a
+    /// native recipe tree.
+    pub fn native_assets(&self) -> Result<Vec<NativeAsset>, ImportError> {
         if let Some(method) = self.unsupported_methods().into_iter().next() {
             return Err(ImportError::UnsupportedMethod(method));
         }
         if let Some(blocker) = self.copy_blockers().into_iter().next() {
             return Err(ImportError::Manifest(blocker));
         }
+        fn leaf(source: &Source) -> Result<String, ImportError> {
+            if source.name.is_empty()
+                || source.index.is_some()
+                || source.method.is_some()
+                || !source.source.is_empty()
+                || !source.extra.is_empty()
+                || source.language.is_some()
+            {
+                return Err(ImportError::Manifest(
+                    "A copy leaf must contain exactly one plain source path.".into(),
+                ));
+            }
+            Ok(source.name.clone())
+        }
+        fn selector(source: &Source) -> Result<NativeSelector, ImportError> {
+            if let Some(position) = source.index {
+                if !source.name.is_empty() {
+                    return Err(ImportError::Manifest(
+                        "An indexed archive selector cannot also declare a name.".into(),
+                    ));
+                }
+                return Ok(NativeSelector::Position(position));
+            }
+            if source.name.is_empty()
+                || source.name.len() > 4
+                || !source.name.bytes().all(|byte| byte.is_ascii_graphic())
+                || source.name.contains('/')
+            {
+                return Err(ImportError::Manifest(
+                    "A named archive selector requires one to four printable ASCII bytes.".into(),
+                ));
+            }
+            let kind = match source
+                .kind
+                .as_deref()
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("binary") => 1,
+                Some("list") => 2,
+                Some("bdx") => 3,
+                Some("areadataspawn") => 12,
+                Some("areadatascript") => 13,
+                Some("event") => 22,
+                Some("imgd") => 24,
+                Some("seqd") => 25,
+                Some("unknown41") => 41,
+                _ => {
+                    return Err(ImportError::Manifest(
+                        "This symbolic archive entry type does not have a verified numeric mapping."
+                            .into(),
+                    ));
+                }
+            };
+            Ok(NativeSelector::Named {
+                kind,
+                name: source.name.clone(),
+            })
+        }
+        fn list_patch(source: &Source) -> Result<NativeAction, ImportError> {
+            if !source
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("list"))
+                || source.source.len() != 1
+            {
+                return Err(ImportError::Manifest(
+                    "A list patch requires one source and an archive entry type of List.".into(),
+                ));
+            }
+            let patch = &source.source[0];
+            if patch.name.is_empty()
+                || patch.index.is_some()
+                || patch.method.is_some()
+                || !patch.source.is_empty()
+                || patch.language.is_some()
+                || !patch.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A list patch source must be one plain YAML file.".into(),
+                ));
+            }
+            let kind = match patch
+                .kind
+                .as_deref()
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("trsr") => NativeListPatchKind::Treasure,
+                Some("localset") => NativeListPatchKind::LocalSet,
+                Some("item") => NativeListPatchKind::Item,
+                Some("libretto") => NativeListPatchKind::Libretto,
+                Some(kind) => {
+                    return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
+                }
+                None => {
+                    return Err(ImportError::Manifest(
+                        "A list patch source must declare its table type.".into(),
+                    ));
+                }
+            };
+            Ok(NativeAction::ListPatch {
+                kind,
+                source: patch.name.clone(),
+            })
+        }
+        fn root_list_patch(asset: &Asset) -> Result<NativeAction, ImportError> {
+            if asset.source.len() != 1 {
+                return Err(ImportError::Manifest(
+                    "A root list patch requires exactly one declarative source.".into(),
+                ));
+            }
+            let patch = &asset.source[0];
+            if patch.name.is_empty()
+                || patch.index.is_some()
+                || patch.method.is_some()
+                || !patch.source.is_empty()
+                || patch.language.is_some()
+                || !patch.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A root list patch source must be one plain declarative file.".into(),
+                ));
+            }
+            let kind = match patch
+                .kind
+                .as_deref()
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("objentry") => NativeListPatchKind::ObjectEntry,
+                Some(kind) => {
+                    return Err(ImportError::UnsupportedMethod(format!(
+                        "root-listpatch/{kind}"
+                    )));
+                }
+                None => {
+                    return Err(ImportError::Manifest(
+                        "A root list patch source must declare its table type.".into(),
+                    ));
+                }
+            };
+            Ok(NativeAction::ListPatch {
+                kind,
+                source: patch.name.clone(),
+            })
+        }
+        fn message_patch(source: &Source) -> Result<NativeAction, ImportError> {
+            if !source
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("list"))
+                || source.source.len() != 1
+            {
+                return Err(ImportError::Manifest(
+                    "A KH2 message patch requires one source and an archive entry type of List."
+                        .into(),
+                ));
+            }
+            let patch = &source.source[0];
+            if patch.name.is_empty()
+                || patch.index.is_some()
+                || patch.method.is_some()
+                || !patch.source.is_empty()
+                || patch.kind.is_some()
+                || !patch.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A KH2 message patch source must be one plain YAML file with a language."
+                        .into(),
+                ));
+            }
+            let language = match patch
+                .language
+                .as_deref()
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("en") => NativeMessageLanguage::En,
+                Some("fr") => NativeMessageLanguage::Fr,
+                Some("gr") | Some("de") => NativeMessageLanguage::Gr,
+                Some("it") => NativeMessageLanguage::It,
+                Some("sp") | Some("es") => NativeMessageLanguage::Sp,
+                Some("jp") | Some("ja") => NativeMessageLanguage::Jp,
+                Some(language) => {
+                    return Err(ImportError::UnsupportedMethod(format!(
+                        "kh2msg/language/{language}"
+                    )));
+                }
+                None => {
+                    return Err(ImportError::Manifest(
+                        "A KH2 message patch source must declare its language.".into(),
+                    ));
+                }
+            };
+            Ok(NativeAction::MessagePatch {
+                language,
+                source: patch.name.clone(),
+            })
+        }
+        fn spawn_point(source: &Source) -> Result<NativeAction, ImportError> {
+            if !source
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("areadataspawn"))
+                || source.source.len() != 1
+            {
+                return Err(ImportError::Manifest(
+                    "A spawnpoint recipe requires one source and an archive entry type of AreaDataSpawn."
+                        .into(),
+                ));
+            }
+            let yaml = &source.source[0];
+            if yaml.name.is_empty()
+                || yaml.index.is_some()
+                || yaml.method.is_some()
+                || !yaml.source.is_empty()
+                || yaml.kind.is_some()
+                || yaml.language.is_some()
+                || !yaml.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A spawnpoint source must be one plain YAML file.".into(),
+                ));
+            }
+            Ok(NativeAction::SpawnPoint {
+                source: yaml.name.clone(),
+            })
+        }
+        fn area_data_script(source: &Source) -> Result<NativeAction, ImportError> {
+            if !source
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("areadatascript"))
+                || source.source.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "An area-data script recipe requires at least one source and an archive entry type of AreaDataScript."
+                        .into(),
+                ));
+            }
+            let sources = source
+                .source
+                .iter()
+                .map(|script| {
+                    if script.name.is_empty()
+                        || script.index.is_some()
+                        || script.method.is_some()
+                        || !script.source.is_empty()
+                        || script.kind.is_some()
+                        || script.language.is_some()
+                        || !script.extra.is_empty()
+                    {
+                        return Err(ImportError::Manifest(
+                            "An area-data script source must be one plain declarative file.".into(),
+                        ));
+                    }
+                    Ok(script.name.clone())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(NativeAction::AreaDataScript { sources })
+        }
+        fn entry(source: &Source) -> Result<ArchiveTreeEntry, ImportError> {
+            let selector = selector(source)?;
+            if !source.extra.is_empty() {
+                return Err(ImportError::Manifest(
+                    "Archive entries cannot contain unknown options.".into(),
+                ));
+            }
+            let action = match source.method.as_deref() {
+                Some("copy") if source.source.len() == 1 => {
+                    NativeAction::Copy(leaf(&source.source[0])?)
+                }
+                Some("binarc") if !source.source.is_empty() => NativeAction::Archive(ArchiveTree {
+                    entries: source.source.iter().map(entry).collect::<Result<_, _>>()?,
+                }),
+                Some("listpatch") => list_patch(source)?,
+                Some("kh2msg") => message_patch(source)?,
+                Some("spawnpoint") => spawn_point(source)?,
+                Some("areadatascript") => area_data_script(source)?,
+                Some("copy") => {
+                    return Err(ImportError::Manifest(
+                        "An archive copy entry requires exactly one source file.".into(),
+                    ));
+                }
+                Some("binarc") => {
+                    return Err(ImportError::Manifest("An archive recipe is empty.".into()));
+                }
+                Some(method) => return Err(ImportError::UnsupportedMethod(method.to_owned())),
+                None => {
+                    return Err(ImportError::Manifest(
+                        "An archive entry requires a method.".into(),
+                    ));
+                }
+            };
+            Ok(ArchiveTreeEntry { selector, action })
+        }
+        fn unique(tree: &ArchiveTree) -> Result<(), ImportError> {
+            let mut selectors = BTreeSet::new();
+            for entry in &tree.entries {
+                if !selectors.insert(entry.selector.clone()) {
+                    return Err(ImportError::Manifest(
+                        "An archive recipe selects the same entry more than once.".into(),
+                    ));
+                }
+                if let NativeAction::Archive(nested) = &entry.action {
+                    unique(nested)?;
+                }
+            }
+            Ok(())
+        }
+
         let mut result = Vec::new();
-        let mut targets = BTreeMap::<String, (String, String)>::new();
+        let mut targets = BTreeMap::<String, String>::new();
         for asset in &self.assets {
-            let source = &asset.source[0].name;
+            let action = match asset.method.as_str() {
+                "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
+                "binarc" if !asset.source.is_empty() => NativeAction::Archive(ArchiveTree {
+                    entries: asset.source.iter().map(entry).collect::<Result<_, _>>()?,
+                }),
+                "listpatch" => root_list_patch(asset)?,
+                "copy" => return Err(ImportError::InvalidSourceCount(asset.name.clone())),
+                "binarc" => {
+                    return Err(ImportError::Manifest("An archive recipe is empty.".into()));
+                }
+                method => return Err(ImportError::UnsupportedMethod(method.to_owned())),
+            };
+            if let NativeAction::Archive(tree) = &action {
+                unique(tree)?;
+            }
             for target in
                 std::iter::once(&asset.name).chain(asset.multi.iter().map(|target| &target.name))
             {
-                let key = target.to_ascii_lowercase();
-                if let Some((previous_target, previous_source)) = targets.get(&key) {
-                    if previous_target == target && previous_source == source {
+                let folded = target.to_ascii_lowercase();
+                if let Some(previous) = targets.insert(folded, target.clone()) {
+                    if previous == *target {
                         continue;
                     }
                     return Err(ImportError::Manifest(format!(
-                        "destino duplicado o ambiguo: {target}"
+                        "Duplicate or ambiguous target: {target}"
                     )));
                 }
-                targets.insert(key, (target.clone(), source.clone()));
-                result.push(CopyAsset {
+                result.push(NativeAsset {
                     target: target.clone(),
-                    source: source.clone(),
+                    action: action.clone(),
                 });
             }
         }
@@ -274,27 +661,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn index_only_nested_entry_is_not_a_missing_file_name() {
+    fn index_only_localset_entry_is_preserved_as_a_native_recipe() {
         let manifest = parse(b"title: Synthetic\nassets:\n- name: table.bin\n  method: binarc\n  source:\n  - index: 4\n    type: list\n    method: listpatch\n    source:\n    - name: data/table.yml\n      type: localset\n").unwrap();
         assert_eq!(manifest.assets[0].source[0].index, Some(4));
-        assert_eq!(
-            manifest
-                .unsupported_methods()
-                .into_iter()
-                .collect::<Vec<_>>(),
-            ["binarc", "listpatch"]
-        );
-        assert!(manifest.copies().is_err());
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &tree.entries[0],
+            ArchiveTreeEntry {
+                selector: NativeSelector::Position(4),
+                action: NativeAction::ListPatch {
+                    kind: NativeListPatchKind::LocalSet,
+                    source
+                }
+            } if source == "data/table.yml"
+        ));
     }
 
     #[test]
     fn expands_multi_and_normalizes_windows_paths_without_dropping_destinations() {
         let manifest = parse(b"title: Synthetic\nassets:\n- name: msg\\us\\a.bin\n  method: copy\n  multi:\n  - name: msg/fr/a.bin\n  - name: msg/us/a.bin\n  source:\n  - name: files\\data.bin\n").unwrap();
-        let copies = manifest.copies().unwrap();
+        let copies = manifest.native_assets().unwrap();
         assert_eq!(copies.len(), 2);
         assert_eq!(copies[0].target, "msg/us/a.bin");
         assert_eq!(copies[1].target, "msg/fr/a.bin");
-        assert_eq!(copies[1].source, "files/data.bin");
+        assert!(matches!(
+            &copies[1].action,
+            NativeAction::Copy(source) if source == "files/data.bin"
+        ));
     }
 
     #[test]
@@ -323,10 +720,10 @@ mod tests {
             let yaml = format!(
                 "title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n{options}  source:\n  - name: source.bin\n"
             );
-            assert!(parse(yaml.as_bytes()).unwrap().copies().is_err());
+            assert!(parse(yaml.as_bytes()).unwrap().native_assets().is_err());
         }
         let manifest = parse(b"title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n  source:\n  - name: sub\n    method: copy\n    source:\n    - name: input.bin\n").unwrap();
-        assert!(manifest.copies().is_err());
+        assert!(manifest.native_assets().is_err());
     }
 
     #[test]
@@ -337,5 +734,225 @@ mod tests {
             "]".repeat(34)
         );
         assert!(parse(yaml.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn translates_indexed_archive_copy_to_a_native_tree() {
+        let manifest = parse(b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - index: 2\n    method: copy\n    source:\n    - name: files/replacement.bin\n").unwrap();
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(tree.entries[0].selector, NativeSelector::Position(2));
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::Copy(path) if path == "files/replacement.bin"
+        ));
+    }
+
+    #[test]
+    fn archive_translation_maps_documented_symbolic_types_and_rejects_duplicates() {
+        let symbolic = parse(b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: item\n    type: list\n    method: copy\n    source:\n    - name: files/replacement.bin\n").unwrap();
+        let assets = symbolic.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 2,
+                name: "item".into()
+            }
+        );
+        let duplicate = parse(b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - index: 1\n    method: copy\n    source:\n    - name: files/a.bin\n  - index: 1\n    method: copy\n    source:\n    - name: files/b.bin\n").unwrap();
+        assert!(duplicate.native_assets().is_err());
+    }
+
+    #[test]
+    fn archive_translation_maps_observed_event_and_documented_media_types() {
+        for (symbolic, expected) in [("Event", 22), ("imgd", 24), ("seqd", 25), ("Unknown41", 41)] {
+            let yaml = format!(
+                "title: Synthetic\nassets:\n- name: data/example.bar\n  method: binarc\n  source:\n  - name: test\n    type: {symbolic}\n    method: copy\n    source:\n    - name: files/replacement.bin\n"
+            );
+            let assets = parse(yaml.as_bytes()).unwrap().native_assets().unwrap();
+            let NativeAction::Archive(tree) = &assets[0].action else {
+                panic!("expected archive tree");
+            };
+            assert_eq!(
+                tree.entries[0].selector,
+                NativeSelector::Named {
+                    kind: expected,
+                    name: "test".into()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn copy_leaf_accepts_inert_legacy_type_metadata() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: system.bin\n  method: binarc\n  source:\n  - name: memt\n    type: List\n    method: copy\n    source:\n    - name: data/MEMT\n      type: memt\n",
+        )
+        .unwrap();
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::Copy(source) if source == "data/MEMT"
+        ));
+    }
+
+    #[test]
+    fn translates_supported_list_patches_and_rejects_other_table_types() {
+        let supported = parse(b"title: Synthetic\nassets:\n- name: system.bin\n  method: binarc\n  source:\n  - name: trsr\n    type: List\n    method: listpatch\n    source:\n    - name: data/treasures.yml\n      type: trsr\n").unwrap();
+        let assets = supported.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::Treasure,
+                source
+            } if source == "data/treasures.yml"
+        ));
+
+        let localset = parse(b"title: Synthetic\nassets:\n- name: 07localset.bin\n  method: binarc\n  source:\n  - index: 4\n    type: List\n    method: listpatch\n    source:\n    - name: data/localset.yml\n      type: localset\n").unwrap();
+        let localset_assets = localset.native_assets().unwrap();
+        let NativeAction::Archive(localset_tree) = &localset_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &localset_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::LocalSet,
+                source
+            } if source == "data/localset.yml"
+        ));
+
+        let item = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: item\n    type: List\n    method: listpatch\n    source:\n    - name: data/items.yml\n      type: item\n").unwrap();
+        let item_assets = item.native_assets().unwrap();
+        let NativeAction::Archive(item_tree) = &item_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &item_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::Item,
+                source
+            } if source == "data/items.yml"
+        ));
+
+        let libretto = parse(b"title: Synthetic\nassets:\n- name: libretto-hb.bar\n  method: binarc\n  source:\n  - name: hb\n    type: List\n    method: listpatch\n    source:\n    - name: data/libretto.yml\n      type: libretto\n").unwrap();
+        let libretto_assets = libretto.native_assets().unwrap();
+        let NativeAction::Archive(libretto_tree) = &libretto_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &libretto_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::Libretto,
+                source
+            } if source == "data/libretto.yml"
+        ));
+
+        let unsupported = parse(b"title: Synthetic\nassets:\n- name: system.bin\n  method: binarc\n  source:\n  - name: othr\n    type: List\n    method: listpatch\n    source:\n    - name: data/other.yml\n      type: unknown_table\n").unwrap();
+        assert!(matches!(
+            unsupported.native_assets(),
+            Err(ImportError::UnsupportedMethod(method)) if method == "listpatch/unknown_table"
+        ));
+    }
+
+    #[test]
+    fn translates_kh2_message_patch_with_an_explicit_language() {
+        let manifest = parse(b"title: Synthetic\nassets:\n- name: msg/us/sys.bar\n  method: binarc\n  source:\n  - name: sys\n    type: list\n    method: kh2msg\n    source:\n    - name: data/messages.yml\n      language: en\n").unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 2,
+                name: "sys".into()
+            }
+        );
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::MessagePatch {
+                language: NativeMessageLanguage::En,
+                source
+            } if source == "data/messages.yml"
+        ));
+
+        for language in ["", "unknown"] {
+            let field = if language.is_empty() {
+                String::new()
+            } else {
+                format!("      language: {language}\n")
+            };
+            let yaml = format!(
+                "title: Synthetic\nassets:\n- name: msg/us/sys.bar\n  method: binarc\n  source:\n  - name: sys\n    type: list\n    method: kh2msg\n    source:\n    - name: data/messages.yml\n{field}"
+            );
+            assert!(parse(yaml.as_bytes()).unwrap().native_assets().is_err());
+        }
+    }
+
+    #[test]
+    fn translates_spawnpoint_recipe_and_rejects_wrong_entry_type() {
+        let supported = parse(
+            b"title: Synthetic\nassets:\n- name: ard/wi03.ard\n  method: binarc\n  source:\n  - name: b_40\n    type: AreaDataSpawn\n    method: spawnpoint\n    source:\n    - name: data/b_40.yml\n",
+        )
+        .unwrap();
+        assert!(supported.unsupported_methods().is_empty());
+        let assets = supported.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 12,
+                name: "b_40".into()
+            }
+        );
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::SpawnPoint { source } if source == "data/b_40.yml"
+        ));
+
+        let wrong = parse(
+            b"title: Synthetic\nassets:\n- name: ard/wi03.ard\n  method: binarc\n  source:\n  - name: b_40\n    type: Binary\n    method: spawnpoint\n    source:\n    - name: data/b_40.yml\n",
+        )
+        .unwrap();
+        assert!(wrong.native_assets().is_err());
+    }
+
+    #[test]
+    fn translates_ordered_area_data_script_sources() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: ard/us/hb01.ard\n  method: binarc\n  source:\n  - name: evt\n    type: AreaDataScript\n    method: areadatascript\n    source:\n    - name: scripts/base.asm\n    - name: scripts/override.yml\n",
+        )
+        .unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 13,
+                name: "evt".into()
+            }
+        );
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::AreaDataScript { sources }
+                if sources == &["scripts/base.asm", "scripts/override.yml"]
+        ));
     }
 }

@@ -23,14 +23,71 @@ Steam Deck is included through the Windows/Proton host rows, but is not yet a
 supported claim. The required hardware and SteamOS checks are tracked in
 [Steam Deck validation](steam-deck-validation.md).
 
-## Current read-only evidence
+## Current development evidence
 
-On 2026-08-31 an independent `moogle-formats-bar` core was added for bounded
-directory reading and staged, copy-on-write payload replacement in KH2 BAR
-containers. Synthetic regression cases were authored but not executed in that
-turn (tests are on demand). It is not yet wired into the desktop or PC package
-adapter. No title/build status changes: package access, structured recipes,
-transactional installation/recovery and native runtime loading remain pending.
+Desktop KH1 Play now offers experimental optional [LuaBackend Hook](lua-backend-integration.md)
+after explicit native-runtime consent. Pinned downloading, profile-owned script
+dispatch and transactional runtime/configuration recovery are implemented.
+This has synthetic test evidence, not a real-game run. Existing DBGHELP/configuration
+replacement now requires explicit backup consent and preserves recoverable originals.
+See [verification results](verification-2026-09-05.md). No game/build
+row is promoted to supported; networked randomizers and complex overhaul
+recipes remain unsupported.
+
+On 2026-08-31, the experimental [Lua game bridge](lua-game-bridge.md) added
+supervised script execution, typed memory APIs, a bounded Windows process-memory
+leaf and KH1 session orchestration. This is compile-checked infrastructure, not
+enabled retail-game compatibility: validated build/frame mappings, legacy API
+compatibility, Discord and Play integration for that independent worker remain pending. No game
+or imported script was executed. Its automated fixture tests were run in the
+2026-09-05 workspace verification; retail compatibility is still unverified.
+
+The desktop now prepares experimental KH1 profiles from Play with cancellation,
+backup journals, restart recovery and Windows process/Steam metadata checks.
+The pipeline and Play integration have passing synthetic regression coverage,
+including loader review, stale consent, profile switching and recovery.
+Neither has been validated in a real-game play cycle;
+all game/build support rows remain unchanged. See
+[desktop installation](desktop-installation.md). Linux/Steam Deck mutations
+remain gated. Unsupported profile operations block launch; no partial profiles.
+
+On 2026-08-31 an experimental [KH1 PC adapter](kh1-pc-adapter.md) connected
+bounded remastered-asset HED/PKG rebuilding to the filesystem transaction engine.
+Synthetic tests exercise staged modification, installation and exact byte rollback,
+including interruption between the pair replacements. The native CLI also read
+the owned Steam build-15194255 `dt` indexes and `al01.ard` metadata successfully.
+No real-game installation or launch was attempted. Game rows remain `researching`;
+the core is experimental, and desktop Play, live Lua and other game adapters are
+not enabled by this change.
+
+On 2026-08-31 the generic [filesystem transaction engine](filesystem-transactions.md)
+passed 19 tests on Windows using temporary, synthetic installations, including
+abrupt process-exit recovery and rollback. This does not change any game/build
+status: real-game adapter validation remains pending. Desktop integration is
+now available through the separate experimental workflow described above.
+
+The independent `moogle-formats-bar` core provides bounded directory reading and
+staged, copy-on-write payload replacement. Version-2 package recipes and the
+legacy repository translator can now represent recursive archive trees. The PC
+adapters execute the deliberately narrow first subset: one decoded BAR level
+with positional or exact native selectors, direct copy leaves, KH2 treasure
+table list patches, KH2 international system-message patches, KH2
+spawnpoint compilation, the verified KH2 area-script command subset, and
+top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
+supported as a typed KH2 local-set patch, and the exact `item` entry of
+`03system.bin` supports typed item/statistic patches.
+World-specific `libretto-xx.bar` assets support typed talk-message routing
+patches when the exact BAR entry name matches the target suffix.
+Multiple patches for the same object table, local-set table, item table, libretto table, treasure table,
+message list, or area-script program
+compose from low to high precedence while preserving fields or programs not
+mentioned by later patches. Synthetic
+tests cover installation, composition, cancellation, invalid/opaque input
+rejection, exact rollback, and unchanged entry preservation. Nested execution,
+other list tables, Japanese messages, unverified area-script commands, non-empty
+spawnpoint signals, and other recipe
+methods remain blocked, so no title/build row
+is promoted.
 
 The desktop library distinguishes seven playable games from the three installation
 roots. Profiles store both game and edition; variants must match both. Legacy
@@ -50,9 +107,24 @@ autodetected and passed the bounded collection-executable PE validation on
 Windows. This does not change their researching status: container parsing,
 staged output validation, launch testing, and rollback testing remain pending.
 
-On 2026-08-30, public Unreal packaging documentation and the KH3Randomizer
-project were recorded as behavioral evidence that KH3 `.pak` mods are commonly
-placed under `KINGDOM HEARTS III/Content/Paks/~mods`. Moogle Workshop currently
+On 2026-08-30, public Unreal packaging documentation was recorded as behavioral
+evidence that KH3 `.pak` mods are commonly placed under
+`KINGDOM HEARTS III/Content/Paks/~mods`. Moogle Workshop currently
 downloads these files only to its own quarantine. The KH3 rows remain
 `researching` until the path and complete transactional lifecycle are validated
 against lawful Steam and Epic installations.
+
+On 2026-09-08 the same independent PC package engine gained an experimental KH2
+adapter for complete existing base-asset and remastered-section replacements.
+Synthetic tests cover its six HED/PKG pairs, cancellation, transactional installation and exact
+rollback. A read-only inspection recognized all six owned Steam `dt` indexes;
+no package was rebuilt and no game was launched. Desktop Play dispatches eligible
+KH2 profiles to this adapter. Complete base-asset replacements, top-level
+object-entry patches, and the narrow
+BAR copy, treasure-list, local-set, item-table, international system-message, spawnpoint, and
+area-script recipe subsets are wired for plaintext, encoded, and encoded-zlib
+base assets. Object-entry and item-table patches compose by profile priority and preserve
+undeclared fields. Encoded remastered sections, other list tables, nested recipes,
+Japanese messages, spawnpoint signals, unverified area-script commands,
+complex overhaul profiles, and networked randomizers remain
+blocked. No row is promoted to supported.

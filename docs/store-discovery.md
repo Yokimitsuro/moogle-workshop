@@ -55,6 +55,13 @@ The resulting product evidence includes the app ID, build ID, install root,
 optional Steam state flags, and product name. State flags are retained without
 interpreting undocumented bits.
 
+The separate write-time `ensure_installation_idle` guard accepts only the
+conservative manifest state `4` with no outstanding download/staging counters
+and returns a bounded manifest snapshot for revalidation. Unknown states are
+blocked rather than decoded as undocumented flags. This lets Steam stay open
+without promising exclusive access against updates. See
+[Play preparation](profile-play-workflow.md).
+
 ## Adapter hand-off
 
 A Steam product manifest proves the product location and distribution build;

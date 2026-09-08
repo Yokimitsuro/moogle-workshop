@@ -474,6 +474,152 @@ pub struct ContentRef {
     pub digest: Digest,
 }
 
+/// A stable selector for one entry inside a bounded archive.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ArchiveEntrySelector {
+    /// Zero-based directory position. This is the only selector enabled until
+    /// symbolic entry kinds have independent, documented mappings.
+    Position(u32),
+    /// Exact numeric kind and up-to-four-byte ASCII name.
+    Named {
+        /// Numeric entry kind recorded by the archive directory.
+        kind: u16,
+        /// Raw four-byte name, including zero padding.
+        name: [u8; 4],
+    },
+}
+
+/// Independently implemented container formats understood by game adapters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArchiveFormat {
+    /// Version-one BAR directory and payload layout.
+    BarV1,
+}
+
+/// Independently implemented structured list-table patch formats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ListPatchKind {
+    /// KH2 treasure table: type-3 header and fixed 12-byte records.
+    Kh2Treasure,
+    /// KH2 object-entry table: version/count header and fixed 96-byte records.
+    Kh2ObjectEntry,
+    /// KH2 localset table: version/count header and fixed 4-byte records.
+    Kh2LocalSet,
+    /// KH2 item and item-stat tables stored together in `03system.bin`.
+    Kh2Item,
+    /// KH2 talk-message routing table stored in a world libretto BAR.
+    Kh2Libretto,
+}
+
+/// Language column used by a declarative KH2 message patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MessageLanguage {
+    English,
+    French,
+    German,
+    Italian,
+    Spanish,
+    Japanese,
+}
+
+/// Independently implemented structured message formats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MessagePatchKind {
+    /// KH2 system-message list using the selected language column.
+    Kh2System { language: MessageLanguage },
+}
+
+/// One ordered mutation inside an archive recipe.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchiveEntryRecipe {
+    /// Entry selected from the unmodified parent archive.
+    pub selector: ArchiveEntrySelector,
+    /// Replacement or nested transformation applied to that entry.
+    pub action: ArchiveEntryAction,
+}
+
+/// Leaf and recursive actions supported by the native recipe tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArchiveEntryAction {
+    /// Replace the selected entry with immutable package content.
+    Replace(ContentRef),
+    /// Apply one or more ordered declarative patches to a selected list entry.
+    ListPatch {
+        /// Binary table layout and patch schema.
+        kind: ListPatchKind,
+        /// Verified patches in low-to-high precedence order.
+        patches: Vec<ContentRef>,
+    },
+    /// Apply ordered declarative text patches to a selected message-list entry.
+    MessagePatch {
+        /// Binary message layout and language column.
+        kind: MessagePatchKind,
+        /// Verified YAML patches in low-to-high precedence order.
+        patches: Vec<ContentRef>,
+    },
+    /// Compile one verified declarative spawnpoint source for a type-12 entry.
+    SpawnPoint {
+        /// Verified spawnpoint YAML.
+        source: ContentRef,
+    },
+    /// Apply ordered declarative patches to a KH2 area-script entry.
+    AreaDataScript {
+        /// Verified script sources in low-to-high precedence order.
+        sources: Vec<ContentRef>,
+    },
+    /// Transform the selected entry as another bounded archive.
+    Transform(Box<ArchiveRecipe>),
+}
+
+/// A bounded native recipe for rebuilding an archive without extracting it in full.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchiveRecipe {
+    /// Archive format owned and validated by the selected game adapter.
+    pub format: ArchiveFormat,
+    /// Entry mutations in author-declared order.
+    pub entries: Vec<ArchiveEntryRecipe>,
+}
+
+impl ArchiveRecipe {
+    /// Returns the conservative sum of immutable leaf payload sizes.
+    pub fn required_staging_bytes(&self) -> Result<u64, PlanError> {
+        fn action_size(action: &ArchiveEntryAction) -> Result<u64, PlanError> {
+            match action {
+                ArchiveEntryAction::Replace(content) => Ok(content.size),
+                ArchiveEntryAction::ListPatch { patches, .. } => {
+                    patches.iter().try_fold(0_u64, |total, patch| {
+                        total
+                            .checked_add(patch.size)
+                            .ok_or(PlanError::StagingSizeOverflow)
+                    })
+                }
+                ArchiveEntryAction::MessagePatch { patches, .. } => {
+                    patches.iter().try_fold(0_u64, |total, patch| {
+                        total
+                            .checked_add(patch.size)
+                            .ok_or(PlanError::StagingSizeOverflow)
+                    })
+                }
+                ArchiveEntryAction::SpawnPoint { source } => Ok(source.size),
+                ArchiveEntryAction::AreaDataScript { sources } => {
+                    sources.iter().try_fold(0_u64, |total, source| {
+                        total
+                            .checked_add(source.size)
+                            .ok_or(PlanError::StagingSizeOverflow)
+                    })
+                }
+                ArchiveEntryAction::Transform(recipe) => recipe.required_staging_bytes(),
+            }
+        }
+
+        self.entries.iter().try_fold(0_u64, |total, entry| {
+            total
+                .checked_add(action_size(&entry.action)?)
+                .ok_or(PlanError::StagingSizeOverflow)
+        })
+    }
+}
+
 /// Declarative operation against one target asset.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PatchAction {
@@ -483,6 +629,51 @@ pub enum PatchAction {
     Add(ContentRef),
     /// Remove an asset when the adapter explicitly supports removal.
     Remove,
+    /// Apply one or more ordered declarative patches to a root list table.
+    ListPatch {
+        /// Binary table layout and patch schema.
+        kind: ListPatchKind,
+        /// Verified patches in low-to-high precedence order.
+        patches: Vec<ContentRef>,
+    },
+    /// Rebuild an existing archive using a bounded native recipe tree.
+    Transform(ArchiveRecipe),
+}
+
+impl PatchAction {
+    /// Returns every immutable package payload referenced by this action.
+    #[must_use]
+    pub fn content_refs(&self) -> Vec<&ContentRef> {
+        fn recipe_refs<'a>(recipe: &'a ArchiveRecipe, output: &mut Vec<&'a ContentRef>) {
+            for entry in &recipe.entries {
+                match &entry.action {
+                    ArchiveEntryAction::Replace(content) => output.push(content),
+                    ArchiveEntryAction::ListPatch { patches, .. } => {
+                        output.extend(patches);
+                    }
+                    ArchiveEntryAction::MessagePatch { patches, .. } => {
+                        output.extend(patches);
+                    }
+                    ArchiveEntryAction::SpawnPoint { source } => output.push(source),
+                    ArchiveEntryAction::AreaDataScript { sources } => {
+                        output.extend(sources);
+                    }
+                    ArchiveEntryAction::Transform(recipe) => recipe_refs(recipe, output),
+                }
+            }
+        }
+
+        match self {
+            Self::Replace(content) | Self::Add(content) => vec![content],
+            Self::Remove => Vec::new(),
+            Self::ListPatch { patches, .. } => patches.iter().collect(),
+            Self::Transform(recipe) => {
+                let mut output = Vec::new();
+                recipe_refs(recipe, &mut output);
+                output
+            }
+        }
+    }
 }
 
 /// One ordered operation in a patch plan.
@@ -527,6 +718,14 @@ impl PatchPlan {
             let size = match &operation.action {
                 PatchAction::Replace(content) | PatchAction::Add(content) => content.size,
                 PatchAction::Remove => 0,
+                PatchAction::ListPatch { patches, .. } => {
+                    patches.iter().try_fold(0_u64, |total, patch| {
+                        total
+                            .checked_add(patch.size)
+                            .ok_or(PlanError::StagingSizeOverflow)
+                    })?
+                }
+                PatchAction::Transform(recipe) => recipe.required_staging_bytes()?,
             };
             total
                 .checked_add(size)

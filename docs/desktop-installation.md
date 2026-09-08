@@ -1,0 +1,75 @@
+# Desktop profile installation
+
+Play now prepares the selected KH1 profile automatically. The routine
+Install / restore button has been removed from profile cards. Recovery remains
+in Settings and does not require a surviving profile or source package.
+See [automatic preparation](profile-play-workflow.md) for the current flow.
+
+This remains experimental. It handles existing KH1 and KH2 complete base assets
+and remastered assets in `Image/<language>`. A single-level native BAR recipe
+with direct copy, treasure-list, and international system-message leaves is
+executable when its base uses plaintext, encoded, or encoded-zlib storage. The
+BAR is decoded and reconstructed only in staging; cancellation, invalid selectors,
+unsupported storage, or verification failures remove the partial stage and leave
+the installation untouched. No real-game play cycle has been validated and this
+is not full legacy-recipe compatibility. Approved
+direct KH1 Lua scripts can use the optional
+[LuaBackend Hook](lua-backend-integration.md). Other native code, new/deleted
+assets, nested recipes, and unimplemented structured methods block the whole
+profile. Store-restricted variants are rejected until store evidence is bound;
+build-restricted variants must match the observed adapter fingerprint.
+
+## Workflow
+
+1. Select a profile and enable, disable or reorder mods.
+2. Keep the game closed and game updates/verification stopped. Steam may remain open.
+3. Press Play in Library or Profiles. Pending changes are reconciled automatically.
+4. Wait for verification, staging, backup and replacement if needed. Progress is per
+   current file/stage, not a fabricated whole-job percentage.
+5. The game starts only after preparation succeeds. An unchanged snapshot is
+   verified without rebuilding. Errors/cancellation do not launch the game.
+6. No profile or all mods disabled restores owned KH1 changes before playing.
+   Changing another game's profile never removes the KH1 snapshot.
+
+Normal cancellation is cooperative, including inside package verification and
+container streams. Cancellation during replacement invokes rollback. Rollback
+progress is reported and cannot itself be cancelled. Closing the native window
+is prevented while this job runs. Unexpected termination can still occur:
+incomplete journals block subsequent game launch and remain recoverable from
+Settings. Unknown external file changes block restoration rather than being
+overwritten. Backups are retained, including after restoration; no pruning yet.
+
+The transaction workspace's validated owner marker preserves the installation
+identity across restarts. Checking status does not create any files or workspace.
+Committed/incomplete journals are the source of truth, independent of profile
+selection metadata. An installed snapshot is not changed by editing its profile.
+The UI does not claim that an Active selection is the installed snapshot.
+
+Only Windows mutations are enabled: a fixed system process listing requires
+games to be closed. Steam is checked through its installation manifest rather
+than blanket client-process blocking. Epic retains its conservative client gate.
+These checks repeat before commit and replacements. They are cooperative gates,
+not exclusion against another program starting at an arbitrary instant.
+Keep updates stopped for the whole operation. Linux/Steam Deck writes remain gated
+until equivalent process checks and native validation exist.
+
+Staging uses the application cache outside the game directory. It may consume
+multiple gigabytes; the adapter and installer check their separate disk budgets.
+The library is held against application metadata changes during installation.
+No full-game extraction or third-party manager dependency is introduced.
+
+## Verification
+
+Native synthetic integration cases exercise profile resolution, package
+verification, apply/restore, stable ownership on reapply, recovery without a
+profile, interrupted commits blocking launch, cancellation, unsupported scripts,
+store/build restrictions, and process-start rejection before/during commit.
+Frontend tests cover apply/recovery enablement and seven-language catalog parity.
+A successful synthetic cycle is not proof that a real game renders/plays a mod.
+
+Previous explicit-workflow checks (before automatic Play): 77 scoped Rust tests
+and 82 frontend tests passed. Strict
+Clippy and the frontend production build passed. A standalone debug Tauri
+executable was built with embedded UI, without generating a release or installer.
+Browser automation could not initialize, so this dialog has not been visually
+verified in this turn. No real game files were modified.

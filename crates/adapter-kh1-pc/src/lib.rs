@@ -1,0 +1,1455 @@
+//! Experimental PC HD remastered replacement adapters. No game extraction.
+mod io;
+#[cfg(windows)]
+pub mod lua;
+pub mod lua_backend;
+use moogle_adapter_api::ContentProvider;
+use moogle_domain::{
+    ArchiveEntryAction, ArchiveEntrySelector, ArchiveFormat, ArchiveRecipe, AssetTarget,
+    ContentRef, Digest, InstallPath, InstallationId, ListPatchKind, MessageLanguage,
+    MessagePatchKind, PatchAction, PatchPlan, TransactionId,
+};
+use moogle_formats_bar::{
+    Replacement as BarReplacement, Selector as BarSelector, read_entry_bounded,
+};
+use moogle_formats_pc_package::{
+    BaseReplacement, Bundle, Index, MAX_PAYLOAD, Replacement, rebuild_with_base,
+};
+use moogle_transaction::{
+    FileInstaller, InstallControl, InstallError, InstallEvent, StagedBuild, StagedChange,
+};
+use sha2::{Digest as _, Sha256};
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+use thiserror::Error;
+
+pub const GAME: &str = "kh1-final-mix";
+pub const KH2_GAME: &str = "kh2-final-mix";
+pub const EDITION: &str = "pc-hd-1.5-2.5";
+const KH1_PACKAGES: [&str; 5] = [
+    "kh1_first",
+    "kh1_second",
+    "kh1_third",
+    "kh1_fourth",
+    "kh1_fifth",
+];
+const KH2_PACKAGES: [&str; 6] = [
+    "kh2_first",
+    "kh2_second",
+    "kh2_third",
+    "kh2_fourth",
+    "kh2_fifth",
+    "kh2_sixth",
+];
+// Explicit data directory, not the UI language. Never guess one from the host locale.
+const LANGUAGES: [&str; 7] = ["dt", "en", "fr", "gr", "it", "jp", "sp"];
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("PC HD adapter I/O: {0}")]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Format(#[from] moogle_formats_pc_package::PackageError),
+    #[error(transparent)]
+    Archive(#[from] moogle_formats_bar::BarError),
+    #[error(transparent)]
+    ListPatch(#[from] moogle_formats_kh2_list::ListPatchError),
+    #[error(transparent)]
+    MessagePatch(#[from] moogle_formats_kh2_message::MessagePatchError),
+    #[error(transparent)]
+    SpawnPoint(#[from] moogle_formats_kh2_spawnpoint::SpawnPointError),
+    #[error(transparent)]
+    AreaDataScript(#[from] moogle_formats_kh2_areascript::AreaScriptError),
+    #[error(transparent)]
+    Content(#[from] moogle_adapter_api::AdapterError),
+    #[error(transparent)]
+    Install(#[from] InstallError),
+    #[error("PC HD adapter: {0}")]
+    Invalid(&'static str),
+    #[error("game executable validation failed: {0}")]
+    Executable(String),
+    #[error("Lua runtime: {0}")]
+    Runtime(String),
+    #[error("game installation or staged content changed")]
+    Changed,
+    #[error(
+        "PC HD target not supported: {0}. Only complete existing base assets and existing remastered sections can be replaced; scripts and native binaries are not applied."
+    )]
+    Unsupported(String),
+    #[error("PC HD target is missing or ambiguous: {0}")]
+    Missing(String),
+    #[error("PC HD staging cancelled")]
+    Cancelled,
+    #[error("not enough staging space: need {required} bytes; available {available}")]
+    Space { required: u64, available: u64 },
+}
+type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone)]
+pub struct BuildEvent {
+    pub phase: &'static str,
+    pub completed: u64,
+    pub total: u64,
+}
+pub type Observer<'a> = dyn FnMut(BuildEvent) -> bool + 'a;
+
+struct Pair {
+    hed: PathBuf,
+    pkg: PathBuf,
+    index: Index,
+    hed_digest: Digest,
+}
+
+pub struct Kh1PcAdapter {
+    game: &'static str,
+    root: PathBuf,
+    id: InstallationId,
+    executable: PathBuf,
+    executable_digest: Digest,
+    pairs: Vec<Pair>,
+    fingerprint: String,
+}
+
+pub struct Kh2PcAdapter(Kh1PcAdapter);
+
+#[derive(Debug, Clone)]
+pub struct PairSummary {
+    pub path: PathBuf,
+    pub bundles: usize,
+    pub package_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedAssetSummary {
+    pub decoded_bytes: u64,
+    pub storage_code: i32,
+    pub sha256: Digest,
+}
+
+struct Route {
+    pair: usize,
+    bundle: usize,
+    target: RouteTarget,
+    action: RouteAction,
+}
+#[derive(Clone)]
+enum RouteAction {
+    Replace(ContentRef),
+    ListPatch {
+        kind: ListPatchKind,
+        patches: Vec<ContentRef>,
+    },
+    Transform(ArchiveRecipe),
+}
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum RouteTarget {
+    Base,
+    Section(String),
+}
+struct PairValidation {
+    hed: InstallPath,
+    pkg: InstallPath,
+    index: Index,
+    affected: Vec<usize>,
+}
+
+/// Owns temporary staged files; drop removes only this newly allocated workspace.
+/// The transaction engine makes its own durable copy before any installed write.
+pub struct PreparedPcHdBuild {
+    game: &'static str,
+    _temporary: TempDir,
+    root: PathBuf,
+    plan: PatchPlan,
+    build: StagedBuild,
+    pairs: Vec<PairValidation>,
+    executable: PathBuf,
+    executable_digest: Digest,
+    lua_review: Option<lua_backend::LoaderState>,
+}
+
+pub type PreparedKh1Build = PreparedPcHdBuild;
+
+impl Kh1PcAdapter {
+    /// Checks KH1's individual executable and the five explicit-language HEDs.
+    /// The supplied identity must be persisted by the calling application.
+    pub fn open(
+        root: &Path,
+        language: &str,
+        id: InstallationId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Self::open_spec(root, language, id, GAME, &KH1_PACKAGES, observer)
+    }
+
+    fn open_spec(
+        root: &Path,
+        language: &str,
+        id: InstallationId,
+        game: &'static str,
+        packages: &[&str],
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        if !LANGUAGES.contains(&language) {
+            return Err(Error::Invalid("unsupported package language directory"));
+        }
+        let root = io::root(root)?;
+        let executable =
+            moogle_installation_pc::validate_game_executable("kh-1.5-2.5", game, &root)
+                .map_err(Error::Executable)?;
+        let executable = io::file(
+            &root,
+            executable
+                .strip_prefix(&root)
+                .map_err(|_| Error::Invalid("executable outside root"))?,
+        )?;
+        let executable_digest = io::hash(&executable, observer)?;
+        let mut fingerprint = Sha256::new();
+        fingerprint.update(executable_digest.as_bytes());
+        fingerprint.update(language.as_bytes());
+        let mut pairs = Vec::new();
+        for name in packages {
+            check(
+                observer,
+                "reading-index",
+                pairs.len() as u64,
+                packages.len() as u64,
+            )?;
+            let hed = PathBuf::from(format!("Image/{language}/{name}.hed"));
+            let pkg = PathBuf::from(format!("Image/{language}/{name}.pkg"));
+            let hed_path = io::file(&root, &hed)?;
+            let pkg_path = io::file(&root, &pkg)?;
+            let pkg_size = std::fs::metadata(&pkg_path)?.len();
+            let index = Index::read(&mut File::open(&hed_path)?, pkg_size)?;
+            let hed_digest = io::hash(&hed_path, observer)?;
+            fingerprint.update(hed_digest.as_bytes());
+            fingerprint.update(pkg_size.to_le_bytes());
+            pairs.push(Pair {
+                hed,
+                pkg,
+                index,
+                hed_digest,
+            });
+        }
+        Ok(Self {
+            game,
+            root,
+            id,
+            executable,
+            executable_digest,
+            pairs,
+            fingerprint: format!(
+                "{game}-pc-observed-{}",
+                Digest::new(fingerprint.finalize().into())
+            ),
+        })
+    }
+    pub fn installation_id(&self) -> InstallationId {
+        self.id
+    }
+    /// Observed layout fingerprint, NOT a supported-build certification.
+    pub fn fingerprint(&self) -> &str {
+        &self.fingerprint
+    }
+    pub fn packages(&self) -> Vec<PairSummary> {
+        self.pairs
+            .iter()
+            .map(|p| PairSummary {
+                path: p.pkg.clone(),
+                bundles: p.index.entries().len(),
+                package_bytes: p.index.package_size(),
+            })
+            .collect()
+    }
+
+    /// Reads one original asset's remastered directory, without reading payloads.
+    pub fn inspect_asset(&self, base_path: &str) -> Result<Bundle> {
+        let found: Vec<_> = self
+            .pairs
+            .iter()
+            .filter_map(|p| p.index.find(base_path).map(|i| (p, i)))
+            .collect();
+        let [(pair, position)] = found.as_slice() else {
+            return Err(Error::Missing(base_path.to_owned()));
+        };
+        let path = io::file(&self.root, &pair.pkg)?;
+        Ok(Bundle::read(
+            &mut File::open(path)?,
+            &pair.index.entries()[*position],
+        )?)
+    }
+
+    /// Decodes one base asset into an I/O sink and returns only its bounded
+    /// metadata and SHA-256. The installation remains read-only.
+    pub fn inspect_decoded_asset(
+        &self,
+        base_path: &str,
+        observer: &mut Observer<'_>,
+    ) -> Result<DecodedAssetSummary> {
+        let found: Vec<_> = self
+            .pairs
+            .iter()
+            .filter_map(|pair| pair.index.find(base_path).map(|position| (pair, position)))
+            .collect();
+        let [(pair, position)] = found.as_slice() else {
+            return Err(Error::Missing(base_path.to_owned()));
+        };
+        let path = io::file(&self.root, &pair.pkg)?;
+        let mut package = File::open(path)?;
+        let bundle = Bundle::read(&mut package, &pair.index.entries()[*position])?;
+        let mut control = |completed, total| {
+            observer(BuildEvent {
+                phase: "decoding-asset",
+                completed,
+                total,
+            })
+        };
+        let sha256 = bundle.copy_decoded_base(&mut package, &mut std::io::sink(), &mut control)?;
+        Ok(DecodedAssetSummary {
+            decoded_bytes: bundle.base_decoded_size(),
+            storage_code: bundle.base_storage_code(),
+            sha256: Digest::new(sha256),
+        })
+    }
+
+    fn routes(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<Vec<Route>> {
+        if plan.installation() != self.id {
+            return Err(Error::Invalid("plan belongs to a different installation"));
+        }
+        if plan.operations().len() > 50_000 {
+            return Err(Error::Invalid("operation count"));
+        }
+        let mut routes: BTreeMap<(usize, usize, RouteTarget), Route> = BTreeMap::new();
+        let mut bundles = BTreeMap::new();
+        let mut section_count = 0usize;
+        for (i, operation) in plan.operations().iter().enumerate() {
+            check(
+                observer,
+                "resolving-targets",
+                i as u64,
+                plan.operations().len() as u64,
+            )?;
+            let AssetTarget::Path(path) = &operation.target else {
+                return Err(Error::Unsupported("opaque target".into()));
+            };
+            let action = match &operation.action {
+                PatchAction::Replace(content) => RouteAction::Replace(content.clone()),
+                PatchAction::ListPatch { kind, patches } => RouteAction::ListPatch {
+                    kind: *kind,
+                    patches: patches.clone(),
+                },
+                PatchAction::Transform(recipe) => RouteAction::Transform(recipe.clone()),
+                _ => return Err(Error::Unsupported(path.to_string())),
+            };
+            let raw = path.as_str();
+            let (base, target) = if let Some((base, name)) = raw
+                .strip_prefix("remastered/")
+                .and_then(|value| value.rsplit_once('/'))
+            {
+                if name.is_empty() {
+                    return Err(Error::Unsupported(path.to_string()));
+                }
+                (base, RouteTarget::Section(name.to_owned()))
+            } else {
+                if raw.starts_with("scripts/")
+                    || raw.starts_with("dll/")
+                    || raw.eq_ignore_ascii_case("DBGHELP.dll")
+                    || raw.eq_ignore_ascii_case("LuaBackend.toml")
+                {
+                    return Err(Error::Unsupported(path.to_string()));
+                }
+                (raw, RouteTarget::Base)
+            };
+            if base.is_empty() || !base.is_ascii() {
+                return Err(Error::Unsupported(path.to_string()));
+            }
+            match &action {
+                RouteAction::Replace(content) if content.size > MAX_PAYLOAD => {
+                    return Err(Error::Unsupported(path.to_string()));
+                }
+                RouteAction::Transform(recipe) => {
+                    if target != RouteTarget::Base {
+                        return Err(Error::Unsupported(format!("archive recipe: {path}")));
+                    }
+                    validate_archive_recipe(recipe, path.as_str(), self.game)?;
+                }
+                RouteAction::ListPatch { kind, patches } => {
+                    if self.game != KH2_GAME
+                        || target != RouteTarget::Base
+                        || raw != "00objentry.bin"
+                        || *kind != ListPatchKind::Kh2ObjectEntry
+                        || patches.is_empty()
+                    {
+                        return Err(Error::Unsupported(format!("root list patch: {path}")));
+                    }
+                }
+                RouteAction::Replace(_) => {}
+            }
+            let found: Vec<_> = self
+                .pairs
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| p.index.find(base).map(|b| (i, b)))
+                .collect();
+            let [(pair, bundle)] = found.as_slice() else {
+                return Err(Error::Missing(path.to_string()));
+            };
+            if let std::collections::btree_map::Entry::Vacant(entry) =
+                bundles.entry((*pair, *bundle))
+            {
+                let p = &self.pairs[*pair];
+                let pkg = io::file(&self.root, &p.pkg)?;
+                let data = Bundle::read(&mut File::open(pkg)?, &p.index.entries()[*bundle])?;
+                section_count += data.sections.len();
+                if section_count > 200_000 {
+                    return Err(Error::Invalid("bundle metadata limit"));
+                }
+                entry.insert(data);
+            }
+            if let RouteTarget::Section(name) = &target
+                && !bundles[&(*pair, *bundle)]
+                    .sections
+                    .iter()
+                    .any(|section| section.name == *name)
+            {
+                return Err(Error::Missing(path.to_string()));
+            }
+            // PatchPlan order is low -> high precedence. Independent archive
+            // entries compose; a later mutation of the same entry wins.
+            let key = (*pair, *bundle, target.clone());
+            if let Some(existing) = routes.get_mut(&key)
+                && let (RouteAction::Transform(lower_recipe), RouteAction::Transform(higher_recipe)) =
+                    (&mut existing.action, &action)
+            {
+                for higher_entry in &higher_recipe.entries {
+                    if let Some(lower_entry) = lower_recipe
+                        .entries
+                        .iter_mut()
+                        .find(|entry| entry.selector == higher_entry.selector)
+                    {
+                        match (&mut lower_entry.action, &higher_entry.action) {
+                            (
+                                ArchiveEntryAction::ListPatch {
+                                    kind: lower_kind,
+                                    patches: lower_patches,
+                                },
+                                ArchiveEntryAction::ListPatch {
+                                    kind: higher_kind,
+                                    patches: higher_patches,
+                                },
+                            ) if lower_kind == higher_kind => {
+                                lower_patches.extend(higher_patches.iter().cloned());
+                            }
+                            (
+                                ArchiveEntryAction::MessagePatch {
+                                    kind: lower_kind,
+                                    patches: lower_patches,
+                                },
+                                ArchiveEntryAction::MessagePatch {
+                                    kind: higher_kind,
+                                    patches: higher_patches,
+                                },
+                            ) if lower_kind == higher_kind => {
+                                lower_patches.extend(higher_patches.iter().cloned());
+                            }
+                            (
+                                ArchiveEntryAction::AreaDataScript {
+                                    sources: lower_sources,
+                                },
+                                ArchiveEntryAction::AreaDataScript {
+                                    sources: higher_sources,
+                                },
+                            ) => {
+                                lower_sources.extend(higher_sources.iter().cloned());
+                            }
+                            _ => *lower_entry = higher_entry.clone(),
+                        }
+                    } else {
+                        lower_recipe.entries.push(higher_entry.clone());
+                    }
+                }
+                validate_archive_recipe(&*lower_recipe, path.as_str(), self.game)?;
+                continue;
+            }
+            if let Some(existing) = routes.get_mut(&key)
+                && let (
+                    RouteAction::ListPatch {
+                        kind: lower_kind,
+                        patches: lower_patches,
+                    },
+                    RouteAction::ListPatch {
+                        kind: higher_kind,
+                        patches: higher_patches,
+                    },
+                ) = (&mut existing.action, &action)
+                && lower_kind == higher_kind
+            {
+                lower_patches.extend(higher_patches.iter().cloned());
+                continue;
+            }
+            routes.insert(
+                key,
+                Route {
+                    pair: *pair,
+                    bundle: *bundle,
+                    target,
+                    action,
+                },
+            );
+        }
+        Ok(routes.into_values().collect())
+    }
+
+    /// Identity of the observed executable, independent of patched asset containers.
+    pub fn executable_digest(&self) -> Digest {
+        self.executable_digest
+    }
+
+    /// Checks the entire plan before a previous profile is restored. No writes.
+    pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
+        self.routes(plan, observer).map(|_| ())
+    }
+
+    /// Resolves every target before creating files. Does not install or execute.
+    /// `parent` must exist outside the game; use a sibling on the same volume.
+    pub fn prepare(
+        &self,
+        plan: &PatchPlan,
+        content: &dyn ContentProvider,
+        parent: &Path,
+        observer: &mut Observer<'_>,
+    ) -> Result<PreparedPcHdBuild> {
+        let routes = self.routes(plan, observer)?;
+        self.revalidate(observer)?;
+        let parent = io::root(parent)?;
+        if parent.starts_with(&self.root) || self.root.starts_with(&parent) {
+            return Err(Error::Invalid("staging must be outside the installation"));
+        }
+        let mut required = 16 * 1024 * 1024u64;
+        let mut grouped: BTreeMap<usize, Vec<&Route>> = BTreeMap::new();
+        for route in &routes {
+            let route_required = match &route.action {
+                RouteAction::Replace(content) => content
+                    .size
+                    .checked_mul(2)
+                    .and_then(|size| size.checked_add(16))
+                    .ok_or(Error::Invalid("staging size"))?,
+                RouteAction::ListPatch { patches, .. } => {
+                    let patch_bytes = patches.iter().try_fold(0_u64, |total, patch| {
+                        total
+                            .checked_add(patch.size)
+                            .ok_or(Error::Invalid("list patch staging size"))
+                    })?;
+                    let base_bytes =
+                        bundles_for_route_size(&self.root, &self.pairs[route.pair], route.bundle)?;
+                    patch_bytes
+                        .checked_mul(2)
+                        .and_then(|size| size.checked_add(base_bytes))
+                        .and_then(|size| size.checked_add(16))
+                        .ok_or(Error::Invalid("list patch staging size"))?
+                }
+                RouteAction::Transform(recipe) => {
+                    let recipe_bytes = recipe
+                        .required_staging_bytes()
+                        .map_err(|_| Error::Invalid("recipe staging size"))?;
+                    let base_bytes =
+                        bundles_for_route_size(&self.root, &self.pairs[route.pair], route.bundle)?;
+                    recipe_bytes
+                        .checked_mul(2)
+                        .and_then(|size| size.checked_add(base_bytes))
+                        .and_then(|size| size.checked_add(16))
+                        .ok_or(Error::Invalid("recipe staging size"))?
+                }
+            };
+            required = required
+                .checked_add(route_required)
+                .ok_or(Error::Invalid("staging size"))?;
+            grouped.entry(route.pair).or_default().push(route);
+        }
+        for &pair in grouped.keys() {
+            let metadata = (self.pairs[pair].index.entries().len() as u64)
+                .checked_mul(32)
+                .and_then(|size| size.checked_add(self.pairs[pair].index.package_size()))
+                .ok_or(Error::Invalid("staging size"))?;
+            required = required
+                .checked_add(metadata)
+                .ok_or(Error::Invalid("staging size"))?;
+        }
+        let available = fs2::available_space(&parent)?;
+        if required > available {
+            return Err(Error::Space {
+                required,
+                available,
+            });
+        }
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("moogle-{game}-stage-", game = self.game))
+            .tempdir_in(parent)?;
+        let mut changes = Vec::new();
+        let mut validations = Vec::new();
+        for (position, items) in grouped {
+            let pair = &self.pairs[position];
+            let original_pkg = io::file(&self.root, &pair.pkg)?;
+            let original_digest = io::hash(&original_pkg, observer)?;
+            let mut replacements: BTreeMap<usize, Vec<Replacement>> = BTreeMap::new();
+            let mut base_replacements: BTreeMap<usize, BaseReplacement> = BTreeMap::new();
+            for (i, route) in items.iter().enumerate() {
+                let payload = match &route.action {
+                    RouteAction::Replace(content_ref) => stage_content(
+                        content,
+                        content_ref,
+                        temporary.path().join(format!("payload-{position}-{i}")),
+                        observer,
+                    )?,
+                    RouteAction::ListPatch { kind, patches } => {
+                        let bundle =
+                            &bundles_for_route(&self.root, &self.pairs[position], route.bundle)?;
+                        let decoded_size = usize::try_from(bundle.base_decoded_size())
+                            .map_err(|_| Error::Invalid("list table size"))?;
+                        if decoded_size > moogle_formats_kh2_list::MAX_TABLE_BYTES {
+                            return Err(Error::Invalid("list table size"));
+                        }
+                        let original_pkg = io::file(&self.root, &self.pairs[position].pkg)?;
+                        let mut bytes = Vec::with_capacity(decoded_size);
+                        bundle.copy_decoded_base(
+                            &mut File::open(original_pkg)?,
+                            &mut bytes,
+                            &mut |done, total| {
+                                observer(BuildEvent {
+                                    phase: "reading-list-table",
+                                    completed: done,
+                                    total,
+                                })
+                            },
+                        )?;
+                        for (patch_index, patch) in patches.iter().enumerate() {
+                            let mut yaml = Vec::with_capacity(
+                                usize::try_from(patch.size)
+                                    .map_err(|_| Error::Invalid("list patch payload size"))?,
+                            );
+                            copy_verified_content(content, patch, &mut yaml, observer)?;
+                            let observer_cell = std::cell::RefCell::new(&mut *observer);
+                            bytes = match kind {
+                                ListPatchKind::Kh2ObjectEntry => {
+                                    moogle_formats_kh2_list::patch_object_entry_table(
+                                        &bytes,
+                                        &yaml,
+                                        &|| {
+                                            !(observer_cell.borrow_mut())(BuildEvent {
+                                                phase: "patching-list-table",
+                                                completed: patch_index as u64,
+                                                total: patches.len() as u64,
+                                            })
+                                        },
+                                    )?
+                                }
+                                ListPatchKind::Kh2Treasure => {
+                                    return Err(Error::Unsupported(
+                                        "root treasure list patch".into(),
+                                    ));
+                                }
+                                ListPatchKind::Kh2LocalSet => {
+                                    return Err(Error::Unsupported(
+                                        "root localset list patch".into(),
+                                    ));
+                                }
+                                ListPatchKind::Kh2Item => {
+                                    return Err(Error::Unsupported("root item list patch".into()));
+                                }
+                                ListPatchKind::Kh2Libretto => {
+                                    return Err(Error::Unsupported(
+                                        "root libretto list patch".into(),
+                                    ));
+                                }
+                            };
+                        }
+                        let output_path =
+                            temporary.path().join(format!("list-output-{position}-{i}"));
+                        let mut output = File::create_new(&output_path)?;
+                        output.write_all(&bytes)?;
+                        output.sync_all()?;
+                        drop(output);
+                        let digest = io::hash(&output_path, observer)?;
+                        BaseReplacement {
+                            path: output_path,
+                            size: bytes.len() as u64,
+                            sha256: *digest.as_bytes(),
+                        }
+                    }
+                    RouteAction::Transform(recipe) => {
+                        let bundle =
+                            &bundles_for_route(&self.root, &self.pairs[position], route.bundle)?;
+                        let original_pkg = io::file(&self.root, &self.pairs[position].pkg)?;
+                        let input_path = temporary
+                            .path()
+                            .join(format!("archive-input-{position}-{i}"));
+                        let mut input_file = File::create_new(&input_path)?;
+                        bundle.copy_decoded_base(
+                            &mut File::open(original_pkg)?,
+                            &mut input_file,
+                            &mut |done, total| {
+                                observer(BuildEvent {
+                                    phase: "reading-base-archive",
+                                    completed: done,
+                                    total,
+                                })
+                            },
+                        )?;
+                        input_file.sync_all()?;
+                        drop(input_file);
+                        let mut edits = Vec::with_capacity(recipe.entries.len());
+                        for (entry_index, entry) in recipe.entries.iter().enumerate() {
+                            let selector = bar_selector(&entry.selector);
+                            let bytes = match &entry.action {
+                                ArchiveEntryAction::Replace(content_ref) => {
+                                    let mut bytes = Vec::with_capacity(
+                                        usize::try_from(content_ref.size)
+                                            .map_err(|_| Error::Invalid("recipe payload size"))?,
+                                    );
+                                    copy_verified_content(
+                                        content,
+                                        content_ref,
+                                        &mut bytes,
+                                        observer,
+                                    )?;
+                                    bytes
+                                }
+                                ArchiveEntryAction::ListPatch { kind, patches } => {
+                                    let mut input = File::open(&input_path)?;
+                                    let input_length = input.metadata()?.len();
+                                    let mut bytes = {
+                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                        read_entry_bounded(
+                                            &mut input,
+                                            input_length,
+                                            selector,
+                                            moogle_formats_kh2_list::MAX_TABLE_BYTES,
+                                            &|| {
+                                                !(observer_cell.borrow_mut())(BuildEvent {
+                                                    phase: "reading-list-table",
+                                                    completed: 0,
+                                                    total: 1,
+                                                })
+                                            },
+                                        )?
+                                    };
+                                    for (patch_index, patch) in patches.iter().enumerate() {
+                                        let mut yaml = Vec::with_capacity(
+                                            usize::try_from(patch.size).map_err(|_| {
+                                                Error::Invalid("list patch payload size")
+                                            })?,
+                                        );
+                                        copy_verified_content(content, patch, &mut yaml, observer)?;
+                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                        bytes = match kind {
+                                            ListPatchKind::Kh2Treasure => {
+                                                moogle_formats_kh2_list::patch_treasure_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2ObjectEntry => {
+                                                return Err(Error::Unsupported(
+                                                    "nested object-entry list patch".into(),
+                                                ));
+                                            }
+                                            ListPatchKind::Kh2LocalSet => {
+                                                moogle_formats_kh2_list::patch_local_set_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Item => {
+                                                moogle_formats_kh2_list::patch_item_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Libretto => {
+                                                moogle_formats_kh2_list::patch_libretto_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                        };
+                                    }
+                                    bytes
+                                }
+                                ArchiveEntryAction::MessagePatch { kind, patches } => {
+                                    let mut input = File::open(&input_path)?;
+                                    let input_length = input.metadata()?.len();
+                                    let mut bytes = {
+                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                        read_entry_bounded(
+                                            &mut input,
+                                            input_length,
+                                            selector,
+                                            moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+                                            &|| {
+                                                !(observer_cell.borrow_mut())(BuildEvent {
+                                                    phase: "reading-message-list",
+                                                    completed: 0,
+                                                    total: 1,
+                                                })
+                                            },
+                                        )?
+                                    };
+                                    let language = match kind {
+                                        MessagePatchKind::Kh2System { language } => match language {
+                                            MessageLanguage::English => moogle_formats_kh2_message::MessageLanguage::English,
+                                            MessageLanguage::French => moogle_formats_kh2_message::MessageLanguage::French,
+                                            MessageLanguage::German => moogle_formats_kh2_message::MessageLanguage::German,
+                                            MessageLanguage::Italian => moogle_formats_kh2_message::MessageLanguage::Italian,
+                                            MessageLanguage::Spanish => moogle_formats_kh2_message::MessageLanguage::Spanish,
+                                            MessageLanguage::Japanese => moogle_formats_kh2_message::MessageLanguage::Japanese,
+                                        },
+                                    };
+                                    for (patch_index, patch) in patches.iter().enumerate() {
+                                        let mut yaml = Vec::with_capacity(
+                                            usize::try_from(patch.size).map_err(|_| {
+                                                Error::Invalid("message patch payload size")
+                                            })?,
+                                        );
+                                        copy_verified_content(content, patch, &mut yaml, observer)?;
+                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                        bytes = moogle_formats_kh2_message::patch_system_messages(
+                                            &bytes,
+                                            &yaml,
+                                            language,
+                                            &|| {
+                                                !(observer_cell.borrow_mut())(BuildEvent {
+                                                    phase: "patching-message-list",
+                                                    completed: patch_index as u64,
+                                                    total: patches.len() as u64,
+                                                })
+                                            },
+                                        )?;
+                                    }
+                                    bytes
+                                }
+                                ArchiveEntryAction::SpawnPoint { source } => {
+                                    let mut yaml =
+                                        Vec::with_capacity(usize::try_from(source.size).map_err(
+                                            |_| Error::Invalid("spawnpoint source size"),
+                                        )?);
+                                    copy_verified_content(content, source, &mut yaml, observer)?;
+                                    let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                    moogle_formats_kh2_spawnpoint::compile_spawnpoint(
+                                        &yaml,
+                                        &|| {
+                                            !(observer_cell.borrow_mut())(BuildEvent {
+                                                phase: "compiling-spawnpoint",
+                                                completed: 0,
+                                                total: 1,
+                                            })
+                                        },
+                                    )?
+                                }
+                                ArchiveEntryAction::AreaDataScript { sources } => {
+                                    let mut input = File::open(&input_path)?;
+                                    let input_length = input.metadata()?.len();
+                                    let original = {
+                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                        read_entry_bounded(
+                                            &mut input,
+                                            input_length,
+                                            selector,
+                                            moogle_formats_kh2_areascript::MAX_AREA_SCRIPT_BYTES,
+                                            &|| {
+                                                !(observer_cell.borrow_mut())(BuildEvent {
+                                                    phase: "reading-area-script",
+                                                    completed: 0,
+                                                    total: 1,
+                                                })
+                                            },
+                                        )?
+                                    };
+                                    let mut owned_sources = Vec::with_capacity(sources.len());
+                                    for source in sources {
+                                        let mut bytes = Vec::with_capacity(
+                                            usize::try_from(source.size).map_err(|_| {
+                                                Error::Invalid("area-script source size")
+                                            })?,
+                                        );
+                                        copy_verified_content(
+                                            content, source, &mut bytes, observer,
+                                        )?;
+                                        owned_sources.push(bytes);
+                                    }
+                                    let source_refs =
+                                        owned_sources.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                                    let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                    moogle_formats_kh2_areascript::patch_area_script(
+                                        &original,
+                                        &source_refs,
+                                        &|| {
+                                            !(observer_cell.borrow_mut())(BuildEvent {
+                                                phase: "patching-area-script",
+                                                completed: 0,
+                                                total: sources.len() as u64,
+                                            })
+                                        },
+                                    )?
+                                }
+                                ArchiveEntryAction::Transform(_) => {
+                                    return Err(Error::Unsupported(
+                                        "nested archive recipes are not executable yet".into(),
+                                    ));
+                                }
+                            };
+                            edits.push(BarReplacement { selector, bytes });
+                            check(
+                                observer,
+                                "preparing-archive-recipe",
+                                entry_index as u64 + 1,
+                                recipe.entries.len() as u64,
+                            )?;
+                        }
+                        let output_path = temporary
+                            .path()
+                            .join(format!("archive-output-{position}-{i}"));
+                        let mut input = File::open(&input_path)?;
+                        let input_length = input.metadata()?.len();
+                        {
+                            let observer_cell = std::cell::RefCell::new(&mut *observer);
+                            moogle_formats_bar::rebuild_to_new_file(
+                                &mut input,
+                                input_length,
+                                &output_path,
+                                &edits,
+                                &|| {
+                                    !(observer_cell.borrow_mut())(BuildEvent {
+                                        phase: "building-archive",
+                                        completed: 0,
+                                        total: 1,
+                                    })
+                                },
+                            )?;
+                        }
+                        let size = std::fs::metadata(&output_path)?.len();
+                        let digest = io::hash(&output_path, observer)?;
+                        BaseReplacement {
+                            path: output_path,
+                            size,
+                            sha256: *digest.as_bytes(),
+                        }
+                    }
+                };
+                match &route.target {
+                    RouteTarget::Base => {
+                        base_replacements.insert(route.bundle, payload);
+                    }
+                    RouteTarget::Section(name) => replacements
+                        .entry(route.bundle)
+                        .or_default()
+                        .push(Replacement {
+                            name: name.clone(),
+                            path: payload.path,
+                            size: payload.size,
+                            sha256: payload.sha256,
+                        }),
+                }
+            }
+            let hed_path = relative(format!("{position}.hed"));
+            let pkg_path = relative(format!("{position}.pkg"));
+            let mut hed = File::create_new(temporary.path().join(hed_path.as_path()))?;
+            let mut pkg = File::create_new(temporary.path().join(pkg_path.as_path()))?;
+            let index = rebuild_with_base(
+                &pair.index,
+                &mut File::open(&original_pkg)?,
+                &replacements,
+                &base_replacements,
+                &mut hed,
+                &mut pkg,
+                &mut |done, total| {
+                    observer(BuildEvent {
+                        phase: "building-package",
+                        completed: done,
+                        total,
+                    })
+                },
+            )?;
+            hed.sync_all()?;
+            pkg.sync_all()?;
+            drop(hed);
+            drop(pkg);
+            if io::hash(&original_pkg, observer)? != original_digest {
+                return Err(Error::Changed);
+            }
+            for (destination, staged_path, digest) in [
+                (&pair.pkg, pkg_path, original_digest),
+                (&pair.hed, hed_path, pair.hed_digest),
+            ] {
+                let new_digest = io::hash(&temporary.path().join(staged_path.as_path()), observer)?;
+                changes.push(StagedChange {
+                    destination: relative(destination),
+                    staged_path,
+                    new_digest,
+                    original_digest: Some(digest),
+                });
+            }
+            validations.push(PairValidation {
+                hed: relative(&pair.hed),
+                pkg: relative(&pair.pkg),
+                index,
+                affected: replacements
+                    .keys()
+                    .chain(base_replacements.keys())
+                    .copied()
+                    .collect(),
+            });
+        }
+        self.revalidate(observer)?;
+        let prepared = PreparedPcHdBuild {
+            game: self.game,
+            build: StagedBuild {
+                plan_id: plan.id(),
+                staging_root: temporary.path().to_owned(),
+                changes,
+            },
+            _temporary: temporary,
+            root: self.root.clone(),
+            plan: plan.clone(),
+            pairs: validations,
+            executable: self.executable.clone(),
+            executable_digest: self.executable_digest,
+            lua_review: None,
+        };
+        prepared.validate(&prepared.build, observer)?;
+        Ok(prepared)
+    }
+
+    fn revalidate(&self, observer: &mut Observer<'_>) -> Result<()> {
+        if io::hash(&self.executable, observer)? != self.executable_digest {
+            return Err(Error::Changed);
+        }
+        for pair in &self.pairs {
+            let hed = io::file(&self.root, &pair.hed)?;
+            let pkg = io::file(&self.root, &pair.pkg)?;
+            if io::hash(&hed, observer)? != pair.hed_digest
+                || std::fs::metadata(pkg)?.len() != pair.index.package_size()
+            {
+                return Err(Error::Changed);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Kh2PcAdapter {
+    /// Checks KH2's individual executable and the six explicit-language HEDs.
+    /// The supplied identity must be persisted by the calling application.
+    pub fn open(
+        root: &Path,
+        language: &str,
+        id: InstallationId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Ok(Self(Kh1PcAdapter::open_spec(
+            root,
+            language,
+            id,
+            KH2_GAME,
+            &KH2_PACKAGES,
+            observer,
+        )?))
+    }
+
+    pub fn installation_id(&self) -> InstallationId {
+        self.0.installation_id()
+    }
+
+    pub fn fingerprint(&self) -> &str {
+        self.0.fingerprint()
+    }
+
+    pub fn packages(&self) -> Vec<PairSummary> {
+        self.0.packages()
+    }
+
+    pub fn inspect_asset(&self, base_path: &str) -> Result<Bundle> {
+        self.0.inspect_asset(base_path)
+    }
+
+    pub fn inspect_decoded_asset(
+        &self,
+        base_path: &str,
+        observer: &mut Observer<'_>,
+    ) -> Result<DecodedAssetSummary> {
+        self.0.inspect_decoded_asset(base_path, observer)
+    }
+
+    pub fn executable_digest(&self) -> Digest {
+        self.0.executable_digest()
+    }
+
+    pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
+        self.0.validate_plan(plan, observer)
+    }
+
+    pub fn prepare(
+        &self,
+        plan: &PatchPlan,
+        content: &dyn ContentProvider,
+        parent: &Path,
+        observer: &mut Observer<'_>,
+    ) -> Result<PreparedPcHdBuild> {
+        self.0.prepare(plan, content, parent, observer)
+    }
+}
+
+impl PreparedPcHdBuild {
+    pub fn build(&self) -> &StagedBuild {
+        &self.build
+    }
+    /// Applies only this adapter's prepared plan; snapshots are structurally
+    /// revalidated inside FileInstaller before commit. Caller MUST keep the game
+    /// and store updater stopped, and retain the stable installation ID/journal.
+    pub fn install(
+        &self,
+        build_observer: &mut Observer<'_>,
+        install_observer: &mut dyn FnMut(InstallEvent) -> InstallControl,
+    ) -> Result<TransactionId> {
+        if let Some(reviewed) = &self.lua_review
+            && lua_backend::inspect_installation(&self.root, &[], build_observer)? != *reviewed
+        {
+            return Err(Error::Changed);
+        }
+        if io::hash(&self.executable, build_observer)? != self.executable_digest {
+            return Err(Error::Changed);
+        }
+        let mut installer = FileInstaller::open(&self.root, self.plan.installation())?;
+        let id = installer.install(
+            &self.plan,
+            &self.build,
+            |snapshot| {
+                self.validate(snapshot, build_observer)
+                    .map_err(|e| InstallError::Io(std::io::Error::other(e.to_string())))
+            },
+            install_observer,
+        )?;
+        Ok(id)
+    }
+
+    /// Accepts the installer-owned snapshot paths, never trusts their contents.
+    fn validate(&self, snapshot: &StagedBuild, observer: &mut Observer<'_>) -> Result<()> {
+        if snapshot.plan_id != self.plan.id() || snapshot.changes.len() != self.build.changes.len()
+        {
+            return Err(Error::Changed);
+        }
+        let root = io::root(&snapshot.staging_root)?;
+        let mut files = BTreeMap::new();
+        for expected in &self.build.changes {
+            let matching: Vec<_> = snapshot
+                .changes
+                .iter()
+                .filter(|c| c.destination == expected.destination)
+                .collect();
+            let [actual] = matching.as_slice() else {
+                return Err(Error::Changed);
+            };
+            if actual.new_digest != expected.new_digest
+                || actual.original_digest != expected.original_digest
+            {
+                return Err(Error::Changed);
+            }
+            let file = io::file(&root, actual.staged_path.as_path())?;
+            if io::hash(&file, observer)? != expected.new_digest {
+                return Err(Error::Changed);
+            }
+            files.insert(expected.destination.clone(), file);
+        }
+        for pair in &self.pairs {
+            let pkg_path = &files[&pair.pkg];
+            let mut pkg = File::open(pkg_path)?;
+            let index = Index::read(&mut File::open(&files[&pair.hed])?, pkg.metadata()?.len())?;
+            if index != pair.index {
+                return Err(Error::Changed);
+            }
+            for &position in &pair.affected {
+                Bundle::read(&mut pkg, &index.entries()[position])?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn relative(path: impl Into<PathBuf>) -> InstallPath {
+    InstallPath::new(path).expect("adapter-owned path")
+}
+fn check(
+    observer: &mut Observer<'_>,
+    phase: &'static str,
+    completed: u64,
+    total: u64,
+) -> Result<()> {
+    if !observer(BuildEvent {
+        phase,
+        completed,
+        total,
+    }) {
+        return Err(Error::Cancelled);
+    }
+    Ok(())
+}
+struct PayloadWriter<'a, 'b> {
+    file: &'a mut dyn Write,
+    expected: u64,
+    written: u64,
+    hash: Sha256,
+    observer: &'a mut Observer<'b>,
+}
+
+fn libretto_selector_matches(target: &str, selector: &ArchiveEntrySelector) -> bool {
+    let target = target.to_ascii_lowercase();
+    let Some(world) = target
+        .strip_prefix("libretto-")
+        .and_then(|value| value.strip_suffix(".bar"))
+    else {
+        return false;
+    };
+    let world = world.as_bytes();
+    if world.len() != 2 || !world.iter().all(u8::is_ascii_lowercase) {
+        return false;
+    }
+    matches!(
+        selector,
+        ArchiveEntrySelector::Named {
+            kind: 2,
+            name
+        } if *name == [world[0], world[1], 0, 0]
+    )
+}
+
+fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> Result<()> {
+    const MAX_RECIPE_PAYLOAD: u64 = 64 * 1024 * 1024;
+    if recipe.format != ArchiveFormat::BarV1 || recipe.entries.is_empty() {
+        return Err(Error::Unsupported(format!("archive recipe: {target}")));
+    }
+    let mut total = 0_u64;
+    for entry in &recipe.entries {
+        match &entry.action {
+            ArchiveEntryAction::Replace(content) => {
+                total = total
+                    .checked_add(content.size)
+                    .ok_or(Error::Invalid("recipe payload size"))?;
+                if content.size > MAX_PAYLOAD {
+                    return Err(Error::Unsupported(format!("archive recipe: {target}")));
+                }
+            }
+            ArchiveEntryAction::ListPatch { kind, patches } => {
+                let supported_target = match kind {
+                    ListPatchKind::Kh2Treasure => matches!(
+                        entry.selector,
+                        ArchiveEntrySelector::Named {
+                            kind: 2,
+                            name: [b't', b'r', b's', b'r']
+                        }
+                    ),
+                    ListPatchKind::Kh2LocalSet => {
+                        target.eq_ignore_ascii_case("07localset.bin")
+                            && matches!(entry.selector, ArchiveEntrySelector::Position(4))
+                    }
+                    ListPatchKind::Kh2ObjectEntry => false,
+                    ListPatchKind::Kh2Item => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'i', b't', b'e', b'm']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2Libretto => {
+                        libretto_selector_matches(target, &entry.selector)
+                    }
+                };
+                if game != KH2_GAME || patches.is_empty() || !supported_target {
+                    return Err(Error::Unsupported(format!("list patch: {target}")));
+                }
+                for patch in patches {
+                    if patch.size > moogle_formats_kh2_list::MAX_PATCH_BYTES as u64 {
+                        return Err(Error::Unsupported(format!("list patch: {target}")));
+                    }
+                    total = total
+                        .checked_add(patch.size)
+                        .ok_or(Error::Invalid("recipe payload size"))?;
+                }
+            }
+            ArchiveEntryAction::MessagePatch { kind, patches } => {
+                let supported = matches!(
+                    kind,
+                    MessagePatchKind::Kh2System {
+                        language: MessageLanguage::English
+                            | MessageLanguage::French
+                            | MessageLanguage::German
+                            | MessageLanguage::Italian
+                            | MessageLanguage::Spanish
+                    }
+                );
+                if game != KH2_GAME || patches.is_empty() || !supported {
+                    return Err(Error::Unsupported(format!("message patch: {target}")));
+                }
+                for patch in patches {
+                    if patch.size > moogle_formats_kh2_message::MAX_PATCH_BYTES as u64 {
+                        return Err(Error::Unsupported(format!("message patch: {target}")));
+                    }
+                    total = total
+                        .checked_add(patch.size)
+                        .ok_or(Error::Invalid("recipe payload size"))?;
+                }
+            }
+            ArchiveEntryAction::SpawnPoint { source } => {
+                if game != KH2_GAME
+                    || source.size > moogle_formats_kh2_spawnpoint::MAX_SPAWNPOINT_YAML_BYTES as u64
+                {
+                    return Err(Error::Unsupported(format!("spawnpoint: {target}")));
+                }
+                total = total
+                    .checked_add(source.size)
+                    .ok_or(Error::Invalid("recipe payload size"))?;
+            }
+            ArchiveEntryAction::AreaDataScript { sources } => {
+                if game != KH2_GAME || sources.is_empty() {
+                    return Err(Error::Unsupported(format!("area-data script: {target}")));
+                }
+                for source in sources {
+                    if source.size
+                        > moogle_formats_kh2_areascript::MAX_AREA_SCRIPT_SOURCE_BYTES as u64
+                    {
+                        return Err(Error::Unsupported(format!("area-data script: {target}")));
+                    }
+                    total = total
+                        .checked_add(source.size)
+                        .ok_or(Error::Invalid("recipe payload size"))?;
+                }
+            }
+            ArchiveEntryAction::Transform(_) => {
+                return Err(Error::Unsupported(
+                    "nested archive recipes are not executable yet".into(),
+                ));
+            }
+        }
+        if total > MAX_RECIPE_PAYLOAD {
+            return Err(Error::Unsupported(format!("archive recipe: {target}")));
+        }
+    }
+    Ok(())
+}
+
+fn bar_selector(selector: &ArchiveEntrySelector) -> BarSelector {
+    match *selector {
+        ArchiveEntrySelector::Position(position) => BarSelector::Position(position as usize),
+        ArchiveEntrySelector::Named { kind, name } => BarSelector::Named { kind, name },
+    }
+}
+
+fn bundles_for_route(root: &Path, pair: &Pair, bundle: usize) -> Result<Bundle> {
+    let mut pkg = File::open(io::file(root, &pair.pkg)?)?;
+    Bundle::read(&mut pkg, &pair.index.entries()[bundle]).map_err(Into::into)
+}
+
+fn bundles_for_route_size(root: &Path, pair: &Pair, bundle: usize) -> Result<u64> {
+    Ok(bundles_for_route(root, pair, bundle)?.base_decoded_size())
+}
+
+fn copy_verified_content(
+    provider: &dyn ContentProvider,
+    content: &ContentRef,
+    output: &mut dyn Write,
+    observer: &mut Observer<'_>,
+) -> Result<()> {
+    let mut writer = PayloadWriter {
+        file: output,
+        expected: content.size,
+        written: 0,
+        hash: Sha256::new(),
+        observer,
+    };
+    if let Err(error) = provider.copy_to(content, &mut writer) {
+        check(
+            writer.observer,
+            "reading-mod",
+            writer.written,
+            writer.expected,
+        )?;
+        return Err(error.into());
+    }
+    if writer.written != writer.expected
+        || Digest::new(writer.hash.finalize().into()) != content.digest
+    {
+        return Err(Error::Changed);
+    }
+    Ok(())
+}
+
+fn stage_content(
+    provider: &dyn ContentProvider,
+    content: &ContentRef,
+    path: PathBuf,
+    observer: &mut Observer<'_>,
+) -> Result<BaseReplacement> {
+    let mut file = File::create_new(&path)?;
+    copy_verified_content(provider, content, &mut file, observer)?;
+    file.sync_all()?;
+    Ok(BaseReplacement {
+        path,
+        size: content.size,
+        sha256: *content.digest.as_bytes(),
+    })
+}
+impl Write for PayloadWriter<'_, '_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() as u64 > self.expected - self.written {
+            return Err(std::io::Error::other("mod content exceeds declared size"));
+        }
+        if !(self.observer)(BuildEvent {
+            phase: "reading-mod",
+            completed: self.written,
+            total: self.expected,
+        }) {
+            return Err(std::io::Error::other("mod content copy cancelled"));
+        }
+        self.file.write_all(bytes)?;
+        self.hash.update(bytes);
+        self.written += bytes.len() as u64;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests;

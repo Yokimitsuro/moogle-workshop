@@ -1,6 +1,7 @@
 # `.khmod` package format
 
-Status: initial format, version `1`.
+Status: stable simple operations in version `1`; bounded archive recipes in
+version `2`. The reader accepts both versions.
 
 The `.khmod` format is the portable input consumed by Moogle Workshop. It is a
 ZIP archive with a strict declarative manifest. Installing a package must not
@@ -72,7 +73,7 @@ Top-level fields:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | Package format version; currently `1`. |
+| `format_version` | yes | Package format version: `1` for simple operations, `2` when archive recipes are used. |
 | `id` | yes | Stable, validated mod identifier. |
 | `name` | yes | Display name. |
 | `version` | yes | Semantic version. |
@@ -111,11 +112,15 @@ to modify an unknown build.
 
 ## Operations
 
-Version 1 supports:
+Versions 1 and 2 support:
 
 - `replace`: replace an existing logical game target with one payload.
 - `add`: add one payload at a logical game target supported by the adapter.
 - `remove`: remove a logical target through the transaction system.
+
+Version 2 additionally supports:
+
+- `transform`: rebuild an existing archive from a bounded declarative recipe.
 
 Payload operations require `source`, `size`, and `sha256`. `remove` does not
 accept a payload. The `target` is a normalized logical path, not necessarily a
@@ -135,6 +140,146 @@ target = { namespace = "example-table", key = "entry-0042" }
 The core planner turns these declarations into a deterministic patch plan. A
 game adapter is responsible for translating logical targets into changes for a
 specific verified installation.
+
+An archive recipe selects entries by zero-based directory position or by an
+exact numeric kind and one-to-four-byte ASCII name. Actions are a verified
+payload replacement, a supported structured list patch, a structured message
+patch, a typed spawnpoint compilation, an ordered area-script patch, or another bounded recipe. The package reader
+limits nesting to 16 levels, limits the recursive entry count to 65,536, rejects
+duplicate selectors in one parent, and verifies every leaf payload. For example:
+
+```toml
+[[variants.operations]]
+kind = "transform"
+target = { path = "example.ard" }
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = { by = "position", position = 1 }
+action = { kind = "replace", source = "content/entry.bin", size = 7, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The first executable structured list action is a KH2 treasure-table patch:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "trsr" }
+action = { kind = "list_patch", table = "kh2_treasure", source = "content/treasures.yml", size = 19, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The YAML maps an existing treasure ID to one or more optional fields:
+`ItemId`, `Type`, `WorldId`, `RoomIndex`, `RoomChestIndex`, `EventId`, and
+`OverallChestIndex`. Missing fields preserve their original bytes. IDs may not
+be added or duplicated. Other nested list-table kinds remain unsupported and
+must cause the selected adapter to reject the complete plan before staging.
+
+A root KH2 object-entry patch is represented directly as an operation:
+
+```toml
+[[variants.operations]]
+kind = "list_patch"
+target = { path = "00objentry.bin" }
+table = "kh2_object_entry"
+source = "content/objects.yml"
+size = 128
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+The verified YAML maps an object ID to a bounded partial record edit. Multiple
+root patches compose from low to high profile priority. Existing records keep
+their original order and every undeclared byte; validated new IDs are appended
+in numeric order. See [KH2 object entries](formats/kh2-object-entry.md).
+
+A KH2 local-set patch is a typed action at position 4 of the
+`07localset.bin` BAR:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "position", position = 4 }
+action = { kind = "list_patch", table = "kh2_local_set", source = "content/localset.yml", size = 48, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The YAML is a bounded sequence of complete `ProgramId` and `MapNumber`
+records. Existing IDs are updated in place and new IDs are appended
+deterministically. Other targets and selectors fail closed. See
+[KH2 local-set table](formats/kh2-local-set.md).
+
+A KH2 item patch is restricted to the exact `item` list entry of
+`03system.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "item" }
+action = { kind = "list_patch", table = "kh2_item", source = "content/items.yml", size = 96, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML contains `Items` and/or `Stats`. Existing records preserve
+their undeclared bytes; validated new item records use explicit insertion
+anchors or source order. See [KH2 item table](formats/kh2-item-table.md).
+
+A KH2 libretto patch is restricted to a world-specific target and matching
+two-byte BAR entry name:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "hb" }
+action = { kind = "list_patch", table = "kh2_libretto", source = "content/libretto.yml", size = 96, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML replaces complete content lists for declared talk-message IDs
+and appends validated new IDs in source order. See
+[KH2 libretto table](formats/kh2-libretto.md).
+
+The independently implemented KH2 system-message action keeps the selected
+language explicit in the portable package:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "sys" }
+action = { kind = "message_patch", format = "kh2_system", language = "en", source = "content/messages.yml", size = 32, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+Supported language selectors are `en`, `fr`, `gr`, `it`, `sp`, and `jp`.
+Japanese is represented but currently rejected by the adapter because its
+encoder has not yet been independently verified. International system text,
+its current command subset, limits, and binary validation are specified in
+[KH2 message lists](formats/kh2-message-list.md).
+
+A KH2 spawnpoint declaration is kept as verified YAML and compiled only while
+preparing the selected installation:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 12, name = "b_40" }
+action = { kind = "spawn_point", source = "content/spawn.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+Its independently specified binary layout, accepted YAML fields, safety limits
+and current signal-record restriction are documented in
+[KH2 spawnpoints](formats/kh2-spawnpoint.md).
+
+A KH2 area-script action carries one or more ordered, verified declarative
+sources:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 13, name = "evt" }
+action = { kind = "area_data_script", sources = [
+  { source = "content/base.asm", size = 24, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" },
+  { source = "content/override.asm", size = 24, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+] }
+```
+
+Programs not declared by any source retain their original bytes. Later sources
+have precedence for repeated program IDs. The strict command subset, binary
+validation, limits, and cancellation behavior are documented in
+[KH2 area scripts](formats/kh2-area-script.md).
+
+Describing a recipe does not imply every adapter can execute it. Adapter
+validation occurs before staging and must reject the entire plan when an archive
+format, selector, nesting level, or target is not implemented.
 
 ## Validation and streaming
 
@@ -171,7 +316,8 @@ Limits are defense-in-depth against resource exhaustion and ZIP bombs. They
 may become configurable later, but relaxing them must remain an explicit user
 or policy decision.
 
-Only stored and Deflate-compressed entries are accepted in version 1.
+Only stored and Deflate-compressed ZIP entries are accepted in both current
+versions.
 
 ### Presentation reading
 

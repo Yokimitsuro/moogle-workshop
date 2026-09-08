@@ -87,6 +87,10 @@ export interface RepositoryReview {
   scriptsTruncated: boolean;
   token: string;
   title: string;
+  author: string | null;
+  description: string | null;
+  icon: string | null;
+  previews: string[];
   declaredGame: string | null;
   detectedGame: string | null;
   commit: string;

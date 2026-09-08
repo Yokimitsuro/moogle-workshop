@@ -94,6 +94,7 @@ pub(super) enum NativeAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NativeListPatchKind {
     Treasure,
+    Command,
     ObjectEntry,
     LocalSet,
     Item,
@@ -400,6 +401,7 @@ impl LegacyManifest {
                 .as_deref()
             {
                 Some("trsr") => NativeListPatchKind::Treasure,
+                Some("cmd") => NativeListPatchKind::Command,
                 Some("localset") => NativeListPatchKind::LocalSet,
                 Some("item") => NativeListPatchKind::Item,
                 Some("libretto") => NativeListPatchKind::Libretto,

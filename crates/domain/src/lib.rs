@@ -512,6 +512,8 @@ pub enum ArchiveFormat {
 pub enum ListPatchKind {
     /// KH2 treasure table: type-3 header and fixed 12-byte records.
     Kh2Treasure,
+    /// KH2 command table: type-2 header and fixed 48-byte records.
+    Kh2Command,
     /// KH2 object-entry table: version/count header and fixed 96-byte records.
     Kh2ObjectEntry,
     /// KH2 localset table: version/count header and fixed 4-byte records.

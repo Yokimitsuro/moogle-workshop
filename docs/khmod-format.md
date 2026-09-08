@@ -186,8 +186,22 @@ action = { kind = "list_patch", table = "kh2_treasure", source = "content/treasu
 The YAML maps an existing treasure ID to one or more optional fields:
 `ItemId`, `Type`, `WorldId`, `RoomIndex`, `RoomChestIndex`, `EventId`, and
 `OverallChestIndex`. Missing fields preserve their original bytes. IDs may not
-be added or duplicated. Other nested list-table kinds remain unsupported and
-must cause the selected adapter to reject the complete plan before staging.
+be added or duplicated.
+
+A KH2 command patch is restricted to the exact `cmd` list entry of
+`03system.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "cmd" }
+action = { kind = "list_patch", table = "kh2_command", source = "content/commands.yml", size = 96, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML applies partial edits by command ID. Existing records retain
+their original order and undeclared bytes; validated new IDs are appended in
+source order. Other nested list-table kinds remain unsupported and must cause
+the selected adapter to reject the complete plan before staging. See
+[KH2 command table](formats/kh2-command.md).
 
 A root KH2 object-entry patch is represented directly as an operation:
 

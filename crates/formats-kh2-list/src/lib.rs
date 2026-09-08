@@ -7,9 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use thiserror::Error;
 
+mod command;
 mod item;
 mod libretto;
 
+pub use command::patch_command_table;
 pub use item::patch_item_table;
 pub use libretto::patch_libretto_table;
 
@@ -56,6 +58,10 @@ pub enum ListPatchError {
     InvalidLibrettoTable(&'static str),
     #[error("invalid libretto patch: {0}")]
     InvalidLibrettoPatch(String),
+    #[error("invalid command table: {0}")]
+    InvalidCommandTable(&'static str),
+    #[error("invalid command patch: {0}")]
+    InvalidCommandPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

@@ -164,6 +164,8 @@ pub enum ArchiveFormatSpec {
 pub enum ListPatchKindSpec {
     /// KH2 treasure table.
     Kh2Treasure,
+    /// KH2 command table.
+    Kh2Command,
     /// KH2 object-entry table.
     Kh2ObjectEntry,
     /// KH2 localset table.
@@ -353,6 +355,7 @@ impl ArchiveEntryActionSpec {
             } => ArchiveEntryAction::ListPatch {
                 kind: match table {
                     ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
+                    ListPatchKindSpec::Kh2Command => ListPatchKind::Kh2Command,
                     ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
                     ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
                     ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
@@ -470,6 +473,7 @@ impl OperationSpec {
             } => PatchAction::ListPatch {
                 kind: match table {
                     ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
+                    ListPatchKindSpec::Kh2Command => ListPatchKind::Kh2Command,
                     ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
                     ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
                     ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,

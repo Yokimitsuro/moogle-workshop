@@ -665,6 +665,11 @@ impl Kh1PcAdapter {
                                         },
                                     )?
                                 }
+                                ListPatchKind::Kh2Command => {
+                                    return Err(Error::Unsupported(
+                                        "root command list patch".into(),
+                                    ));
+                                }
                                 ListPatchKind::Kh2Treasure => {
                                     return Err(Error::Unsupported(
                                         "root treasure list patch".into(),
@@ -766,6 +771,19 @@ impl Kh1PcAdapter {
                                         bytes = match kind {
                                             ListPatchKind::Kh2Treasure => {
                                                 moogle_formats_kh2_list::patch_treasure_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Command => {
+                                                moogle_formats_kh2_list::patch_command_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1296,6 +1314,16 @@ fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> 
                             name: [b't', b'r', b's', b'r']
                         }
                     ),
+                    ListPatchKind::Kh2Command => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'c', b'm', b'd', 0]
+                                }
+                            )
+                    }
                     ListPatchKind::Kh2LocalSet => {
                         target.eq_ignore_ascii_case("07localset.bin")
                             && matches!(entry.selector, ArchiveEntrySelector::Position(4))

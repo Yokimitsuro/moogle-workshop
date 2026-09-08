@@ -2568,8 +2568,12 @@ html[data-input-method="controller"] [tabindex]:focus {
 .tool-version { padding: 7px 10px; border: 1px solid var(--border); border-radius: 999px; color: #b7c8ed; }
 .tool-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 .tool-actions button { display: inline-flex; align-items: center; gap: 8px; }
+.tool-actions .tool-uninstall { width: 36px; min-height: 36px; justify-content: center; padding: 7px; }
 .tool-notice, .tool-error { margin: 18px 0 0; padding: 12px 14px; border-radius: 10px; background: rgba(109, 133, 190, .09); color: #b7c8ed; }
 .tool-error { color: #ff9ca8; background: rgba(255, 96, 118, .08); }
+.tool-warning { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0 0; padding: 13px 14px; border: 1px solid rgba(255, 190, 91, .28); border-radius: 11px; color: #ffd083; background: rgba(255, 168, 51, .08); }
+.tool-warning > span { display: flex; flex-direction: column; gap: 3px; }
+.tool-warning small { color: #b9a988; }
 .tool-confirm { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; color: #c5d0e6; }
 .tool-confirm input { width: 18px; height: 18px; accent-color: #7896f5; }
 .tool-progress { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; margin-top: 20px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
@@ -2584,10 +2588,33 @@ html[data-input-method="controller"] [tabindex]:focus {
 .tool-games button:disabled { opacity: .48; }
 .tool-games span { display: flex; flex-direction: column; gap: 3px; }
 .tool-games small { color: var(--muted); }
+.tool-setup { margin-top: 20px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: rgba(7, 12, 23, .28); }
+.tool-setup h3 { margin: 0 0 13px; font-size: 15px; }
+.tool-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tool-mode-grid > button { display: flex; min-height: 84px; align-items: flex-start; gap: 12px; padding: 15px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: rgba(11, 16, 29, .68); text-align: left; cursor: pointer; }
+.tool-mode-grid > button span { display: flex; flex-direction: column; gap: 5px; }
+.tool-mode-grid > button small { color: var(--muted); line-height: 1.45; }
+.tool-mode-grid > button.selected { border-color: #7896f5; background: rgba(91, 119, 207, .2); box-shadow: inset 0 0 0 1px rgba(120, 150, 245, .16); }
+.tool-mode-grid > button:disabled { cursor: not-allowed; opacity: .42; }
+.tool-update { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 18px; padding: 14px; border: 1px solid rgba(110, 231, 194, .28); border-radius: 12px; color: #9cebd4; background: rgba(47, 171, 139, .08); }
+.tool-update span, .tool-assets > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.tool-update small, .tool-assets small { color: var(--muted); }
+.tool-assets { display: grid; grid-template-columns: minmax(220px, 1fr) auto auto; align-items: center; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.tool-assets button { display: inline-flex; align-items: center; gap: 7px; }
+.ds-library { margin-top: 26px; }
+.ds-library .section-heading { margin-bottom: 14px; }
+.ds-library .section-heading small { color: #8eabff; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.ds-library .section-heading h2 { margin: 4px 0 0; }
+.ds-library-games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.library-game.product-ds { background: linear-gradient(150deg, rgba(24, 66, 72, .54), rgba(15, 23, 39, .94)); }
+.library-game.product-ds .library-game-mark { background: linear-gradient(120deg, rgba(54, 162, 166, .32), rgba(53, 82, 153, .26)); }
+.ds-game-actions { margin-top: auto; }
 
 @media (max-width: 760px) {
   .tool-games { grid-template-columns: 1fr; }
   .tool-panel-heading { flex-direction: column; }
+  .tool-mode-grid, .ds-library-games { grid-template-columns: 1fr; }
+  .tool-update, .tool-assets { grid-template-columns: 1fr; }
 }
 html:lang(ja) {
   font-family: system-ui, "Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP", sans-serif;

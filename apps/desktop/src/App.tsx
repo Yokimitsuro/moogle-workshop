@@ -47,7 +47,7 @@ import { chosenGameProfile, gameProfileStorageKey, profilesForGame, readGameProf
 import { GameProfilePicker } from "./ProfileLaunch";
 import { ProfilePlay } from "./ProfilePlay";
 import { ProfileInstallation } from "./ProfileInstallation";
-import { KhMelonMixPanel } from "./KhMelonMixPanel";
+import { KhMelonMixLibraryGames, KhMelonMixPanel } from "./KhMelonMixPanel";
 import type { ModMoveDirection } from "./modOrder";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
@@ -595,6 +595,10 @@ function App() {
   const selectedProduct = data?.products.find(
     (product) => product.games.includes(selectedGame),
   );
+  const khCollection = data?.products.find((product) => product.id === "kh-1.5-2.5");
+  const khCollectionRoot = khCollection
+    ? preferredInstallation(khCollection)?.root ?? null
+    : null;
 
   return (
     <div className="app-shell">
@@ -797,6 +801,10 @@ function App() {
               })}
             </div>
           </section>
+
+          {(libraryCollection === "all" || libraryCollection === "kh-1.5-2.5") && (
+            <KhMelonMixLibraryGames root={khCollectionRoot} onConfigure={() => openView("settings")} />
+          )}
 
           <section className="library-overview" aria-label={t("Resumen de la biblioteca")}>
             <button type="button" onClick={() => openView("profiles")}>
@@ -1090,9 +1098,7 @@ function App() {
                 ))}
           </section>
           <KhMelonMixPanel
-            root={data?.products
-              .filter((product) => product.id === "kh-1.5-2.5")
-              .map(preferredInstallation)[0]?.root ?? null}
+            root={khCollectionRoot}
           />
           </>
           )}

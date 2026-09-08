@@ -37,6 +37,15 @@ Until those settings exist, CI still creates normal installer releases but does
 not create signed updater artifacts. Development and browser-preview builds
 silently ignore the intentionally absent update endpoint.
 
+## Optional tool updates
+
+External tools use separate, tool-specific trust policies and never share the
+application updater's signing keys. The KHMelonMix adapter checks only its
+official GitHub Releases API endpoint, requires strict repository URLs and a
+published SHA-256 digest, and presents an explicit update action in Settings.
+See [KHMelonMix integration](khmelonmix-integration.md) for archive limits,
+transactional installation, and rollback behavior.
+
 ## Private source repository boundary
 
 This source repository is private. Anonymous installed clients cannot download

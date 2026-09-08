@@ -21,12 +21,16 @@ pub const WINDOWS_X86_64_EXECUTABLE_SIZE: usize = 37_113_344;
 pub const WINDOWS_X86_64_EXECUTABLE_SHA256: &str =
     "af227ab8320dd2e2f2fd51efded0c3c181eb6f71725526e40fd08937ed6b2fe5";
 pub const EXECUTABLE_NAME: &str = "MelonMix.exe";
+pub const COLLECTION_LAUNCHER_NAME: &str = "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe";
 pub const INSTALL_DIRECTORY: &str = "Image/melon";
 pub const DAYS_ROM_NAME: &str = "days.nds";
 pub const RECODED_ROM_NAME: &str = "recoded.nds";
 
 const MAX_ROM_BYTES: u64 = 1024 * 1024 * 1024;
 const NDS_HEADER_BYTES: usize = 0x200;
+const MAX_RELEASE_ENTRIES: usize = 128;
+const MAX_RELEASE_FILE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_RELEASE_BYTES: u64 = 1024 * 1024 * 1024;
 
 const WINDOWS_FILES: [(&str, u64); 9] = [
     ("assets/DELETE_ME", 0),
@@ -56,17 +60,28 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
-/// The only executable retained from the verified Windows archive. The
-/// collection launcher and bundled shell scripts are deliberately ignored.
+/// Every regular file retained from the verified Windows archive.
 #[derive(Debug)]
 pub struct WindowsPayload {
-    executable: Vec<u8>,
+    files: BTreeMap<String, Vec<u8>>,
 }
 
 impl WindowsPayload {
     #[must_use]
     pub fn executable(&self) -> &[u8] {
-        &self.executable
+        self.file(EXECUTABLE_NAME)
+            .expect("a validated payload always contains MelonMix.exe")
+    }
+
+    #[must_use]
+    pub fn file(&self, name: &str) -> Option<&[u8]> {
+        self.files.get(name).map(Vec::as_slice)
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        self.files
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
     }
 }
 
@@ -100,6 +115,75 @@ pub fn decode_windows_x86_64(archive: &[u8]) -> Result<WindowsPayload, Error> {
     )
 }
 
+/// Validates a Windows release against exact metadata returned by the official
+/// GitHub Releases API, then applies bounded ZIP and PE checks independently.
+pub fn decode_verified_windows_release(
+    archive: &[u8],
+    expected_size: usize,
+    expected_sha256: &str,
+) -> Result<WindowsPayload, Error> {
+    if archive.len() != expected_size || format!("{:x}", Sha256::digest(archive)) != expected_sha256
+    {
+        return Err(Error::ArchiveMismatch);
+    }
+    let mut zip = zip::ZipArchive::new(Cursor::new(archive))
+        .map_err(|error| Error::InvalidArchive(error.to_string()))?;
+    if zip.is_empty() || zip.len() > MAX_RELEASE_ENTRIES {
+        return Err(Error::InvalidArchive("unsupported entry count".into()));
+    }
+    let mut files = BTreeMap::new();
+    let mut total = 0_u64;
+    for index in 0..zip.len() {
+        let mut entry = zip
+            .by_index(index)
+            .map_err(|error| Error::InvalidArchive(error.to_string()))?;
+        let enclosed = entry
+            .enclosed_name()
+            .ok_or_else(|| Error::InvalidArchive("unsafe entry path".into()))?;
+        let name = enclosed.to_string_lossy().replace('\\', "/");
+        if entry.is_dir() {
+            continue;
+        }
+        let entry_size = entry.size();
+        if name.is_empty() || entry_size > MAX_RELEASE_FILE_BYTES {
+            return Err(Error::InvalidArchive(format!("invalid entry '{name}'")));
+        }
+        total = total
+            .checked_add(entry_size)
+            .ok_or_else(|| Error::InvalidArchive("entry size overflow".into()))?;
+        if total > MAX_RELEASE_BYTES {
+            return Err(Error::InvalidArchive(
+                "expanded release is too large".into(),
+            ));
+        }
+        if files.contains_key(&name) {
+            return Err(Error::InvalidArchive(format!("duplicate entry '{name}'")));
+        }
+        let mut bytes = Vec::with_capacity(entry_size.try_into().unwrap_or(0));
+        (&mut entry)
+            .take(entry_size.saturating_add(1))
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 != entry_size {
+            return Err(Error::InvalidArchive(format!("truncated entry '{name}'")));
+        }
+        files.insert(name, bytes);
+    }
+    let executable = files
+        .get(EXECUTABLE_NAME)
+        .ok_or_else(|| Error::InvalidArchive("missing MelonMix.exe".into()))?;
+    let header = inspect_pe(&mut Cursor::new(executable), DEFAULT_MAX_PE_OFFSET)
+        .map_err(|error| Error::InvalidExecutable(error.to_string()))?;
+    if !header.is_program() || header.kind != PeKind::Pe32Plus || header.machine != Machine::Amd64 {
+        return Err(Error::InvalidExecutable(
+            "unexpected executable architecture".into(),
+        ));
+    }
+    if !files.contains_key(COLLECTION_LAUNCHER_NAME) {
+        return Err(Error::InvalidArchive("missing collection launcher".into()));
+    }
+    Ok(WindowsPayload { files })
+}
+
 fn decode_archive(
     archive: &[u8],
     expected_files: &[(&str, u64)],
@@ -115,7 +199,7 @@ fn decode_archive(
 
     let expected: BTreeMap<_, _> = expected_files.iter().copied().collect();
     let mut seen = BTreeSet::new();
-    let mut executable = None;
+    let mut files = BTreeMap::new();
     for index in 0..zip.len() {
         let mut entry = zip
             .by_index(index)
@@ -130,11 +214,14 @@ fn decode_archive(
         if !seen.insert(name.clone()) || entry.size() != *expected_size || entry.is_dir() {
             return Err(Error::InvalidArchive(format!("invalid entry '{name}'")));
         }
+        let mut bytes = Vec::with_capacity((*expected_size).try_into().unwrap_or(0));
+        (&mut entry)
+            .take(expected_size.saturating_add(1))
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 != *expected_size {
+            return Err(Error::InvalidArchive(format!("truncated entry '{name}'")));
+        }
         if name == EXECUTABLE_NAME {
-            let mut bytes = Vec::with_capacity(executable_size);
-            (&mut entry)
-                .take(executable_size as u64 + 1)
-                .read_to_end(&mut bytes)?;
             if bytes.len() != executable_size
                 || format!("{:x}", Sha256::digest(&bytes)) != executable_sha256
             {
@@ -148,16 +235,16 @@ fn decode_archive(
                     "unexpected executable architecture".into(),
                 ));
             }
-            executable = Some(bytes);
         }
+        files.insert(name, bytes);
     }
     if seen.len() != expected.len() {
         return Err(Error::InvalidArchive("missing entries".into()));
     }
-    Ok(WindowsPayload {
-        executable: executable
-            .ok_or_else(|| Error::InvalidArchive("missing MelonMix.exe".into()))?,
-    })
+    if !files.contains_key(EXECUTABLE_NAME) {
+        return Err(Error::InvalidArchive("missing MelonMix.exe".into()));
+    }
+    Ok(WindowsPayload { files })
 }
 
 /// Inspects a user-selected directory without copying or modifying its ROMs.
@@ -264,6 +351,40 @@ mod tests {
         bytes
     }
 
+    fn synthetic_pe() -> Vec<u8> {
+        let pe_offset = 0x80_usize;
+        let mut bytes = vec![0_u8; pe_offset + 24 + 0xf0];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&(pe_offset as u32).to_le_bytes());
+        bytes[pe_offset..pe_offset + 4].copy_from_slice(b"PE\0\0");
+        bytes[pe_offset + 4..pe_offset + 6].copy_from_slice(&0x8664_u16.to_le_bytes());
+        bytes[pe_offset + 6..pe_offset + 8].copy_from_slice(&7_u16.to_le_bytes());
+        bytes[pe_offset + 20..pe_offset + 22].copy_from_slice(&0xf0_u16.to_le_bytes());
+        bytes[pe_offset + 22..pe_offset + 24].copy_from_slice(&0x0022_u16.to_le_bytes());
+        bytes[pe_offset + 24..pe_offset + 26].copy_from_slice(&0x20b_u16.to_le_bytes());
+        bytes
+    }
+
+    fn verified_release_fixture() -> Vec<u8> {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            writer
+                .start_file(EXECUTABLE_NAME, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&synthetic_pe()).unwrap();
+            writer
+                .start_file(COLLECTION_LAUNCHER_NAME, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"launcher").unwrap();
+            writer
+                .start_file("assets/DELETE_ME", SimpleFileOptions::default())
+                .unwrap();
+            writer.finish().unwrap();
+        }
+        cursor.into_inner()
+    }
+
     #[test]
     fn accepts_structurally_valid_roms_without_copying_them() {
         let temp = TempDir::new().unwrap();
@@ -313,6 +434,33 @@ mod tests {
                 Machine::Amd64
             ),
             Err(Error::InvalidArchive(_))
+        ));
+    }
+
+    #[test]
+    fn verified_release_decoder_retains_bounded_official_files() {
+        let archive = verified_release_fixture();
+        let digest = format!("{:x}", Sha256::digest(&archive));
+        let payload = decode_verified_windows_release(&archive, archive.len(), &digest).unwrap();
+        assert_eq!(payload.executable(), synthetic_pe());
+        assert_eq!(
+            payload.file(COLLECTION_LAUNCHER_NAME),
+            Some(b"launcher".as_slice())
+        );
+        assert_eq!(payload.files().count(), 3);
+    }
+
+    #[test]
+    fn verified_release_decoder_requires_exact_published_metadata() {
+        let archive = verified_release_fixture();
+        let digest = format!("{:x}", Sha256::digest(&archive));
+        assert!(matches!(
+            decode_verified_windows_release(&archive, archive.len() + 1, &digest),
+            Err(Error::ArchiveMismatch)
+        ));
+        assert!(matches!(
+            decode_verified_windows_release(&archive, archive.len(), &"0".repeat(64)),
+            Err(Error::ArchiveMismatch)
         ));
     }
 }

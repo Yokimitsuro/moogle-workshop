@@ -40,6 +40,8 @@ export interface LaunchResponse {
 
 export interface KhMelonMixStatus {
   supported: boolean;
+  configured: boolean;
+  installationMode: "standalone" | "collection" | null;
   version: string;
   installationRoot: string;
   executablePath: string;
@@ -49,7 +51,16 @@ export interface KhMelonMixStatus {
   romDirectory: string | null;
   daysAvailable: boolean;
   recodedAvailable: boolean;
+  assetsInstalled: boolean;
   issue: string | null;
+}
+
+export interface KhMelonMixUpdateStatus {
+  currentVersion: string;
+  latestVersion: string;
+  available: boolean;
+  releaseUrl: string;
+  assetsUrl: string;
 }
 
 export interface KhMelonMixProgress {

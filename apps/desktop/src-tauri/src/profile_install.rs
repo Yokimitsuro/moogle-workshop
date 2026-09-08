@@ -688,6 +688,7 @@ fn stopped_from_tasklist(output: &str) -> Result<()> {
             || name.starts_with("epicgames")
             || name.starts_with("epicwebhelper")
             || name.starts_with("kh_")
+            || name == "melonmix.exe"
         {
             return Err(format!(
                 "Close {name} before preparing mods. Keep the game closed until preparation finishes. Steam can remain open."
@@ -716,6 +717,7 @@ mod tests {
             "ERROR: denied",
             "\"KINGDOM HEARTS FINAL MIX.exe\",\"5\"",
             "\"EpicGamesLauncher.exe\",\"6\"",
+            "\"MelonMix.exe\",\"7\"",
         ] {
             assert!(stopped_from_tasklist(value).is_err(), "{value}");
         }

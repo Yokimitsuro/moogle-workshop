@@ -26,13 +26,15 @@ supported claim. The required hardware and SteamOS checks are tracked in
 
 ## Current development evidence
 
-On 2026-09-08, the optional [KHMelonMix integration](khmelonmix-integration.md)
-added a pinned, exact-layout Windows x86-64 release adapter. It installs only
-the verified emulator executable in an independent transaction, leaves
-user-selected ROMs in place, launches them directly without replacing the
-collection launcher, and supports cancellation and exact rollback. Synthetic
-tests cover ROM bounds and transactional replacement/restoration. No ROM or
-retail game was launched, so the integration remains experimental.
+On 2026-09-09, the optional [KHMelonMix integration](khmelonmix-integration.md)
+added official collection-integrated and standalone layouts, bounded official
+release update discovery, transactional optional assets, individual Library
+entries for user-selected ROMs, cancellation, and reverse-order rollback. The
+pinned 0.9.3 adapter still validates the exact archive and executable. Future
+official releases additionally require a published SHA-256 digest and strict
+repository URLs before they can be installed. Synthetic tests cover ROM bounds,
+process gating, asset-tree bounds, and transactional replacement/restoration.
+No ROM or retail game was launched, so the integration remains experimental.
 
 Desktop KH1 and KH2 Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
 after explicit native-runtime consent. Pinned downloading, profile-owned script

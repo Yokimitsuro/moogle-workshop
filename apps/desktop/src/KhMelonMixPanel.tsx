@@ -1,17 +1,40 @@
-import { DownloadCloud, FolderOpen, Gamepad2, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  DownloadCloud,
+  ExternalLink,
+  FolderOpen,
+  HardDriveDownload,
+  PackageCheck,
+  Play,
+  RefreshCw,
+  Settings2,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   cancelKhMelonMixOperation,
+  chooseKhMelonMixAssetsDirectory,
+  chooseKhMelonMixInstallDirectory,
   chooseKhMelonMixRomDirectory,
   getKhMelonMixProgress,
   getKhMelonMixStatus,
+  getKhMelonMixUpdateStatus,
   installKhMelonMix,
+  installKhMelonMixAssets,
   launchKhMelonMix,
+  openKhMelonMixAssetsDownload,
   removeKhMelonMix,
   setKhMelonMixRomDirectory,
 } from "./api";
 import { t } from "./i18n";
-import type { KhMelonMixProgress, KhMelonMixStatus } from "./types";
+import type {
+  KhMelonMixProgress,
+  KhMelonMixStatus,
+  KhMelonMixUpdateStatus,
+} from "./types";
+
+type InstallMode = "standalone" | "collection";
 
 function progressLabel(phase: string): string {
   const labels: Record<string, string> = {
@@ -22,28 +45,20 @@ function progressLabel(phase: string): string {
     staging: "Preparando archivos…",
     staged: "Comprobando archivos…",
     validated: "Comprobando archivos…",
-    backedup: "Preparando archivos…",
-    backup: "Preparando archivos…",
+    backedup: "Creando copia de recuperación…",
+    backup: "Creando copia de recuperación…",
     committing: "Finalizando…",
     installing: "Finalizando…",
     committed: "Finalizando…",
-    restoring: "Restaurar originales",
+    restoring: "Restaurando archivos originales…",
   };
   return t(labels[phase] ?? phase);
 }
 
-export function KhMelonMixPanel({ root }: { root: string | null }) {
+function useStatus(root: string | null) {
   const [status, setStatus] = useState<KhMelonMixStatus | null>(null);
-  const [progress, setProgress] = useState<KhMelonMixProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [confirmReplacement, setConfirmReplacement] = useState(false);
-
   const refresh = useCallback(async () => {
-    if (!root) {
-      setStatus(null);
-      return;
-    }
     try {
       setStatus(await getKhMelonMixStatus(root));
       setError(null);
@@ -51,8 +66,25 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
       setError(String(reason));
     }
   }, [root]);
-
   useEffect(() => { void refresh(); }, [refresh]);
+  return { status, setStatus, error, setError, refresh };
+}
+
+export function KhMelonMixPanel({ root }: { root: string | null }) {
+  const { status, setStatus, error, setError, refresh } = useStatus(root);
+  const [update, setUpdate] = useState<KhMelonMixUpdateStatus | null>(null);
+  const [progress, setProgress] = useState<KhMelonMixProgress | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<InstallMode>("collection");
+  const [standaloneRoot, setStandaloneRoot] = useState<string | null>(null);
+  const [confirmReplacement, setConfirmReplacement] = useState(false);
+
+  useEffect(() => {
+    void getKhMelonMixUpdateStatus().then(setUpdate).catch(() => undefined);
+  }, [status?.version]);
+  useEffect(() => {
+    if (status?.installationMode) setMode(status.installationMode);
+  }, [status?.installationMode]);
   useEffect(() => {
     if (!busy) return;
     const timer = window.setInterval(() => {
@@ -67,7 +99,9 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
     setProgress({ operationId: id, phase: "checking", completed: 0, total: 0, cancellable: true });
     setError(null);
     try {
-      setStatus(await operation(id));
+      const next = await operation(id);
+      setStatus(next);
+      await refresh();
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -76,28 +110,29 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
     }
   }
 
+  async function chooseStandaloneRoot() {
+    const directory = await chooseKhMelonMixInstallDirectory();
+    if (directory) setStandaloneRoot(directory);
+  }
+
   async function chooseRoms() {
-    if (!root) return;
     const directory = await chooseKhMelonMixRomDirectory();
     if (!directory) return;
     try {
-      setStatus(await setKhMelonMixRomDirectory(root, directory));
+      setStatus(await setKhMelonMixRomDirectory(directory));
       setError(null);
     } catch (reason) {
       setError(String(reason));
     }
   }
 
-  async function play(game: "days" | "recoded") {
-    if (!root) return;
-    try {
-      await launchKhMelonMix(root, game);
-      setError(null);
-    } catch (reason) {
-      setError(String(reason));
-    }
+  async function chooseAssets() {
+    const directory = await chooseKhMelonMixAssetsDirectory();
+    if (directory) void run((id) => installKhMelonMixAssets(directory, id));
   }
 
+  const installRoot = mode === "collection" ? root : standaloneRoot;
+  const requiresConfirmation = mode === "collection" && !status?.configured;
   const percent = progress?.total
     ? Math.min(100, Math.round((progress.completed / progress.total) * 100))
     : null;
@@ -108,24 +143,63 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
         <div>
           <small>{t("Juegos de Nintendo DS")}</small>
           <h2 id="khmelonmix-title">KHMelonMix</h2>
-          <p>{t("Juega a 358/2 Days y Re:coded desde tu colección de PC. Las ROM permanecen en la carpeta que elijas.")}</p>
+          <p>{t("Juega a 358/2 Days y Re:coded usando tus propias ROMs. Moogle Workshop nunca las descarga ni las sube.")}</p>
         </div>
         <span className="tool-version">v{status?.version ?? "0.9.3"}</span>
       </div>
 
-      {!root && <p className="tool-notice">{t("Configura primero una instalación válida de KH 1.5+2.5.")}</p>}
-      {root && status && !status.supported && (
-        <p className="tool-error">{t("La instalación automática solo está disponible en Windows de 64 bits.")}</p>
-      )}
       {error && <p className="tool-error" role="alert">{t(error)}</p>}
       {status?.issue && <p className="tool-notice">{t(status.issue)}</p>}
+      {status && !status.supported && (
+        <p className="tool-error">{t("La instalación automática solo está disponible en Windows de 64 bits.")}</p>
+      )}
 
-      {status?.needsReplacementConfirmation && (
-        <label className="tool-confirm">
-          <input type="checkbox" checked={confirmReplacement}
-            onChange={(event) => setConfirmReplacement(event.currentTarget.checked)} />
-          <span>{t("Ya existe otro ejecutable en el destino. Sustituirlo con copia recuperable.")}</span>
-        </label>
+      {!status?.installed && (
+        <div className="tool-setup">
+          <h3>{t("¿Cómo quieres instalarlo?")}</h3>
+          <div className="tool-mode-grid" role="radiogroup" aria-label={t("Modo de instalación") }>
+            <button type="button" role="radio" aria-checked={mode === "collection"}
+              className={mode === "collection" ? "selected" : ""} onClick={() => setMode("collection")}
+              disabled={!root}>
+              <PackageCheck size={21} />
+              <span><strong>{t("Integrado en la colección")}</strong><small>{t("Sustituye el launcher con una copia recuperable y permite iniciar desde la colección de Steam.")}</small></span>
+            </button>
+            <button type="button" role="radio" aria-checked={mode === "standalone"}
+              className={mode === "standalone" ? "selected" : ""} onClick={() => setMode("standalone")}>
+              <HardDriveDownload size={21} />
+              <span><strong>{t("Sin colección")}</strong><small>{t("Instala todos los archivos oficiales en una carpeta vacía independiente.")}</small></span>
+            </button>
+          </div>
+          {mode === "collection" && !root && (
+            <p className="tool-warning"><TriangleAlert size={18} />{t("Primero configura una instalación válida de KH 1.5+2.5, o elige Sin colección.")}</p>
+          )}
+          {mode === "standalone" && (
+            <button type="button" className="secondary-button" onClick={() => void chooseStandaloneRoot()} disabled={busy}>
+              <FolderOpen size={16} />
+              {standaloneRoot ? t("Cambiar carpeta vacía") : t("Elegir carpeta vacía")}
+            </button>
+          )}
+          {standaloneRoot && mode === "standalone" && <code className="tool-path">{standaloneRoot}</code>}
+          {requiresConfirmation && (
+            <label className="tool-confirm">
+              <input type="checkbox" checked={confirmReplacement}
+                onChange={(event) => setConfirmReplacement(event.currentTarget.checked)} />
+              <span>{t("Crear una copia recuperable del launcher actual y activar la integración de la colección.")}</span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {update?.available && status?.installed && (
+        <div className="tool-update" role="status">
+          <DownloadCloud size={20} />
+          <span><strong>{t("Actualización disponible: v{version}", { version: update.latestVersion })}</strong>
+            <small>{t("Se descargará del release oficial y se verificará antes de modificar archivos.")}</small></span>
+          <button type="button" className="primary-button" disabled={busy}
+            onClick={() => void run((id) => installKhMelonMix(status.installationRoot, status.installationMode!, true, id))}>
+            {t("Actualizar")}
+          </button>
+        </div>
       )}
 
       {progress && (
@@ -142,33 +216,101 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
 
       <div className="tool-actions">
         {!status?.installed ? (
-          <button type="button" className="primary-button" disabled={!root || busy || !status?.supported || (!!status?.needsReplacementConfirmation && !confirmReplacement)}
-            onClick={() => root && void run((id) => installKhMelonMix(root, confirmReplacement, id))}>
+          <button type="button" className="primary-button"
+            disabled={!installRoot || busy || !status?.supported || (requiresConfirmation && !confirmReplacement)}
+            onClick={() => installRoot && void run((id) => installKhMelonMix(installRoot, mode, confirmReplacement, id))}>
             {busy ? <RefreshCw className="spinning" size={16} /> : <DownloadCloud size={16} />}
             {t("Instalar KHMelonMix")}
           </button>
         ) : (
           <span className="tool-installed">{t("Instalado y verificado")}</span>
         )}
-        <button type="button" className="secondary-button" disabled={!root || busy} onClick={() => void chooseRoms()}>
-          <FolderOpen size={16} /> {t("Elegir carpeta de ROMs")}
-        </button>
+        {status?.installed && (
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => void chooseRoms()}>
+            <FolderOpen size={16} /> {t("Elegir carpeta de ROMs")}
+          </button>
+        )}
         {status?.managed && (
-          <button type="button" className="danger-button" disabled={busy}
-            onClick={() => root && void run((id) => removeKhMelonMix(root, id))}>
-            <Trash2 size={16} /> {t("Desinstalar integración")}
+          <button type="button" className="danger-button tool-uninstall" disabled={busy}
+            onClick={() => void run((id) => removeKhMelonMix(id))} title={t("Desinstalar integración")}
+            aria-label={t("Desinstalar integración")}>
+            <Trash2 size={16} />
           </button>
         )}
       </div>
 
+      {status?.installed && !status.romDirectory && (
+        <p className="tool-warning" role="alert"><TriangleAlert size={18} />
+          <span><strong>{t("Selecciona tus ROMs para que aparezcan en la Biblioteca.")}</strong>
+            <small>{t("La carpeta debe contener days.nds, recoded.nds o ambos.")}</small></span>
+        </p>
+      )}
       {status?.romDirectory && <code className="tool-path">{status.romDirectory}</code>}
-      <div className="tool-games">
-        <button type="button" disabled={!status?.installed || !status.daysAvailable || busy} onClick={() => void play("days")}>
-          <Gamepad2 size={18} /><span><strong>358/2 Days</strong><small>{status?.daysAvailable ? t("ROM detectada") : "days.nds"}</small></span>
-        </button>
-        <button type="button" disabled={!status?.installed || !status.recodedAvailable || busy} onClick={() => void play("recoded")}>
-          <Gamepad2 size={18} /><span><strong>Re:coded</strong><small>{status?.recodedAvailable ? t("ROM detectada") : "recoded.nds"}</small></span>
-        </button>
+
+      {status?.installed && (
+        <div className="tool-assets">
+          <div><strong>{t("Mejoras opcionales de audio y vídeo")}</strong>
+            <small>{status.assetsInstalled ? t("Assets instalados") : t("Descarga la carpeta oficial y selecciónala para instalarla con recuperación.")}</small></div>
+          <button type="button" className="secondary-button" onClick={() => void openKhMelonMixAssetsDownload()}>
+            <ExternalLink size={16} /> {t("Descargar assets")}
+          </button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => void chooseAssets()}>
+            <FolderOpen size={16} /> {status.assetsInstalled ? t("Reinstalar assets") : t("Instalar assets descargados")}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function KhMelonMixLibraryGames({ root, onConfigure }: { root: string | null; onConfigure: () => void }) {
+  const { status, error } = useStatus(root);
+  const [launching, setLaunching] = useState<"days" | "recoded" | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  if (!status?.installed) return null;
+
+  async function play(game: "days" | "recoded") {
+    setLaunching(game);
+    setLaunchError(null);
+    try { await launchKhMelonMix(game); }
+    catch (reason) { setLaunchError(String(reason)); }
+    finally { setLaunching(null); }
+  }
+
+  const games = [
+    { id: "days" as const, short: "Days", name: "KINGDOM HEARTS 358/2 Days", available: status.daysAvailable, file: "days.nds" },
+    { id: "recoded" as const, short: "Re:coded", name: "KINGDOM HEARTS Re:coded", available: status.recodedAvailable, file: "recoded.nds" },
+  ];
+  return (
+    <section className="ds-library" aria-labelledby="ds-library-title">
+      <div className="section-heading">
+        <div><small>{t("Nintendo DS mediante KHMelonMix")}</small><h2 id="ds-library-title">{t("Tus ROMs")}</h2></div>
+        <button type="button" className="secondary-button" onClick={onConfigure}><Settings2 size={16} />{t("Configurar")}</button>
+      </div>
+      {(error || launchError) && <p className="tool-error" role="alert">{t(error ?? launchError ?? "")}</p>}
+      {!status.romDirectory && (
+        <p className="tool-warning" role="alert"><TriangleAlert size={18} />
+          <span><strong>{t("Aún no has seleccionado una carpeta de ROMs.")}</strong><small>{t("Configúrala para mostrar y jugar tus títulos de Nintendo DS.")}</small></span>
+        </p>
+      )}
+      <div className="library-games ds-library-games">
+        {games.map((game) => (
+          <article className="library-game product-ds" key={game.id}>
+            <div className="library-game-mark"><span>{game.short}</span></div>
+            <div className="library-game-copy">
+              <span>KHMelonMix</span><strong>{game.name}</strong>
+              <small>{game.available ? t("ROM detectada") : t("No encontrada: {file}", { file: game.file })}</small>
+            </div>
+            <div className="library-game-actions ds-game-actions">
+              <button type="button" className="secondary-button" onClick={onConfigure}><FolderOpen size={16} />{t("ROMs")}</button>
+              <button type="button" className="play-button" disabled={!game.available || launching !== null}
+                onClick={() => void play(game.id)}>
+                {launching === game.id ? <RefreshCw className="spinning" size={16} /> : <Play size={16} fill="currentColor" />}
+                {game.available ? t("Jugar") : t("Seleccionar ROM")}
+              </button>
+            </div>
+          </article>
+        ))}
       </div>
     </section>
   );

@@ -2,54 +2,87 @@
 
 ## Scope
 
-Moogle Workshop can install and launch the pinned Windows x86-64 build of
-KHMelonMix 0.9.3 for a validated KINGDOM HEARTS HD 1.5+2.5 installation. The
-integration is optional and is not part of profile composition.
+Moogle Workshop can install and launch the official Windows x86-64 KHMelonMix
+release for 358/2 Days and Re:coded. The integration is optional and remains
+independent from profile composition. It never downloads, copies, uploads, or
+modifies user-owned Nintendo DS ROMs.
 
-The release archive is obtained from the project's public GitHub release. Its
-URL, byte length and SHA-256 digest are fixed in the core integration crate.
-The archive is rejected unless its complete directory, entry sizes, archive
-digest and retained executable digest match the recorded release.
+The implementation follows the installation layouts documented by the public
+release without using source code from another mod manager:
+
+- **Integrated with the collection** backs up the current collection launcher,
+  installs the release launcher at the collection root, and installs
+  `MelonMix.exe` under `Image/melon`.
+- **Without the collection** installs every regular file from the official ZIP
+  into a user-selected empty directory.
 
 Reference: <https://github.com/vitor251093/KHMelonMix/releases/tag/v0.9.3>
 
-## Installation boundary
+## Release and update trust
 
-Only `MelonMix.exe` is retained and transactionally installed at:
+Version 0.9.3 remains pinned by exact URL, archive byte length, SHA-256 digest,
+ZIP layout, entry sizes, executable digest, and PE architecture. Update checks
+query only the official GitHub Releases API with redirects disabled and bounded
+metadata. A future archive is accepted only when GitHub publishes its SHA-256
+digest and its tag, page, asset name, and download URL follow the expected
+official repository layout.
+
+All archives have entry-count, expanded-size, per-file size, enclosed-path, and
+duplicate-path limits. `MelonMix.exe` must be a Windows AMD64 PE32+ program and
+the collection launcher must exist. A failed check stops before installation.
+
+The desktop checks for updates independently from the signed Moogle Workshop
+updater. An available KHMelonMix version is shown in Settings and is installed
+only after explicit user activation.
+
+## Transaction and recovery boundary
+
+Release files, the visible collection-launcher backup, and optional assets are
+written through the transaction engine. Staging is verified before commit,
+existing destination bytes and digests are recorded, and committed operations
+can be rolled back in reverse order. Cancellation is allowed during download
+and staging; rollback itself is deliberately not cancellable.
+
+The collection launcher backup is named:
 
 ```text
-<collection>/Image/melon/MelonMix.exe
+KINGDOM HEARTS HD 1.5+2.5 Launcher backup.exe
 ```
 
-Moogle Workshop deliberately does not install the replacement collection
-launcher, batch files or icon files present in the upstream archive. Launches
-are direct and pass an absolute, user-selected ROM path as the argument to the
-verified executable. No shell command is involved.
+Installation, update, asset replacement, and removal fail closed while a game,
+the Epic client, or `MelonMix.exe` is running. Steam may remain open, but its
+installation metadata is checked before and immediately before commit.
 
-The tool has its own transaction owner and journal below `Image`. This keeps
-its backup and recovery lifecycle independent from game-profile transactions
-at the collection root. Cancellation before or during commit rolls back the
-operation. Restoration is not cancellable after it begins.
+Older partial integrations are not treated as complete merely because an
+executable exists. They must pass through the current recoverable setup flow.
 
-An unmanaged file at the destination is never overwritten silently. The UI
-requires explicit replacement confirmation, and the original digest and bytes
-are recorded by the transaction engine before publication.
-
-## ROM boundary
+## ROM and library boundary
 
 The user selects a directory containing `days.nds`, `recoded.nds`, or both.
-ROMs remain in that directory: they are inspected read-only, never copied into
-the collection, cached, uploaded or included in a transaction.
+Files remain in that directory and are inspected read-only using bounded,
+structural Nintendo DS header checks. The selection belongs to the active
+KHMelonMix installation rather than a PC collection, so standalone installs
+work without a configured collection.
 
-The selection is stored per canonical collection root in application data.
-Before every launch, the directory and selected ROM are validated again. A
-launch fails closed when the executable, configuration or requested ROM is
-missing or structurally invalid.
+Detected ROMs appear as individual games in Library and can be launched there.
+Before every launch, the installation, executable, configured directory, and
+selected ROM are validated again. The executable is started directly with an
+absolute path; no shell command is involved.
+
+## Optional assets
+
+The upstream release links to optional audio and video assets through a hosted
+folder rather than a stable, hashed archive. Moogle Workshop therefore opens
+that exact official link and asks the user to select the downloaded `assets`
+folder. It does not automate an unverifiable folder download.
+
+Selected assets reject symbolic links, special files, escaping paths, excessive
+file counts, and excessive total size. They are then staged, hashed, installed
+beside `MelonMix.exe`, and included in the same recovery model as release files.
 
 ## Platform status
 
-Automatic installation is currently limited to Windows x86-64 because that is
-the pinned artifact validated by this adapter. Other platforms report the
-limitation without downloading or modifying files. Additional releases should
-be added as separate pinned artifact specifications, not as conditional trust
-in arbitrary archives.
+Automatic installation is limited to Windows x86-64. Other platforms report
+the limitation without downloading or modifying files. This integration stays
+experimental until both layouts, launches, updates, and rollback have been
+validated on user-owned installations and hardware.

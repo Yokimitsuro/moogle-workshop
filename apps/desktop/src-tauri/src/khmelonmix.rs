@@ -17,18 +17,40 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
 
 type Result<T> = std::result::Result<T, String>;
 const PRODUCT: &str = "kh-1.5-2.5";
-const TARGET: &str = "melon/MelonMix.exe";
+const LEGACY_TARGET: &str = "melon/MelonMix.exe";
+const COLLECTION_EXECUTABLE: &str = "Image/melon/MelonMix.exe";
+const COLLECTION_ROMS_MARKER: &str = "Image/melon/roms/DELETE_ME";
+const ASSETS_DIRECTORY: &str = "assets";
+const MAX_ASSET_FILES: usize = 4_000;
+const MAX_ASSET_BYTES: u64 = 32 * 1024 * 1024 * 1024;
 const MAX_CONFIG_BYTES: u64 = 128 * 1024;
+const MAX_RELEASE_METADATA_BYTES: u64 = 256 * 1024;
+const MAX_RELEASE_ARCHIVE_BYTES: usize = 512 * 1024 * 1024;
+const RELEASE_API: &str = "https://api.github.com/repos/vitor251093/KHMelonMix/releases/latest";
+const RELEASE_ASSET_NAME: &str = "MelonMix-windows-x86_64.zip";
+const ASSETS_DOWNLOAD_URL: &str =
+    "https://drive.google.com/drive/folders/1vQL7QZ0cQhjJ2TRFt_7u76yG9MGj6bkr?usp=sharing";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallMode {
+    Standalone,
+    Collection,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     supported: bool,
+    configured: bool,
+    installation_mode: Option<InstallMode>,
     version: String,
     installation_root: String,
     executable_path: String,
@@ -38,6 +60,7 @@ pub struct Status {
     rom_directory: Option<String>,
     days_available: bool,
     recoded_available: bool,
+    assets_installed: bool,
     issue: Option<String>,
 }
 
@@ -49,6 +72,16 @@ pub struct Progress {
     completed: u64,
     total: u64,
     cancellable: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStatus {
+    current_version: String,
+    latest_version: String,
+    available: bool,
+    release_url: String,
+    assets_url: &'static str,
 }
 
 struct Job {
@@ -119,6 +152,59 @@ struct Config {
     schema_version: u32,
     #[serde(default)]
     rom_directories: BTreeMap<String, String>,
+    #[serde(default)]
+    active_installation: Option<InstallationConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InstallationConfig {
+    mode: InstallMode,
+    root: String,
+    #[serde(default = "tool_version")]
+    version: String,
+    #[serde(default = "pinned_executable_size")]
+    executable_size: u64,
+    #[serde(default = "pinned_executable_sha256")]
+    executable_sha256: String,
+    #[serde(default)]
+    rom_directory: Option<String>,
+}
+
+fn tool_version() -> String {
+    tool::VERSION.into()
+}
+
+const fn pinned_executable_size() -> u64 {
+    tool::WINDOWS_X86_64_EXECUTABLE_SIZE as u64
+}
+
+fn pinned_executable_sha256() -> String {
+    tool::WINDOWS_X86_64_EXECUTABLE_SHA256.into()
+}
+
+#[derive(Debug, Clone)]
+struct ReleaseArtifact {
+    version: String,
+    url: String,
+    size: usize,
+    sha256: String,
+    release_url: String,
+}
+
+#[derive(Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    html_url: String,
+    assets: Vec<GithubAsset>,
+}
+
+#[derive(Deserialize)]
+struct GithubAsset {
+    name: String,
+    size: usize,
+    digest: Option<String>,
+    browser_download_url: String,
 }
 
 const fn schema_version() -> u32 {
@@ -178,6 +264,126 @@ fn save_config(app: &tauri::AppHandle, config: &Config) -> Result<()> {
     Ok(())
 }
 
+fn pinned_release() -> ReleaseArtifact {
+    ReleaseArtifact {
+        version: tool::VERSION.into(),
+        url: tool::WINDOWS_X86_64_DOWNLOAD.into(),
+        size: tool::WINDOWS_X86_64_ARCHIVE_SIZE,
+        sha256: tool::WINDOWS_X86_64_ARCHIVE_SHA256.into(),
+        release_url: format!(
+            "https://github.com/vitor251093/KHMelonMix/releases/tag/v{}",
+            tool::VERSION
+        ),
+    }
+}
+
+fn latest_release() -> Result<ReleaseArtifact> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("MoogleWorkshop/0.1")
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get(RELEASE_API)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .and_then(|response| response.error_for_status())
+        .map_err(|error| format!("Could not check the latest KHMelonMix release: {error}"))?;
+    if response
+        .content_length()
+        .is_some_and(|size| size > MAX_RELEASE_METADATA_BYTES)
+    {
+        return Err("KHMelonMix release metadata is too large".into());
+    }
+    let mut bytes = Vec::new();
+    response
+        .take(MAX_RELEASE_METADATA_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_RELEASE_METADATA_BYTES {
+        return Err("KHMelonMix release metadata is too large".into());
+    }
+    let release: GithubRelease = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Invalid KHMelonMix release metadata: {error}"))?;
+    validate_release_metadata(release)
+}
+
+fn validate_release_metadata(release: GithubRelease) -> Result<ReleaseArtifact> {
+    let version_text = release
+        .tag_name
+        .strip_prefix('v')
+        .unwrap_or(&release.tag_name);
+    let version = semver::Version::parse(version_text)
+        .map_err(|_| "The latest KHMelonMix release does not use semantic versioning")?;
+    let asset = release
+        .assets
+        .into_iter()
+        .find(|asset| asset.name == RELEASE_ASSET_NAME)
+        .ok_or("The latest KHMelonMix release has no Windows x86-64 archive")?;
+    if asset.size == 0 || asset.size > MAX_RELEASE_ARCHIVE_BYTES {
+        return Err("The latest KHMelonMix archive has an unsafe size".into());
+    }
+    let digest = asset
+        .digest
+        .ok_or("The latest KHMelonMix archive has no published SHA-256 digest")?;
+    let sha256 = digest
+        .strip_prefix("sha256:")
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or("The latest KHMelonMix archive has an invalid SHA-256 digest")?
+        .to_ascii_lowercase();
+    let expected_url = format!(
+        "https://github.com/vitor251093/KHMelonMix/releases/download/v{version}/{RELEASE_ASSET_NAME}"
+    );
+    if asset.browser_download_url != expected_url {
+        return Err("The latest KHMelonMix archive URL is not approved".into());
+    }
+    let expected_page =
+        format!("https://github.com/vitor251093/KHMelonMix/releases/tag/v{version}");
+    if release.html_url != expected_page {
+        return Err("The latest KHMelonMix release page is not approved".into());
+    }
+    Ok(ReleaseArtifact {
+        version: version.to_string(),
+        url: asset.browser_download_url,
+        size: asset.size,
+        sha256,
+        release_url: release.html_url,
+    })
+}
+
+#[tauri::command]
+pub async fn khmelonmix_update_status(app: tauri::AppHandle) -> Result<UpdateStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let current = load_config(&app)?
+            .active_installation
+            .map_or_else(|| tool::VERSION.into(), |installation| installation.version);
+        let latest = latest_release()?;
+        let current_version =
+            semver::Version::parse(&current).unwrap_or_else(|_| semver::Version::new(0, 0, 0));
+        let latest_version =
+            semver::Version::parse(&latest.version).map_err(|error| error.to_string())?;
+        Ok(UpdateStatus {
+            current_version: current,
+            latest_version: latest.version,
+            available: latest_version > current_version,
+            release_url: latest.release_url,
+            assets_url: ASSETS_DOWNLOAD_URL,
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub fn open_khmelonmix_assets_download(app: tauri::AppHandle) -> Result<()> {
+    app.opener()
+        .open_url(ASSETS_DOWNLOAD_URL, None::<String>)
+        .map_err(|error| error.to_string())
+}
+
 fn collection_root(root: &Path) -> Result<PathBuf> {
     let report = validate_product_root(PRODUCT, root).map_err(|error| error.to_string())?;
     if !report.is_valid() {
@@ -195,23 +401,53 @@ fn image_root(root: &Path) -> Result<PathBuf> {
     image.canonicalize().map_err(|error| error.to_string())
 }
 
-fn tool_executable(image: &Path) -> Result<PathBuf> {
-    let directory = image.join("melon");
+fn regular_directory(root: &Path) -> Result<PathBuf> {
+    let metadata = std::fs::symlink_metadata(root).map_err(|error| error.to_string())?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("The selected installation folder must be a regular directory".into());
+    }
+    root.canonicalize().map_err(|error| error.to_string())
+}
+
+fn installation_root(mode: InstallMode, root: &Path) -> Result<PathBuf> {
+    match mode {
+        InstallMode::Collection => collection_root(root),
+        InstallMode::Standalone => regular_directory(root),
+    }
+}
+
+fn executable_relative(mode: InstallMode) -> &'static str {
+    match mode {
+        InstallMode::Collection => COLLECTION_EXECUTABLE,
+        InstallMode::Standalone => tool::EXECUTABLE_NAME,
+    }
+}
+
+fn assets_relative(mode: InstallMode) -> &'static str {
+    match mode {
+        InstallMode::Collection => "Image/melon/assets",
+        InstallMode::Standalone => ASSETS_DIRECTORY,
+    }
+}
+
+fn tool_executable(mode: InstallMode, root: &Path) -> Result<PathBuf> {
+    let relative = executable_relative(mode);
+    let directory = root.join(Path::new(relative).parent().unwrap_or(Path::new("")));
     match std::fs::symlink_metadata(&directory) {
         Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
-            return Err("Image/melon is not a regular directory".into());
+            return Err("The KHMelonMix directory is not a regular directory".into());
         }
         Ok(_) => (),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
         Err(error) => return Err(error.to_string()),
     }
-    let executable = directory.join(tool::EXECUTABLE_NAME);
+    let executable = root.join(relative);
     if executable.try_exists().map_err(|error| error.to_string())? {
         let canonical = executable
             .canonicalize()
             .map_err(|error| error.to_string())?;
-        if !canonical.starts_with(image) {
-            return Err("The KHMelonMix executable resolves outside the collection".into());
+        if !canonical.starts_with(root) {
+            return Err("The KHMelonMix executable resolves outside its installation".into());
         }
     }
     Ok(executable)
@@ -242,29 +478,16 @@ fn digest_file(path: &Path, maximum: u64) -> Result<Digest> {
     Ok(Digest::new(hasher.finalize().into()))
 }
 
-fn status(app: &tauri::AppHandle, root: &Path) -> Result<Status> {
-    let collection = collection_root(root)?;
-    let image = image_root(&collection)?;
-    let executable = tool_executable(&image)?;
-    let executable_metadata = std::fs::symlink_metadata(&executable).ok();
-    let executable_digest = executable_metadata
-        .as_ref()
-        .filter(|metadata| {
-            metadata.is_file()
-                && !metadata.file_type().is_symlink()
-                && metadata.len() == tool::WINDOWS_X86_64_EXECUTABLE_SIZE as u64
-        })
-        .map(|_| digest_file(&executable, tool::WINDOWS_X86_64_EXECUTABLE_SIZE as u64))
-        .transpose()?;
-    let expected: Digest = tool::WINDOWS_X86_64_EXECUTABLE_SHA256
-        .parse()
-        .map_err(|error| format!("Invalid embedded release digest: {error}"))?;
-    let installed = executable_digest == Some(expected);
-
+fn inspect_managed(
+    root: &Path,
+    executable: &str,
+    assets: &str,
+) -> Result<(bool, bool, Option<String>)> {
     let mut managed = false;
+    let mut assets_installed = false;
     let mut issue = None;
     if let Some(installer) =
-        FileInstaller::open_existing(&image).map_err(|error| error.to_string())?
+        FileInstaller::open_existing(root).map_err(|error| error.to_string())?
     {
         for transaction in installer
             .transactions()
@@ -273,19 +496,88 @@ fn status(app: &tauri::AppHandle, root: &Path) -> Result<Status> {
             let targets_tool = transaction
                 .entries
                 .iter()
-                .any(|entry| entry.destination.as_path() == Path::new(TARGET));
-            if targets_tool && transaction.state() == TransactionState::Committed {
-                managed = true;
-            } else if targets_tool && transaction.state() != TransactionState::RolledBack {
+                .any(|entry| entry.destination.as_path() == Path::new(executable));
+            let targets_assets = transaction
+                .entries
+                .iter()
+                .any(|entry| entry.destination.as_path().starts_with(Path::new(assets)));
+            if transaction.state() == TransactionState::Committed {
+                managed |= targets_tool;
+                assets_installed |= targets_assets;
+            } else if transaction.state() != TransactionState::RolledBack
+                && (targets_tool || targets_assets)
+            {
                 issue = Some("An interrupted KHMelonMix operation must be recovered".into());
             }
         }
     }
+    Ok((managed, assets_installed, issue))
+}
 
-    let config = load_config(app)?;
-    let key = display_path(&collection);
-    let configured = config.rom_directories.get(&key).map(PathBuf::from);
-    let inspected = configured
+fn empty_status() -> Status {
+    Status {
+        supported: cfg!(all(target_os = "windows", target_arch = "x86_64")),
+        configured: false,
+        installation_mode: None,
+        version: tool::VERSION.into(),
+        installation_root: String::new(),
+        executable_path: String::new(),
+        installed: false,
+        managed: false,
+        needs_replacement_confirmation: false,
+        rom_directory: None,
+        days_available: false,
+        recoded_available: false,
+        assets_installed: false,
+        issue: None,
+    }
+}
+
+fn status_for(
+    app: &tauri::AppHandle,
+    installation: InstallationConfig,
+    configured: bool,
+) -> Result<Status> {
+    let root = installation_root(installation.mode, Path::new(&installation.root))?;
+    if installation.mode == InstallMode::Collection {
+        let _ = image_root(&root)?;
+    }
+    let executable = tool_executable(installation.mode, &root)?;
+    let executable_metadata = std::fs::symlink_metadata(&executable).ok();
+    let executable_digest = executable_metadata
+        .as_ref()
+        .filter(|metadata| {
+            metadata.is_file()
+                && !metadata.file_type().is_symlink()
+                && metadata.len() == installation.executable_size
+        })
+        .map(|_| digest_file(&executable, installation.executable_size))
+        .transpose()?;
+    let expected: Digest = installation
+        .executable_sha256
+        .parse()
+        .map_err(|error| format!("Invalid stored release digest: {error}"))?;
+    let executable_valid = executable_digest == Some(expected);
+
+    let (mut managed, assets_installed, mut issue) = inspect_managed(
+        &root,
+        executable_relative(installation.mode),
+        assets_relative(installation.mode),
+    )?;
+    if installation.mode == InstallMode::Collection {
+        let image = image_root(&root)?;
+        let (legacy_managed, _, legacy_issue) =
+            inspect_managed(&image, LEGACY_TARGET, "melon/assets")?;
+        managed |= legacy_managed;
+        issue = issue.or(legacy_issue);
+    }
+
+    let legacy_rom = load_config(app)?
+        .rom_directories
+        .get(&display_path(&root))
+        .cloned();
+    let selected_roms = installation.rom_directory.or(legacy_rom).map(PathBuf::from);
+    let inspected = selected_roms
         .as_deref()
         .map(tool::inspect_rom_directory)
         .transpose();
@@ -298,54 +590,94 @@ fn status(app: &tauri::AppHandle, root: &Path) -> Result<Status> {
         Ok(None) => (None, false, false),
         Err(error) => {
             issue.get_or_insert_with(|| error.to_string());
-            (configured.as_deref().map(display_path), false, false)
+            (selected_roms.as_deref().map(display_path), false, false)
         }
     };
 
-    if executable_metadata.is_some() && !installed && issue.is_none() {
-        issue = Some("A different file already exists at Image/melon/MelonMix.exe".into());
+    // A legacy executable without an active installation record is not enough to
+    // claim that the complete upstream layout was installed. This deliberately
+    // sends older partial integrations through the new, recoverable setup flow.
+    let installed = configured && executable_valid && managed;
+    if executable_metadata.is_some() && !executable_valid && issue.is_none() {
+        issue = Some("A different file already exists at the KHMelonMix destination".into());
     }
+    let replacement_target = match installation.mode {
+        InstallMode::Collection => root.join(tool::COLLECTION_LAUNCHER_NAME),
+        InstallMode::Standalone => executable.clone(),
+    };
     Ok(Status {
         supported: cfg!(all(target_os = "windows", target_arch = "x86_64")),
-        version: tool::VERSION.into(),
-        installation_root: display_path(&collection),
+        configured,
+        installation_mode: Some(installation.mode),
+        version: installation.version,
+        installation_root: display_path(&root),
         executable_path: display_path(&executable),
         installed,
         managed,
-        needs_replacement_confirmation: executable_metadata.is_some() && !managed && !installed,
+        needs_replacement_confirmation: !configured
+            && replacement_target
+                .try_exists()
+                .map_err(|error| error.to_string())?,
         rom_directory,
         days_available,
         recoded_available,
+        assets_installed,
         issue,
     })
 }
 
 #[tauri::command]
-pub async fn khmelonmix_status(app: tauri::AppHandle, root: String) -> Result<Status> {
-    tauri::async_runtime::spawn_blocking(move || status(&app, Path::new(&root)))
-        .await
-        .map_err(|error| error.to_string())?
+pub async fn khmelonmix_status(app: tauri::AppHandle, root: Option<String>) -> Result<Status> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let config = load_config(&app)?;
+        if let Some(installation) = config.active_installation {
+            return status_for(&app, installation, true);
+        }
+        let Some(root) = root else {
+            return Ok(empty_status());
+        };
+        status_for(
+            &app,
+            InstallationConfig {
+                mode: InstallMode::Collection,
+                root,
+                version: tool::VERSION.into(),
+                executable_size: pinned_executable_size(),
+                executable_sha256: pinned_executable_sha256(),
+                rom_directory: None,
+            },
+            false,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub async fn set_khmelonmix_rom_directory(
     app: tauri::AppHandle,
-    root: String,
     directory: String,
 ) -> Result<Status> {
     tauri::async_runtime::spawn_blocking(move || {
-        let collection = collection_root(Path::new(&root))?;
         let roms = tool::inspect_rom_directory(Path::new(&directory))
             .map_err(|error| error.to_string())?;
         if roms.days.is_none() && roms.recoded.is_none() {
             return Err("The selected directory contains neither days.nds nor recoded.nds".into());
         }
         let mut config = load_config(&app)?;
-        config
-            .rom_directories
-            .insert(display_path(&collection), display_path(&roms.path));
+        let installation = config
+            .active_installation
+            .as_mut()
+            .ok_or("Install KHMelonMix before selecting Nintendo DS ROMs")?;
+        installation.rom_directory = Some(display_path(&roms.path));
         save_config(&app, &config)?;
-        status(&app, &collection)
+        status_for(
+            &app,
+            config
+                .active_installation
+                .ok_or("Missing KHMelonMix installation")?,
+            true,
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -412,6 +744,7 @@ fn start_job(app: &tauri::AppHandle, operation_id: String, phase: &str) -> Resul
 pub async fn install_khmelonmix(
     app: tauri::AppHandle,
     root: String,
+    mode: InstallMode,
     confirmed_replacement: bool,
     operation_id: String,
 ) -> Result<Status> {
@@ -422,38 +755,58 @@ pub async fn install_khmelonmix(
     let running = Running(app.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let _running = running;
-        let collection = collection_root(Path::new(&root))?;
-        profile_install::require_stopped_clients()?;
-        let steam = moogle_store_steam::ensure_installation_idle(&collection)?;
-        let image = image_root(&collection)?;
-        recover_incomplete(&image, &job)?;
-
-        let target = tool_executable(&image)?;
-        let target_metadata = std::fs::symlink_metadata(&target).ok();
-        if target_metadata.is_some() {
-            let digest = digest_file(&target, 128 * 1024 * 1024)?;
-            let expected: Digest = tool::WINDOWS_X86_64_EXECUTABLE_SHA256
-                .parse::<Digest>()
-                .map_err(|error| error.to_string())?;
-            if digest == expected {
-                return status(&app, &collection);
+        let root = installation_root(mode, Path::new(&root))?;
+        let existing_config = load_config(&app)?.active_installation;
+        let updating_same_installation = existing_config.as_ref().is_some_and(|installation| {
+            installation.mode == mode && installation.root == display_path(&root)
+        });
+        if mode == InstallMode::Standalone {
+            if !updating_same_installation {
+                let entries = std::fs::read_dir(&root)
+                    .map_err(|error| error.to_string())?
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .map_err(|error| error.to_string())?;
+                if !entries.is_empty() {
+                    return Err("Choose an empty folder for the standalone installation".into());
+                }
             }
-            if !confirmed_replacement {
-                return Err("A different executable already exists. Confirm its recoverable replacement first.".into());
-            }
+        } else {
+            let _ = image_root(&root)?;
+            profile_install::require_stopped_clients()?;
+        }
+        recover_incomplete(&root, &job)?;
+        let steam = if mode == InstallMode::Collection {
+            Some(moogle_store_steam::ensure_installation_idle(&root)?)
+        } else {
+            None
+        };
+        let (managed, _, _) =
+            inspect_managed(&root, executable_relative(mode), assets_relative(mode))?;
+        let replacement = match mode {
+            InstallMode::Collection => root.join(tool::COLLECTION_LAUNCHER_NAME),
+            InstallMode::Standalone => root.join(tool::EXECUTABLE_NAME),
+        };
+        if replacement
+            .try_exists()
+            .map_err(|error| error.to_string())?
+            && !managed
+            && !confirmed_replacement
+        {
+            return Err("Confirm the recoverable replacement before installing KHMelonMix".into());
         }
 
+        let release = latest_release().unwrap_or_else(|_| pinned_release());
         let cache = app
             .path()
             .app_cache_dir()
             .map_err(|error| error.to_string())?
             .join("khmelonmix")
-            .join(tool::VERSION);
+            .join(&release.version);
         let archive = pinned_download::load(
             &pinned_download::Spec {
-                url: tool::WINDOWS_X86_64_DOWNLOAD,
-                size: tool::WINDOWS_X86_64_ARCHIVE_SIZE,
-                sha256: tool::WINDOWS_X86_64_ARCHIVE_SHA256,
+                url: &release.url,
+                size: release.size,
+                sha256: &release.sha256,
                 cache_name: "windows-x86_64.zip",
                 label: "KHMelonMix",
             },
@@ -463,91 +816,191 @@ pub async fn install_khmelonmix(
         if !job.report("validating", 0, archive.len() as u64) {
             return Err("KHMelonMix installation cancelled".into());
         }
-        let payload = tool::decode_windows_x86_64(&archive).map_err(|error| error.to_string())?;
+        let payload = if release.version == tool::VERSION
+            && release.size == tool::WINDOWS_X86_64_ARCHIVE_SIZE
+            && release.sha256 == tool::WINDOWS_X86_64_ARCHIVE_SHA256
+        {
+            tool::decode_windows_x86_64(&archive)
+        } else {
+            tool::decode_verified_windows_release(&archive, release.size, &release.sha256)
+        }
+        .map_err(|error| error.to_string())?;
+        let executable_size = payload.executable().len() as u64;
+        let executable_sha256 = format!("{:x}", Sha256::digest(payload.executable()));
         let staging = tempfile::TempDir::new_in(&cache).map_err(|error| error.to_string())?;
-        let staged_path = staging.path().join(tool::EXECUTABLE_NAME);
-        let mut staged = File::create(&staged_path).map_err(|error| error.to_string())?;
-        staged
-            .write_all(payload.executable())
-            .map_err(|error| error.to_string())?;
-        staged.sync_all().map_err(|error| error.to_string())?;
-        drop(staged);
+        let changes = stage_release(mode, &root, &payload, staging.path(), managed, &job)?;
 
         profile_install::require_stopped_clients()?;
-        if moogle_store_steam::ensure_installation_idle(&collection)? != steam {
+        if steam.is_some() && moogle_store_steam::ensure_installation_idle(&root).ok() != steam {
             return Err("Steam changed the installation metadata; no files were changed".into());
         }
-        let expected: Digest = tool::WINDOWS_X86_64_EXECUTABLE_SHA256
-            .parse::<Digest>()
-            .map_err(|error| error.to_string())?;
-        let original = target_metadata
-            .as_ref()
-            .map(|_| digest_file(&target, 128 * 1024 * 1024))
-            .transpose()?;
-        install_staged_executable(
-            &image,
-            staging.path(),
-            original,
-            expected,
-            tool::WINDOWS_X86_64_EXECUTABLE_SIZE as u64,
-            &job,
-        )?;
-        status(&app, &collection)
+        install_staged_files(&root, staging.path(), changes, &job)?;
+        let previous_roms = existing_config.and_then(|value| value.rom_directory);
+        let installation = InstallationConfig {
+            mode,
+            root: display_path(&root),
+            version: release.version,
+            executable_size,
+            executable_sha256,
+            rom_directory: previous_roms,
+        };
+        let mut config = load_config(&app)?;
+        config.active_installation = Some(installation.clone());
+        save_config(&app, &config)?;
+        status_for(&app, installation, true)
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-fn install_staged_executable(
-    image: &Path,
+fn write_staged(staging: &Path, relative: &str, bytes: &[u8]) -> Result<Digest> {
+    let destination = staging.join(relative);
+    let parent = destination.parent().ok_or("Invalid staged path")?;
+    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let mut file = File::create(&destination).map_err(|error| error.to_string())?;
+    file.write_all(bytes).map_err(|error| error.to_string())?;
+    file.sync_all().map_err(|error| error.to_string())?;
+    Ok(Digest::new(Sha256::digest(bytes).into()))
+}
+
+fn add_staged_change(
+    changes: &mut Vec<StagedChange>,
+    root: &Path,
     staging: &Path,
-    original_digest: Option<Digest>,
-    expected_digest: Digest,
-    maximum_bytes: u64,
+    destination: &str,
+    source: &str,
+    bytes: &[u8],
+) -> Result<()> {
+    let new_digest = write_staged(staging, source, bytes)?;
+    let target = root.join(destination);
+    let original_digest = if target.try_exists().map_err(|error| error.to_string())? {
+        Some(digest_file(&target, 512 * 1024 * 1024)?)
+    } else {
+        None
+    };
+    changes.push(StagedChange {
+        destination: InstallPath::new(destination).map_err(|error| error.to_string())?,
+        staged_path: InstallPath::new(source).map_err(|error| error.to_string())?,
+        new_digest,
+        original_digest,
+    });
+    Ok(())
+}
+
+fn stage_release(
+    mode: InstallMode,
+    root: &Path,
+    payload: &tool::WindowsPayload,
+    staging: &Path,
+    managed: bool,
+    job: &Job,
+) -> Result<Vec<StagedChange>> {
+    let mut changes = Vec::new();
+    match mode {
+        InstallMode::Standalone => {
+            for (name, bytes) in payload.files() {
+                add_staged_change(&mut changes, root, staging, name, name, bytes)?;
+            }
+        }
+        InstallMode::Collection => {
+            let launcher = payload
+                .file(tool::COLLECTION_LAUNCHER_NAME)
+                .ok_or("Verified archive is missing the collection launcher")?;
+            if !managed {
+                let original_path = root.join(tool::COLLECTION_LAUNCHER_NAME);
+                let metadata = std::fs::symlink_metadata(&original_path)
+                    .map_err(|_| "The original collection launcher was not found")?;
+                if !metadata.is_file()
+                    || metadata.file_type().is_symlink()
+                    || metadata.len() > 128 * 1024 * 1024
+                {
+                    return Err(
+                        "The original collection launcher is not a safe regular file".into(),
+                    );
+                }
+                let mut original = Vec::with_capacity(metadata.len() as usize);
+                File::open(&original_path)
+                    .map_err(|error| error.to_string())?
+                    .take(128 * 1024 * 1024 + 1)
+                    .read_to_end(&mut original)
+                    .map_err(|error| error.to_string())?;
+                add_staged_change(
+                    &mut changes,
+                    root,
+                    staging,
+                    "KINGDOM HEARTS HD 1.5+2.5 Launcher backup.exe",
+                    "original-launcher.exe",
+                    &original,
+                )?;
+            }
+            add_staged_change(
+                &mut changes,
+                root,
+                staging,
+                tool::COLLECTION_LAUNCHER_NAME,
+                "collection-launcher.exe",
+                launcher,
+            )?;
+            add_staged_change(
+                &mut changes,
+                root,
+                staging,
+                COLLECTION_EXECUTABLE,
+                "Image/melon/MelonMix.exe",
+                payload.executable(),
+            )?;
+            add_staged_change(
+                &mut changes,
+                root,
+                staging,
+                COLLECTION_ROMS_MARKER,
+                "Image/melon/roms/DELETE_ME",
+                payload
+                    .file("roms/DELETE_ME")
+                    .ok_or("Verified archive is missing the ROM folder marker")?,
+            )?;
+        }
+    }
+    if !job.report("staging", changes.len() as u64, changes.len() as u64) {
+        return Err("KHMelonMix installation cancelled".into());
+    }
+    Ok(changes)
+}
+
+fn install_staged_files(
+    root: &Path,
+    staging: &Path,
+    changes: Vec<StagedChange>,
     job: &Job,
 ) -> Result<TransactionId> {
     let mut installer =
-        match FileInstaller::open_existing(image).map_err(|error| error.to_string())? {
+        match FileInstaller::open_existing(root).map_err(|error| error.to_string())? {
             Some(installer) => installer,
-            None => FileInstaller::open(image, InstallationId::new())
+            None => FileInstaller::open(root, InstallationId::new())
                 .map_err(|error| error.to_string())?,
         };
-    if installer
-        .transactions()
-        .map_err(|error| error.to_string())?
-        .iter()
-        .any(|transaction| transaction.state() != TransactionState::RolledBack)
-    {
-        return Err("A KHMelonMix installation is already managed for this collection".into());
-    }
     let plan = PatchPlan::new(installer.installation_id(), Vec::new())
         .map_err(|error| error.to_string())?;
     let build = StagedBuild {
         plan_id: plan.id(),
         staging_root: staging.to_path_buf(),
-        changes: vec![StagedChange {
-            destination: InstallPath::new(TARGET).map_err(|error| error.to_string())?,
-            staged_path: InstallPath::new(tool::EXECUTABLE_NAME)
-                .map_err(|error| error.to_string())?,
-            new_digest: expected_digest,
-            original_digest,
-        }],
+        changes,
     };
     installer
         .install(
             &plan,
             &build,
             |snapshot| {
-                let candidate = snapshot
-                    .staging_root
-                    .join(snapshot.changes[0].staged_path.as_path());
-                let digest = digest_file(&candidate, maximum_bytes).map_err(|_| {
-                    moogle_transaction::InstallError::Invalid("invalid KHMelonMix snapshot")
-                })?;
-                if digest != expected_digest {
-                    return Err(moogle_transaction::InstallError::Invalid(
-                        "KHMelonMix snapshot digest differs",
-                    ));
+                for change in &snapshot.changes {
+                    let candidate = snapshot.staging_root.join(change.staged_path.as_path());
+                    let digest = digest_file(&candidate, 512 * 1024 * 1024).map_err(|_| {
+                        moogle_transaction::InstallError::Invalid("invalid KHMelonMix snapshot")
+                    })?;
+                    if digest != change.new_digest {
+                        return Err(moogle_transaction::InstallError::Invalid(
+                            "KHMelonMix snapshot digest differs",
+                        ));
+                    }
                 }
                 Ok(())
             },
@@ -556,9 +1009,9 @@ fn install_staged_executable(
         .map_err(|error| error.to_string())
 }
 
-fn recover_incomplete(image: &Path, job: &Job) -> Result<()> {
+fn recover_incomplete(root: &Path, job: &Job) -> Result<()> {
     let Some(mut installer) =
-        FileInstaller::open_existing(image).map_err(|error| error.to_string())?
+        FileInstaller::open_existing(root).map_err(|error| error.to_string())?
     else {
         return Ok(());
     };
@@ -567,23 +1020,203 @@ fn recover_incomplete(image: &Path, job: &Job) -> Result<()> {
         .map_err(|error| error.to_string())
 }
 
+#[derive(Debug)]
+struct AssetSource {
+    path: PathBuf,
+    relative: String,
+    size: u64,
+}
+
+fn asset_source_root(selected: &Path) -> Result<PathBuf> {
+    let selected = regular_directory(selected)?;
+    if selected
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("assets"))
+    {
+        return Ok(selected);
+    }
+    let nested = selected.join(ASSETS_DIRECTORY);
+    if nested.try_exists().map_err(|error| error.to_string())? {
+        return regular_directory(&nested);
+    }
+    Err("Select the downloaded assets folder, or its parent folder".into())
+}
+
+fn collect_asset_sources(selected: &Path) -> Result<Vec<AssetSource>> {
+    let root = asset_source_root(selected)?;
+    let mut pending = vec![root.clone()];
+    let mut files = Vec::new();
+    let mut total = 0_u64;
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let metadata = entry.metadata().map_err(|error| error.to_string())?;
+            if entry
+                .file_type()
+                .map_err(|error| error.to_string())?
+                .is_symlink()
+            {
+                return Err("The assets folder cannot contain symbolic links".into());
+            }
+            let path = entry.path();
+            if metadata.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            if !metadata.is_file() {
+                return Err("The assets folder contains an unsupported filesystem entry".into());
+            }
+            let canonical = path.canonicalize().map_err(|error| error.to_string())?;
+            if !canonical.starts_with(&root) {
+                return Err("An asset resolves outside the selected folder".into());
+            }
+            let relative = canonical
+                .strip_prefix(&root)
+                .map_err(|error| error.to_string())?
+                .to_string_lossy()
+                .replace('\\', "/");
+            if relative.is_empty() {
+                return Err("Invalid empty asset path".into());
+            }
+            total = total
+                .checked_add(metadata.len())
+                .ok_or("Assets size overflow")?;
+            if total > MAX_ASSET_BYTES {
+                return Err("The assets folder exceeds the supported 32 GiB limit".into());
+            }
+            files.push(AssetSource {
+                path: canonical,
+                relative,
+                size: metadata.len(),
+            });
+            if files.len() > MAX_ASSET_FILES {
+                return Err("The assets folder contains more than 4,000 files and cannot be installed atomically".into());
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err("The selected assets folder is empty".into());
+    }
+    files.sort_by(|left, right| left.relative.cmp(&right.relative));
+    Ok(files)
+}
+
+fn stage_local_assets(
+    mode: InstallMode,
+    root: &Path,
+    selected: &Path,
+    staging: &Path,
+    job: &Job,
+) -> Result<Vec<StagedChange>> {
+    let sources = collect_asset_sources(selected)?;
+    let total = sources
+        .iter()
+        .try_fold(0_u64, |sum, source| sum.checked_add(source.size))
+        .ok_or("Assets size overflow")?;
+    let mut completed = 0_u64;
+    let mut changes = Vec::with_capacity(sources.len());
+    for source in sources {
+        let destination = format!("{}/{}", assets_relative(mode), source.relative);
+        let staged_relative = format!("asset-staging/{}", source.relative);
+        let staged_path = staging.join(&staged_relative);
+        std::fs::create_dir_all(staged_path.parent().ok_or("Invalid asset path")?)
+            .map_err(|error| error.to_string())?;
+        let mut input = File::open(&source.path).map_err(|error| error.to_string())?;
+        let mut output = File::create(&staged_path).map_err(|error| error.to_string())?;
+        let mut hasher = Sha256::new();
+        let mut buffer = [0_u8; 64 * 1024];
+        loop {
+            if !job.report("staging", completed, total) {
+                return Err("KHMelonMix assets installation cancelled".into());
+            }
+            let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
+            if count == 0 {
+                break;
+            }
+            output
+                .write_all(&buffer[..count])
+                .map_err(|error| error.to_string())?;
+            hasher.update(&buffer[..count]);
+            completed = completed
+                .checked_add(count as u64)
+                .ok_or("Assets size overflow")?;
+        }
+        output.sync_all().map_err(|error| error.to_string())?;
+        let target = root.join(&destination);
+        let original_digest = if target.try_exists().map_err(|error| error.to_string())? {
+            Some(digest_file(&target, MAX_ASSET_BYTES)?)
+        } else {
+            None
+        };
+        changes.push(StagedChange {
+            destination: InstallPath::new(&destination).map_err(|error| error.to_string())?,
+            staged_path: InstallPath::new(&staged_relative).map_err(|error| error.to_string())?,
+            new_digest: Digest::new(hasher.finalize().into()),
+            original_digest,
+        });
+    }
+    if !job.report("staging", total, total) {
+        return Err("KHMelonMix assets installation cancelled".into());
+    }
+    Ok(changes)
+}
+
 #[tauri::command]
-pub async fn remove_khmelonmix(
+pub async fn install_khmelonmix_assets(
     app: tauri::AppHandle,
-    root: String,
+    directory: String,
     operation_id: String,
 ) -> Result<Status> {
     let job = start_job(&app, operation_id, "checking")?;
     let running = Running(app.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let _running = running;
-        let collection = collection_root(Path::new(&root))?;
+        let config = load_config(&app)?;
+        let installation = config
+            .active_installation
+            .ok_or("Install KHMelonMix before adding optional assets")?;
+        let root = installation_root(installation.mode, Path::new(&installation.root))?;
         profile_install::require_stopped_clients()?;
-        let image = image_root(&collection)?;
+        recover_incomplete(&root, &job)?;
+        let staging = tempfile::TempDir::new_in(
+            app.path()
+                .app_cache_dir()
+                .map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
+        let changes = stage_local_assets(
+            installation.mode,
+            &root,
+            Path::new(&directory),
+            staging.path(),
+            &job,
+        )?;
+        install_staged_files(&root, staging.path(), changes, &job)?;
+        status_for(&app, installation, true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> Result<Status> {
+    let job = start_job(&app, operation_id, "checking")?;
+    let running = Running(app.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _running = running;
+        let mut config = load_config(&app)?;
+        let installation = config
+            .active_installation
+            .clone()
+            .ok_or("KHMelonMix is not configured")?;
+        let root = installation_root(installation.mode, Path::new(&installation.root))?;
+        profile_install::require_stopped_clients()?;
         let Some(mut installer) =
-            FileInstaller::open_existing(&image).map_err(|error| error.to_string())?
+            FileInstaller::open_existing(&root).map_err(|error| error.to_string())?
         else {
-            return status(&app, &collection);
+            config.active_installation = None;
+            save_config(&app, &config)?;
+            return Ok(empty_status());
         };
         installer
             .recover(&mut |event| job.event(event))
@@ -593,10 +1226,13 @@ pub async fn remove_khmelonmix(
             .map_err(|error| error.to_string())?;
         for transaction in transactions.into_iter().rev() {
             if transaction.state() == TransactionState::Committed
-                && transaction
-                    .entries
-                    .iter()
-                    .any(|entry| entry.destination.as_path() == Path::new(TARGET))
+                && transaction.entries.iter().any(|entry| {
+                    entry.destination.as_path() == Path::new(executable_relative(installation.mode))
+                        || entry
+                            .destination
+                            .as_path()
+                            .starts_with(Path::new(assets_relative(installation.mode)))
+                })
             {
                 installer
                     .rollback(transaction.id, &mut |event| job.event(event))
@@ -604,27 +1240,58 @@ pub async fn remove_khmelonmix(
             }
         }
         drop(installer);
-        status(&app, &collection)
+        if installation.mode == InstallMode::Collection {
+            let image = image_root(&root)?;
+            if let Some(mut legacy) =
+                FileInstaller::open_existing(&image).map_err(|error| error.to_string())?
+            {
+                legacy
+                    .recover(&mut |event| job.event(event))
+                    .map_err(|error| error.to_string())?;
+                for transaction in legacy
+                    .transactions()
+                    .map_err(|error| error.to_string())?
+                    .into_iter()
+                    .rev()
+                {
+                    if transaction.state() == TransactionState::Committed
+                        && transaction
+                            .entries
+                            .iter()
+                            .any(|entry| entry.destination.as_path() == Path::new(LEGACY_TARGET))
+                    {
+                        legacy
+                            .rollback(transaction.id, &mut |event| job.event(event))
+                            .map_err(|error| error.to_string())?;
+                    }
+                }
+            }
+        }
+        config.active_installation = None;
+        save_config(&app, &config)?;
+        Ok(empty_status())
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub async fn launch_khmelonmix(app: tauri::AppHandle, root: String, game: String) -> Result<()> {
+pub async fn launch_khmelonmix(app: tauri::AppHandle, game: String) -> Result<()> {
     if app.state::<Jobs>().busy() || app.state::<profile_install::Jobs>().busy() {
         return Err("Wait for the active installation to finish".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let collection = collection_root(Path::new(&root))?;
-        let current = status(&app, &collection)?;
+        let config = load_config(&app)?;
+        let installation = config
+            .active_installation
+            .ok_or("Install KHMelonMix before launching a Nintendo DS game")?;
+        let current = status_for(&app, installation.clone(), true)?;
         if !current.installed {
             return Err("Install KHMelonMix before launching a Nintendo DS game".into());
         }
-        let config = load_config(&app)?;
-        let directory = config
-            .rom_directories
-            .get(&display_path(&collection))
+        let directory = installation
+            .rom_directory
+            .as_deref()
             .ok_or("Select a Nintendo DS ROM directory first")?;
         let roms =
             tool::inspect_rom_directory(Path::new(directory)).map_err(|error| error.to_string())?;
@@ -634,8 +1301,8 @@ pub async fn launch_khmelonmix(app: tauri::AppHandle, root: String, game: String
             _ => return Err("Unknown Nintendo DS game".into()),
         }
         .ok_or("The selected ROM is not available")?;
-        let image = image_root(&collection)?;
-        let executable = tool_executable(&image)?;
+        let root = installation_root(installation.mode, Path::new(&installation.root))?;
+        let executable = tool_executable(installation.mode, &root)?;
         let working_directory = executable
             .parent()
             .ok_or("Invalid KHMelonMix executable path")?;
@@ -668,28 +1335,26 @@ mod tests {
         }
     }
 
-    fn digest(bytes: &[u8]) -> Digest {
-        Digest::new(Sha256::digest(bytes).into())
-    }
-
     #[test]
     fn tool_payload_replaces_and_rolls_back_an_existing_file() {
         let image = tempfile::tempdir().unwrap();
         let staging = tempfile::tempdir().unwrap();
-        let target = image.path().join(TARGET);
+        let target = image.path().join(LEGACY_TARGET);
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::write(&target, b"original").unwrap();
-        std::fs::write(staging.path().join(tool::EXECUTABLE_NAME), b"replacement").unwrap();
-
-        let transaction = install_staged_executable(
+        let mut changes = Vec::new();
+        add_staged_change(
+            &mut changes,
             image.path(),
             staging.path(),
-            Some(digest(b"original")),
-            digest(b"replacement"),
-            64,
-            &job(false),
+            LEGACY_TARGET,
+            tool::EXECUTABLE_NAME,
+            b"replacement",
         )
         .unwrap();
+
+        let transaction =
+            install_staged_files(image.path(), staging.path(), changes, &job(false)).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"replacement");
 
         let mut installer = FileInstaller::open_existing(image.path()).unwrap().unwrap();
@@ -703,16 +1368,58 @@ mod tests {
     fn cancelled_tool_install_leaves_no_destination() {
         let image = tempfile::tempdir().unwrap();
         let staging = tempfile::tempdir().unwrap();
-        std::fs::write(staging.path().join(tool::EXECUTABLE_NAME), b"replacement").unwrap();
-        let result = install_staged_executable(
+        let mut changes = Vec::new();
+        add_staged_change(
+            &mut changes,
             image.path(),
             staging.path(),
-            None,
-            digest(b"replacement"),
-            64,
-            &job(true),
-        );
+            LEGACY_TARGET,
+            tool::EXECUTABLE_NAME,
+            b"replacement",
+        )
+        .unwrap();
+        let result = install_staged_files(image.path(), staging.path(), changes, &job(true));
         assert!(result.is_err());
-        assert!(!image.path().join(TARGET).exists());
+        assert!(!image.path().join(LEGACY_TARGET).exists());
+    }
+
+    #[test]
+    fn asset_scan_rejects_links_and_accepts_a_regular_tree() {
+        let selected = tempfile::tempdir().unwrap();
+        let assets = selected.path().join("assets");
+        std::fs::create_dir_all(assets.join("audio")).unwrap();
+        std::fs::write(assets.join("audio/example.bin"), b"asset").unwrap();
+        let files = collect_asset_sources(selected.path()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].relative, "audio/example.bin");
+    }
+
+    #[test]
+    fn release_metadata_requires_an_exact_official_asset_and_digest() {
+        let version = "9.8.7";
+        let expected_url = format!(
+            "https://github.com/vitor251093/KHMelonMix/releases/download/v{version}/{RELEASE_ASSET_NAME}"
+        );
+        let release = || GithubRelease {
+            tag_name: format!("v{version}"),
+            html_url: format!("https://github.com/vitor251093/KHMelonMix/releases/tag/v{version}"),
+            assets: vec![GithubAsset {
+                name: RELEASE_ASSET_NAME.into(),
+                size: 123,
+                digest: Some(format!("sha256:{}", "a".repeat(64))),
+                browser_download_url: expected_url.clone(),
+            }],
+        };
+        let accepted = validate_release_metadata(release()).unwrap();
+        assert_eq!(accepted.version, version);
+        assert_eq!(accepted.url, expected_url);
+
+        let mut missing_digest = release();
+        missing_digest.assets[0].digest = None;
+        assert!(validate_release_metadata(missing_digest).is_err());
+
+        let mut redirected = release();
+        redirected.assets[0].browser_download_url = "https://example.com/tool.zip".into();
+        assert!(validate_release_metadata(redirected).is_err());
     }
 }

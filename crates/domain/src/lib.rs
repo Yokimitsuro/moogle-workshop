@@ -514,6 +514,8 @@ pub enum ListPatchKind {
     Kh2Treasure,
     /// KH2 command table: type-2 header and fixed 48-byte records.
     Kh2Command,
+    /// KH2 skeleton table: type-1 header and fixed 8-byte records.
+    Kh2Skeleton,
     /// KH2 object-entry table: version/count header and fixed 96-byte records.
     Kh2ObjectEntry,
     /// KH2 localset table: version/count header and fixed 4-byte records.

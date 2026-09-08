@@ -203,6 +203,19 @@ source order. Other nested list-table kinds remain unsupported and must cause
 the selected adapter to reject the complete plan before staging. See
 [KH2 command table](formats/kh2-command.md).
 
+A KH2 skeleton patch is restricted to the exact `sklt` list entry of
+`03system.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "sklt" }
+action = { kind = "list_patch", table = "kh2_skeleton", source = "content/skeleton.yml", size = 48, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML applies partial edits by character ID. Existing records retain
+their order and undeclared bone values. New IDs require both bone values and are
+appended in source order. See [KH2 skeleton table](formats/kh2-skeleton.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

@@ -101,6 +101,7 @@ pub(super) enum NativeAction {
 pub(super) enum NativeListPatchKind {
     Treasure,
     Command,
+    Skeleton,
     ObjectEntry,
     LocalSet,
     Item,
@@ -443,6 +444,7 @@ impl LegacyManifest {
             {
                 Some("trsr") => NativeListPatchKind::Treasure,
                 Some("cmd") => NativeListPatchKind::Command,
+                Some("sklt") => NativeListPatchKind::Skeleton,
                 Some("localset") => NativeListPatchKind::LocalSet,
                 Some("item") => NativeListPatchKind::Item,
                 Some("libretto") => NativeListPatchKind::Libretto,
@@ -891,6 +893,19 @@ mod tests {
                 kind: NativeListPatchKind::LocalSet,
                 source
             } if source == "data/localset.yml"
+        ));
+
+        let skeleton = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: sklt\n    type: List\n    method: listpatch\n    source:\n    - name: data/skeleton.yml\n      type: sklt\n").unwrap();
+        let skeleton_assets = skeleton.native_assets().unwrap();
+        let NativeAction::Archive(skeleton_tree) = &skeleton_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &skeleton_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::Skeleton,
+                source
+            } if source == "data/skeleton.yml"
         ));
 
         let item = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: item\n    type: List\n    method: listpatch\n    source:\n    - name: data/items.yml\n      type: item\n").unwrap();

@@ -71,7 +71,7 @@ staged, copy-on-write payload replacement. Version-2 package recipes and the
 legacy repository translator can now represent recursive archive trees. The PC
 adapters execute the deliberately narrow first subset: one decoded BAR level
 with positional or exact native selectors, direct copy leaves, KH2 treasure
-and command table list patches, KH2 international system-message patches, KH2
+command and skeleton table list patches, KH2 international system-message patches, KH2
 spawnpoint compilation, the verified KH2 area-script command subset, and
 top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
 supported as a typed KH2 local-set patch, and the exact `item` entry of
@@ -127,7 +127,7 @@ rollback. A read-only inspection recognized all six owned Steam `dt` indexes;
 no package was rebuilt and no game was launched. Desktop Play dispatches eligible
 KH2 profiles to this adapter. Complete base-asset replacements, top-level
 object-entry patches, and the narrow
-BAR copy, treasure-list, command-table, local-set, item-table, international system-message,
+BAR copy, treasure-list, command-table, skeleton-table, local-set, item-table, international system-message,
 spawnpoint, and area-script recipe subsets are wired for plaintext, encoded, and encoded-zlib
 base assets. Object-entry and item-table patches compose by profile priority and preserve
 undeclared fields. Encoded remastered sections, other list tables, nested recipes,

@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 16.
+Status: independent compatibility subset, recipe revision 17.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -31,6 +31,9 @@ Supported fields:
 - `method: listpatch` for the KH2 `cmd` table inside `03system.bin`.
   Existing 48-byte command records retain their order and undeclared fields;
   validated new IDs are appended in source order;
+- `method: listpatch` for the KH2 `sklt` table inside `03system.bin`.
+  Existing skeleton records preserve undeclared bone values. New character IDs
+  require both bone values and are appended in source order;
 - top-level `method: listpatch` for `00objentry.bin` with one plain
   `type: objentry` YAML source. It becomes a typed root-table operation.
   Existing records retain their original order and undeclared bytes; new IDs
@@ -81,11 +84,11 @@ supported copies; no partial complex-mod import is marked successful.
 
 The native PC adapters currently execute root `00objentry.bin` patches and one
 archive level with direct copy leaves, the typed KH2 treasure-table and
-command-table list patches, typed KH2 system-message patches, typed KH2
+command-table and skeleton-table list patches, typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base
 asset stored in independently verified plaintext form. Multiple patches for the
-same object table, treasure table, command table, message list, or area-script
+same object table, treasure table, command table, skeleton table, message list, or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
 The archive is rebuilt in staging and then
@@ -115,9 +118,9 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe16 cache suffix prevents reimport from silently reusing a package that
+The recipe17 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
-object-table, command-table, local-set, item-table, libretto-table, dependency,
+object-table, command-table, skeleton-table, local-set, item-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.

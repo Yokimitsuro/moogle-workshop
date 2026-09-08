@@ -10,10 +10,12 @@ use thiserror::Error;
 mod command;
 mod item;
 mod libretto;
+mod skeleton;
 
 pub use command::patch_command_table;
 pub use item::patch_item_table;
 pub use libretto::patch_libretto_table;
+pub use skeleton::patch_skeleton_table;
 
 /// Maximum accepted base table size.
 pub const MAX_TABLE_BYTES: usize = 8 * 1024 * 1024;
@@ -62,6 +64,10 @@ pub enum ListPatchError {
     InvalidCommandTable(&'static str),
     #[error("invalid command patch: {0}")]
     InvalidCommandPatch(String),
+    #[error("invalid skeleton table: {0}")]
+    InvalidSkeletonTable(&'static str),
+    #[error("invalid skeleton patch: {0}")]
+    InvalidSkeletonPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

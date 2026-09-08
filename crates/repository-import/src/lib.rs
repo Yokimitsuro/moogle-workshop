@@ -742,6 +742,7 @@ fn translate_manifest_observed(
                                 table: match kind {
                                     NativeListPatchKind::Treasure => "kh2_treasure",
                                     NativeListPatchKind::Command => "kh2_command",
+                                    NativeListPatchKind::Skeleton => "kh2_skeleton",
                                     NativeListPatchKind::ObjectEntry => "kh2_object_entry",
                                     NativeListPatchKind::LocalSet => "kh2_local_set",
                                     NativeListPatchKind::Item => "kh2_item",
@@ -843,6 +844,7 @@ fn translate_manifest_observed(
                     table: match kind {
                         NativeListPatchKind::Treasure => "kh2_treasure",
                         NativeListPatchKind::Command => "kh2_command",
+                        NativeListPatchKind::Skeleton => "kh2_skeleton",
                         NativeListPatchKind::ObjectEntry => "kh2_object_entry",
                         NativeListPatchKind::LocalSet => "kh2_local_set",
                         NativeListPatchKind::Item => "kh2_item",
@@ -904,7 +906,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or typed
     // message patches. Do not reuse them; identity/version stays stable so
     // profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe16.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe17.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1218,7 +1220,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe16.khmod")
+                .ends_with("-recipe17.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1289,7 +1291,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe16.khmod")
+                .ends_with("-recipe17.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1433,7 +1435,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe16.khmod")
+                .ends_with("-recipe17.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1457,6 +1459,64 @@ mod tests {
             &recipe.entries[0].action,
             moogle_domain::ArchiveEntryAction::ListPatch {
                 kind: moogle_domain::ListPatchKind::Kh2Command,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn skeleton_list_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/skeleton.yml"),
+            b"- { CharacterId: 1, Bone1: 178, Bone2: 86 }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Skeleton fixture\ngame: kh2\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: sklt\n    type: List\n    method: listpatch\n    source:\n    - name: data/skeleton.yml\n      type: sklt\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/skeleton-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        assert!(
+            imported
+                .package_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-recipe17.khmod")
+        );
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: *b"sklt"
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2Skeleton,
                 patches
             } if patches.len() == 1
         ));

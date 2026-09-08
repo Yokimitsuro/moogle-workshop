@@ -127,6 +127,36 @@ fn base_only(seed: &str, payload: &str) -> (Bundle, Cursor<Vec<u8>>) {
     (bundle, package)
 }
 
+fn encoded_section(
+    payload: &str,
+    decoded_size: u32,
+    storage_code: i32,
+) -> (Bundle, Cursor<Vec<u8>>) {
+    let payload = hex(payload);
+    let mut bytes = vec![0; 80];
+    put(&mut bytes, 0, 4);
+    put(&mut bytes, 4, 1);
+    put(&mut bytes, 8, (-2_i32) as u32);
+    put(&mut bytes, 12, 0x7856_3412);
+    bytes[16..27].copy_from_slice(b"fixture.bin");
+    put(&mut bytes, 48, 68);
+    put(&mut bytes, 52, 0x1122_3344);
+    put(&mut bytes, 56, decoded_size);
+    put(&mut bytes, 60, storage_code as u32);
+    bytes[64..68].copy_from_slice(b"base");
+    bytes[68..80].fill(0xcd);
+    bytes.extend(payload);
+    let entry = IndexEntry {
+        hash: [0; 16],
+        offset: 0,
+        stored_size: bytes.len() as u32,
+        original_size: 4,
+    };
+    let mut package = Cursor::new(bytes);
+    let bundle = Bundle::read(&mut package, &entry).unwrap();
+    (bundle, package)
+}
+
 #[test]
 fn golden_metadata_reads_without_payload_and_hash_matches_known_vector() {
     let (hed, pkg) = fixture();
@@ -502,6 +532,67 @@ fn decodes_independent_encoded_and_compressed_base_vectors() {
     assert_eq!(output, expected);
     let expected_digest: [u8; 32] = Sha256::digest(&expected).into();
     assert_eq!(digest, expected_digest);
+}
+
+#[test]
+fn decodes_independent_encoded_remastered_section_vectors() {
+    let encoded_vector = "0E999F90AEFC40424BBDB114F15A4EE434839E87BBFD0E4340B0AA50E65B03F5268E979ABFFD0E4047ABB141F15A0D48";
+    let (bundle, mut package) = encoded_section(encoded_vector, 47, -1);
+    let expected = b"Independent remastered encoded payload fixture.";
+    let mut output = Vec::new();
+    let digest = bundle
+        .copy_decoded_section(&mut package, "fixture.bin", &mut output, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(output, expected);
+    assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(expected)));
+
+    let compressed_vector = "3F6B083995D0036EE3988CF9A86E0BCF8ABAD7DB97B4646B7F9B0BFBAE1769A869B9B6A4F6D182EAE79C8965CBF48FAD6EDAB1208D6932F31CC9A71DA00CE285474B26CD0E54E3EBE31E08F94EF2EE48";
+    let (bundle, mut package) = encoded_section(compressed_vector, 815, 80);
+    let expected = "Independent remastered compressed payload fixture. "
+        .repeat(16)
+        .trim()
+        .as_bytes()
+        .to_vec();
+    let mut output = Vec::new();
+    bundle
+        .copy_decoded_section(&mut package, "fixture.bin", &mut output, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(output, expected);
+}
+
+#[test]
+fn remastered_section_decode_is_exact_bounded_and_cancelable() {
+    let encoded_vector = "0E999F90AEFC40424BBDB114F15A4EE434839E87BBFD0E4340B0AA50E65B03F5268E979ABFFD0E4047ABB141F15A0D48";
+    let (bundle, mut package) = encoded_section(encoded_vector, 47, -1);
+    let mut output = Vec::new();
+    assert!(matches!(
+        bundle.copy_decoded_section(&mut package, "Fixture.bin", &mut output, &mut |_, _| true),
+        Err(PackageError::Target)
+    ));
+    assert!(output.is_empty());
+    assert!(matches!(
+        bundle.copy_decoded_section(&mut package, "fixture.bin", &mut output, &mut |_, _| false),
+        Err(PackageError::Cancelled)
+    ));
+    assert!(output.is_empty());
+
+    let compressed_vector = "3F6B083995D0036EE3988CF9A86E0BCF8ABAD7DB97B4646B7F9B0BFBAE1769A869B9B6A4F6D182EAE79C8965CBF48FAD6EDAB1208D6932F31CC9A71DA00CE285474B26CD0E54E3EBE31E08F94EF2EE48";
+    let (bundle, package) = encoded_section(compressed_vector, 815, 80);
+    let mut package = ChunkedCursor {
+        inner: package,
+        maximum_read: 1,
+    };
+    let mut calls = 0;
+    let mut output = Vec::new();
+    assert!(matches!(
+        bundle.copy_decoded_section(&mut package, "fixture.bin", &mut output, &mut |_, _| {
+            calls += 1;
+            calls < 8
+        }),
+        Err(PackageError::Cancelled)
+    ));
+    assert!(calls > 2);
+    assert!(output.len() < 815);
 }
 
 #[test]

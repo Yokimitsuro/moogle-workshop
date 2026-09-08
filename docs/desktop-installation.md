@@ -8,7 +8,8 @@ See [automatic preparation](profile-play-workflow.md) for the current flow.
 This remains experimental. It handles existing KH1 and KH2 complete base assets
 and remastered assets in `Image/<language>`. A single-level native BAR recipe
 with direct copy, treasure-list, and international system-message leaves is
-executable when its base uses plaintext, encoded, or encoded-zlib storage. The
+executable when its base or existing remastered section uses plaintext, encoded,
+or encoded-zlib storage. The
 BAR is decoded and reconstructed only in staging; cancellation, invalid selectors,
 unsupported storage, or verification failures remove the partial stage and leave
 the installation untouched. No real-game play cycle has been validated and this

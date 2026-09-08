@@ -270,6 +270,45 @@ fn plaintext_pair_with_bar(base: &str, bar: &[u8]) -> (Vec<u8>, Vec<u8>) {
     put(&mut hed, 28, bar.len() as u32);
     (hed, pkg)
 }
+
+fn test_hex(value: &str) -> Vec<u8> {
+    let (pairs, remainder) = value.as_bytes().as_chunks::<2>();
+    assert!(remainder.is_empty(), "test vector must contain byte pairs");
+    pairs
+        .iter()
+        .map(|pair| {
+            let digit = |byte| match byte {
+                b'0'..=b'9' => byte - b'0',
+                b'a'..=b'f' => byte - b'a' + 10,
+                b'A'..=b'F' => byte - b'A' + 10,
+                _ => panic!("invalid test vector"),
+            };
+            (digit(pair[0]) << 4) | digit(pair[1])
+        })
+        .collect()
+}
+
+fn encoded_remastered_bar_pair(base: &str) -> (Vec<u8>, Vec<u8>) {
+    const ENCODED_BAR: &str = "3F6B8887D2FB4A446ED3833285395CBA1074FDF3D89F382028D55568CB879C840FF53F52E851E16F1F77448527E74C8147E916F35C54E3EBE31E08F94EF2EE48";
+    let mut pkg = vec![0; 80];
+    put(&mut pkg, 0, 4);
+    put(&mut pkg, 4, 1);
+    put(&mut pkg, 8, (-2_i32) as u32);
+    put(&mut pkg, 12, 0x7856_3412);
+    pkg[16..27].copy_from_slice(b"archive.bin");
+    put(&mut pkg, 48, 68);
+    put(&mut pkg, 52, 0x1122_3344);
+    put(&mut pkg, 56, 260);
+    put(&mut pkg, 60, 64);
+    pkg[64..68].copy_from_slice(b"base");
+    pkg[68..80].fill(0xcd);
+    pkg.extend(test_hex(ENCODED_BAR));
+    let mut hed = vec![0; 32];
+    hed[..16].copy_from_slice(&path_hash(base));
+    put(&mut hed, 24, pkg.len() as u32);
+    put(&mut hed, 28, 4);
+    (hed, pkg)
+}
 fn fake_pe() -> Vec<u8> {
     let mut pe = vec![0; 0x188];
     pe[..2].copy_from_slice(b"MZ");
@@ -847,6 +886,69 @@ fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
     );
     assert_eq!(
         fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn encoded_remastered_archive_is_decoded_rebuilt_and_rolled_back() {
+    let fixture = Fixture::new();
+    let original = encoded_remastered_bar_pair("room0.ard");
+    fs::write(fixture.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![archive_operation(
+            "remastered/room0.ard/archive.bin",
+            ArchiveEntrySelector::Position(1),
+            b"new-two",
+        )],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(b"new-two"), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    assert_eq!(bundle.sections[0].storage_code, -2);
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_decoded_section(&mut pkg, "archive.bin", &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let directory = read_directory(&mut Cursor::new(&rebuilt), rebuilt.len() as u64).unwrap();
+    for (selector, expected) in [
+        (BarSelector::Position(0), b"old1".as_slice()),
+        (BarSelector::Position(1), b"new-two".as_slice()),
+    ] {
+        let entry = &directory.entries[directory.select(selector).unwrap()];
+        let start = entry.offset as usize;
+        assert_eq!(&rebuilt[start..start + entry.size as usize], expected);
+    }
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
         original.1
     );
 }

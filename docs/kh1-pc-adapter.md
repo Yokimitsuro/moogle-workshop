@@ -10,6 +10,8 @@ Implemented in `moogle-adapter-kh1-pc` with independent
 - Replace an existing complete base asset without decrypting its original.
 - Decode base assets stored as plaintext, encoded bytes, or encoded zlib, then
   rebuild one level of an existing BAR from direct, digest-verified copy leaves.
+- Decode an existing remastered BAR section in the same three storage modes,
+  rebuild it in staging and replace only that section.
 - Map `remastered/<base path>/<section name>` into the correct package.
 - Resolve the complete plan before writing even temporary output. Missing,
   ambiguous, empty or unsupported targets block the entire plan.
@@ -127,15 +129,16 @@ runtime. Desktop Play now dispatches KH2 profiles to this adapter and restores
 the previous collection snapshot before switching. This is experimental
 evidence, not a supported retail-build claim.
 
-Top-level `00objentry.bin` patches and single-level BAR recipes with direct
+Top-level `00objentry.bin` patches and single-level BAR recipes targeting either
+a base asset or an existing remastered section, with direct
 copy leaves, treasure-list patches, position-4 local-set patches, item-table
 patches for the exact `item` entry of `03system.bin`, world-specific libretto
 patches with matching target and entry names, and international
 system-message patches use the same staged reconstructor as KH1.
-The containing base may use any of the three independently verified storage
+The containing target may use any of the three independently verified storage
 modes. Root object patches are applied to decoded content during staging and
-committed through the same recoverable HED/PKG transaction. Encoded remastered
-sections, nested recipes, other structured methods,
+committed through the same recoverable HED/PKG transaction. Nested recipes,
+other structured methods,
 new/deleted assets, privileged runtimes and randomizer integration remain
 blocked. They require independently documented operation contracts and
 synthetic format fixtures before connection.

@@ -13,7 +13,7 @@ Only original `Image/dt/kh1_*.hed` and matching `.pkg` files were inspected;
 existing extracted directories were not read. Installed files may already have
 third-party modifications: these observations are not a clean-retail baseline.
 
-The base-storage decoder was derived independently from public API input/output
+The storage decoder was derived independently from public API input/output
 behavior. Chosen plaintext, header, and storage vectors were passed to an
 existing public binary as a black-box oracle; only the resulting bytes and
 success/failure behavior were observed. No implementation body was inspected.
@@ -47,7 +47,9 @@ confirmed against `al01.ard` in the owned `kh1_second.hed`.
 16-byte header: base decoded size (u32), remastered count (u32), base storage
 code (i32), and a four-byte tag. Preserve this header byte-for-byte unless the
 complete base asset is replaced. The full header is also the seed for encoded
-base storage.
+base and remastered-section storage. The shared-seed behavior was cross-checked
+against public format behavior; the implementation and committed fixtures remain
+independent.
 
 Each following 48-byte remastered descriptor contains:
 
@@ -76,12 +78,16 @@ as a bounded zlib stream after that prefix transform. The decoder requires the
 exact declared decoded length, consumes only the indexed span, verifies SHA-256,
 and rejects truncation, excess output, invalid compression, or cancellation.
 
-Two committed black-box golden vectors use unrelated synthetic text:
+Four committed black-box golden vectors use unrelated synthetic text:
 
 - encoded/uncompressed: 36 decoded bytes in a 48-byte stored span;
 - encoded/zlib: 799 decoded bytes in a 64-byte stored span.
+- remastered encoded/uncompressed: 47 decoded bytes in a 48-byte stored span;
+- remastered encoded/zlib: 815 decoded bytes in an 80-byte stored span.
 
-Changing either vector's header or payload fails closed.
+Changing any compressed vector's header or payload fails closed; uncompressed
+storage has no embedded authentication, so callers use the returned SHA-256
+when they have an expected digest.
 
 Read-only observation: the five KH1 pairs contained 62,761 remastered descriptors;
 one observed `-2` entry held a recognizable plaintext `EvMsgFM` signature and
@@ -97,9 +103,11 @@ path is hashed exactly; descriptor matching is exact/case-sensitive. A complete
 base replacement does not decode its original: the caller supplies the entire
 verified plaintext asset, the writer changes the base storage code to `-2`,
 updates both decoded-size fields and recalculates every remastered logical offset.
-Structured edits may first decode an existing base through the bounded decoder,
-then supply the complete verified rebuilt asset through this same replacement
-path. New assets, new sections, unsupported nested recipes, scripts, native
+Structured edits may first decode an existing base or remastered section through
+the bounded decoder, then supply the complete verified rebuilt asset through this
+same replacement path. Exact section lookup, decoding and reconstruction remain
+bounded and cancellation-aware. New assets, new sections, unsupported nested
+recipes, scripts, native
 binaries and unknown flags fail the entire plan before installation. Missing or
 ambiguous targets are errors.
 

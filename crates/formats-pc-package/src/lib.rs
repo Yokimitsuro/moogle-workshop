@@ -331,6 +331,49 @@ impl Bundle {
             _ => Err(PackageError::Invalid("base storage code")),
         }
     }
+
+    /// Streams one existing remastered section through the same independently
+    /// verified storage modes as the base asset. Section lookup is exact and
+    /// case-sensitive; no descriptor supplied by a caller is trusted.
+    pub fn copy_decoded_section(
+        &self,
+        input: &mut (impl Read + Seek),
+        name: &str,
+        output: &mut impl Write,
+        control: &mut Control<'_>,
+    ) -> Result<[u8; 32]> {
+        let section = self
+            .sections
+            .iter()
+            .find(|section| section.name == name)
+            .ok_or(PackageError::Target)?;
+        let decoded = u64::from(section.decoded_size);
+        if decoded > MAX_PAYLOAD || section.stored_size > MAX_PAYLOAD + 15 {
+            return Err(PackageError::Limit);
+        }
+        match section.storage_code {
+            -2 => copy_range(input, output, section.physical_offset, decoded, control),
+            -1 => decoding::copy_encoded(
+                input,
+                output,
+                section.physical_offset,
+                section.stored_size,
+                decoded,
+                &self.header,
+                control,
+            ),
+            0.. => decoding::copy_encoded_zlib(
+                input,
+                output,
+                section.physical_offset,
+                section.stored_size,
+                decoded,
+                &self.header,
+                control,
+            ),
+            _ => Err(PackageError::Invalid("section storage code")),
+        }
+    }
 }
 
 /// Caller-owned, verified plaintext replacement staged outside the game.

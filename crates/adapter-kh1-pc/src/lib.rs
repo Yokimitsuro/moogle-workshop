@@ -21,7 +21,7 @@ use moogle_transaction::{
 use sha2::{Digest as _, Sha256};
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::Write;
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use thiserror::Error;
@@ -374,10 +374,7 @@ impl Kh1PcAdapter {
                     return Err(Error::Unsupported(path.to_string()));
                 }
                 RouteAction::Transform(recipe) => {
-                    if target != RouteTarget::Base {
-                        return Err(Error::Unsupported(format!("archive recipe: {path}")));
-                    }
-                    validate_archive_recipe(recipe, path.as_str(), self.game)?;
+                    validate_archive_recipe(recipe, base, self.game)?;
                 }
                 RouteAction::ListPatch { kind, patches } => {
                     if self.game != KH2_GAME
@@ -562,8 +559,10 @@ impl Kh1PcAdapter {
                             .checked_add(patch.size)
                             .ok_or(Error::Invalid("list patch staging size"))
                     })?;
-                    let base_bytes =
-                        bundles_for_route_size(&self.root, &self.pairs[route.pair], route.bundle)?;
+                    let base_bytes = route_decoded_size(
+                        &bundles_for_route(&self.root, &self.pairs[route.pair], route.bundle)?,
+                        &route.target,
+                    )?;
                     patch_bytes
                         .checked_mul(2)
                         .and_then(|size| size.checked_add(base_bytes))
@@ -574,8 +573,10 @@ impl Kh1PcAdapter {
                     let recipe_bytes = recipe
                         .required_staging_bytes()
                         .map_err(|_| Error::Invalid("recipe staging size"))?;
-                    let base_bytes =
-                        bundles_for_route_size(&self.root, &self.pairs[route.pair], route.bundle)?;
+                    let base_bytes = route_decoded_size(
+                        &bundles_for_route(&self.root, &self.pairs[route.pair], route.bundle)?,
+                        &route.target,
+                    )?;
                     recipe_bytes
                         .checked_mul(2)
                         .and_then(|size| size.checked_add(base_bytes))
@@ -626,23 +627,21 @@ impl Kh1PcAdapter {
                     RouteAction::ListPatch { kind, patches } => {
                         let bundle =
                             &bundles_for_route(&self.root, &self.pairs[position], route.bundle)?;
-                        let decoded_size = usize::try_from(bundle.base_decoded_size())
-                            .map_err(|_| Error::Invalid("list table size"))?;
+                        let decoded_size =
+                            usize::try_from(route_decoded_size(bundle, &route.target)?)
+                                .map_err(|_| Error::Invalid("list table size"))?;
                         if decoded_size > moogle_formats_kh2_list::MAX_TABLE_BYTES {
                             return Err(Error::Invalid("list table size"));
                         }
                         let original_pkg = io::file(&self.root, &self.pairs[position].pkg)?;
                         let mut bytes = Vec::with_capacity(decoded_size);
-                        bundle.copy_decoded_base(
+                        copy_decoded_route(
+                            bundle,
+                            &route.target,
                             &mut File::open(original_pkg)?,
                             &mut bytes,
-                            &mut |done, total| {
-                                observer(BuildEvent {
-                                    phase: "reading-list-table",
-                                    completed: done,
-                                    total,
-                                })
-                            },
+                            "reading-list-table",
+                            observer,
                         )?;
                         for (patch_index, patch) in patches.iter().enumerate() {
                             let mut yaml = Vec::with_capacity(
@@ -716,16 +715,13 @@ impl Kh1PcAdapter {
                             .path()
                             .join(format!("archive-input-{position}-{i}"));
                         let mut input_file = File::create_new(&input_path)?;
-                        bundle.copy_decoded_base(
+                        copy_decoded_route(
+                            bundle,
+                            &route.target,
                             &mut File::open(original_pkg)?,
                             &mut input_file,
-                            &mut |done, total| {
-                                observer(BuildEvent {
-                                    phase: "reading-base-archive",
-                                    completed: done,
-                                    total,
-                                })
-                            },
+                            "reading-archive",
+                            observer,
                         )?;
                         input_file.sync_all()?;
                         drop(input_file);
@@ -1456,8 +1452,41 @@ fn bundles_for_route(root: &Path, pair: &Pair, bundle: usize) -> Result<Bundle> 
     Bundle::read(&mut pkg, &pair.index.entries()[bundle]).map_err(Into::into)
 }
 
-fn bundles_for_route_size(root: &Path, pair: &Pair, bundle: usize) -> Result<u64> {
-    Ok(bundles_for_route(root, pair, bundle)?.base_decoded_size())
+fn route_decoded_size(bundle: &Bundle, target: &RouteTarget) -> Result<u64> {
+    match target {
+        RouteTarget::Base => Ok(bundle.base_decoded_size()),
+        RouteTarget::Section(name) => bundle
+            .sections
+            .iter()
+            .find(|section| section.name == *name)
+            .map(|section| u64::from(section.decoded_size))
+            .ok_or_else(|| Error::Missing(name.clone())),
+    }
+}
+
+fn copy_decoded_route(
+    bundle: &Bundle,
+    target: &RouteTarget,
+    input: &mut (impl Read + Seek),
+    output: &mut impl Write,
+    phase: &'static str,
+    observer: &mut Observer<'_>,
+) -> Result<[u8; 32]> {
+    let mut control = |completed, total| {
+        observer(BuildEvent {
+            phase,
+            completed,
+            total,
+        })
+    };
+    match target {
+        RouteTarget::Base => bundle
+            .copy_decoded_base(input, output, &mut control)
+            .map_err(Into::into),
+        RouteTarget::Section(name) => bundle
+            .copy_decoded_section(input, name, output, &mut control)
+            .map_err(Into::into),
+    }
 }
 
 fn copy_verified_content(

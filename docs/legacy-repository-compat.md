@@ -86,8 +86,8 @@ The native PC adapters currently execute root `00objentry.bin` patches and one
 archive level with direct copy leaves, the typed KH2 treasure-table and
 command-table and skeleton-table list patches, typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
-against an existing base
-asset stored in independently verified plaintext form. Multiple patches for the
+against an existing base asset or remastered section stored as plaintext,
+encoded bytes, or encoded zlib. Multiple patches for the
 same object table, treasure table, command table, skeleton table, message list, or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.

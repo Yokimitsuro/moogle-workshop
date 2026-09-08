@@ -387,6 +387,30 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
 }
 
 #[test]
+fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
+    let mut f = Fixture::new_kh2();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let result = apply_with_runtime(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || panic!("consent review must not reach a write boundary"),
+        None,
+    )
+    .unwrap();
+    let Preparation::LuaConsent { scripts, .. } = result else {
+        panic!("KH2 Lua profile did not request explicit consent")
+    };
+    assert_eq!(scripts.len(), 1);
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+
+#[test]
 fn changed_game_process_before_commit_leaves_originals_and_no_journal() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");

@@ -486,12 +486,6 @@ fn apply_with_runtime(
         packages.0.push(package);
     }
     let (asset_plan, scripts) = lua_backend::partition(&outcome.plan).map_err(|e| e.to_string())?;
-    if game != GAME && !scripts.is_empty() {
-        return Err(
-            "Lua scripts for KH2 are not supported yet. The profile was not partially applied."
-                .into(),
-        );
-    }
     let loader_state = if scripts.is_empty() {
         None
     } else {
@@ -523,7 +517,7 @@ fn apply_with_runtime(
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v4",
+                "pc-hd-selection-v5",
                 lua_backend::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
                 root.canonicalize().map_err(|e| e.to_string())?,
@@ -584,9 +578,14 @@ fn apply_with_runtime(
                 job.report("downloading-lua", done, total)
             })?;
         Some(
-            lua_backend::BackendFiles::prepare(&archive, root, &scripts, &packages, &mut |e| {
-                job.report(e.phase, e.completed, e.total)
-            })
+            lua_backend::BackendFiles::prepare(
+                &archive,
+                root,
+                game,
+                &scripts,
+                &packages,
+                &mut |e| job.report(e.phase, e.completed, e.total),
+            )
             .map_err(|e| e.to_string())?,
         )
     };

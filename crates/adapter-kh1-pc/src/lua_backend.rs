@@ -162,6 +162,7 @@ pub fn inspect_installation(
 
 /// Private fields prevent callers from staging arbitrary native files.
 pub struct BackendFiles {
+    game: &'static str,
     dll: Vec<u8>,
     config: Vec<u8>,
     dispatcher: Vec<u8>,
@@ -169,9 +170,16 @@ pub struct BackendFiles {
 impl BackendFiles {
     #[cfg(test)]
     pub(super) fn synthetic(root: &Path) -> Self {
+        Self::synthetic_for(root, GAME)
+    }
+
+    #[cfg(test)]
+    pub(super) fn synthetic_for(root: &Path, game: &str) -> Self {
+        let game = supported_game(game).unwrap();
         Self {
+            game,
             dll: b"synthetic fixture, never executed".to_vec(),
-            config: configuration(root).unwrap().into_bytes(),
+            config: configuration(root, game).unwrap().into_bytes(),
             dispatcher: dispatcher(&[("fixture.lua".into(), "function _OnFrame() end".into())])
                 .into_bytes(),
         }
@@ -180,10 +188,12 @@ impl BackendFiles {
     pub fn prepare(
         archive: &[u8],
         root: &Path,
+        game: &str,
         scripts: &[Script],
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
+        let game = supported_game(game)?;
         if scripts.is_empty() || scripts.len() > MAX_SCRIPTS {
             return Err(Error::Invalid("empty or oversized Lua profile"));
         }
@@ -220,8 +230,9 @@ impl BackendFiles {
             sources.push((script.target.clone(), source));
         }
         Ok(Self {
+            game,
             dll,
-            config: configuration(root)?.into_bytes(),
+            config: configuration(root, game)?.into_bytes(),
             dispatcher: dispatcher(&sources).into_bytes(),
         })
     }
@@ -250,7 +261,22 @@ fn decode_archive(archive: &[u8]) -> Result<Vec<u8>> {
     Ok(dll)
 }
 
-fn configuration(root: &Path) -> Result<String> {
+fn supported_game(game: &str) -> Result<&'static str> {
+    match game {
+        GAME => Ok(GAME),
+        KH2_GAME => Ok(KH2_GAME),
+        _ => Err(Error::Unsupported(format!(
+            "LuaBackend is not configured for {game}"
+        ))),
+    }
+}
+
+fn configuration(root: &Path, game: &str) -> Result<String> {
+    let selected = match supported_game(game)? {
+        GAME => "kh1",
+        KH2_GAME => "kh2",
+        _ => unreachable!("supported_game returns only known games"),
+    };
     let root = io::root(root)?;
     let path = root.join(SCRIPT_DIR);
     let path = path
@@ -290,7 +316,7 @@ fn configuration(root: &Path) -> Result<String> {
         text.push_str(&format!(
             "\n[{key}]\nexe = \"{exe}\"\ngame_docs = \"{docs}\"\n"
         ));
-        if key == "kh1" {
+        if key == selected {
             text.push_str(&format!(
                 "scripts = [{{ path = {script_path}, relative = false }}]\n"
             ));
@@ -351,9 +377,9 @@ impl PreparedPcHdBuild {
         reviewed: &LoaderState,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        if self.game != GAME {
+        if !matches!(self.game, GAME | KH2_GAME) || files.game != self.game {
             return Err(Error::Unsupported(
-                "LuaBackend is currently supported only for KINGDOM HEARTS FINAL MIX".into(),
+                "LuaBackend configuration does not match the prepared game".into(),
             ));
         }
         if inspect_installation(&self.root, &[], observer)? != *reviewed {
@@ -476,16 +502,22 @@ mod tests {
         assert_eq!(literal("a]]b]=]c"), "[==[\na]]b]=]c]==]");
     }
     #[test]
-    fn configuration_is_owned_and_does_not_load_other_games_or_documents() {
+    fn configuration_is_owned_and_loads_only_the_selected_game() {
         let dir = TempDir::new().unwrap();
-        let parsed: toml::Table = toml::from_str(&configuration(dir.path()).unwrap()).unwrap();
-        assert_eq!(
-            parsed["kh1"]["scripts"][0]["relative"].as_bool(),
-            Some(false)
-        );
-        for key in ["kh2", "recom", "bbs", "kh3d"] {
-            assert!(parsed[key]["scripts"].as_array().unwrap().is_empty());
+        for (game, selected) in [(GAME, "kh1"), (KH2_GAME, "kh2")] {
+            let parsed: toml::Table =
+                toml::from_str(&configuration(dir.path(), game).unwrap()).unwrap();
+            assert_eq!(
+                parsed[selected]["scripts"][0]["relative"].as_bool(),
+                Some(false)
+            );
+            for key in ["kh1", "kh2", "recom", "bbs", "kh3d"] {
+                if key != selected {
+                    assert!(parsed[key]["scripts"].as_array().unwrap().is_empty());
+                }
+            }
         }
+        assert!(configuration(dir.path(), "unknown-game").is_err());
     }
     #[test]
     fn unmanaged_loader_is_reviewed_without_modifying_it() {

@@ -1,6 +1,6 @@
 # Lua compatibility: independent runtime work
 
-Desktop KH1 Play now has an experimental, explicitly consented
+Desktop KH1 and KH2 Play now have an experimental, explicitly consented
 [standalone LuaBackend Hook integration](lua-backend-integration.md).
 It uses the external runtime's actual APIs, outside our restricted worker.
 It has not been validated in a real game. The independent interpreter/worker and
@@ -85,6 +85,8 @@ authored but not executed, respecting the user's test policy.
 Reference: [mlua's Lua API](https://docs.rs/mlua/0.12.0/mlua/struct.Lua.html)
 documents library selection, memory limits and instruction hooks.
 
-The manager installs KH1 remastered containers and approved LuaBackend profile
-files transactionally. It never treats arbitrary native mods as ordinary assets.
+The manager installs KH1 or KH2 remastered containers and approved LuaBackend
+profile files transactionally. Exactly one selected game's generated
+configuration receives the profile script path; all other game script lists are
+empty. It never treats arbitrary native mods as ordinary assets.
 See [game bridge](lua-game-bridge.md) for the independent worker's remaining gates.

@@ -13,14 +13,15 @@ and process creation. No separate renderer launch call can race that job.
    then build and install from originals through the existing transaction engine.
 6. Launch only after success and a final cancellation/process/store check.
 
-KH1 profiles containing direct Lua operations have an explicit consent step
+KH1 and KH2 profiles containing direct Lua operations have an explicit consent step
 before download/staging of optional [LuaBackend Hook](lua-backend-integration.md).
 The runtime, generated configuration and priority-ordered scripts participate in
 the same transaction as assets. They execute in the game only after launch, with
 the external runtime's permissions rather than the independent worker's limits.
 
-No profile or an entirely disabled KH1 profile restores owned KH1 changes before
-launch. Launching another game in the collection does not restore KH1's snapshot.
+No profile or an entirely disabled supported profile restores its owned changes
+before launch. Launching an unsupported game in the collection does not restore
+another game's managed snapshot.
 Unsupported enabled profiles for other games fail explicitly. Restoration remains
 in Settings for interrupted jobs, including when profile/package metadata is gone.
 

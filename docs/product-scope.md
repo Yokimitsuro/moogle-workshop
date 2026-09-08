@@ -20,7 +20,7 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 - Rebuild only affected containers through streaming access.
 - Validate staged output before installation.
 - Install transactionally with backups, a durable journal, and rollback.
-- Optionally prepare KH1 Lua profiles through explicitly trusted standalone
+- Optionally prepare KH1 and KH2 Lua profiles through explicitly trusted standalone
   [LuaBackend Hook](lua-backend-integration.md), without a third-party manager dependency.
   This is experimental and not yet validated in retail gameplay.
 - Optionally install and directly launch the pinned Windows build described by

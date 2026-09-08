@@ -2869,7 +2869,7 @@ fn libretto_patch_rejects_a_mismatched_world_or_selector_before_staging() {
 }
 
 #[test]
-fn kh2_cancellation_restores_originals_and_lua_is_rejected() {
+fn kh2_lua_and_assets_share_a_recoverable_snapshot_and_cancellation_restores_originals() {
     let fixture = Kh2Fixture::new();
     let prepared = fixture
         .adapter()
@@ -2880,15 +2880,30 @@ fn kh2_cancellation_restores_originals_and_lua_is_rejected() {
             &mut |_| true,
         )
         .unwrap();
-    assert!(
-        prepared
-            .with_lua_backend(
-                lua_backend::BackendFiles::synthetic(&fixture.game),
-                &lua_backend::inspect_installation(&fixture.game, &[], &mut |_| true).unwrap(),
-                &mut |_| true,
-            )
-            .is_err()
-    );
+    let prepared = prepared
+        .with_lua_backend(
+            lua_backend::BackendFiles::synthetic_for(&fixture.game, KH2_GAME),
+            &lua_backend::inspect_installation(&fixture.game, &[], &mut |_| true).unwrap(),
+            &mut |_| true,
+        )
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let config: toml::Table =
+        toml::from_str(&fs::read_to_string(fixture.game.join("LuaBackend.toml")).unwrap()).unwrap();
+    assert!(!config["kh2"]["scripts"].as_array().unwrap().is_empty());
+    assert!(config["kh1"]["scripts"].as_array().unwrap().is_empty());
+    let mut installer = FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    for name in lua_backend::OWNED_FILES {
+        assert!(!fixture.game.join(name).exists());
+    }
+    assert!(!fixture.game.join(lua_backend::SCRIPT_DIR).exists());
     fixture.assert_original();
 
     let prepared = fixture

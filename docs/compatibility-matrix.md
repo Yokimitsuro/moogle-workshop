@@ -34,11 +34,13 @@ collection launcher, and supports cancellation and exact rollback. Synthetic
 tests cover ROM bounds and transactional replacement/restoration. No ROM or
 retail game was launched, so the integration remains experimental.
 
-Desktop KH1 Play now offers experimental optional [LuaBackend Hook](lua-backend-integration.md)
+Desktop KH1 and KH2 Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
 after explicit native-runtime consent. Pinned downloading, profile-owned script
 dispatch and transactional runtime/configuration recovery are implemented.
 This has synthetic test evidence, not a real-game run. Existing DBGHELP/configuration
 replacement now requires explicit backup consent and preserves recoverable originals.
+The generated configuration enables only the selected game's owned profile
+directory, and the selected game is bound into the consent receipt.
 See [verification results](verification-2026-09-05.md). No game/build
 row is promoted to supported; networked randomizers and complex overhaul
 recipes remain unsupported.

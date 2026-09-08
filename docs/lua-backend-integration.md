@@ -4,11 +4,12 @@
 
 The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
-`scripts/<name>.lua` operations in KH1 FINAL MIX PC profiles to this integration.
+`scripts/<name>.lua` operations in KH1 or KH2 FINAL MIX PC profiles to this
+integration.
 Existing remastered replacements and Lua can share a profile; a script-only
 profile is also accepted. Other games, nested script resources, arbitrary native
-mods, base-asset edits and KH2 structured recipes remain unsupported. No partial
-profile is launched to hide an unsupported operation.
+mods and recipe types outside the documented adapter subset remain unsupported.
+No partial profile is launched to hide an unsupported operation.
 
 This is experimental, not verified retail gameplay. No game was started, game
 installation modified, or imported script executed during development. Automated
@@ -34,9 +35,11 @@ The independent restricted worker remains separate and is not enabled by Play.
    not block retries. The DLL is not bundled or executed by the manager.
 5. Stage `DBGHELP.dll`, an independently generated `LuaBackend.toml` and
    `.moogle-lua-kh1/profile.lua` in the same transaction as affected HED/PKG pairs.
-   The generated config points KH1 only at that absolute owned directory and
-   specifies empty script lists for the other games. It does not load unrelated
-   scripts from Documents or consume another manager's configuration.
+   The directory name is retained for compatibility with already journaled KH1
+   snapshots. The generated config points only the selected KH1 or KH2 executable
+   at that absolute owned directory and specifies empty script lists for every
+   other game. It does not load unrelated scripts from Documents or consume
+   another manager's configuration.
 6. Existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
    replacement review with an unchecked acknowledgement and **Back up and play**.
    Their exact bytes are backed up by the same recoverable transaction before
@@ -68,6 +71,10 @@ global environments. Same-path conflicts keep the highest-priority mod; remainin
 scripts initialize and receive frame callbacks from low to high priority so that
 the topmost mod writes last. No script is evaluated during compilation/review.
 Bounds are 128 scripts, 256 KiB per UTF-8 source, 4 MiB in total.
+
+The selected game is part of the consent receipt and the generated configuration.
+A KH1 approval cannot be reused for KH2, and switching games restores the prior
+snapshot before staging the newly selected game's configuration.
 
 A callback error stops subsequent profile callbacks and logs the offending script
 in the backend console. Earlier memory writes cannot be rolled back; restart the

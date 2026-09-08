@@ -73,7 +73,7 @@ Top-level fields:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | Package format version: `1` for simple operations, `2` when archive recipes are used. |
+| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths. |
 | `id` | yes | Stable, validated mod identifier. |
 | `name` | yes | Display name. |
 | `version` | yes | Semantic version. |
@@ -121,6 +121,8 @@ Versions 1 and 2 support:
 Version 2 additionally supports:
 
 - `transform`: rebuild an existing archive from a bounded declarative recipe.
+- an optional `partition` on path targets when an adapter must disambiguate
+  the same logical path across multiple storage containers.
 
 Payload operations require `source`, `size`, and `sha256`. `remove` does not
 accept a payload. The `target` is a normalized logical path, not necessarily a
@@ -129,6 +131,18 @@ literal operating-system path:
 ```toml
 target = { path = "image/en/menu/example.bin" }
 ```
+
+A partitioned path remains the same logical asset but restricts lookup to one
+adapter-owned storage partition:
+
+```toml
+target = { path = "image/en/menu/example.bin", partition = "kh2_fifth" }
+```
+
+Partitions are portable identifiers, not filesystem paths. The game adapter
+must recognize the exact partition for the selected game and find the asset
+there; otherwise it rejects the whole plan before staging. An unpartitioned
+path retains normal unique-path lookup.
 
 An adapter-owned opaque target is also supported for resources that cannot be
 represented as paths:
@@ -348,7 +362,7 @@ description into a separate HTTPS repository link. Invalid/unrecognized text
 remains plain text; arbitrary description links are not automatically opened.
 The game badge is derived from variant game IDs, not names or descriptions.
 Technical details load declared targets in pages of at most 100 with a bounded
-scroll area (including named or opaque targets and replace/add/remove labels).
+scroll area (including plain, partitioned or opaque targets and action labels).
 This reads only the validated manifest, never payloads or installed game files,
 and does not indicate that a declared change has been applied.
 

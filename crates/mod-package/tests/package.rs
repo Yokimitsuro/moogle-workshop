@@ -1,7 +1,10 @@
 use moogle_domain::{
-    ArchiveEntryAction, ArchiveEntrySelector, ArchiveFormat, ContentRef, Digest, PatchAction,
+    ArchiveEntryAction, ArchiveEntrySelector, ArchiveFormat, AssetTarget, ContentRef, Digest,
+    PatchAction,
 };
-use moogle_mod_package::{MANIFEST_NAME, ModManifest, ModPackage, PackageError, PackageLimits};
+use moogle_mod_package::{
+    MANIFEST_NAME, ManifestError, ModManifest, ModPackage, PackageError, PackageLimits,
+};
 use sha2::{Digest as ShaDigest, Sha256};
 use std::fs::File;
 use std::io::Write;
@@ -178,6 +181,52 @@ fn first_content(manifest: &ModManifest) -> ContentRef {
         PatchAction::Replace(content) => content,
         _ => panic!("fixture should contain a replacement"),
     }
+}
+
+#[test]
+fn path_target_preserves_an_optional_storage_partition() {
+    let directory = TempDir::new().unwrap();
+    let text = manifest(digest(CONTENT), CONTENT.len())
+        .replace("format_version = 1", "format_version = 2")
+        .replace(
+            "target = { path = \"obj/example.bin\" }",
+            "target = { path = \"obj/example.bin\", partition = \"kh2_fifth\" }",
+        );
+    let path = write_package(&directory, &text, &[("content/example.bin", CONTENT)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    assert!(matches!(
+        package.manifest().variants[0].operations[0].target(),
+        AssetTarget::PartitionedPath { partition, path }
+            if partition.as_str() == "kh2_fifth" && path.as_str() == "obj/example.bin"
+    ));
+    package.verify_all().unwrap();
+}
+
+#[test]
+fn path_target_rejects_an_unsafe_storage_partition() {
+    let directory = TempDir::new().unwrap();
+    let text = manifest(digest(CONTENT), CONTENT.len()).replace(
+        "target = { path = \"obj/example.bin\" }",
+        "target = { path = \"obj/example.bin\", partition = \"../kh2_fifth\" }",
+    );
+    let path = write_package(&directory, &text, &[("content/example.bin", CONTENT)]);
+    assert!(ModPackage::open(path, &PackageLimits::default()).is_err());
+}
+
+#[test]
+fn version_one_rejects_partitioned_path_targets() {
+    let directory = TempDir::new().unwrap();
+    let text = manifest(digest(CONTENT), CONTENT.len()).replace(
+        "target = { path = \"obj/example.bin\" }",
+        "target = { path = \"obj/example.bin\", partition = \"kh2_fifth\" }",
+    );
+    let path = write_package(&directory, &text, &[("content/example.bin", CONTENT)]);
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(
+            ManifestError::PartitionRequiresVersion2
+        ))
+    ));
 }
 
 fn recipe_manifest(version: u32, nested: &str) -> String {

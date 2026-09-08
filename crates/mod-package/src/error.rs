@@ -76,6 +76,9 @@ pub enum ManifestError {
     /// Structured recipes require the version-two manifest schema.
     #[error("archive recipes require khmod format version 2")]
     RecipeRequiresVersion2,
+    /// Partitioned paths require the version-two manifest schema.
+    #[error("partitioned path targets require khmod format version 2")]
+    PartitionRequiresVersion2,
     /// A recipe contains no mutations.
     #[error("archive recipe must contain at least one entry mutation")]
     EmptyRecipe,

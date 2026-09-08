@@ -2,7 +2,8 @@ use super::*;
 use moogle_adapter_api::AdapterError;
 use moogle_domain::{
     ArchiveEntryAction, ArchiveEntryRecipe, ArchiveEntrySelector, ArchiveFormat, ArchiveRecipe,
-    ListPatchKind, MessageLanguage, MessagePatchKind, ModId, PatchOperation, VirtualPath,
+    AssetPartition, ListPatchKind, MessageLanguage, MessagePatchKind, ModId, PatchOperation,
+    VirtualPath,
 };
 use moogle_formats_bar::{Selector as BarSelector, read_directory, read_entry_bounded};
 use moogle_formats_pc_package::path_hash;
@@ -304,6 +305,103 @@ fn operation(path: &str, bytes: &[u8]) -> PatchOperation {
         target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
         action: PatchAction::Replace(content),
     }
+}
+
+fn partitioned_operation(partition: &str, path: &str, bytes: &[u8]) -> PatchOperation {
+    let mut operation = operation(path, bytes);
+    operation.target = AssetTarget::PartitionedPath {
+        partition: AssetPartition::new(partition).unwrap(),
+        path: VirtualPath::new(path).unwrap(),
+    };
+    operation
+}
+
+#[test]
+fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
+    let fixture = Fixture::new();
+    let first = fixture_pair("shared.bin");
+    let second = fixture_pair("shared.bin");
+    fs::write(fixture.game.join("Image/dt/kh1_first.hed"), &first.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_first.pkg"), &first.1).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_second.hed"), &second.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_second.pkg"), &second.1).unwrap();
+
+    let ambiguous = PatchPlan::new(
+        fixture.id,
+        vec![operation("shared.bin", b"partition replacement")],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture.adapter().validate_plan(&ambiguous, &mut |_| true),
+        Err(Error::Missing(_))
+    ));
+
+    let unknown = PatchPlan::new(
+        fixture.id,
+        vec![partitioned_operation(
+            "kh1_unknown",
+            "shared.bin",
+            b"partition replacement",
+        )],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture.adapter().validate_plan(&unknown, &mut |_| true),
+        Err(Error::Unsupported(_))
+    ));
+
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![partitioned_operation(
+            "kh1_second",
+            "shared.bin",
+            b"partition replacement",
+        )],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(
+            &plan,
+            &Provider(b"partition replacement"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        first.1
+    );
+    assert_ne!(
+        fs::read(fixture.game.join("Image/dt/kh1_second.pkg")).unwrap(),
+        second.1
+    );
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap(),
+        first.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        first.1
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_second.hed")).unwrap(),
+        second.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_second.pkg")).unwrap(),
+        second.1
+    );
 }
 
 fn archive_operation(path: &str, selector: ArchiveEntrySelector, bytes: &[u8]) -> PatchOperation {

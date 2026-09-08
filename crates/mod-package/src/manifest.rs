@@ -1,8 +1,8 @@
 use crate::{FORMAT_VERSION, MIN_FORMAT_VERSION, ManifestError, PackageLimits};
 use moogle_domain::{
     ArchiveEntryAction, ArchiveEntryRecipe, ArchiveEntrySelector, ArchiveFormat, ArchiveRecipe,
-    AssetKey, AssetNamespace, AssetTarget, ContentRef, Digest, EditionId, GameId, ListPatchKind,
-    MessageLanguage, MessagePatchKind, ModId, PatchAction, StoreId, VirtualPath,
+    AssetKey, AssetNamespace, AssetPartition, AssetTarget, ContentRef, Digest, EditionId, GameId,
+    ListPatchKind, MessageLanguage, MessagePatchKind, ModId, PatchAction, StoreId, VirtualPath,
 };
 use semver::{Version, VersionReq};
 use serde::Deserialize;
@@ -529,7 +529,13 @@ pub enum TargetSpec {
 impl TargetSpec {
     fn to_domain(&self) -> AssetTarget {
         match self {
-            Self::Path(target) => AssetTarget::Path(target.path.clone()),
+            Self::Path(target) => match &target.partition {
+                Some(partition) => AssetTarget::PartitionedPath {
+                    partition: partition.clone(),
+                    path: target.path.clone(),
+                },
+                None => AssetTarget::Path(target.path.clone()),
+            },
             Self::Opaque(target) => AssetTarget::Opaque {
                 namespace: target.namespace.clone(),
                 key: target.key.clone(),
@@ -544,6 +550,9 @@ impl TargetSpec {
 pub struct PathTarget {
     /// Virtual path inside the game namespace.
     pub path: VirtualPath,
+    /// Optional adapter-owned storage partition used to disambiguate the path.
+    #[serde(default)]
+    pub partition: Option<AssetPartition>,
 }
 
 /// Opaque target fields.
@@ -623,6 +632,10 @@ pub(crate) fn validate_manifest(
                 return Err(ManifestError::RecipeRequiresVersion2);
             }
             let target = operation.target();
+            if matches!(&target, AssetTarget::PartitionedPath { .. }) && manifest.format_version < 2
+            {
+                return Err(ManifestError::PartitionRequiresVersion2);
+            }
             if !targets.insert(target.clone()) {
                 return Err(ManifestError::DuplicateTarget {
                     variant: variant.id.clone(),

@@ -67,6 +67,7 @@ pub(super) struct Source {
 #[derive(Debug, Clone)]
 pub(super) struct NativeAsset {
     pub target: String,
+    pub package: Option<String>,
     pub action: NativeAction,
 }
 
@@ -179,6 +180,19 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         for source in &mut asset.source {
             normalize_source(source)?;
         }
+        if let Some(package) = &mut asset.package {
+            if package.is_empty()
+                || package.len() > 128
+                || !package
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+            {
+                return Err(ImportError::Manifest(
+                    "An asset package must be a portable identifier.".into(),
+                ));
+            }
+            package.make_ascii_lowercase();
+        }
     }
     Ok(manifest)
 }
@@ -256,13 +270,6 @@ impl LegacyManifest {
     pub fn copy_blockers(&self) -> Vec<String> {
         let mut issues = BTreeSet::new();
         for asset in &self.assets {
-            if asset
-                .package
-                .as_ref()
-                .is_some_and(|value| !value.is_empty())
-            {
-                issues.insert("Este mod selecciona paquetes del juego; el adaptador de paquetes PC todavía no está disponible.".to_owned());
-            }
             if asset
                 .platform
                 .as_ref()
@@ -617,7 +624,7 @@ impl LegacyManifest {
         }
 
         let mut result = Vec::new();
-        let mut targets = BTreeMap::<String, String>::new();
+        let mut targets = BTreeMap::<(Option<String>, String), String>::new();
         for asset in &self.assets {
             let action = match asset.method.as_str() {
                 "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
@@ -637,8 +644,8 @@ impl LegacyManifest {
             for target in
                 std::iter::once(&asset.name).chain(asset.multi.iter().map(|target| &target.name))
             {
-                let folded = target.to_ascii_lowercase();
-                if let Some(previous) = targets.insert(folded, target.clone()) {
+                let key = (asset.package.clone(), target.to_ascii_lowercase());
+                if let Some(previous) = targets.insert(key, target.clone()) {
                     if previous == *target {
                         continue;
                     }
@@ -648,6 +655,7 @@ impl LegacyManifest {
                 }
                 result.push(NativeAsset {
                     target: target.clone(),
+                    package: asset.package.clone(),
                     action: action.clone(),
                 });
             }
@@ -711,12 +719,8 @@ mod tests {
     }
 
     #[test]
-    fn never_treats_nested_copy_as_a_file_or_ignores_package_routing() {
-        for options in [
-            "  package: kh2_fifth\n",
-            "  platform: ps2\n",
-            "  unknownBehavior: true\n",
-        ] {
+    fn never_treats_nested_copy_as_a_file_or_ignores_unsupported_options() {
+        for options in ["  platform: ps2\n", "  unknownBehavior: true\n"] {
             let yaml = format!(
                 "title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n{options}  source:\n  - name: source.bin\n"
             );
@@ -724,6 +728,20 @@ mod tests {
         }
         let manifest = parse(b"title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n  source:\n  - name: sub\n    method: copy\n    source:\n    - name: input.bin\n").unwrap();
         assert!(manifest.native_assets().is_err());
+    }
+
+    #[test]
+    fn preserves_valid_package_routing_and_rejects_unsafe_identifiers() {
+        let manifest = parse(b"title: Synthetic\nassets:\n- name: data.bin\n  package: KH2_FIFTH\n  method: copy\n  source:\n  - name: source.bin\n").unwrap();
+        let assets = manifest.native_assets().unwrap();
+        assert_eq!(assets[0].package.as_deref(), Some("kh2_fifth"));
+
+        for package in ["", "../kh2_fifth", "kh2/fifth", "kh2 fifth"] {
+            let yaml = format!(
+                "title: Synthetic\nassets:\n- name: data.bin\n  package: '{package}'\n  method: copy\n  source:\n  - name: source.bin\n"
+            );
+            assert!(parse(yaml.as_bytes()).is_err(), "{package}");
+        }
     }
 
     #[test]

@@ -334,6 +334,8 @@ struct PackageArchiveContent {
 #[derive(Debug, Serialize)]
 struct PackageTarget {
     path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    partition: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -782,14 +784,15 @@ fn translate_manifest_observed(
         }
     }
     let structured = assets.iter().any(|asset| {
-        matches!(
-            asset.action,
-            NativeAction::Archive(_)
-                | NativeAction::ListPatch { .. }
-                | NativeAction::MessagePatch { .. }
-                | NativeAction::SpawnPoint { .. }
-                | NativeAction::AreaDataScript { .. }
-        )
+        asset.package.is_some()
+            || matches!(
+                asset.action,
+                NativeAction::Archive(_)
+                    | NativeAction::ListPatch { .. }
+                    | NativeAction::MessagePatch { .. }
+                    | NativeAction::SpawnPoint { .. }
+                    | NativeAction::AreaDataScript { .. }
+            )
     });
     let operations = assets
         .iter()
@@ -799,6 +802,7 @@ fn translate_manifest_observed(
                 PackageOperation::Replace {
                     target: PackageTarget {
                         path: asset.target.clone(),
+                        partition: asset.package.clone(),
                     },
                     source: source.package_path.clone(),
                     size: source.size,
@@ -808,6 +812,7 @@ fn translate_manifest_observed(
             NativeAction::Archive(_) => PackageOperation::Transform {
                 target: PackageTarget {
                     path: asset.target.clone(),
+                    partition: asset.package.clone(),
                 },
                 recipe: archive_recipe(&asset.action, &sources),
             },
@@ -816,6 +821,7 @@ fn translate_manifest_observed(
                 PackageOperation::ListPatch {
                     target: PackageTarget {
                         path: asset.target.clone(),
+                        partition: asset.package.clone(),
                     },
                     table: match kind {
                         NativeListPatchKind::Treasure => "kh2_treasure",
@@ -885,7 +891,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or typed
     // message patches. Do not reuse them; identity/version stays stable so
     // profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe13.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe14.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1137,6 +1143,47 @@ mod tests {
         assert_eq!(package.manifest().variants[0].operations.len(), 3);
         let archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
         assert_eq!(archive.len(), 2); // manifest plus one shared source
+    }
+
+    #[test]
+    fn explicit_legacy_package_becomes_a_verified_partitioned_target() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("source.bin"), b"synthetic").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Routed fixture\ngame: kh2\nassets:\n- name: menu/us/example.bin\n  package: KH2_FIFTH\n  method: copy\n  source:\n  - name: source.bin\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/routed-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        assert!(
+            imported
+                .package_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-recipe14.khmod")
+        );
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().format_version, 2);
+        assert!(matches!(
+            package.manifest().variants[0].operations[0].target(),
+            moogle_domain::AssetTarget::PartitionedPath { partition, path }
+                if partition.as_str() == "kh2_fifth"
+                    && path.as_str() == "menu/us/example.bin"
+        ));
     }
 
     #[test]

@@ -331,8 +331,12 @@ impl Kh1PcAdapter {
                 i as u64,
                 plan.operations().len() as u64,
             )?;
-            let AssetTarget::Path(path) = &operation.target else {
-                return Err(Error::Unsupported("opaque target".into()));
+            let (path, partition) = match &operation.target {
+                AssetTarget::Path(path) => (path, None),
+                AssetTarget::PartitionedPath { partition, path } => (path, Some(partition)),
+                AssetTarget::Opaque { .. } => {
+                    return Err(Error::Unsupported("opaque target".into()));
+                }
             };
             let action = match &operation.action {
                 PatchAction::Replace(content) => RouteAction::Replace(content.clone()),
@@ -387,10 +391,26 @@ impl Kh1PcAdapter {
                 }
                 RouteAction::Replace(_) => {}
             }
+            if let Some(partition) = partition
+                && !self.pairs.iter().any(|pair| {
+                    pair.pkg.file_stem().and_then(|name| name.to_str()) == Some(partition.as_str())
+                })
+            {
+                return Err(Error::Unsupported(format!(
+                    "storage partition {partition} for {}",
+                    self.game
+                )));
+            }
             let found: Vec<_> = self
                 .pairs
                 .iter()
                 .enumerate()
+                .filter(|(_, pair)| {
+                    partition.is_none_or(|partition| {
+                        pair.pkg.file_stem().and_then(|name| name.to_str())
+                            == Some(partition.as_str())
+                    })
+                })
                 .filter_map(|(i, p)| p.index.find(base).map(|b| (i, b)))
                 .collect();
             let [(pair, bundle)] = found.as_slice() else {

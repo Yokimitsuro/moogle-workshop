@@ -714,6 +714,10 @@ fn plan_target_preview(target: &AssetTarget) -> PlanTargetPreview {
             kind: "path".to_owned(),
             value: path.as_str().to_owned(),
         },
+        AssetTarget::PartitionedPath { partition, path } => PlanTargetPreview {
+            kind: "path".to_owned(),
+            value: format!("{path} (package: {partition})"),
+        },
         AssetTarget::Opaque { namespace, key } => PlanTargetPreview {
             kind: "opaque".to_owned(),
             value: format!("{namespace}:{key}"),

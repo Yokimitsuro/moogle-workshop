@@ -54,6 +54,9 @@ Supported fields:
   preserved byte-for-byte. Unknown commands block the complete profile;
 - `multi: [{name: ...}]` expands into separate logical replacements with a shared
   verified payload; exact repeated target/source pairs are deduplicated;
+- `package` is preserved as an explicit storage partition. The PC adapter accepts
+  only the package names belonging to the selected game, searches only that
+  HED/PKG pair, and rejects an unknown partition or a missing asset before staging;
 - backslashes in repository and logical paths are normalized to `/` before
   traversal, absolute-path and case-collision checks; `platform: pc` is accepted.
 
@@ -63,8 +66,8 @@ tree is bounded to depth 32 and 500,000 value nodes, in addition to the 1 MiB
 source cap and 50,000 expanded destination cap. Native package recipes are
 independently bounded to depth 16 and 65,536 entries.
 
-Package routing (`package`), non-PC selectors, duplicate selectors, unknown
-asset options, unsupported symbolic archive types, every other list table, and
+Non-PC selectors, duplicate selectors, unknown asset options, unsupported
+symbolic archive types, every other list table, and
 every method other than the listed subset fail closed instead of being silently
 dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
@@ -105,9 +108,10 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe13 cache suffix prevents reimport from silently reusing a package that
+The recipe14 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
-object-table, local-set, item-table, or libretto-table recipes. Mod ID, version and profile membership are
+object-table, local-set, item-table, libretto-table, or explicit package-routing
+recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.
 

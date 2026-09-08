@@ -199,7 +199,9 @@ pub async fn get_mod_files(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moogle_domain::{AssetKey, AssetNamespace, Digest, GameId, ModId, VirtualPath};
+    use moogle_domain::{
+        AssetKey, AssetNamespace, AssetPartition, Digest, GameId, ModId, VirtualPath,
+    };
     use moogle_mod_package::{OpaqueTarget, PathTarget, TargetSpec, VariantManifest};
 
     fn attributed(url: &str) -> String {
@@ -258,6 +260,7 @@ mod tests {
         let target = || {
             TargetSpec::Path(PathTarget {
                 path: VirtualPath::new("game/asset.bin").unwrap(),
+                partition: Some(AssetPartition::new("kh1_second").unwrap()),
             })
         };
         let mut operations = vec![
@@ -283,10 +286,11 @@ mod tests {
         operations.extend((3..205).map(|index| OperationSpec::Remove {
             target: TargetSpec::Path(PathTarget {
                 path: VirtualPath::new(format!("game/{index}.bin")).unwrap(),
+                partition: None,
             }),
         }));
         let mut manifest = ModManifest {
-            format_version: 1,
+            format_version: 2,
             id: ModId::new("test.presentation").unwrap(),
             name: "Fixture".into(),
             version: "1.0.0".parse().unwrap(),
@@ -308,7 +312,10 @@ mod tests {
         assert_eq!(first.total, 205);
         assert_eq!(first.files.len(), 100);
         assert_eq!(first.files[0].kind, "replace");
-        assert_eq!(first.files[0].target, "game/asset.bin");
+        assert_eq!(
+            first.files[0].target,
+            "game/asset.bin (package: kh1_second)"
+        );
         assert_eq!(first.files[1].kind, "add");
         assert_eq!(first.files[2].kind, "remove");
         assert_eq!(first.files[2].target, "table:entry-42");

@@ -115,6 +115,10 @@ string_id!(
     "Adapter-owned namespace for an opaque asset key."
 );
 string_id!(AssetKey, "Adapter-owned opaque asset key.");
+string_id!(
+    AssetPartition,
+    "Adapter-owned storage partition containing a named asset."
+);
 
 macro_rules! uuid_id {
     ($name:ident, $doc:literal) => {
@@ -452,6 +456,13 @@ const fn decode_hex(byte: u8) -> Option<u8> {
 pub enum AssetTarget {
     /// A named asset in a virtual game filesystem.
     Path(VirtualPath),
+    /// A named asset constrained to one adapter-owned storage partition.
+    PartitionedPath {
+        /// Exact storage partition interpreted by the owning adapter.
+        partition: AssetPartition,
+        /// Virtual path inside that partition.
+        path: VirtualPath,
+    },
     /// A hashed or otherwise opaque asset identifier.
     Opaque {
         /// Meaning of the opaque key.
@@ -792,6 +803,8 @@ mod tests {
     fn identifiers_use_a_portable_character_set() {
         assert!(GameId::new("kh2.pc").is_ok());
         assert!(GameId::new("kh2/pc").is_err());
+        assert!(AssetPartition::new("kh2_fifth").is_ok());
+        assert!(AssetPartition::new("../kh2_fifth").is_err());
     }
 
     #[test]

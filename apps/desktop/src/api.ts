@@ -9,6 +9,8 @@ import type {
   RepositoryReview,
   InstallationCandidate,
   LaunchResponse,
+  KhMelonMixProgress,
+  KhMelonMixStatus,
   ManualValidationResponse,
   ModSummary,
   PatchPlanPreview,
@@ -73,6 +75,73 @@ export async function chooseInstallationRoot(): Promise<string | null> {
     title: t("Selecciona la carpeta de instalación"),
   });
   return typeof selected === "string" ? selected : null;
+}
+
+export async function chooseKhMelonMixRomDirectory(): Promise<string | null> {
+  if (!isDesktopRuntime()) return null;
+  const selected = await open({
+    directory: true,
+    multiple: false,
+    title: t("Selecciona la carpeta que contiene days.nds o recoded.nds"),
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function getKhMelonMixStatus(root: string): Promise<KhMelonMixStatus> {
+  if (!isDesktopRuntime()) {
+    return {
+      supported: true,
+      version: "0.9.3",
+      installationRoot: root,
+      executablePath: `${root}\\Image\\melon\\MelonMix.exe`,
+      installed: false,
+      managed: false,
+      needsReplacementConfirmation: false,
+      romDirectory: null,
+      daysAvailable: false,
+      recodedAvailable: false,
+      issue: null,
+    };
+  }
+  return invoke<KhMelonMixStatus>("khmelonmix_status", { root });
+}
+
+export async function setKhMelonMixRomDirectory(
+  root: string,
+  directory: string,
+): Promise<KhMelonMixStatus> {
+  return invoke<KhMelonMixStatus>("set_khmelonmix_rom_directory", { root, directory });
+}
+
+export async function getKhMelonMixProgress(): Promise<KhMelonMixProgress | null> {
+  return invoke<KhMelonMixProgress | null>("khmelonmix_progress");
+}
+
+export async function installKhMelonMix(
+  root: string,
+  confirmedReplacement: boolean,
+  operationId: string,
+): Promise<KhMelonMixStatus> {
+  return invoke<KhMelonMixStatus>("install_khmelonmix", {
+    root,
+    confirmedReplacement,
+    operationId,
+  });
+}
+
+export async function removeKhMelonMix(
+  root: string,
+  operationId: string,
+): Promise<KhMelonMixStatus> {
+  return invoke<KhMelonMixStatus>("remove_khmelonmix", { root, operationId });
+}
+
+export async function cancelKhMelonMixOperation(operationId: string): Promise<void> {
+  return invoke("cancel_khmelonmix_operation", { operationId });
+}
+
+export async function launchKhMelonMix(root: string, game: "days" | "recoded"): Promise<void> {
+  return invoke("launch_khmelonmix", { root, game });
 }
 
 export async function validateManualInstallation(

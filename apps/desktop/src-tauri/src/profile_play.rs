@@ -11,6 +11,9 @@ pub async fn run_profile_launch(
     operation_id: String,
     lua_consent_key: Option<String>,
 ) -> Result<Preparation> {
+    if app.state::<super::super::khmelonmix::Jobs>().busy() {
+        return Err("A KHMelonMix operation is already running.".into());
+    }
     operation_id
         .parse::<TransactionId>()
         .map_err(|e| e.to_string())?;

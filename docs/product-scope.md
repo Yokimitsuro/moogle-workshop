@@ -23,6 +23,9 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 - Optionally prepare KH1 Lua profiles through explicitly trusted standalone
   [LuaBackend Hook](lua-backend-integration.md), without a third-party manager dependency.
   This is experimental and not yet validated in retail gameplay.
+- Optionally install and directly launch the pinned Windows build described by
+  the [KHMelonMix integration](khmelonmix-integration.md). User-owned ROMs stay
+  outside the collection and are never copied or uploaded.
 - Operate on Windows, Linux, and Steam Deck, including supported Proton installations.
 
 ## Deferred capabilities

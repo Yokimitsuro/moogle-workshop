@@ -341,5 +341,16 @@ export const japanese: Record<string, string> = {
   "{source} necesita que actives {dependency}": "{source} を使用するには {dependency} を有効にしてください",
   "{dependency} {actual} no cumple {requirement} para {source}": "{dependency} {actual} は {source} が要求する {requirement} を満たしていません",
   "{first} entra en conflicto con {second}": "{first} は {second} と競合します",
-  "Ciclo de dependencias: {mods}": "依存関係の循環: {mods}"
+  "Ciclo de dependencias: {mods}": "依存関係の循環: {mods}",
+  "Selecciona la carpeta que contiene days.nds o recoded.nds": "days.nds または recoded.nds を含むフォルダーを選択",
+  "Juegos de Nintendo DS": "Nintendo DS ゲーム",
+  "Juega a 358/2 Days y Re:coded desde tu colección de PC. Las ROM permanecen en la carpeta que elijas.": "PC コレクションから 358/2 Days と Re:coded をプレイします。ROM は選択したフォルダーに残ります。",
+  "Configura primero una instalación válida de KH 1.5+2.5.": "先に有効な KH 1.5+2.5 インストールを設定してください。",
+  "La instalación automática solo está disponible en Windows de 64 bits.": "自動インストールは 64 ビット版 Windows でのみ利用できます。",
+  "Ya existe otro ejecutable en el destino. Sustituirlo con copia recuperable.": "保存先に別の実行ファイルがあります。復元可能なバックアップを作成して置き換えます。",
+  "Instalar KHMelonMix": "KHMelonMix をインストール",
+  "Elegir carpeta de ROMs": "ROM フォルダーを選択",
+  "Desinstalar integración": "統合をアンインストール",
+  "Instalado y verificado": "インストールおよび検証済み",
+  "ROM detectada": "ROM を検出"
 };

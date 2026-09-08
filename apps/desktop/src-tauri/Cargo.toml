@@ -19,6 +19,7 @@ moogle-adapter-api = { path = "../../../crates/adapter-api" }
 moogle-adapter-kh1-pc = { path = "../../../crates/adapter-kh1-pc" }
 moogle-transaction = { path = "../../../crates/transaction" }
 moogle-domain = { path = "../../../crates/domain" }
+moogle-external-tools = { path = "../../../crates/external-tools" }
 moogle-installation-pc = { path = "../../../crates/installation-pc" }
 moogle-library = { path = "../../../crates/library" }
 moogle-library-store = { path = "../../../crates/library-store" }

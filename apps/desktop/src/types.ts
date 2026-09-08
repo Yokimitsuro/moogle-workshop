@@ -38,6 +38,28 @@ export interface LaunchResponse {
   target: string;
 }
 
+export interface KhMelonMixStatus {
+  supported: boolean;
+  version: string;
+  installationRoot: string;
+  executablePath: string;
+  installed: boolean;
+  managed: boolean;
+  needsReplacementConfirmation: boolean;
+  romDirectory: string | null;
+  daysAvailable: boolean;
+  recodedAvailable: boolean;
+  issue: string | null;
+}
+
+export interface KhMelonMixProgress {
+  operationId: string;
+  phase: string;
+  completed: number;
+  total: number;
+  cancellable: boolean;
+}
+
 export interface ModVariantSummary {
   id: string;
   games: string[];

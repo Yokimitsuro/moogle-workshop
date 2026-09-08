@@ -2581,6 +2581,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-external-tools"
+version = "0.1.0"
+dependencies = [
+ "moogle-formats-pe",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.20",
+ "zip",
+]
+
+[[package]]
 name = "moogle-formats-bar"
 version = "0.1.0"
 dependencies = [
@@ -2840,6 +2851,7 @@ dependencies = [
  "moogle-adapter-api",
  "moogle-adapter-kh1-pc",
  "moogle-domain",
+ "moogle-external-tools",
  "moogle-formats-pc-package",
  "moogle-installation-pc",
  "moogle-library",

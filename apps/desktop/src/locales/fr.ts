@@ -341,5 +341,16 @@ export const french: Record<string, string> = {
   "{source} necesita que actives {dependency}": "{source} nécessite l’activation de {dependency}",
   "{dependency} {actual} no cumple {requirement} para {source}": "{dependency} {actual} ne satisfait pas {requirement} pour {source}",
   "{first} entra en conflicto con {second}": "{first} est en conflit avec {second}",
-  "Ciclo de dependencias: {mods}": "Cycle de dépendances : {mods}"
+  "Ciclo de dependencias: {mods}": "Cycle de dépendances : {mods}",
+  "Selecciona la carpeta que contiene days.nds o recoded.nds": "Sélectionnez le dossier contenant days.nds ou recoded.nds",
+  "Juegos de Nintendo DS": "Jeux Nintendo DS",
+  "Juega a 358/2 Days y Re:coded desde tu colección de PC. Las ROM permanecen en la carpeta que elijas.": "Jouez à 358/2 Days et Re:coded depuis votre collection PC. Les ROM restent dans le dossier choisi.",
+  "Configura primero una instalación válida de KH 1.5+2.5.": "Configurez d’abord une installation valide de KH 1.5+2.5.",
+  "La instalación automática solo está disponible en Windows de 64 bits.": "L’installation automatique est disponible uniquement sous Windows 64 bits.",
+  "Ya existe otro ejecutable en el destino. Sustituirlo con copia recuperable.": "Un autre exécutable existe déjà à cet emplacement. Le remplacer avec une sauvegarde récupérable.",
+  "Instalar KHMelonMix": "Installer KHMelonMix",
+  "Elegir carpeta de ROMs": "Choisir le dossier des ROM",
+  "Desinstalar integración": "Désinstaller l’intégration",
+  "Instalado y verificado": "Installé et vérifié",
+  "ROM detectada": "ROM détectée"
 };

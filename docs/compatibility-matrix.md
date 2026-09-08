@@ -13,6 +13,7 @@ Status values are `planned`, `researching`, `experimental`, and `supported`. Not
 | PS2 | Kingdom Hearts, Kingdom Hearts II, Re:Chain of Memories | Emulator/export | Windows / Linux | planned |
 | PSP | Birth by Sleep | Emulator/export | Windows / Linux | planned |
 | Nintendo 3DS | Dream Drop Distance | Emulator/export | Windows / Linux | planned |
+| Nintendo DS tool | 358/2 Days, Re:coded | KHMelonMix 0.9.3 | Windows x86-64 | experimental |
 
 Non-playable cinematic collections and discontinued online/mobile titles require separate product decisions and are not implied by the rows above.
 
@@ -24,6 +25,14 @@ supported claim. The required hardware and SteamOS checks are tracked in
 [Steam Deck validation](steam-deck-validation.md).
 
 ## Current development evidence
+
+On 2026-09-08, the optional [KHMelonMix integration](khmelonmix-integration.md)
+added a pinned, exact-layout Windows x86-64 release adapter. It installs only
+the verified emulator executable in an independent transaction, leaves
+user-selected ROMs in place, launches them directly without replacing the
+collection launcher, and supports cancellation and exact rollback. Synthetic
+tests cover ROM bounds and transactional replacement/restoration. No ROM or
+retail game was launched, so the integration remains experimental.
 
 Desktop KH1 Play now offers experimental optional [LuaBackend Hook](lua-backend-integration.md)
 after explicit native-runtime consent. Pinned downloading, profile-owned script

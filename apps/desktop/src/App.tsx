@@ -47,6 +47,7 @@ import { chosenGameProfile, gameProfileStorageKey, profilesForGame, readGameProf
 import { GameProfilePicker } from "./ProfileLaunch";
 import { ProfilePlay } from "./ProfilePlay";
 import { ProfileInstallation } from "./ProfileInstallation";
+import { KhMelonMixPanel } from "./KhMelonMixPanel";
 import type { ModMoveDirection } from "./modOrder";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
@@ -1088,12 +1089,11 @@ function App() {
                   />
                 ))}
           </section>
-          {data?.products.filter((product) => product.id === "kh-1.5-2.5").map((product) => {
-            const installation = preferredInstallation(product);
-            return installation && <button type="button" className="secondary-button" key={product.id}
-              onClick={() => setInstallationTarget({ root: installation.root, profile: null })}>
-              {t("KH1: instalación y recuperación")}</button>;
-          })}
+          <KhMelonMixPanel
+            root={data?.products
+              .filter((product) => product.id === "kh-1.5-2.5")
+              .map(preferredInstallation)[0]?.root ?? null}
+          />
           </>
           )}
 

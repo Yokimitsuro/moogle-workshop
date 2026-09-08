@@ -8,7 +8,9 @@
 4. `profile-planner`: reusable orchestration that resolves profiles, reopens and verifies selected packages, and supplies intents to the planner.
 5. `game-adapter`: detection, version evidence, asset lookup, container building, and output validation for one format family.
 6. `transaction`: staging, disk-space checks, durable journal, commit, recovery, and rollback.
-7. `application`: CLI and Tauri desktop orchestration.
+7. `external-tools`: pinned artifact and user-input validation for optional,
+   independently launched tools. This layer performs no download or install.
+8. `application`: CLI and Tauri desktop orchestration.
 
 Dependencies point inward. The domain and planner do not depend on a game adapter, desktop framework, store, operating system, or server.
 
@@ -44,6 +46,12 @@ docs/
 ```
 
 The desktop UI calls a narrow Rust application API. It does not receive arbitrary filesystem permissions and never implements patching behavior in TypeScript.
+
+Optional tool adapters follow the same split: the core crate validates pinned
+artifacts and bounded user inputs, the desktop application owns network and
+process capabilities, and the transaction layer remains the only component
+allowed to publish files inside an installation. See the
+[KHMelonMix integration](khmelonmix-integration.md).
 
 The experimental [filesystem transaction engine](filesystem-transactions.md)
 now implements owned snapshots, verified backups, commit, cancellation and

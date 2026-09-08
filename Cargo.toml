@@ -5,6 +5,7 @@ members = [
     "crates/adapter-api",
     "crates/adapter-kh1-pc",
     "crates/domain",
+    "crates/external-tools",
     "crates/formats-bar",
     "crates/formats-kh2-message",
     "crates/formats-kh2-list",

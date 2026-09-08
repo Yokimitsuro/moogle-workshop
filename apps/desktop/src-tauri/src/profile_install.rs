@@ -201,6 +201,9 @@ pub async fn run_profile_install(
     confirmed: bool,
     operation_id: String,
 ) -> Result<Status> {
+    if app.state::<super::khmelonmix::Jobs>().busy() {
+        return Err("A KHMelonMix operation is already running.".into());
+    }
     if !confirmed {
         return Err(
             "Confirm the installation folder, close the game and pause game updates first.".into(),
@@ -648,7 +651,7 @@ fn apply_with_runtime(
 
 /// Games must be stopped. Steam is allowed; its installation metadata is checked separately.
 /// Fixed system executable and arguments; no user paths in a shell command.
-fn require_stopped_clients() -> Result<()> {
+pub(super) fn require_stopped_clients() -> Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

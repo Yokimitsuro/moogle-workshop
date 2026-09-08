@@ -29,7 +29,9 @@ See [product scope](docs/product-scope.md), [architecture](docs/architecture.md)
 [desktop shell](docs/desktop-shell.md), [compatibility matrix](docs/compatibility-matrix.md),
 [Steam Deck validation](docs/steam-deck-validation.md),
 [release and update pipeline](docs/release-and-updates.md), and
-[clean-room policy](docs/clean-room-policy.md).
+[clean-room policy](docs/clean-room-policy.md). The optional, independently
+validated Nintendo DS workflow is documented in the
+[KHMelonMix integration](docs/khmelonmix-integration.md).
 
 ## Toolchains
 

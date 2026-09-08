@@ -24,8 +24,10 @@ use tauri::Manager;
 
 mod default_profile;
 mod import_jobs;
+mod khmelonmix;
 mod lua_backend_download;
 mod mod_presentation;
+mod pinned_download;
 mod plan_preview;
 mod profile_install;
 pub fn run_worker_if_requested() -> bool {
@@ -998,9 +1000,11 @@ pub fn run() {
         .manage(LibraryWrite::default())
         .manage(plan_preview::PreviewCache::default())
         .manage(profile_install::Jobs::default())
+        .manage(khmelonmix::Jobs::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && window.state::<profile_install::Jobs>().busy()
+                && (window.state::<profile_install::Jobs>().busy()
+                    || window.state::<khmelonmix::Jobs>().busy())
             {
                 api.prevent_close();
             }
@@ -1018,6 +1022,13 @@ pub fn run() {
             profile_install::cancel_profile_install,
             profile_install::run_profile_install,
             profile_install::play::run_profile_launch,
+            khmelonmix::khmelonmix_status,
+            khmelonmix::set_khmelonmix_rom_directory,
+            khmelonmix::khmelonmix_progress,
+            khmelonmix::cancel_khmelonmix_operation,
+            khmelonmix::install_khmelonmix,
+            khmelonmix::remove_khmelonmix,
+            khmelonmix::launch_khmelonmix,
             inspect_mod_package,
             load_mod_library,
             mod_presentation::get_mod_presentation,

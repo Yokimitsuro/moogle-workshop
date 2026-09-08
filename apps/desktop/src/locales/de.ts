@@ -341,5 +341,16 @@ export const german: Record<string, string> = {
   "{source} necesita que actives {dependency}": "{source} benötigt die Aktivierung von {dependency}",
   "{dependency} {actual} no cumple {requirement} para {source}": "{dependency} {actual} erfüllt {requirement} für {source} nicht",
   "{first} entra en conflicto con {second}": "{first} steht im Konflikt mit {second}",
-  "Ciclo de dependencias: {mods}": "Abhängigkeitszyklus: {mods}"
+  "Ciclo de dependencias: {mods}": "Abhängigkeitszyklus: {mods}",
+  "Selecciona la carpeta que contiene days.nds o recoded.nds": "Ordner mit days.nds oder recoded.nds auswählen",
+  "Juegos de Nintendo DS": "Nintendo-DS-Spiele",
+  "Juega a 358/2 Days y Re:coded desde tu colección de PC. Las ROM permanecen en la carpeta que elijas.": "Spiele 358/2 Days und Re:coded über deine PC-Sammlung. Die ROMs bleiben im gewählten Ordner.",
+  "Configura primero una instalación válida de KH 1.5+2.5.": "Richte zuerst eine gültige KH-1.5+2.5-Installation ein.",
+  "La instalación automática solo está disponible en Windows de 64 bits.": "Die automatische Installation ist nur unter 64-Bit-Windows verfügbar.",
+  "Ya existe otro ejecutable en el destino. Sustituirlo con copia recuperable.": "Am Ziel ist bereits eine andere ausführbare Datei vorhanden. Mit wiederherstellbarer Sicherung ersetzen.",
+  "Instalar KHMelonMix": "KHMelonMix installieren",
+  "Elegir carpeta de ROMs": "ROM-Ordner auswählen",
+  "Desinstalar integración": "Integration deinstallieren",
+  "Instalado y verificado": "Installiert und verifiziert",
+  "ROM detectada": "ROM erkannt"
 };

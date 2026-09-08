@@ -15,8 +15,14 @@ pub(super) struct LegacyManifest {
     #[serde(default)]
     pub game: Option<String>,
     #[serde(default)]
-    pub dependencies: Option<Value>,
+    pub dependencies: Option<Vec<LegacyDependency>>,
     pub assets: Vec<Asset>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LegacyDependency {
+    pub name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -164,6 +170,20 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     let mut manifest: LegacyManifest = serde_yaml_ng::from_value(value)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
     validate_text("title", &manifest.title)?;
+    if let Some(dependencies) = &mut manifest.dependencies {
+        if dependencies.len() > 1_024 {
+            return Err(ImportError::TooLarge);
+        }
+        let mut unique = BTreeSet::new();
+        for dependency in dependencies {
+            dependency.name = normalize_dependency_name(&dependency.name)?;
+            if !unique.insert(dependency.name.clone()) {
+                return Err(ImportError::Manifest(
+                    "A dependency may only be declared once.".into(),
+                ));
+            }
+        }
+    }
     if manifest.assets.is_empty() || manifest.assets.len() > MAX_ASSETS {
         return Err(ImportError::TooLarge);
     }
@@ -196,6 +216,27 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         }
     }
     Ok(manifest)
+}
+
+fn normalize_dependency_name(name: &str) -> Result<String, ImportError> {
+    let name = name.trim().trim_end_matches(".git").to_ascii_lowercase();
+    let mut parts = name.split('/');
+    let owner = parts.next().unwrap_or_default();
+    let repository = parts.next().unwrap_or_default();
+    let valid_part = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 100
+            && !matches!(part, "." | "..")
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    };
+    if parts.next().is_some() || !valid_part(owner) || !valid_part(repository) {
+        return Err(ImportError::Manifest(
+            "A dependency name must use the portable GitHub owner/repository form.".into(),
+        ));
+    }
+    Ok(format!("{owner}/{repository}"))
 }
 
 fn normalize_path(path: &str) -> Result<String, ImportError> {

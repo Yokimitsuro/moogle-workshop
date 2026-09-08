@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 15.
+Status: independent compatibility subset, recipe revision 16.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -9,7 +9,11 @@ small documented data subset into the native `.khmod` format.
 Supported fields:
 
 - `title`, `originalAuthor`, `description`, and `game`;
-- an empty or null `dependencies` value;
+- an empty or null `dependencies` value, or a bounded list of required
+  `{name: owner/repository}` GitHub dependencies. Each dependency is mapped to
+  the same game-scoped package identity with an unrestricted version range.
+  Dependencies are never downloaded implicitly; the resolver requires the
+  user to import and enable them in the same profile;
 - `assets` entries with `name`, `method: copy`, and exactly one leaf `source.name`;
   existing complete PC base assets and remastered sections are routed to the
   game adapter without changing the repository data;
@@ -111,10 +115,10 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe15 cache suffix prevents reimport from silently reusing a package that
+The recipe16 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
-object-table, command-table, local-set, item-table, libretto-table, or explicit package-routing
-recipes. Mod ID, version and profile membership are
+object-table, command-table, local-set, item-table, libretto-table, dependency,
+or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.
 
@@ -142,7 +146,8 @@ Safety boundaries:
 - shallow clone with 2 GiB received-data and 100,000-object limits;
 - at most 50,000 assets, 4 GiB per source, and 16 GiB total;
 - Git LFS pointer files are rejected instead of being mistaken for payloads;
-- unsupported methods and non-empty dependencies fail explicitly.
+- unsupported methods and malformed, duplicate, or self-referential
+  dependencies fail explicitly.
 
 Future methods require their own written semantics, synthetic fixtures, parser
 limits, adapter mapping, and transaction tests before they can be enabled.

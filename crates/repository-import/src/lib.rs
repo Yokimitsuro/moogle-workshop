@@ -22,7 +22,8 @@ mod manifest;
 mod presentation;
 mod script_review;
 use manifest::{
-    LegacyManifest, NativeAction, NativeListPatchKind, NativeMessageLanguage, NativeSelector,
+    LegacyDependency, LegacyManifest, NativeAction, NativeListPatchKind, NativeMessageLanguage,
+    NativeSelector,
 };
 pub use script_review::ScriptReview;
 
@@ -238,7 +239,15 @@ struct PackageManifest {
     authors: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    dependencies: Vec<PackageDependency>,
     variants: Vec<PackageVariant>,
+}
+
+#[derive(Debug, Serialize)]
+struct PackageDependency {
+    id: String,
+    requirement: &'static str,
+    optional: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -420,7 +429,10 @@ pub fn inspect_repository_with_progress(
         .and_then(|game| map_game(game).ok());
     let mut warnings = Vec::new();
     let methods = manifest.unsupported_methods();
-    let dependencies = manifest.dependencies.as_ref().is_some_and(has_dependencies);
+    let dependencies = manifest
+        .dependencies
+        .as_ref()
+        .is_some_and(|dependencies| !dependencies.is_empty());
     if !methods.is_empty() {
         warnings.push(format!(
             "Operaciones todavía no compatibles: {}",
@@ -428,7 +440,10 @@ pub fn inspect_repository_with_progress(
         ));
     }
     if dependencies {
-        warnings.push("Las dependencias declaradas todavía no pueden traducirse.".to_owned());
+        warnings.push(
+            "This mod declares dependencies. They must also be imported and enabled in the profile."
+                .to_owned(),
+        );
     }
     warnings.extend(manifest.copy_blockers());
     let recipe_error = manifest.native_assets().err();
@@ -453,7 +468,7 @@ pub fn inspect_repository_with_progress(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let can_import = !dependencies && recipe_error.is_none();
+    let can_import = recipe_error.is_none();
     let (icon, previews) = presentation::review_artwork(checkout.path());
     let review = RepositoryReview {
         token,
@@ -549,11 +564,6 @@ fn translate_checkout_observed(
     progress: ImportProgress<'_>,
 ) -> Result<RepositoryImport, ImportError> {
     let manifest = read_manifest(root)?;
-    if manifest.dependencies.as_ref().is_some_and(has_dependencies) {
-        return Err(ImportError::Manifest(
-            "Legacy dependencies cannot be translated safely yet".to_owned(),
-        ));
-    }
     let (game, edition) = resolve_game(manifest.game.as_deref(), selected_game)?;
     let root = root.canonicalize()?;
     translate_manifest_observed(
@@ -612,6 +622,12 @@ fn translate_manifest_observed(
     // Validate the entire recipe before hashing or creating any archive. Never
     // silently import just the copy portion of a mixed-method mod.
     let assets = manifest.native_assets()?;
+    let repository_id = scoped_repository_id(url, game);
+    let dependencies = translate_dependencies(
+        manifest.dependencies.as_deref().unwrap_or_default(),
+        game,
+        &repository_id,
+    )?;
     fn collect_sources(action: &NativeAction, output: &mut BTreeSet<String>) {
         match action {
             NativeAction::Copy(path) => {
@@ -844,12 +860,6 @@ fn translate_manifest_observed(
             }
         })
         .collect();
-    // Explicit choices for a manifest without a game must never share a cache key.
-    let repository_id = format!(
-        "{}.{}",
-        repository_id(url).chars().take(88).collect::<String>(),
-        game
-    );
     let short_commit = &commit[..commit.len().min(12)];
     let package_manifest = PackageManifest {
         format_version: if structured { 2 } else { 1 },
@@ -879,6 +889,7 @@ fn translate_manifest_observed(
                 "seleccionado por el usuario"
             }
         )),
+        dependencies,
         variants: vec![PackageVariant {
             id: format!("{game}-repository-recipe"),
             games: vec![game.to_owned()],
@@ -893,7 +904,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or typed
     // message patches. Do not reuse them; identity/version stays stable so
     // profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe15.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe16.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1007,14 +1018,6 @@ fn safe_virtual_path(value: &str) -> Result<(), ImportError> {
     Ok(())
 }
 
-fn has_dependencies(value: &serde_yaml_ng::Value) -> bool {
-    match value {
-        serde_yaml_ng::Value::Null => false,
-        serde_yaml_ng::Value::Sequence(values) => !values.is_empty(),
-        _ => true,
-    }
-}
-
 fn map_game(game: &str) -> Result<(&'static str, &'static str), ImportError> {
     match game.trim().to_ascii_lowercase().as_str() {
         "kh1" | "kh1-final-mix" => Ok(("kh1-final-mix", "pc-hd-1.5-2.5")),
@@ -1077,6 +1080,49 @@ fn repository_id(url: &Url) -> String {
         })
         .collect::<String>();
     clean.chars().take(128).collect()
+}
+
+fn scoped_repository_id(url: &Url, game: &str) -> String {
+    // Explicit choices for a manifest without a game must never share a cache key.
+    format!(
+        "{}.{}",
+        repository_id(url).chars().take(88).collect::<String>(),
+        game
+    )
+}
+
+fn translate_dependencies(
+    dependencies: &[LegacyDependency],
+    game: &str,
+    package_id: &str,
+) -> Result<Vec<PackageDependency>, ImportError> {
+    let mut ids = BTreeSet::new();
+    dependencies
+        .iter()
+        .map(|dependency| {
+            let repository = format!("external.github.com.{}", dependency.name.replace('/', "."));
+            let id = format!(
+                "{}.{}",
+                repository.chars().take(88).collect::<String>(),
+                game
+            );
+            if id == package_id {
+                return Err(ImportError::Manifest(
+                    "A package cannot depend on itself.".into(),
+                ));
+            }
+            if !ids.insert(id.clone()) {
+                return Err(ImportError::Manifest(
+                    "Dependency identities must remain unique after normalization.".into(),
+                ));
+            }
+            Ok(PackageDependency {
+                id,
+                requirement: "*",
+                optional: false,
+            })
+        })
+        .collect()
 }
 
 fn is_public_ip(ip: IpAddr) -> bool {
@@ -1148,6 +1194,78 @@ mod tests {
     }
 
     #[test]
+    fn legacy_dependencies_become_verified_game_scoped_constraints() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("source.bin"), b"synthetic").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Dependant fixture\ngame: kh2\ndependencies:\n- name: OpenKH/Shared-Assets.git\nassets:\n- name: remastered/example.bin\n  method: copy\n  source:\n  - name: source.bin\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/dependant-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        assert!(
+            imported
+                .package_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-recipe16.khmod")
+        );
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let dependency = &package.manifest().dependencies[0];
+        assert_eq!(
+            dependency.id.as_str(),
+            "external.github.com.openkh.shared-assets.kh2-final-mix"
+        );
+        assert_eq!(dependency.requirement.to_string(), "*");
+        assert!(!dependency.optional);
+    }
+
+    #[test]
+    fn legacy_dependencies_reject_ambiguous_invalid_and_self_references() {
+        for yaml in [
+            "title: Invalid\ngame: kh2\ndependencies: dependency\nassets: []\n",
+            "title: Invalid\ngame: kh2\ndependencies:\n- name: owner/repository\n  optional: true\nassets: []\n",
+            "title: Invalid\ngame: kh2\ndependencies:\n- name: owner/repository\n- name: OWNER/REPOSITORY.git\nassets: []\n",
+            "title: Invalid\ngame: kh2\ndependencies:\n- name: owner/../repository\nassets: []\n",
+        ] {
+            assert!(manifest::parse(yaml.as_bytes()).is_err(), "accepted {yaml}");
+        }
+
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("source.bin"), b"synthetic").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Self reference\ngame: kh2\ndependencies:\n- name: Team/Main\nassets:\n- name: remastered/example.bin\n  method: copy\n  source:\n  - name: source.bin\n",
+        )
+        .unwrap();
+        let result = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://github.com/team/main.git").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        );
+        assert!(matches!(result, Err(ImportError::Manifest(_))));
+        assert_eq!(fs::read_dir(output.path()).unwrap().count(), 0);
+    }
+
+    #[test]
     fn explicit_legacy_package_becomes_a_verified_partitioned_target() {
         let checkout = tempfile::tempdir().unwrap();
         let output = tempfile::tempdir().unwrap();
@@ -1171,7 +1289,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe15.khmod")
+                .ends_with("-recipe16.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1315,7 +1433,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe15.khmod")
+                .ends_with("-recipe16.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,

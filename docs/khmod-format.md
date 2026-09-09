@@ -369,6 +369,21 @@ Declared fields replace their four-byte values while the header and every
 omitted field remain unchanged. The table cannot grow. See
 [KH2 system parameters](formats/kh2-system-params-table.md).
 
+A KH2 attack-parameter patch is restricted to the exact `atkp` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "atkp" }
+action = { kind = "list_patch", table = "kh2_attack_params", source = "content/atkp.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML selects records by `(Id, SubId)`, partially edits existing
+records while preserving omitted bytes, and appends only complete new records
+in deterministic key order. Documented attack flags and kinds accept symbolic
+names; unknown bits fail closed. See
+[KH2 attack parameters](formats/kh2-attack-params-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use thiserror::Error;
 
+mod attack;
 mod battle_level;
 mod bonus;
 mod command;
@@ -25,6 +26,7 @@ mod skeleton;
 mod system;
 mod voice;
 
+pub use attack::patch_attack_params_table;
 pub use battle_level::patch_battle_level_table;
 pub use bonus::patch_bonus_table;
 pub use command::patch_command_table;
@@ -146,6 +148,10 @@ pub enum ListPatchError {
     InvalidSystemTable(&'static str),
     #[error("invalid system-parameter patch: {0}")]
     InvalidSystemPatch(String),
+    #[error("invalid attack-parameter table: {0}")]
+    InvalidAttackTable(&'static str),
+    #[error("invalid attack-parameter patch: {0}")]
+    InvalidAttackPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

@@ -928,6 +928,52 @@ action = {{ kind = "list_patch", table = "kh2_enemy_params", source = "content/e
 }
 
 #[test]
+fn version_two_attack_params_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { Id: 10, SubId: 3, Power: 500 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.attack-params-patch"
+name = "Synthetic attack parameter patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "00battle.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "atkp" }}
+action = {{ kind = "list_patch", table = "kh2_attack_params", source = "content/atkp.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/atkp.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2AttackParams,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_system_params_patch_verifies_its_nested_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"CeilingStop: 1.5\nDefenseMasterRatio: 4\n";

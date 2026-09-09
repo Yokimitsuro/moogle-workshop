@@ -119,6 +119,7 @@ pub(super) enum NativeListPatchKind {
     Voice,
     EnemyParams,
     SystemParams,
+    AttackParams,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -473,6 +474,7 @@ impl LegacyManifest {
                 Some("vtbl") => NativeListPatchKind::Voice,
                 Some("enmp") => NativeListPatchKind::EnemyParams,
                 Some("sstm") => NativeListPatchKind::SystemParams,
+                Some("atkp") => NativeListPatchKind::AttackParams,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -1042,6 +1044,26 @@ mod tests {
                 kind: NativeListPatchKind::EnemyParams,
                 source
             } if source == "data/enemies.yml"
+        ));
+
+        let attack = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: atkp\n    type: List\n    method: listpatch\n    source:\n    - name: data/attacks.yml\n      type: atkp\n").unwrap();
+        let attack_assets = attack.native_assets().unwrap();
+        let NativeAction::Archive(attack_tree) = &attack_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            attack_tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 2,
+                name: "atkp".into()
+            }
+        );
+        assert!(matches!(
+            &attack_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::AttackParams,
+                source
+            } if source == "data/attacks.yml"
         ));
 
         let system = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: pref\n    type: Binary\n    method: binarc\n    source:\n    - name: sstm\n      type: List\n      method: listpatch\n      source:\n      - name: data/system.yml\n        type: sstm\n").unwrap();

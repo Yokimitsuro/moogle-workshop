@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 30.
+Status: independent compatibility subset, recipe revision 31.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -75,6 +75,10 @@ Supported fields:
   exact type-2 `sstm` entry inside the type-1 `pref` entry of `03system.bin`.
   The one fixed system-parameter record supports bounded partial edits while
   preserving its pointer header and every omitted field;
+- nested `method: listpatch` with one plain `type: atkp` YAML source for the
+  exact `atkp` list entry of `00battle.bin`. Existing attack-parameter records
+  are selected by `Id` and `SubId` and preserve omitted bytes; complete new
+  identities append in deterministic order;
 - top-level `method: listpatch` for `00objentry.bin` with one plain
   `type: objentry` YAML source. It becomes a typed root-table operation.
   Existing records retain their original order and undeclared bytes; new IDs
@@ -135,7 +139,7 @@ The native PC adapters currently execute root `00objentry.bin` and
 `14mission.bin` patches and bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
 character level-up, event bonus, prize, battle-level, magic, limit, voice,
-enemy-parameter, and system-parameter table patches,
+enemy-parameter, system-parameter, and attack-parameter table patches,
 typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
@@ -143,7 +147,7 @@ encoded bytes, or encoded zlib. Multiple patches for the
 same object table, selection table, treasure table, command table, skeleton
 table, form-level table, enemy level-parameter table, character level-up table,
 event bonus table, prize table, battle-level table, magic table, limit table,
-voice table, enemy-parameter table, system-parameter table, message list,
+voice table, enemy-parameter table, system-parameter table, attack-parameter table, message list,
 or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
@@ -176,12 +180,12 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe30 cache suffix prevents reimport from silently reusing a package that
+The recipe31 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
 prize-table, battle-level-table, magic-table, limit-table, voice-table,
-enemy-parameter-table, system-parameter-table,
+enemy-parameter-table, system-parameter-table, attack-parameter-table,
 local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted

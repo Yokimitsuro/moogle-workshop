@@ -550,6 +550,8 @@ pub enum ListPatchKind {
     Kh2EnemyParams,
     /// KH2 single-record system-parameter table stored inside `03system.bin`.
     Kh2SystemParams,
+    /// KH2 attack-parameter table stored in `00battle.bin`.
+    Kh2AttackParams,
 }
 
 /// Language column used by a declarative KH2 message patch.

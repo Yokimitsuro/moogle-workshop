@@ -22,6 +22,9 @@ Implemented in `moogle-adapter-kh1-pc` with independent
 - Connect prepared output to `FileInstaller`: snapshot validation, backups,
   installation, cancellation and journal recovery work on synthetic fixtures.
 - Preserve priority: the final/highest-precedence replacement in a PatchPlan wins.
+- Restrict the KH2 `przt` list patch to the exact type-2 entry in
+  `00battle.bin`; existing IDs preserve undeclared bytes and complete new IDs
+  append deterministically.
 
 `Kh1PcAdapter::open(root, language, stable_installation_id, observer)` supplies a
 concrete adapter. `prepare(plan, ContentProvider, staging_parent, observer)`

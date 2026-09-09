@@ -188,6 +188,8 @@ pub enum ListPatchKindSpec {
     Kh2LevelUp,
     /// KH2 event bonus-reward table.
     Kh2Bonus,
+    /// KH2 enemy prize/drop table.
+    Kh2Prize,
 }
 
 /// Message formats available to native recipes.
@@ -381,6 +383,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2LevelParams => ListPatchKind::Kh2LevelParams,
                     ListPatchKindSpec::Kh2LevelUp => ListPatchKind::Kh2LevelUp,
                     ListPatchKindSpec::Kh2Bonus => ListPatchKind::Kh2Bonus,
+                    ListPatchKindSpec::Kh2Prize => ListPatchKind::Kh2Prize,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -506,6 +509,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2LevelParams => ListPatchKind::Kh2LevelParams,
                     ListPatchKindSpec::Kh2LevelUp => ListPatchKind::Kh2LevelUp,
                     ListPatchKindSpec::Kh2Bonus => ListPatchKind::Kh2Bonus,
+                    ListPatchKindSpec::Kh2Prize => ListPatchKind::Kh2Prize,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

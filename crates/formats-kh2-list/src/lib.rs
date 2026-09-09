@@ -14,6 +14,7 @@ mod item;
 mod level_params;
 mod level_up;
 mod libretto;
+mod prize;
 mod selection;
 mod shop;
 mod skeleton;
@@ -25,6 +26,7 @@ pub use item::patch_item_table;
 pub use level_params::patch_level_params_table;
 pub use level_up::patch_level_up_table;
 pub use libretto::patch_libretto_table;
+pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
@@ -104,6 +106,10 @@ pub enum ListPatchError {
     InvalidBonusTable(&'static str),
     #[error("invalid bonus patch: {0}")]
     InvalidBonusPatch(String),
+    #[error("invalid prize table: {0}")]
+    InvalidPrizeTable(&'static str),
+    #[error("invalid prize patch: {0}")]
+    InvalidPrizePatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

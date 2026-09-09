@@ -536,6 +536,8 @@ pub enum ListPatchKind {
     Kh2LevelUp,
     /// KH2 event bonus-reward table stored in `00battle.bin`.
     Kh2Bonus,
+    /// KH2 enemy prize/drop table stored in `00battle.bin`.
+    Kh2Prize,
 }
 
 /// Language column used by a declarative KH2 message patch.

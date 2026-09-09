@@ -148,6 +148,64 @@ enum RouteAction {
     },
     Transform(ArchiveRecipe),
 }
+
+fn merge_archive_recipes(lower: &mut ArchiveRecipe, higher: &ArchiveRecipe) {
+    if lower.format != higher.format {
+        *lower = higher.clone();
+        return;
+    }
+    for higher_entry in &higher.entries {
+        if let Some(lower_entry) = lower
+            .entries
+            .iter_mut()
+            .find(|entry| entry.selector == higher_entry.selector)
+        {
+            match (&mut lower_entry.action, &higher_entry.action) {
+                (
+                    ArchiveEntryAction::ListPatch {
+                        kind: lower_kind,
+                        patches: lower_patches,
+                    },
+                    ArchiveEntryAction::ListPatch {
+                        kind: higher_kind,
+                        patches: higher_patches,
+                    },
+                ) if lower_kind == higher_kind => {
+                    lower_patches.extend(higher_patches.iter().cloned());
+                }
+                (
+                    ArchiveEntryAction::MessagePatch {
+                        kind: lower_kind,
+                        patches: lower_patches,
+                    },
+                    ArchiveEntryAction::MessagePatch {
+                        kind: higher_kind,
+                        patches: higher_patches,
+                    },
+                ) if lower_kind == higher_kind => {
+                    lower_patches.extend(higher_patches.iter().cloned());
+                }
+                (
+                    ArchiveEntryAction::AreaDataScript {
+                        sources: lower_sources,
+                    },
+                    ArchiveEntryAction::AreaDataScript {
+                        sources: higher_sources,
+                    },
+                ) => {
+                    lower_sources.extend(higher_sources.iter().cloned());
+                }
+                (
+                    ArchiveEntryAction::Transform(lower_nested),
+                    ArchiveEntryAction::Transform(higher_nested),
+                ) => merge_archive_recipes(lower_nested, higher_nested),
+                _ => *lower_entry = higher_entry.clone(),
+            }
+        } else {
+            lower.entries.push(higher_entry.clone());
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum RouteTarget {
     Base,
@@ -448,53 +506,7 @@ impl Kh1PcAdapter {
                 && let (RouteAction::Transform(lower_recipe), RouteAction::Transform(higher_recipe)) =
                     (&mut existing.action, &action)
             {
-                for higher_entry in &higher_recipe.entries {
-                    if let Some(lower_entry) = lower_recipe
-                        .entries
-                        .iter_mut()
-                        .find(|entry| entry.selector == higher_entry.selector)
-                    {
-                        match (&mut lower_entry.action, &higher_entry.action) {
-                            (
-                                ArchiveEntryAction::ListPatch {
-                                    kind: lower_kind,
-                                    patches: lower_patches,
-                                },
-                                ArchiveEntryAction::ListPatch {
-                                    kind: higher_kind,
-                                    patches: higher_patches,
-                                },
-                            ) if lower_kind == higher_kind => {
-                                lower_patches.extend(higher_patches.iter().cloned());
-                            }
-                            (
-                                ArchiveEntryAction::MessagePatch {
-                                    kind: lower_kind,
-                                    patches: lower_patches,
-                                },
-                                ArchiveEntryAction::MessagePatch {
-                                    kind: higher_kind,
-                                    patches: higher_patches,
-                                },
-                            ) if lower_kind == higher_kind => {
-                                lower_patches.extend(higher_patches.iter().cloned());
-                            }
-                            (
-                                ArchiveEntryAction::AreaDataScript {
-                                    sources: lower_sources,
-                                },
-                                ArchiveEntryAction::AreaDataScript {
-                                    sources: higher_sources,
-                                },
-                            ) => {
-                                lower_sources.extend(higher_sources.iter().cloned());
-                            }
-                            _ => *lower_entry = higher_entry.clone(),
-                        }
-                    } else {
-                        lower_recipe.entries.push(higher_entry.clone());
-                    }
-                }
+                merge_archive_recipes(lower_recipe, higher_recipe);
                 validate_archive_recipe(&*lower_recipe, path.as_str(), self.game)?;
                 continue;
             }
@@ -754,6 +766,11 @@ impl Kh1PcAdapter {
                                 }
                                 ListPatchKind::Kh2EnemyParams => {
                                     return Err(Error::Unsupported("root enemy list patch".into()));
+                                }
+                                ListPatchKind::Kh2SystemParams => {
+                                    return Err(Error::Unsupported(
+                                        "root system-parameter list patch".into(),
+                                    ));
                                 }
                             };
                         }
@@ -1053,6 +1070,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2EnemyParams => {
                                                 moogle_formats_kh2_list::patch_enemy_params_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2SystemParams => {
+                                                moogle_formats_kh2_list::patch_system_params_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1816,6 +1846,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2SystemParams => {
+                moogle_formats_kh2_list::patch_system_params_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -1985,7 +2024,7 @@ fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> 
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
     }
     let mut entry_count = 0_usize;
-    validate_archive_recipe_at(recipe, target, game, 1, &mut entry_count)
+    validate_archive_recipe_at(recipe, target, game, 1, &mut entry_count, &mut Vec::new())
 }
 
 fn validate_archive_recipe_at(
@@ -1994,6 +2033,7 @@ fn validate_archive_recipe_at(
     game: &str,
     depth: usize,
     entry_count: &mut usize,
+    ancestors: &mut Vec<ArchiveEntrySelector>,
 ) -> Result<()> {
     if depth > MAX_ARCHIVE_RECIPE_DEPTH {
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
@@ -2176,6 +2216,21 @@ fn validate_archive_recipe_at(
                                 }
                             )
                     }
+                    ListPatchKind::Kh2SystemParams => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && ancestors.as_slice()
+                                == [ArchiveEntrySelector::Named {
+                                    kind: 1,
+                                    name: *b"pref",
+                                }]
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name
+                                } if name == *b"sstm"
+                            )
+                    }
                 };
                 if game != KH2_GAME || patches.is_empty() || !supported_target {
                     return Err(Error::Unsupported(format!("list patch: {target}")));
@@ -2238,7 +2293,17 @@ fn validate_archive_recipe_at(
                 }
             }
             ArchiveEntryAction::Transform(nested) => {
-                validate_archive_recipe_at(nested, target, game, depth + 1, entry_count)?;
+                ancestors.push(entry.selector.clone());
+                let result = validate_archive_recipe_at(
+                    nested,
+                    target,
+                    game,
+                    depth + 1,
+                    entry_count,
+                    ancestors,
+                );
+                ancestors.pop();
+                result?;
             }
         }
         if total > MAX_ARCHIVE_RECIPE_PAYLOAD {

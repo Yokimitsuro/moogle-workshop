@@ -118,6 +118,7 @@ pub(super) enum NativeListPatchKind {
     Limit,
     Voice,
     EnemyParams,
+    SystemParams,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -471,6 +472,7 @@ impl LegacyManifest {
                 Some("limt") => NativeListPatchKind::Limit,
                 Some("vtbl") => NativeListPatchKind::Voice,
                 Some("enmp") => NativeListPatchKind::EnemyParams,
+                Some("sstm") => NativeListPatchKind::SystemParams,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -1040,6 +1042,29 @@ mod tests {
                 kind: NativeListPatchKind::EnemyParams,
                 source
             } if source == "data/enemies.yml"
+        ));
+
+        let system = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: pref\n    type: Binary\n    method: binarc\n    source:\n    - name: sstm\n      type: List\n      method: listpatch\n      source:\n      - name: data/system.yml\n        type: sstm\n").unwrap();
+        let system_assets = system.native_assets().unwrap();
+        let NativeAction::Archive(system_tree) = &system_assets[0].action else {
+            panic!("expected outer archive tree");
+        };
+        assert_eq!(
+            system_tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 1,
+                name: "pref".into()
+            }
+        );
+        let NativeAction::Archive(preference_tree) = &system_tree.entries[0].action else {
+            panic!("expected preference archive tree");
+        };
+        assert!(matches!(
+            &preference_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::SystemParams,
+                source
+            } if source == "data/system.yml"
         ));
     }
 

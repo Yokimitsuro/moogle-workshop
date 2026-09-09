@@ -548,6 +548,8 @@ pub enum ListPatchKind {
     Kh2Voice,
     /// KH2 enemy-parameter table stored in `00battle.bin`.
     Kh2EnemyParams,
+    /// KH2 single-record system-parameter table stored inside `03system.bin`.
+    Kh2SystemParams,
 }
 
 /// Language column used by a declarative KH2 message patch.

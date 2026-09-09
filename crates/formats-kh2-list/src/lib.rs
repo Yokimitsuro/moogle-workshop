@@ -22,6 +22,7 @@ mod prize;
 mod selection;
 mod shop;
 mod skeleton;
+mod system;
 mod voice;
 
 pub use battle_level::patch_battle_level_table;
@@ -39,6 +40,7 @@ pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
+pub use system::patch_system_params_table;
 pub use voice::patch_voice_table;
 
 /// Maximum accepted base table size.
@@ -140,6 +142,10 @@ pub enum ListPatchError {
     InvalidEnemyTable(&'static str),
     #[error("invalid enemy-parameter patch: {0}")]
     InvalidEnemyPatch(String),
+    #[error("invalid system-parameter table: {0}")]
+    InvalidSystemTable(&'static str),
+    #[error("invalid system-parameter patch: {0}")]
+    InvalidSystemPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

@@ -355,6 +355,20 @@ while preserving omitted fields and health slots, and appends only complete new
 records in deterministic ID order. See
 [KH2 enemy parameters](formats/kh2-enemy-params-table.md).
 
+A KH2 system-parameter patch is restricted to the exact nested route from the
+type-1 `pref` entry of `03system.bin` to its type-2 `sstm` entry:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 1, name = "pref" }
+action = { kind = "archive_transform", format = "bar", entries = [{ selector = { by = "named", kind = 2, name = "sstm" }, action = { kind = "list_patch", table = "kh2_system_params", source = "content/sstm.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] }
+```
+
+The bounded YAML is one partial edit of the fixed 380-byte system record.
+Declared fields replace their four-byte values while the header and every
+omitted field remain unchanged. The table cannot grow. See
+[KH2 system parameters](formats/kh2-system-params-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

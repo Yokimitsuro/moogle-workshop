@@ -928,6 +928,64 @@ action = {{ kind = "list_patch", table = "kh2_enemy_params", source = "content/e
 }
 
 #[test]
+fn version_two_system_params_patch_verifies_its_nested_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"CeilingStop: 1.5\nDefenseMasterRatio: 4\n";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.system-params-patch"
+name = "Synthetic system parameter patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "03system.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 1, name = "pref" }}
+
+[variants.operations.recipe.entries.action]
+kind = "transform"
+
+[variants.operations.recipe.entries.action.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries.action.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "sstm" }}
+action = {{ kind = "list_patch", table = "kh2_system_params", source = "content/sstm.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/sstm.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected outer archive recipe");
+    };
+    let ArchiveEntryAction::Transform(nested) = &recipe.entries[0].action else {
+        panic!("expected nested archive recipe");
+    };
+    assert!(matches!(
+        &nested.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2SystemParams,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_local_set_patch_verifies_its_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"- { ProgramId: 0x1301, MapNumber: 1 }";

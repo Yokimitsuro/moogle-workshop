@@ -23,7 +23,7 @@ fn replaces_and_adds_messages_in_sorted_canonical_order() {
     assert_eq!(read_u32(&output, 8).unwrap(), 0x10);
     assert_eq!(read_u32(&output, 16).unwrap(), 24);
     assert_eq!(read_u32(&output, 24).unwrap(), 0x20);
-    let reparsed = parse_messages(&output, &|| false).unwrap();
+    let reparsed = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
     assert_eq!(reparsed[&0x10], vec![0x35, 0x9e, 0xa5, 0xa5, 0xa8, 0x48, 0]);
     assert_eq!(reparsed[&24], vec![0x3b, 0x9e, 0xb0, 0]);
     assert_eq!(reparsed[&0x20], vec![0xb1, 0xb2, 0xb3, 0]);
@@ -38,7 +38,7 @@ fn selects_language_and_encodes_documented_commands() {
         &|| false,
     )
     .unwrap();
-    let messages = parse_messages(&output, &|| false).unwrap();
+    let messages = parse_messages(&output, MessageLanguage::Spanish, &|| false).unwrap();
     assert_eq!(
         messages[&16],
         vec![
@@ -50,16 +50,16 @@ fn selects_language_and_encodes_documented_commands() {
 #[test]
 fn rejects_truncation_offsets_overlap_and_unterminated_commands() {
     for length in 0..golden().len() {
-        assert!(parse_messages(&golden()[..length], &|| false).is_err());
+        assert!(parse_messages(&golden()[..length], MessageLanguage::English, &|| false).is_err());
     }
     let mut offset_into_directory = golden();
     offset_into_directory[12..16].copy_from_slice(&8_u32.to_le_bytes());
-    assert!(parse_messages(&offset_into_directory, &|| false).is_err());
+    assert!(parse_messages(&offset_into_directory, MessageLanguage::English, &|| false).is_err());
 
     let mut overlap = golden();
     overlap[20..24].copy_from_slice(&25_u32.to_le_bytes());
     assert!(matches!(
-        parse_messages(&overlap, &|| false),
+        parse_messages(&overlap, MessageLanguage::English, &|| false),
         Err(MessagePatchError::InvalidFile("overlapping messages"))
     ));
     assert!(
@@ -102,15 +102,36 @@ fn rejects_duplicate_unknown_oversized_and_missing_language_patches() {
         ),
         Err(MessagePatchError::PatchTooLarge)
     ));
-    assert!(matches!(
-        patch_system_messages(
-            &golden(),
-            b"- id: 16\n  jp: text\n",
-            MessageLanguage::Japanese,
-            &|| false
-        ),
-        Err(MessagePatchError::UnsupportedLanguage)
-    ));
+}
+
+#[test]
+fn patches_japanese_system_messages_and_preserves_double_byte_commands() {
+    let mut japanese = vec![1, 0, 0, 0, 2, 0, 0, 0];
+    japanese.extend(0x10_u32.to_le_bytes());
+    japanese.extend(24_u32.to_le_bytes());
+    japanese.extend(0x20_u32.to_le_bytes());
+    japanese.extend(27_u32.to_le_bytes());
+    japanese.extend([0x1b, 0x00, 0x00]);
+    japanese.extend([0x1e, 0x40, 0x1f, 0xc7, 0x1f, 0xc8, 0x1f, 0xdf, 0x00]);
+
+    let output = patch_system_messages(
+        &japanese,
+        "- id: 16\n  jp: ロビー珍何係\n".as_bytes(),
+        MessageLanguage::Japanese,
+        &|| false,
+    )
+    .unwrap();
+    let messages = parse_messages(&output, MessageLanguage::Japanese, &|| false).unwrap();
+    assert_eq!(
+        messages[&0x10],
+        vec![
+            0x19, 0x0a, 0x19, 0x1e, 0x55, 0x1a, 0x00, 0x1b, 0x00, 0x1c, 0x00, 0x00
+        ]
+    );
+    assert_eq!(
+        messages[&0x20],
+        vec![0x1e, 0x40, 0x1f, 0xc7, 0x1f, 0xc8, 0x1f, 0xdf, 0x00]
+    );
 }
 
 #[test]

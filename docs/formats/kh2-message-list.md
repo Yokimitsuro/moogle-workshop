@@ -46,8 +46,11 @@ digits, punctuation and accented characters plus these explicit commands:
 - `{:position X,Y}` where each coordinate fits a signed 16-bit integer
 - `{:unk XX}` for a non-control encoded byte
 
-Japanese text and named icon commands remain fail-closed until independent
-tables and golden fixtures are available.
+Japanese system text supports the independently verified single-byte glyphs
+and the four populated double-byte character tables. Prefix bytes `0x19` to
+`0x1f` consume their following table index while parsing, including index zero.
+Unknown glyphs, placeholder table cells, multi-character icon aliases, and
+unverified named icon commands remain fail-closed.
 
 ## Safety limits
 

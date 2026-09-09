@@ -87,7 +87,7 @@ with positional or exact native selectors, direct copy leaves, KH2 treasure,
 command, skeleton, form-level, enemy level-parameter, character level-up,
 event bonus, prize, battle-level, magic, limit, voice, enemy-parameter,
 attack-parameter, sound-info, and weapon-entity table list patches, the nested
-KH2 system-parameter table, KH2 international
+KH2 system-parameter table, KH2 international and Japanese
 system-message patches, KH2
 spawnpoint compilation, the verified KH2 area-script command subset, and
 top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
@@ -128,7 +128,7 @@ compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
 tests cover installation, composition, cancellation, invalid/opaque input
 rejection, exact rollback, and unchanged entry preservation. Other list tables,
-Japanese messages, unverified area-script commands, non-empty
+unverified area-script commands, non-empty
 spawnpoint signals, and other recipe
 methods remain blocked, so no title/build row
 is promoted.
@@ -177,7 +177,7 @@ prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,
 sound-info-table,
 weapon-entity-table,
-international system-message, spawnpoint, and area-script recipe subsets are
+international and Japanese system-message, spawnpoint, and area-script recipe subsets are
 wired for plaintext, encoded, and encoded-zlib
 base assets and existing remastered BAR sections. BAR recipes may be nested up to
 16 levels and are rebuilt from the innermost selected entry outward under recursive
@@ -188,6 +188,6 @@ voice-table, enemy-parameter-table, system-parameter-table, attack-parameter-tab
 weapon-entity-table, and sound-info-table patches compose
 by profile priority and preserve
 undeclared fields. Other list tables,
-Japanese messages, spawnpoint signals, unverified area-script commands,
+spawnpoint signals, unverified area-script commands,
 complex overhaul profiles, and networked randomizers remain
 blocked. No row is promoted to supported.

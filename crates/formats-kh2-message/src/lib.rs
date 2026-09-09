@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use thiserror::Error;
 
+mod japanese_system;
+
 /// Maximum accepted decoded message-list size.
 pub const MAX_MESSAGE_FILE_BYTES: usize = 64 * 1024 * 1024;
 /// Maximum accepted declarative message patch size.
@@ -39,8 +41,6 @@ pub enum MessagePatchError {
     InvalidPatch(String),
     #[error("message patch selects duplicate id {0}")]
     DuplicatePatchId(u32),
-    #[error("the selected language is not supported by the independent text encoder")]
-    UnsupportedLanguage,
     #[error("message text contains unsupported character or command: {0}")]
     UnsupportedText(String),
     #[error("message patch cancelled")]
@@ -144,7 +144,10 @@ fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, MessagePatchError> {
     Ok(u32::from_le_bytes(value.try_into().expect("four bytes")))
 }
 
-fn command_length(command: u8) -> usize {
+fn command_length(command: u8, language: MessageLanguage) -> usize {
+    if language == MessageLanguage::Japanese && (0x19..=0x1f).contains(&command) {
+        return 2;
+    }
     match command {
         0x00..=0x04 | 0x06 | 0x0d | 0x10 | 0x19..=0x1f => 1,
         0x05 => 7,
@@ -158,11 +161,15 @@ fn command_length(command: u8) -> usize {
     }
 }
 
-fn message_end(bytes: &[u8], offset: usize) -> Result<usize, MessagePatchError> {
+fn message_end(
+    bytes: &[u8],
+    offset: usize,
+    language: MessageLanguage,
+) -> Result<usize, MessagePatchError> {
     let mut cursor = offset;
     while cursor < bytes.len() {
         let byte = bytes[cursor];
-        let length = command_length(byte);
+        let length = command_length(byte, language);
         cursor = cursor
             .checked_add(length)
             .ok_or(MessagePatchError::InvalidFile("message length overflow"))?;
@@ -178,6 +185,7 @@ fn message_end(bytes: &[u8], offset: usize) -> Result<usize, MessagePatchError> 
 
 fn parse_messages(
     original: &[u8],
+    language: MessageLanguage,
     cancel: &impl Fn() -> bool,
 ) -> Result<BTreeMap<u32, Vec<u8>>, MessagePatchError> {
     cancelled(cancel)?;
@@ -220,7 +228,7 @@ fn parse_messages(
                 "message offset out of bounds",
             ));
         }
-        let end = message_end(original, offset)?;
+        let end = message_end(original, offset, language)?;
         ranges.push((offset, end));
         messages.insert(id, original[offset..end].to_vec());
     }
@@ -428,7 +436,7 @@ fn encode_character(character: char) -> Option<u8> {
     })
 }
 
-fn encode_text(text: &str) -> Result<Vec<u8>, MessagePatchError> {
+fn encode_text(text: &str, language: MessageLanguage) -> Result<Vec<u8>, MessagePatchError> {
     let mut output = Vec::with_capacity(text.len().saturating_add(1));
     let mut remainder = text;
     while !remainder.is_empty() {
@@ -441,10 +449,19 @@ fn encode_text(text: &str) -> Result<Vec<u8>, MessagePatchError> {
             continue;
         }
         let character = remainder.chars().next().expect("non-empty text");
-        let byte = encode_character(character).ok_or_else(|| {
-            MessagePatchError::UnsupportedText(format!("character U+{:04X}", character as u32))
-        })?;
-        output.push(byte);
+        if language == MessageLanguage::Japanese {
+            match japanese_system::encode_character(character).ok_or_else(|| {
+                MessagePatchError::UnsupportedText(format!("character U+{:04X}", character as u32))
+            })? {
+                japanese_system::EncodedCharacter::Single(byte) => output.push(byte),
+                japanese_system::EncodedCharacter::Double(bytes) => output.extend(bytes),
+            }
+        } else {
+            let byte = encode_character(character).ok_or_else(|| {
+                MessagePatchError::UnsupportedText(format!("character U+{:04X}", character as u32))
+            })?;
+            output.push(byte);
+        }
         remainder = &remainder[character.len_utf8()..];
         if output.len() >= MAX_MESSAGE_FILE_BYTES {
             return Err(MessagePatchError::FileTooLarge);
@@ -507,14 +524,11 @@ pub fn patch_system_messages(
     language: MessageLanguage,
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, MessagePatchError> {
-    if language == MessageLanguage::Japanese {
-        return Err(MessagePatchError::UnsupportedLanguage);
-    }
     cancelled(cancel)?;
     if patch_yaml.len() > MAX_PATCH_BYTES {
         return Err(MessagePatchError::PatchTooLarge);
     }
-    let mut messages = parse_messages(original, cancel)?;
+    let mut messages = parse_messages(original, language, cancel)?;
     let edits: Vec<MessageEdit> = serde_yaml_ng::from_slice(patch_yaml)
         .map_err(|error| MessagePatchError::InvalidPatch(error.to_string()))?;
     if edits.is_empty() || edits.len() > MAX_PATCH_MESSAGES {
@@ -530,7 +544,7 @@ pub fn patch_system_messages(
             return Err(MessagePatchError::DuplicatePatchId(edit.id.0));
         }
         if let Some(text) = edit.text(language) {
-            messages.insert(edit.id.0, encode_text(text)?);
+            messages.insert(edit.id.0, encode_text(text, language)?);
             selected += 1;
         }
     }

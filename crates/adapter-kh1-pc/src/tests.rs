@@ -3172,9 +3172,12 @@ fn area_scripts_compose_low_to_high_precedence() {
 }
 
 #[test]
-fn unverified_japanese_message_patch_is_rejected_before_staging() {
-    const YAML: &[u8] = b"- id: 0x10\n  jp: Test\n";
+fn japanese_message_patch_installs_and_rolls_back_transactionally() {
+    const YAML: &[u8] = "- id: 0x10\n  jp: ロビー珍何係\n".as_bytes();
     let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("msg/jp/sys.bar", &message_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
     let plan = PatchPlan::new(
         fixture.id,
         vec![message_patch_operation_with_language(
@@ -3184,13 +3187,52 @@ fn unverified_japanese_message_patch_is_rejected_before_staging() {
         )],
     )
     .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
 
-    assert!(matches!(
-        fixture.adapter().validate_plan(&plan, &mut |_| true),
-        Err(Error::Unsupported(_))
-    ));
-    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
-    fixture.assert_original();
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let messages = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"sys\0",
+        },
+        moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(
+        &messages[16..],
+        &[
+            0x19, 0x0a, 0x19, 0x1e, 0x55, 0x1a, 0x00, 0x1b, 0x00, 0x1c, 0x00, 0x00
+        ]
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
 }
 
 #[test]

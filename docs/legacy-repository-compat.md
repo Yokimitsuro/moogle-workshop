@@ -138,8 +138,8 @@ Supported fields:
   identity and layout validation;
 - `method: kh2msg` for a `type: List` BAR entry and exactly one plain YAML
   source with an explicit `language`. The translator preserves it as a typed
-  message patch; international system text is encoded independently and
-  bounded. Japanese text and unverified commands fail closed;
+  message patch; international and Japanese system text are encoded
+  independently and bounded. Unknown glyphs and unverified commands fail closed;
 - `method: spawnpoint` for an exact `type: AreaDataSpawn` BAR entry and
   exactly one plain YAML source. The source is compiled into the independently
   specified version-two spawn layout with bounded groups, entities, event
@@ -196,7 +196,7 @@ committed through the same journaled HED/PKG transaction as ordinary
 replacements. Nested BAR entries are rebuilt from the innermost recipe outward,
 with a maximum depth of 16, a recursive 65,536-entry cap, a 64 MiB verified leaf
 payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables,
-Japanese messages, unverified area-script commands, and spawnpoint signals
+unverified area-script commands, and spawnpoint signals
 and native binary recipes remain blocked. Adapter validation rejects unsupported
 portions before any game write.
 

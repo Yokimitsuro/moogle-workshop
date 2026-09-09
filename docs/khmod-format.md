@@ -602,9 +602,8 @@ action = { kind = "message_patch", format = "kh2_system", language = "en", sourc
 ```
 
 Supported language selectors are `en`, `fr`, `gr`, `it`, `sp`, and `jp`.
-Japanese is represented but currently rejected by the adapter because its
-encoder has not yet been independently verified. International system text,
-its current command subset, limits, and binary validation are specified in
+International and Japanese system text, the current command subset, limits,
+and binary validation are specified in
 [KH2 message lists](formats/kh2-message-list.md).
 
 A KH2 spawnpoint declaration is kept as verified YAML and compiled only while

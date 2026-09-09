@@ -2631,6 +2631,7 @@ fn validate_archive_recipe_at(
                             | MessageLanguage::German
                             | MessageLanguage::Italian
                             | MessageLanguage::Spanish
+                            | MessageLanguage::Japanese
                     }
                 );
                 if game != KH2_GAME || patches.is_empty() || !supported {

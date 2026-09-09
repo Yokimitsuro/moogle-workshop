@@ -556,6 +556,8 @@ pub enum ListPatchKind {
     Kh2SoundInfo,
     /// KH2 weapon-entity pointer and object-id table stored in `03system.bin`.
     Kh2Went,
+    /// KH2 member and party-index table stored in `03system.bin`.
+    Kh2Member,
 }
 
 /// Language column used by a declarative KH2 message patch.

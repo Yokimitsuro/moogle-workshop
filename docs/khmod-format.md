@@ -412,6 +412,17 @@ Existing IDs may be replaced and new indexes may append sequentially. Pointer
 aliases and every omitted set are preserved when later sets are relocated. See
 [KH2 weapon entities](formats/kh2-went-table.md).
 
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "memt" }
+action = { kind = "list_patch", table = "kh2_member", source = "content/member.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML applies complete member records by index and complete edits
+to one of the seven fixed party-index records. New member indexes extend the
+table deterministically while retaining the original party trailer. See
+[KH2 member table](formats/kh2-member-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

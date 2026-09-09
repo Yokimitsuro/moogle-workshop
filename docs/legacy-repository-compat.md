@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 31.
+Status: independent compatibility subset, recipe revision 34.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -87,6 +87,10 @@ Supported fields:
   exact top-level `went` entry of `03system.bin`. Documented weapon sets accept
   indexed object-ID replacements and sequential additions while preserving
   pointer aliases and omitted sets;
+- nested `method: listpatch` with one plain `type: memt` YAML source for the
+  exact top-level `memt` entry of `03system.bin`. Complete member records may
+  replace or append by index, named story-flag worlds are encoded explicitly,
+  and the fixed seven-record party-index trailer remains bounded;
 - top-level `method: listpatch` for `00objentry.bin` with one plain
   `type: objentry` YAML source. It becomes a typed root-table operation.
   Existing records retain their original order and undeclared bytes; new IDs
@@ -148,7 +152,7 @@ The native PC adapters currently execute root `00objentry.bin` and
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
 character level-up, event bonus, prize, battle-level, magic, limit, voice,
 enemy-parameter, system-parameter, attack-parameter, and sound-info table patches,
-the KH2 weapon-entity table,
+the KH2 weapon-entity and member tables,
 typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
@@ -157,7 +161,7 @@ same object table, selection table, treasure table, command table, skeleton
 table, form-level table, enemy level-parameter table, character level-up table,
 event bonus table, prize table, battle-level table, magic table, limit table,
 voice table, enemy-parameter table, system-parameter table, attack-parameter table,
-sound-info table, weapon-entity table, message list,
+sound-info table, weapon-entity table, member table, message list,
 or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
@@ -190,13 +194,13 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe33 cache suffix prevents reimport from silently reusing a package that
+The recipe34 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
 prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,
-sound-info-table, weapon-entity-table,
+sound-info-table, weapon-entity-table, member-table,
 local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted

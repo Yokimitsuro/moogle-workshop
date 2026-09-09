@@ -208,6 +208,8 @@ pub enum ListPatchKindSpec {
     Kh2SoundInfo,
     /// KH2 weapon-entity table.
     Kh2Went,
+    /// KH2 member and party-index table.
+    Kh2Member,
 }
 
 /// Message formats available to native recipes.
@@ -411,6 +413,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2AttackParams => ListPatchKind::Kh2AttackParams,
                     ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
                     ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
+                    ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -546,6 +549,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2AttackParams => ListPatchKind::Kh2AttackParams,
                     ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
                     ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
+                    ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

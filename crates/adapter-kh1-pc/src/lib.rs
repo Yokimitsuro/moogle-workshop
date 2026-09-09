@@ -785,6 +785,11 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2Went => {
                                     return Err(Error::Unsupported("root WENT list patch".into()));
                                 }
+                                ListPatchKind::Kh2Member => {
+                                    return Err(Error::Unsupported(
+                                        "root member list patch".into(),
+                                    ));
+                                }
                             };
                         }
                         let output_path =
@@ -1135,6 +1140,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2Went => {
                                                 moogle_formats_kh2_list::patch_went_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Member => {
+                                                moogle_formats_kh2_list::patch_member_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1934,6 +1952,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Member => {
+                moogle_formats_kh2_list::patch_member_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2349,6 +2376,17 @@ fn validate_archive_recipe_at(
                                 ArchiveEntrySelector::Named {
                                     kind: 2,
                                     name: [b'w', b'e', b'n', b't']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2Member => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && ancestors.is_empty()
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'm', b'e', b'm', b't']
                                 }
                             )
                     }

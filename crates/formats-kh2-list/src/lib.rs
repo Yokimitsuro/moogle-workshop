@@ -19,6 +19,7 @@ mod level_up;
 mod libretto;
 mod limit;
 mod magic;
+mod member;
 mod prize;
 mod selection;
 mod shop;
@@ -40,6 +41,7 @@ pub use level_up::patch_level_up_table;
 pub use libretto::patch_libretto_table;
 pub use limit::patch_limit_table;
 pub use magic::patch_magic_table;
+pub use member::patch_member_table;
 pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
@@ -164,6 +166,10 @@ pub enum ListPatchError {
     InvalidWentTable(&'static str),
     #[error("invalid WENT patch: {0}")]
     InvalidWentPatch(String),
+    #[error("invalid member table: {0}")]
+    InvalidMemberTable(&'static str),
+    #[error("invalid member-table patch: {0}")]
+    InvalidMemberPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

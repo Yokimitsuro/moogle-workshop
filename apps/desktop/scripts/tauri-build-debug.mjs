@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,20 @@ const executableName =
   process.platform === "win32"
     ? "moogle-workshop-desktop.exe"
     : "moogle-workshop-desktop";
+const tauriConfigPath = path.join(desktopRoot, "src-tauri", "tauri.conf.json");
+const tauriConfig = JSON.parse(await readFile(tauriConfigPath, "utf8"));
+
+if (tauriConfig.build?.devUrl !== undefined) {
+  throw new Error(
+    "The standalone Tauri configuration must not contain build.devUrl",
+  );
+}
+
+if (typeof tauriConfig.build?.frontendDist !== "string") {
+  throw new Error(
+    "The standalone Tauri configuration must define build.frontendDist",
+  );
+}
 
 const child = spawn(
   process.execPath,

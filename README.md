@@ -59,9 +59,10 @@ pnpm tauri:dev
 pnpm build:desktop-debug
 ```
 
-`pnpm tauri:dev` deliberately uses `target/tauri-dev` because its executable
-requires the Vite development server. It therefore cannot overwrite the
-standalone `target/debug/moogle-workshop-desktop.exe`. The
+`pnpm tauri:dev` injects the Vite development URL only for that command and
+deliberately uses `target/tauri-dev`. The base Tauri configuration contains no
+development URL, and the development executable cannot overwrite the standalone
+`target/debug/moogle-workshop-desktop.exe`. The
 `pnpm build:desktop-debug` command uses the Tauri build pipeline in debug mode,
 so it embeds `apps/desktop/dist` and the standalone executable runs without
 localhost.

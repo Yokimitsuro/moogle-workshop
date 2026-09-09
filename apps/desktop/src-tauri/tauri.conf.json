@@ -5,7 +5,6 @@
   "identifier": "io.github.yokimitsuro.moogleworkshop",
   "build": {
     "beforeDevCommand": "corepack pnpm dev",
-    "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "corepack pnpm build",
     "frontendDist": "../dist"
   },

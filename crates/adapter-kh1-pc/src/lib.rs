@@ -732,6 +732,9 @@ impl Kh1PcAdapter {
                                         "root level-up list patch".into(),
                                     ));
                                 }
+                                ListPatchKind::Kh2Bonus => {
+                                    return Err(Error::Unsupported("root bonus list patch".into()));
+                                }
                             };
                         }
                         let output_path =
@@ -939,6 +942,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2LevelUp => {
                                                 moogle_formats_kh2_list::patch_level_up_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Bonus => {
+                                                moogle_formats_kh2_list::patch_bonus_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1639,6 +1655,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Bonus => {
+                moogle_formats_kh2_list::patch_bonus_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -1926,6 +1951,16 @@ fn validate_archive_recipe_at(
                                 ArchiveEntrySelector::Named {
                                     kind: 2,
                                     name: [b'l', b'v', b'u', b'p']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2Bonus => {
+                        target.eq_ignore_ascii_case("00battle.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'b', b'o', b'n', b's']
                                 }
                             )
                     }

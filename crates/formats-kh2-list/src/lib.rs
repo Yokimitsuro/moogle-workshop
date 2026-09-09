@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use thiserror::Error;
 
+mod bonus;
 mod command;
 mod form_level;
 mod item;
@@ -17,6 +18,7 @@ mod selection;
 mod shop;
 mod skeleton;
 
+pub use bonus::patch_bonus_table;
 pub use command::patch_command_table;
 pub use form_level::patch_form_level_table;
 pub use item::patch_item_table;
@@ -98,6 +100,10 @@ pub enum ListPatchError {
     InvalidLevelUpTable(&'static str),
     #[error("invalid level-up patch: {0}")]
     InvalidLevelUpPatch(String),
+    #[error("invalid bonus table: {0}")]
+    InvalidBonusTable(&'static str),
+    #[error("invalid bonus patch: {0}")]
+    InvalidBonusPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

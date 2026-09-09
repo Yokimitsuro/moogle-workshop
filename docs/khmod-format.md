@@ -256,6 +256,20 @@ The bounded YAML partially edits levels 2 through 100 in one of thirteen
 fixed character blocks. It cannot alter pointers, resize blocks, or change
 undeclared fields. See [KH2 character level-up table](formats/kh2-level-up-table.md).
 
+A KH2 event bonus patch is restricted to the exact `bons` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "bons" }
+action = { kind = "list_patch", table = "kh2_bonus", source = "content/bons.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML partially edits records by reward and character identity.
+Existing records preserve undeclared bytes; complete validated new identities
+append in deterministic order. See
+[KH2 event bonus table](formats/kh2-bonus-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

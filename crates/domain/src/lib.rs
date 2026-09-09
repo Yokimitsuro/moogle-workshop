@@ -522,6 +522,8 @@ pub enum ListPatchKind {
     Kh2LocalSet,
     /// KH2 item and item-stat tables stored together in `03system.bin`.
     Kh2Item,
+    /// KH2 shop, inventory, product, and valid-product tables in `03system.bin`.
+    Kh2Shop,
     /// KH2 talk-message routing table stored in a world libretto BAR.
     Kh2Libretto,
 }

@@ -44,6 +44,10 @@ Supported fields:
 - nested `method: listpatch` with one plain `type: item` YAML source for the
   exact `item` list entry of `03system.bin`. Item and statistic edits preserve
   undeclared bytes; validated new records use explicit anchors or source order;
+- nested `method: listpatch` with one plain `type: shop` YAML source for the
+  exact `shop` list entry of `03system.bin`. Shops are selected by ID, indexed
+  inventory and product records may replace or append sequentially, and every
+  referenced item must exist in the valid-product table;
 - nested `method: listpatch` with one plain `type: libretto` YAML source for a
   world-specific `libretto-xx.bar`. The exact two-byte BAR entry name must match
   the target suffix; message routing edits preserve unmodified blocks and append
@@ -120,9 +124,9 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe17 cache suffix prevents reimport from silently reusing a package that
+The recipe18 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
-object-table, command-table, skeleton-table, local-set, item-table, libretto-table, dependency,
+object-table, command-table, skeleton-table, local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.

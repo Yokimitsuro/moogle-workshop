@@ -10,11 +10,13 @@ use thiserror::Error;
 mod command;
 mod item;
 mod libretto;
+mod shop;
 mod skeleton;
 
 pub use command::patch_command_table;
 pub use item::patch_item_table;
 pub use libretto::patch_libretto_table;
+pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
 
 /// Maximum accepted base table size.
@@ -60,6 +62,10 @@ pub enum ListPatchError {
     InvalidLibrettoTable(&'static str),
     #[error("invalid libretto patch: {0}")]
     InvalidLibrettoPatch(String),
+    #[error("invalid shop table: {0}")]
+    InvalidShopTable(&'static str),
+    #[error("invalid shop patch: {0}")]
+    InvalidShopPatch(String),
     #[error("invalid command table: {0}")]
     InvalidCommandTable(&'static str),
     #[error("invalid command patch: {0}")]

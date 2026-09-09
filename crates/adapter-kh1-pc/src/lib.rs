@@ -692,6 +692,9 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2Item => {
                                     return Err(Error::Unsupported("root item list patch".into()));
                                 }
+                                ListPatchKind::Kh2Shop => {
+                                    return Err(Error::Unsupported("root shop list patch".into()));
+                                }
                                 ListPatchKind::Kh2Libretto => {
                                     return Err(Error::Unsupported(
                                         "root libretto list patch".into(),
@@ -834,6 +837,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2Item => {
                                                 moogle_formats_kh2_list::patch_item_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Shop => {
+                                                moogle_formats_kh2_list::patch_shop_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1499,6 +1515,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Shop => {
+                moogle_formats_kh2_list::patch_shop_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
             ListPatchKind::Kh2Libretto => {
                 moogle_formats_kh2_list::patch_libretto_table(&bytes, &yaml, &|| {
                     !(observer_cell.borrow_mut())(BuildEvent {
@@ -1751,6 +1776,16 @@ fn validate_archive_recipe_at(
                                 ArchiveEntrySelector::Named {
                                     kind: 2,
                                     name: [b'i', b't', b'e', b'm']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2Shop => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b's', b'h', b'o', b'p']
                                 }
                             )
                     }

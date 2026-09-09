@@ -521,6 +521,52 @@ action = {{ kind = "list_patch", table = "kh2_item", source = "content/items.yml
 }
 
 #[test]
+fn version_two_shop_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"ProductEntryHelpers: [{ ProductIndex: 0, ItemID: 67 }]";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.shop-patch"
+name = "Synthetic shop patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "03system.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "shop" }}
+action = {{ kind = "list_patch", table = "kh2_shop", source = "content/shop.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/shop.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Shop,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_libretto_patch_verifies_its_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"- { TalkMessageId: 0x1301, Type: 2, Contents: [{ CodeType: 1, Unknown: 1, TextId: 0x5501 }] }";

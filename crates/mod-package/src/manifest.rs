@@ -174,6 +174,8 @@ pub enum ListPatchKindSpec {
     Kh2LocalSet,
     /// KH2 item and item-stat tables.
     Kh2Item,
+    /// KH2 shop, inventory, product, and valid-product tables.
+    Kh2Shop,
     /// KH2 talk-message routing table.
     Kh2Libretto,
 }
@@ -362,6 +364,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
                     ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
                     ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
+                    ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
                     ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
                 },
                 patches: vec![ContentRef {
@@ -481,6 +484,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
                     ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
                     ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
+                    ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
                     ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
                 },
                 patches: vec![ContentRef {

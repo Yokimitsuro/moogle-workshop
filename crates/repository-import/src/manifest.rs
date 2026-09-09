@@ -105,6 +105,7 @@ pub(super) enum NativeListPatchKind {
     ObjectEntry,
     LocalSet,
     Item,
+    Shop,
     Libretto,
 }
 
@@ -447,6 +448,7 @@ impl LegacyManifest {
                 Some("sklt") => NativeListPatchKind::Skeleton,
                 Some("localset") => NativeListPatchKind::LocalSet,
                 Some("item") => NativeListPatchKind::Item,
+                Some("shop") => NativeListPatchKind::Shop,
                 Some("libretto") => NativeListPatchKind::Libretto,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));

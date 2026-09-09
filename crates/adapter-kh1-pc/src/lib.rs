@@ -777,6 +777,11 @@ impl Kh1PcAdapter {
                                         "root attack-parameter list patch".into(),
                                     ));
                                 }
+                                ListPatchKind::Kh2SoundInfo => {
+                                    return Err(Error::Unsupported(
+                                        "root sound-info list patch".into(),
+                                    ));
+                                }
                             };
                         }
                         let output_path =
@@ -1101,6 +1106,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2AttackParams => {
                                                 moogle_formats_kh2_list::patch_attack_params_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2SoundInfo => {
+                                                moogle_formats_kh2_list::patch_sound_info_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1882,6 +1900,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2SoundInfo => {
+                moogle_formats_kh2_list::patch_sound_info_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2041,6 +2068,21 @@ fn libretto_selector_matches(target: &str, selector: &ArchiveEntrySelector) -> b
             name
         } if *name == [world[0], world[1], 0, 0]
     )
+}
+
+fn sound_info_selector_matches(selector: &ArchiveEntrySelector) -> bool {
+    let ArchiveEntrySelector::Named {
+        kind: 2,
+        name: [first, second, 0, 0],
+    } = selector
+    else {
+        return false;
+    };
+    const WORLD_CODES: [[u8; 2]; 19] = [
+        *b"zz", *b"es", *b"tt", *b"di", *b"hb", *b"bb", *b"he", *b"al", *b"mu", *b"po", *b"lk",
+        *b"lm", *b"dc", *b"wi", *b"nm", *b"wm", *b"ca", *b"tr", *b"eh",
+    ];
+    WORLD_CODES.contains(&[*first, *second])
 }
 
 fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> Result<()> {
@@ -2268,6 +2310,11 @@ fn validate_archive_recipe_at(
                                     name: [b'a', b't', b'k', b'p']
                                 }
                             )
+                    }
+                    ListPatchKind::Kh2SoundInfo => {
+                        target.eq_ignore_ascii_case("12soundinfo.bar")
+                            && ancestors.is_empty()
+                            && sound_info_selector_matches(&entry.selector)
                     }
                 };
                 if game != KH2_GAME || patches.is_empty() || !supported_target {

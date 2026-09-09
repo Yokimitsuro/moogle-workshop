@@ -23,6 +23,7 @@ mod prize;
 mod selection;
 mod shop;
 mod skeleton;
+mod sound_info;
 mod system;
 mod voice;
 
@@ -42,6 +43,7 @@ pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
+pub use sound_info::patch_sound_info_table;
 pub use system::patch_system_params_table;
 pub use voice::patch_voice_table;
 
@@ -152,6 +154,10 @@ pub enum ListPatchError {
     InvalidAttackTable(&'static str),
     #[error("invalid attack-parameter patch: {0}")]
     InvalidAttackPatch(String),
+    #[error("invalid sound-info table: {0}")]
+    InvalidSoundInfoTable(&'static str),
+    #[error("invalid sound-info patch: {0}")]
+    InvalidSoundInfoPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

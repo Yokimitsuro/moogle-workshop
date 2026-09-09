@@ -384,6 +384,20 @@ in deterministic key order. Documented attack flags and kinds accept symbolic
 names; unknown bits fail closed. See
 [KH2 attack parameters](formats/kh2-attack-params-table.md).
 
+A KH2 sound-info patch is restricted to a documented world entry of
+`12soundinfo.bar`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "zz" }
+action = { kind = "list_patch", table = "kh2_sound_info", source = "content/sound.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML selects records by `Index`, partially edits existing records,
+and appends only complete sequential records. Omitted words are preserved and
+multiple profile patches compose from low to high priority. See
+[KH2 sound info](formats/kh2-sound-info-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

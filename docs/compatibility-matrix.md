@@ -85,8 +85,8 @@ legacy repository translator can now represent recursive archive trees. The PC
 adapters execute a deliberately bounded subset: recursive decoded BAR levels
 with positional or exact native selectors, direct copy leaves, KH2 treasure,
 command, skeleton, form-level, enemy level-parameter, character level-up,
-event bonus, prize, battle-level, magic, limit, voice, enemy-parameter, and
-attack-parameter table list patches, the nested KH2 system-parameter table, KH2 international
+event bonus, prize, battle-level, magic, limit, voice, enemy-parameter,
+attack-parameter, and sound-info table list patches, the nested KH2 system-parameter table, KH2 international
 system-message patches, KH2
 spawnpoint compilation, the verified KH2 area-script command subset, and
 top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
@@ -111,11 +111,14 @@ insertion of complete new IDs while preserving undeclared bytes and padding.
 The exact `btlv` entry supports typed partial world battle-level edits and
 deterministic insertion of complete new IDs while preserving undeclared values
 and padding.
+Documented world entries of `12soundinfo.bar` support typed partial sound and
+footstep edits plus sequential complete additions while preserving omitted
+words.
 Multiple patches for the same object table, selection table, local-set table,
 item table, shop table, libretto table, treasure table, form-level table, enemy
 level-parameter table, character level-up table, event bonus table, prize table,
 battle-level table, magic table, limit table, voice table, enemy-parameter
-table, system-parameter table, attack-parameter table, message list, or area-script program
+table, system-parameter table, attack-parameter table, sound-info table, message list, or area-script program
 compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
 tests cover installation, composition, cancellation, invalid/opaque input
@@ -167,6 +170,7 @@ BAR copy, treasure-list, command-table, skeleton-table, local-set, item-table,
 shop-table, form-level, enemy level-parameter, character level-up, event bonus,
 prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,
+sound-info-table,
 international system-message, spawnpoint, and area-script recipe subsets are
 wired for plaintext, encoded, and encoded-zlib
 base assets and existing remastered BAR sections. BAR recipes may be nested up to
@@ -174,7 +178,8 @@ base assets and existing remastered BAR sections. BAR recipes may be nested up t
 entry, payload, and materialized-archive limits. Object-entry, selection-table,
 item-table, shop-table, form-level, enemy level-parameter, character level-up,
 event bonus, prize-table, battle-level-table, magic-table, limit-table,
-voice-table, enemy-parameter-table, system-parameter-table, and attack-parameter-table patches compose
+voice-table, enemy-parameter-table, system-parameter-table, attack-parameter-table,
+and sound-info-table patches compose
 by profile priority and preserve
 undeclared fields. Other list tables,
 Japanese messages, spawnpoint signals, unverified area-script commands,

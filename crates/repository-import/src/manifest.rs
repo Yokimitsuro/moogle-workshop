@@ -120,6 +120,7 @@ pub(super) enum NativeListPatchKind {
     EnemyParams,
     SystemParams,
     AttackParams,
+    SoundInfo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -475,6 +476,7 @@ impl LegacyManifest {
                 Some("enmp") => NativeListPatchKind::EnemyParams,
                 Some("sstm") => NativeListPatchKind::SystemParams,
                 Some("atkp") => NativeListPatchKind::AttackParams,
+                Some("soundinfo") => NativeListPatchKind::SoundInfo,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -1064,6 +1066,26 @@ mod tests {
                 kind: NativeListPatchKind::AttackParams,
                 source
             } if source == "data/attacks.yml"
+        ));
+
+        let sound_info = parse(b"title: Synthetic\nassets:\n- name: 12soundinfo.bar\n  method: binarc\n  source:\n  - name: zz\n    type: List\n    method: listpatch\n    source:\n    - name: data/sound.yml\n      type: soundinfo\n").unwrap();
+        let sound_assets = sound_info.native_assets().unwrap();
+        let NativeAction::Archive(sound_tree) = &sound_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            sound_tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 2,
+                name: "zz".into()
+            }
+        );
+        assert!(matches!(
+            &sound_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::SoundInfo,
+                source
+            } if source == "data/sound.yml"
         ));
 
         let system = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: pref\n    type: Binary\n    method: binarc\n    source:\n    - name: sstm\n      type: List\n      method: listpatch\n      source:\n      - name: data/system.yml\n        type: sstm\n").unwrap();

@@ -552,6 +552,8 @@ pub enum ListPatchKind {
     Kh2SystemParams,
     /// KH2 attack-parameter table stored in `00battle.bin`.
     Kh2AttackParams,
+    /// KH2 per-world sound environment and footstep table.
+    Kh2SoundInfo,
 }
 
 /// Language column used by a declarative KH2 message patch.

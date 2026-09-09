@@ -326,6 +326,21 @@ while preserving omitted fields and padding, and appends only complete new
 records in deterministic key order. See
 [KH2 limit table](formats/kh2-limit-table.md).
 
+A KH2 voice patch is restricted to the exact `vtbl` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "vtbl" }
+action = { kind = "list_patch", table = "kh2_voice", source = "content/vtbl.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML selects records by `(CharacterId, Id)`, partially edits
+existing records while preserving omitted fields, requires exactly five voice
+pairs when `Voices` is declared, and appends only complete new records in
+deterministic key order. See
+[KH2 voice table](formats/kh2-voice-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

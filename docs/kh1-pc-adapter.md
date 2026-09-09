@@ -142,7 +142,8 @@ patches for the exact `item` entry of `03system.bin`, world-specific libretto
 patches with matching target and entry names, and international
 system-message patches use the same staged reconstructor as KH1. KH2
 `00battle.bin` recipes additionally support the exact form-level,
-enemy-level-parameter, character-level-up, and event-bonus entries.
+enemy-level-parameter, character-level-up, event-bonus, prize, battle-level,
+magic, limit, and voice entries.
 The containing target may use any of the three independently verified storage
 modes. Root object patches are applied to decoded content during staging and
 committed through the same recoverable HED/PKG transaction. Nested recipes,

@@ -21,6 +21,7 @@ mod prize;
 mod selection;
 mod shop;
 mod skeleton;
+mod voice;
 
 pub use battle_level::patch_battle_level_table;
 pub use bonus::patch_bonus_table;
@@ -36,6 +37,7 @@ pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
+pub use voice::patch_voice_table;
 
 /// Maximum accepted base table size.
 pub const MAX_TABLE_BYTES: usize = 8 * 1024 * 1024;
@@ -128,6 +130,10 @@ pub enum ListPatchError {
     InvalidLimitTable(&'static str),
     #[error("invalid limit patch: {0}")]
     InvalidLimitPatch(String),
+    #[error("invalid voice table: {0}")]
+    InvalidVoiceTable(&'static str),
+    #[error("invalid voice patch: {0}")]
+    InvalidVoicePatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

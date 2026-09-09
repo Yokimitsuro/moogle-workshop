@@ -836,6 +836,52 @@ action = {{ kind = "list_patch", table = "kh2_limit", source = "content/limt.yml
 }
 
 #[test]
+fn version_two_voice_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { Id: 26, CharacterId: 1, Priority: 1 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.voice-patch"
+name = "Synthetic voice patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "00battle.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "vtbl" }}
+action = {{ kind = "list_patch", table = "kh2_voice", source = "content/vtbl.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/vtbl.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Voice,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_local_set_patch_verifies_its_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"- { ProgramId: 0x1301, MapNumber: 1 }";

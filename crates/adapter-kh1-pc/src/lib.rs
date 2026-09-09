@@ -749,6 +749,9 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2Limit => {
                                     return Err(Error::Unsupported("root limit list patch".into()));
                                 }
+                                ListPatchKind::Kh2Voice => {
+                                    return Err(Error::Unsupported("root voice list patch".into()));
+                                }
                             };
                         }
                         let output_path =
@@ -1021,6 +1024,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2Limit => {
                                                 moogle_formats_kh2_list::patch_limit_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Voice => {
+                                                moogle_formats_kh2_list::patch_voice_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1766,6 +1782,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Voice => {
+                moogle_formats_kh2_list::patch_voice_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2103,6 +2128,16 @@ fn validate_archive_recipe_at(
                                 ArchiveEntrySelector::Named {
                                     kind: 2,
                                     name: [b'l', b'i', b'm', b't']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2Voice => {
+                        target.eq_ignore_ascii_case("00battle.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'v', b't', b'b', b'l']
                                 }
                             )
                     }

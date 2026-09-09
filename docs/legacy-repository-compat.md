@@ -149,6 +149,14 @@ Supported fields:
   order and compiled by the independent bounded implementation. Declared
   program IDs replace matching programs while undeclared original programs are
   preserved byte-for-byte. Unknown commands block the complete profile;
+- `method: bdscript` for an exact `type: Bdx` BAR entry, or for a direct BDX
+  target, with exactly one plain source. The independent bounded assembler
+  supports the documented header, triggers, text and BSS sections, labels,
+  constants, data and reserve directives, instruction aliases, and relative
+  includes. Includes stay inside the reviewed repository, reject symlinks and
+  traversal, and are limited by depth, file count, aggregate input, statement,
+  and output budgets. The compiled BDX is stored as an immutable verified
+  package payload; no external assembler or executable is invoked;
 - `method: synthpatch` for the exact `type: Synthesis` entries `reci`, `cond`,
   and `leve` of `mixdata.bar`. One or more plain YAML sources must declare the
   matching `recipe`, `condition`, or `level` type. Sources retain author order;
@@ -189,7 +197,8 @@ attack-parameter, sound-info, and localized place table patches, the KH2
 weapon-entity, member, and area-info tables,
 typed KH2 system-message patches, typed KH2
 spawnpoint compilation, ordered KH2 area-script patches, and the three KH2
-synthesis-table patches
+synthesis-table patches. BDX text sources are compiled during import and then
+participate in ordinary transactional archive replacement
 against an existing base asset or remastered section stored as plaintext,
 encoded bytes, or encoded zlib. Multiple patches for the
 same object table, selection table, jigsaw table, treasure table, command table, skeleton

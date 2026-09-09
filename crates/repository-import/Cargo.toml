@@ -7,6 +7,7 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+moogle-formats-kh2-bdscript = { path = "../formats-kh2-bdscript" }
 moogle-mod-package = { path = "../mod-package" }
 base64 = "0.22"
 git2.workspace = true

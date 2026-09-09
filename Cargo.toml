@@ -11,6 +11,7 @@ members = [
     "crates/formats-kh2-message",
     "crates/formats-kh2-list",
     "crates/formats-kh2-areascript",
+    "crates/formats-kh2-bdscript",
     "crates/formats-kh2-spawnpoint",
     "crates/formats-pe",
     "crates/formats-pc-package",

@@ -228,6 +228,8 @@ pub enum ImportError {
     Zip(#[from] zip::result::ZipError),
     #[error("No se pudo serializar el paquete: {0}")]
     Toml(#[from] toml::ser::Error),
+    #[error("BDX script compilation failed: {0}")]
+    BdScript(#[from] moogle_formats_kh2_bdscript::BdScriptError),
 }
 
 #[derive(Debug, Serialize)]
@@ -358,10 +360,16 @@ struct PackageTarget {
 
 #[derive(Debug, Clone)]
 struct SourceInfo {
-    repository_path: String,
+    data: SourceData,
     package_path: String,
     size: u64,
     sha256: String,
+}
+
+#[derive(Debug, Clone)]
+enum SourceData {
+    Repository(String),
+    Generated(Vec<u8>),
 }
 
 /// Clones a public HTTPS repository into app-owned temporary storage and
@@ -630,17 +638,94 @@ fn translate_manifest_observed(
 ) -> Result<RepositoryImport, ImportError> {
     // Validate the entire recipe before hashing or creating any archive. Never
     // silently import just the copy portion of a mixed-method mod.
-    let assets = manifest.native_assets()?;
+    let mut assets = manifest.native_assets()?;
     let repository_id = scoped_repository_id(url, game);
     let dependencies = translate_dependencies(
         manifest.dependencies.as_deref().unwrap_or_default(),
         game,
         &repository_id,
     )?;
+
+    fn read_bdscript_source(root: &Path, source: &str) -> Result<Vec<u8>, ImportError> {
+        safe_virtual_path(source)?;
+        let canonical_root = root.canonicalize()?;
+        let mut path = canonical_root.clone();
+        for component in source.split('/') {
+            path.push(component);
+            let metadata = fs::symlink_metadata(&path)
+                .map_err(|_| ImportError::MissingSource(source.to_owned()))?;
+            if metadata.file_type().is_symlink() {
+                return Err(ImportError::UnsupportedFile(source.to_owned()));
+            }
+        }
+        let metadata = fs::metadata(&path)?;
+        if !metadata.is_file() || !path.canonicalize()?.starts_with(&canonical_root) {
+            return Err(ImportError::UnsafePath(source.to_owned()));
+        }
+        let limit = moogle_formats_kh2_bdscript::MAX_SOURCE_BYTES as u64;
+        let mut bytes = Vec::new();
+        File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit {
+            return Err(ImportError::TooLarge);
+        }
+        Ok(bytes)
+    }
+
+    fn compile_bdscripts(
+        action: &mut NativeAction,
+        root: &Path,
+        generated: &mut BTreeMap<String, Vec<u8>>,
+        next_id: &mut usize,
+    ) -> Result<(), ImportError> {
+        match action {
+            NativeAction::BdScript(source) => {
+                let main = read_bdscript_source(root, source)?;
+                let compiled = moogle_formats_kh2_bdscript::compile_bdscript(
+                    source,
+                    &main,
+                    |include| {
+                        read_bdscript_source(root, include).map_err(|error| error.to_string())
+                    },
+                    &|| false,
+                )?;
+                let key = format!("\0bdscript:{:08}", *next_id);
+                *next_id += 1;
+                generated.insert(key.clone(), compiled);
+                *action = NativeAction::Copy(key);
+            }
+            NativeAction::Archive(tree) => {
+                for entry in &mut tree.entries {
+                    compile_bdscripts(&mut entry.action, root, generated, next_id)?;
+                }
+            }
+            NativeAction::Copy(_)
+            | NativeAction::ListPatch { .. }
+            | NativeAction::MessagePatch { .. }
+            | NativeAction::SpawnPoint { .. }
+            | NativeAction::AreaDataScript { .. }
+            | NativeAction::SynthesisPatch { .. }
+            | NativeAction::Kh1ArdResource { .. } => {}
+        }
+        Ok(())
+    }
+
+    let mut generated = BTreeMap::new();
+    let mut next_generated_id = 0;
+    for asset in &mut assets {
+        compile_bdscripts(
+            &mut asset.action,
+            root,
+            &mut generated,
+            &mut next_generated_id,
+        )?;
+    }
     fn collect_sources(action: &NativeAction, output: &mut BTreeSet<String>) {
         match action {
             NativeAction::Copy(path) => {
                 output.insert(path.clone());
+            }
+            NativeAction::BdScript(_) => {
+                unreachable!("bdscript actions are compiled before source collection")
             }
             NativeAction::ListPatch { source, .. } => {
                 output.insert(source.clone());
@@ -675,11 +760,32 @@ fn translate_manifest_observed(
     let mut sources = BTreeMap::<String, SourceInfo>::new();
     let mut casefolded = BTreeSet::new();
     let mut total_size = 0_u64;
+    for (key, bytes) in generated {
+        total_size = total_size
+            .checked_add(bytes.len() as u64)
+            .ok_or(ImportError::TooLarge)?;
+        if total_size > MAX_TOTAL_BYTES {
+            return Err(ImportError::TooLarge);
+        }
+        let package_path = format!("content/source/{:08}.bin", sources.len());
+        let size = bytes.len() as u64;
+        let sha256 = format!("{:x}", Sha256::digest(&bytes));
+        casefolded.insert(key.to_ascii_lowercase());
+        sources.insert(
+            key,
+            SourceInfo {
+                data: SourceData::Generated(bytes),
+                package_path,
+                size,
+                sha256,
+            },
+        );
+    }
     for source in &declared_sources {
-        safe_virtual_path(source)?;
         if sources.contains_key(source) {
             continue;
         }
+        safe_virtual_path(source)?;
         if !casefolded.insert(source.to_ascii_lowercase()) {
             return Err(ImportError::UnsafePath(source.clone()));
         }
@@ -712,7 +818,7 @@ fn translate_manifest_observed(
         sources.insert(
             source.clone(),
             SourceInfo {
-                repository_path: source.clone(),
+                data: SourceData::Repository(source.clone()),
                 package_path,
                 size: file_metadata.len(),
                 sha256,
@@ -858,6 +964,9 @@ fn translate_manifest_observed(
                         NativeAction::Kh1ArdResource { .. } => {
                             unreachable!("KH1 ARD resource patches are valid only at the root")
                         }
+                        NativeAction::BdScript(_) => {
+                            unreachable!("bdscript actions are compiled before recipe creation")
+                        }
                     },
                 })
                 .collect(),
@@ -874,6 +983,7 @@ fn translate_manifest_observed(
                     | NativeAction::AreaDataScript { .. }
                     | NativeAction::SynthesisPatch { .. }
                     | NativeAction::Kh1ArdResource { .. }
+                    | NativeAction::BdScript(_)
             )
     });
     let operations = assets
@@ -941,6 +1051,9 @@ fn translate_manifest_observed(
                     size: source.size,
                     sha256: source.sha256.clone(),
                 }
+            }
+            NativeAction::BdScript(_) => {
+                unreachable!("bdscript actions are compiled before operation creation")
             }
             NativeAction::Kh1ArdResource {
                 sources: patch_sources,
@@ -1062,14 +1175,15 @@ fn write_package<'a>(
     archive.write_all(manifest.as_bytes())?;
     for source in sources {
         archive.start_file(&source.package_path, options)?;
-        let mut file = File::open(
-            root.join(
-                source
-                    .repository_path
-                    .replace('/', std::path::MAIN_SEPARATOR_STR),
-            ),
-        )?;
-        io::copy(&mut file, &mut archive)?;
+        match &source.data {
+            SourceData::Repository(repository_path) => {
+                let mut file = File::open(
+                    root.join(repository_path.replace('/', std::path::MAIN_SEPARATOR_STR)),
+                )?;
+                io::copy(&mut file, &mut archive)?;
+            }
+            SourceData::Generated(bytes) => archive.write_all(bytes)?,
+        }
     }
     for (name, bytes) in presentation::read_media(root) {
         archive.start_file(name, options)?;
@@ -1276,6 +1390,57 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bdscript_is_compiled_into_a_verified_archive_payload() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir_all(checkout.path().join("scripts/parts")).unwrap();
+        fs::write(
+            checkout.path().join("scripts/main.bdscript"),
+            b"---\nName: fixture\nWorkSize: 64\nStackSize: 64\nTempSize: 64\nTriggers:\n- Key: 0\n  Addr: entry\n---\n%include \"parts/body.inc\"\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("scripts/parts/body.inc"),
+            b"section .text\nentry:\nret\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: BDX fixture\ngame: kh2\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: test\n    type: Bdx\n    method: bdscript\n    source:\n    - name: scripts/main.bdscript\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/bdx-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            &imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert!(matches!(
+            package.manifest().variants[0].operations[0].action(&package.manifest().id),
+            moogle_domain::PatchAction::Transform(_)
+        ));
+
+        let mut archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
+        let mut payload = Vec::new();
+        archive
+            .by_name("content/source/00000000.bin")
+            .unwrap()
+            .read_to_end(&mut payload)
+            .unwrap();
+        assert_eq!(&payload[..7], b"fixture");
+        assert_eq!(&payload[payload.len() - 2..], &0x0089_u16.to_le_bytes());
+    }
 
     #[test]
     fn multi_copy_package_contains_every_target_and_one_shared_payload() {

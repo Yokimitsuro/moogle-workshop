@@ -80,6 +80,7 @@ pub(super) struct NativeAsset {
 #[derive(Debug, Clone)]
 pub(super) enum NativeAction {
     Copy(String),
+    BdScript(String),
     Archive(ArchiveTree),
     ListPatch {
         kind: NativeListPatchKind,
@@ -334,6 +335,7 @@ impl LegacyManifest {
                         | "spawnpoint"
                         | "areadatascript"
                         | "synthpatch"
+                        | "bdscript"
                 )
             {
                 result.insert(method.clone());
@@ -346,7 +348,7 @@ impl LegacyManifest {
         for asset in &self.assets {
             if !matches!(
                 asset.method.as_str(),
-                "copy" | "bar" | "binarc" | "listpatch" | "kh1ardresource"
+                "copy" | "bar" | "binarc" | "listpatch" | "kh1ardresource" | "bdscript"
             ) {
                 result.insert(asset.method.clone());
             }
@@ -414,6 +416,54 @@ impl LegacyManifest {
                 ));
             }
             Ok(source.name.clone())
+        }
+        fn bd_script_source(source: &Source) -> Result<String, ImportError> {
+            if !source
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("bdx"))
+                || source.source.len() != 1
+            {
+                return Err(ImportError::Manifest(
+                    "A BDX archive entry requires exactly one bdscript source and an entry type of Bdx."
+                        .into(),
+                ));
+            }
+            let script = &source.source[0];
+            if script.name.is_empty()
+                || script.index.is_some()
+                || script.method.is_some()
+                || !script.source.is_empty()
+                || script.kind.is_some()
+                || script.language.is_some()
+                || !script.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A bdscript source must be one plain script file.".into(),
+                ));
+            }
+            Ok(script.name.clone())
+        }
+        fn root_bd_script(asset: &Asset) -> Result<String, ImportError> {
+            if asset.source.len() != 1 {
+                return Err(ImportError::Manifest(
+                    "A root bdscript operation requires exactly one script source.".into(),
+                ));
+            }
+            let script = &asset.source[0];
+            if script.name.is_empty()
+                || script.index.is_some()
+                || script.method.is_some()
+                || !script.source.is_empty()
+                || script.kind.is_some()
+                || script.language.is_some()
+                || !script.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A root bdscript source must be one plain script file.".into(),
+                ));
+            }
+            Ok(script.name.clone())
         }
         fn selector(source: &Source) -> Result<NativeSelector, ImportError> {
             if let Some(position) = source.index {
@@ -805,6 +855,7 @@ impl LegacyManifest {
                 Some("spawnpoint") => spawn_point(source)?,
                 Some("areadatascript") => area_data_script(source)?,
                 Some("synthpatch") => synthesis_patch(source)?,
+                Some("bdscript") => NativeAction::BdScript(bd_script_source(source)?),
                 Some("copy") => {
                     return Err(ImportError::Manifest(
                         "An archive copy entry requires exactly one source file.".into(),
@@ -849,6 +900,7 @@ impl LegacyManifest {
                 }
                 "listpatch" => root_list_patch(asset)?,
                 "kh1ardresource" => kh1_ard_resource(asset)?,
+                "bdscript" => NativeAction::BdScript(root_bd_script(asset)?),
                 "copy" => return Err(ImportError::InvalidSourceCount(asset.name.clone())),
                 "bar" | "binarc" => {
                     return Err(ImportError::Manifest("An archive recipe is empty.".into()));
@@ -1459,6 +1511,43 @@ mod tests {
             b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source: []\n".as_slice(),
             b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source:\n  - name: data/edit.yml\n    type: list\n",
             b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source:\n  - name: data/edit.yml\n    method: copy\n",
+        ] {
+            assert!(parse(invalid)
+                .and_then(|manifest| manifest.native_assets())
+                .is_err());
+        }
+    }
+
+    #[test]
+    fn translates_bdscript_at_archive_and_root_scope() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: test\n    type: Bdx\n    method: bdscript\n    source:\n    - name: scripts/test.bdscript\n- name: scripts/direct.bdx\n  method: bdscript\n  source:\n  - name: scripts/direct.bdscript\n",
+        )
+        .unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 3,
+                name: "test".into()
+            }
+        );
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::BdScript(source) if source == "scripts/test.bdscript"
+        ));
+        assert!(matches!(
+            &assets[1].action,
+            NativeAction::BdScript(source) if source == "scripts/direct.bdscript"
+        ));
+
+        for invalid in [
+            b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: test\n    type: Binary\n    method: bdscript\n    source:\n    - name: scripts/test.bdscript\n".as_slice(),
+            b"title: Synthetic\nassets:\n- name: scripts/direct.bdx\n  method: bdscript\n  source: []\n",
         ] {
             assert!(parse(invalid)
                 .and_then(|manifest| manifest.native_assets())

@@ -13,6 +13,7 @@ mod battle_level;
 mod bonus;
 mod command;
 mod enemy;
+mod fmab;
 mod form_level;
 mod item;
 mod jigsaw;
@@ -38,6 +39,7 @@ pub use battle_level::patch_battle_level_table;
 pub use bonus::patch_bonus_table;
 pub use command::patch_command_table;
 pub use enemy::patch_enemy_params_table;
+pub use fmab::patch_fmab_table;
 pub use form_level::patch_form_level_table;
 pub use item::patch_item_table;
 pub use jigsaw::patch_jigsaw_table;
@@ -188,6 +190,10 @@ pub enum ListPatchError {
     InvalidJigsawTable(&'static str),
     #[error("invalid jigsaw patch: {0}")]
     InvalidJigsawPatch(String),
+    #[error("invalid movement-ability table: {0}")]
+    InvalidFmabTable(&'static str),
+    #[error("invalid movement-ability patch: {0}")]
+    InvalidFmabPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

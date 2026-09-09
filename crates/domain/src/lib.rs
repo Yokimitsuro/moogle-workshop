@@ -564,6 +564,8 @@ pub enum ListPatchKind {
     Kh2Place,
     /// KH2 Final Mix puzzle-piece table stored in `15jigsaw.bin`.
     Kh2Jigsaw,
+    /// KH2 movement-ability table stored in the nested `pref/fmab` route.
+    Kh2Fmab,
 }
 
 /// Language column used by a declarative KH2 message patch.

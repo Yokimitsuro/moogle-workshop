@@ -126,6 +126,7 @@ pub(super) enum NativeListPatchKind {
     AreaInfo,
     Place,
     Jigsaw,
+    Fmab,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -486,6 +487,7 @@ impl LegacyManifest {
                 Some("memt") => NativeListPatchKind::Member,
                 Some("arif") => NativeListPatchKind::AreaInfo,
                 Some("place") => NativeListPatchKind::Place,
+                Some("fmab") => NativeListPatchKind::Fmab,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }

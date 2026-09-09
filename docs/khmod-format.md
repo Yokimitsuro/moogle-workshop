@@ -369,6 +369,20 @@ Declared fields replace their four-byte values while the header and every
 omitted field remain unchanged. The table cannot grow. See
 [KH2 system parameters](formats/kh2-system-params-table.md).
 
+A KH2 movement-ability patch is restricted to the exact nested route from the
+type-1 `pref` entry of `03system.bin` to its type-2 `fmab` entry:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 1, name = "pref" }
+action = { kind = "archive_transform", format = "bar", entries = [{ selector = { by = "named", kind = 2, name = "fmab" }, action = { kind = "list_patch", table = "kh2_fmab", source = "content/fmab.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] }
+```
+
+Sequential YAML replaces complete records from index zero, while the bounded
+`Entries` mapping selects explicit indexes. Missing values in a selected record
+use zero defaults and the fixed table cannot grow. See
+[KH2 movement abilities](formats/kh2-fmab-table.md).
+
 A KH2 attack-parameter patch is restricted to the exact `atkp` list entry of
 `00battle.bin`:
 

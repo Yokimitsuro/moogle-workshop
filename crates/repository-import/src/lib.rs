@@ -758,6 +758,7 @@ fn translate_manifest_observed(
                                     NativeListPatchKind::Magic => "kh2_magic",
                                     NativeListPatchKind::Limit => "kh2_limit",
                                     NativeListPatchKind::Voice => "kh2_voice",
+                                    NativeListPatchKind::EnemyParams => "kh2_enemy_params",
                                 },
                                 source: source.package_path.clone(),
                                 size: source.size,
@@ -871,6 +872,7 @@ fn translate_manifest_observed(
                         NativeListPatchKind::Magic => "kh2_magic",
                         NativeListPatchKind::Limit => "kh2_limit",
                         NativeListPatchKind::Voice => "kh2_voice",
+                        NativeListPatchKind::EnemyParams => "kh2_enemy_params",
                     },
                     source: source.package_path.clone(),
                     size: source.size,
@@ -928,7 +930,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or newer
     // typed structured patches. Do not reuse them; identity/version stays
     // stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe28.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe29.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1242,7 +1244,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1313,7 +1315,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1500,7 +1502,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1558,7 +1560,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1616,7 +1618,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1674,7 +1676,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1732,7 +1734,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1790,7 +1792,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1998,7 +2000,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2056,7 +2058,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe28.khmod")
+                .ends_with("-recipe29.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2080,6 +2082,64 @@ mod tests {
             &recipe.entries[0].action,
             moogle_domain::ArchiveEntryAction::ListPatch {
                 kind: moogle_domain::ListPatchKind::Kh2Voice,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn enemy_params_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/enemies.yml"),
+            b"- { Id: 1, Level: 20, FireWeakness: 150 }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Enemy fixture\ngame: kh2\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: enmp\n    type: List\n    method: listpatch\n    source:\n    - name: data/enemies.yml\n      type: enmp\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/enemy-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        assert!(
+            imported
+                .package_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-recipe29.khmod")
+        );
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: *b"enmp"
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2EnemyParams,
                 patches
             } if patches.len() == 1
         ));

@@ -752,6 +752,9 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2Voice => {
                                     return Err(Error::Unsupported("root voice list patch".into()));
                                 }
+                                ListPatchKind::Kh2EnemyParams => {
+                                    return Err(Error::Unsupported("root enemy list patch".into()));
+                                }
                             };
                         }
                         let output_path =
@@ -1037,6 +1040,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2Voice => {
                                                 moogle_formats_kh2_list::patch_voice_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2EnemyParams => {
+                                                moogle_formats_kh2_list::patch_enemy_params_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1791,6 +1807,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2EnemyParams => {
+                moogle_formats_kh2_list::patch_enemy_params_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2138,6 +2163,16 @@ fn validate_archive_recipe_at(
                                 ArchiveEntrySelector::Named {
                                     kind: 2,
                                     name: [b'v', b't', b'b', b'l']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2EnemyParams => {
+                        target.eq_ignore_ascii_case("00battle.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'e', b'n', b'm', b'p']
                                 }
                             )
                     }

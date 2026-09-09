@@ -117,6 +117,7 @@ pub(super) enum NativeListPatchKind {
     Magic,
     Limit,
     Voice,
+    EnemyParams,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -469,6 +470,7 @@ impl LegacyManifest {
                 Some("magc") => NativeListPatchKind::Magic,
                 Some("limt") => NativeListPatchKind::Limit,
                 Some("vtbl") => NativeListPatchKind::Voice,
+                Some("enmp") => NativeListPatchKind::EnemyParams,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -1025,6 +1027,19 @@ mod tests {
                 kind: NativeListPatchKind::Voice,
                 source
             } if source == "data/voices.yml"
+        ));
+
+        let enemy = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: enmp\n    type: List\n    method: listpatch\n    source:\n    - name: data/enemies.yml\n      type: enmp\n").unwrap();
+        let enemy_assets = enemy.native_assets().unwrap();
+        let NativeAction::Archive(enemy_tree) = &enemy_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &enemy_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::EnemyParams,
+                source
+            } if source == "data/enemies.yml"
         ));
     }
 

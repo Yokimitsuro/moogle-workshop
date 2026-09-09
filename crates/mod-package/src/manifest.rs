@@ -198,6 +198,8 @@ pub enum ListPatchKindSpec {
     Kh2Limit,
     /// KH2 voice table.
     Kh2Voice,
+    /// KH2 enemy-parameter table.
+    Kh2EnemyParams,
 }
 
 /// Message formats available to native recipes.
@@ -396,6 +398,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Magic => ListPatchKind::Kh2Magic,
                     ListPatchKindSpec::Kh2Limit => ListPatchKind::Kh2Limit,
                     ListPatchKindSpec::Kh2Voice => ListPatchKind::Kh2Voice,
+                    ListPatchKindSpec::Kh2EnemyParams => ListPatchKind::Kh2EnemyParams,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -526,6 +529,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Magic => ListPatchKind::Kh2Magic,
                     ListPatchKindSpec::Kh2Limit => ListPatchKind::Kh2Limit,
                     ListPatchKindSpec::Kh2Voice => ListPatchKind::Kh2Voice,
+                    ListPatchKindSpec::Kh2EnemyParams => ListPatchKind::Kh2EnemyParams,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

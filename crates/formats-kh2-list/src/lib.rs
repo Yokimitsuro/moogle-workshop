@@ -10,6 +10,7 @@ use thiserror::Error;
 mod battle_level;
 mod bonus;
 mod command;
+mod enemy;
 mod form_level;
 mod item;
 mod level_params;
@@ -26,6 +27,7 @@ mod voice;
 pub use battle_level::patch_battle_level_table;
 pub use bonus::patch_bonus_table;
 pub use command::patch_command_table;
+pub use enemy::patch_enemy_params_table;
 pub use form_level::patch_form_level_table;
 pub use item::patch_item_table;
 pub use level_params::patch_level_params_table;
@@ -134,6 +136,10 @@ pub enum ListPatchError {
     InvalidVoiceTable(&'static str),
     #[error("invalid voice patch: {0}")]
     InvalidVoicePatch(String),
+    #[error("invalid enemy-parameter table: {0}")]
+    InvalidEnemyTable(&'static str),
+    #[error("invalid enemy-parameter patch: {0}")]
+    InvalidEnemyPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

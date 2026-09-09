@@ -341,6 +341,20 @@ pairs when `Voices` is declared, and appends only complete new records in
 deterministic key order. See
 [KH2 voice table](formats/kh2-voice-table.md).
 
+A KH2 enemy-parameter patch is restricted to the exact `enmp` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "enmp" }
+action = { kind = "list_patch", table = "kh2_enemy_params", source = "content/enmp.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML selects records by `Id`, partially edits existing records
+while preserving omitted fields and health slots, and appends only complete new
+records in deterministic ID order. See
+[KH2 enemy parameters](formats/kh2-enemy-params-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

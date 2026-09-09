@@ -21,6 +21,7 @@ mod libretto;
 mod limit;
 mod magic;
 mod member;
+mod place;
 mod prize;
 mod selection;
 mod shop;
@@ -44,6 +45,7 @@ pub use libretto::patch_libretto_table;
 pub use limit::patch_limit_table;
 pub use magic::patch_magic_table;
 pub use member::patch_member_table;
+pub use place::patch_place_table;
 pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
@@ -176,6 +178,10 @@ pub enum ListPatchError {
     InvalidAreaInfoTable(&'static str),
     #[error("invalid area-info patch: {0}")]
     InvalidAreaInfoPatch(String),
+    #[error("invalid place table: {0}")]
+    InvalidPlaceTable(&'static str),
+    #[error("invalid place patch: {0}")]
+    InvalidPlacePatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

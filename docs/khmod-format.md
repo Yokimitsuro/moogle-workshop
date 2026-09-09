@@ -438,6 +438,26 @@ new indexes extend only that world with zero records and relocate all later
 world pointers deterministically. See
 [KH2 area info](formats/kh2-area-info-table.md).
 
+A KH2 localized place patch is restricted to a type-2 world entry of a
+documented `msg/{language}/place.bin` BAR:
+
+```toml
+[[variants.operations]]
+kind = "transform"
+target = { path = "msg/us/place.bin" }
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "al" }
+action = { kind = "list_patch", table = "kh2_place", source = "content/place.yml", size = 48, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML replaces complete four-byte place records by index and may
+extend only the selected world with zero records. See
+[KH2 place tables](formats/kh2-place-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

@@ -560,6 +560,8 @@ pub enum ListPatchKind {
     Kh2Member,
     /// KH2 per-world area-information table stored in `03system.bin`.
     Kh2AreaInfo,
+    /// KH2 localized place-name table stored in a world entry of a place BAR.
+    Kh2Place,
 }
 
 /// Language column used by a declarative KH2 message patch.

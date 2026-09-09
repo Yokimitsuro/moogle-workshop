@@ -795,6 +795,9 @@ impl Kh1PcAdapter {
                                         "root area-info list patch".into(),
                                     ));
                                 }
+                                ListPatchKind::Kh2Place => {
+                                    return Err(Error::Unsupported("root place list patch".into()));
+                                }
                             };
                         }
                         let output_path =
@@ -1171,6 +1174,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2AreaInfo => {
                                                 moogle_formats_kh2_list::patch_area_info_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Place => {
+                                                moogle_formats_kh2_list::patch_place_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1988,6 +2004,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Place => {
+                moogle_formats_kh2_list::patch_place_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2162,6 +2187,20 @@ fn sound_info_selector_matches(selector: &ArchiveEntrySelector) -> bool {
         *b"lm", *b"dc", *b"wi", *b"nm", *b"wm", *b"ca", *b"tr", *b"eh",
     ];
     WORLD_CODES.contains(&[*first, *second])
+}
+
+fn place_selector_matches(target: &str, selector: &ArchiveEntrySelector) -> bool {
+    let target = target.to_ascii_lowercase();
+    let Some(language) = target
+        .strip_prefix("msg/")
+        .and_then(|value| value.strip_suffix("/place.bin"))
+    else {
+        return false;
+    };
+    if !matches!(language, "jp" | "us" | "fr" | "gr" | "it" | "sp") {
+        return false;
+    }
+    sound_info_selector_matches(selector)
 }
 
 fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> Result<()> {
@@ -2427,6 +2466,9 @@ fn validate_archive_recipe_at(
                                     name: [b'a', b'r', b'i', b'f']
                                 }
                             )
+                    }
+                    ListPatchKind::Kh2Place => {
+                        ancestors.is_empty() && place_selector_matches(target, &entry.selector)
                     }
                 };
                 if game != KH2_GAME || patches.is_empty() || !supported_target {

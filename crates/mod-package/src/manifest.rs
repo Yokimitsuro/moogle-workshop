@@ -212,6 +212,8 @@ pub enum ListPatchKindSpec {
     Kh2Member,
     /// KH2 per-world area-information table.
     Kh2AreaInfo,
+    /// KH2 localized place-name table.
+    Kh2Place,
 }
 
 /// Message formats available to native recipes.
@@ -417,6 +419,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
                     ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
                     ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
+                    ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -554,6 +557,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
                     ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
                     ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
+                    ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

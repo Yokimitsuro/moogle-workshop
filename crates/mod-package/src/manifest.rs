@@ -220,6 +220,8 @@ pub enum ListPatchKindSpec {
     Kh2Fmab,
     /// KH2 party-parameter table.
     Kh2PartyParams,
+    /// KH2 player-parameter table.
+    Kh2PlayerParams,
 }
 
 /// Message formats available to native recipes.
@@ -429,6 +431,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
                     ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
+                    ListPatchKindSpec::Kh2PlayerParams => ListPatchKind::Kh2PlayerParams,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -570,6 +573,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
                     ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
+                    ListPatchKindSpec::Kh2PlayerParams => ListPatchKind::Kh2PlayerParams,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

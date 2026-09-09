@@ -25,6 +25,7 @@ mod magic;
 mod member;
 mod party_params;
 mod place;
+mod player_params;
 mod prize;
 mod selection;
 mod shop;
@@ -52,6 +53,7 @@ pub use magic::patch_magic_table;
 pub use member::patch_member_table;
 pub use party_params::patch_party_params_table;
 pub use place::patch_place_table;
+pub use player_params::patch_player_params_table;
 pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
@@ -200,6 +202,10 @@ pub enum ListPatchError {
     InvalidPartyParamsTable(&'static str),
     #[error("invalid party-parameter patch: {0}")]
     InvalidPartyParamsPatch(String),
+    #[error("invalid player-parameter table: {0}")]
+    InvalidPlayerParamsTable(&'static str),
+    #[error("invalid player-parameter patch: {0}")]
+    InvalidPlayerParamsPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

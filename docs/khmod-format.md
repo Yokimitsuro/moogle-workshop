@@ -397,6 +397,19 @@ their fixed 52-byte records while preserving the 70-slot pointer table and all
 aliases. Null character slots and malformed layouts fail closed. See
 [KH2 party parameters](formats/kh2-party-params-table.md).
 
+A KH2 player-parameter patch is restricted to the exact type-2 `plrp` entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "plrp" }
+action = { kind = "list_patch", table = "kh2_player_params", source = "content/plrp.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+Records are selected by `(Character, Id)`. Existing records preserve omitted
+fields and reserved bytes; complete new records append deterministically. See
+[KH2 player parameters](formats/kh2-player-params-table.md).
+
 A KH2 attack-parameter patch is restricted to the exact `atkp` list entry of
 `00battle.bin`:
 

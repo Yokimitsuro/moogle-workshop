@@ -568,6 +568,8 @@ pub enum ListPatchKind {
     Kh2Fmab,
     /// KH2 party-parameter table stored in the nested `pref/prty` route.
     Kh2PartyParams,
+    /// KH2 player-parameter table stored in the `plrp` entry.
+    Kh2PlayerParams,
 }
 
 /// Language column used by a declarative KH2 message patch.

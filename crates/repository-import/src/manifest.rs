@@ -128,6 +128,7 @@ pub(super) enum NativeListPatchKind {
     Jigsaw,
     Fmab,
     PartyParams,
+    PlayerParams,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -490,6 +491,7 @@ impl LegacyManifest {
                 Some("place") => NativeListPatchKind::Place,
                 Some("fmab") => NativeListPatchKind::Fmab,
                 Some("prty") => NativeListPatchKind::PartyParams,
+                Some("plrp") => NativeListPatchKind::PlayerParams,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }

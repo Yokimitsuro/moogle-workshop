@@ -1417,6 +1417,52 @@ action = {{ kind = "list_patch", table = "kh2_party_params", source = "content/p
 }
 
 #[test]
+fn version_two_player_params_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { Id: 7, Character: 1, Ap: 200 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.player-params-patch"
+name = "Synthetic player parameter patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "00battle.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "plrp" }}
+action = {{ kind = "list_patch", table = "kh2_player_params", source = "content/plrp.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/plrp.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2PlayerParams,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_local_set_patch_verifies_its_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"- { ProgramId: 0x1301, MapNumber: 1 }";

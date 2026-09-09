@@ -749,6 +749,9 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2PartyParams => {
                                     return Err(Error::Unsupported("root prty list patch".into()));
                                 }
+                                ListPatchKind::Kh2PlayerParams => {
+                                    return Err(Error::Unsupported("root plrp list patch".into()));
+                                }
                                 ListPatchKind::Kh2FormLevel => {
                                     return Err(Error::Unsupported(
                                         "root form-level list patch".into(),
@@ -1160,6 +1163,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2PartyParams => {
                                                 moogle_formats_kh2_list::patch_party_params_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2PlayerParams => {
+                                                moogle_formats_kh2_list::patch_player_params_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -2031,6 +2047,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2PlayerParams => {
+                moogle_formats_kh2_list::patch_player_params_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
             ListPatchKind::Kh2AttackParams => {
                 moogle_formats_kh2_list::patch_attack_params_table(&bytes, &yaml, &|| {
                     !(observer_cell.borrow_mut())(BuildEvent {
@@ -2519,6 +2544,17 @@ fn validate_archive_recipe_at(
                                     kind: 2,
                                     name
                                 } if name == *b"prty"
+                            )
+                    }
+                    ListPatchKind::Kh2PlayerParams => {
+                        target.eq_ignore_ascii_case("00battle.bin")
+                            && ancestors.is_empty()
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name
+                                } if name == *b"plrp"
                             )
                     }
                     ListPatchKind::Kh2AttackParams => {

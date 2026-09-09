@@ -230,6 +230,19 @@ preserve undeclared fields and packed nibbles; complete validated new records
 append in deterministic order. See
 [KH2 form level table](formats/kh2-form-level-table.md).
 
+A KH2 enemy level-parameter patch is restricted to the exact `lvpm` list entry
+of `00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "lvpm" }
+action = { kind = "list_patch", table = "kh2_level_params", source = "content/lvpm.yml", size = 96, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML partially edits one of the fixed zero-based levels `0..98`.
+It cannot extend the table, and every undeclared field preserves its original
+bytes. See [KH2 enemy level parameters](formats/kh2-level-params-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

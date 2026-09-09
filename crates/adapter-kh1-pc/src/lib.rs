@@ -722,6 +722,11 @@ impl Kh1PcAdapter {
                                         "root form-level list patch".into(),
                                     ));
                                 }
+                                ListPatchKind::Kh2LevelParams => {
+                                    return Err(Error::Unsupported(
+                                        "root level-parameter list patch".into(),
+                                    ));
+                                }
                             };
                         }
                         let output_path =
@@ -903,6 +908,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2FormLevel => {
                                                 moogle_formats_kh2_list::patch_form_level_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2LevelParams => {
+                                                moogle_formats_kh2_list::patch_level_params_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1585,6 +1603,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2LevelParams => {
+                moogle_formats_kh2_list::patch_level_params_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -1852,6 +1879,16 @@ fn validate_archive_recipe_at(
                                 ArchiveEntrySelector::Named {
                                     kind: 2,
                                     name: [b'f', b'm', b'l', b'v']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2LevelParams => {
+                        target.eq_ignore_ascii_case("00battle.bin")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'l', b'v', b'p', b'm']
                                 }
                             )
                     }

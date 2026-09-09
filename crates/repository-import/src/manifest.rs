@@ -109,6 +109,7 @@ pub(super) enum NativeListPatchKind {
     Libretto,
     Selection,
     FormLevel,
+    LevelParams,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -453,6 +454,7 @@ impl LegacyManifest {
                 Some("shop") => NativeListPatchKind::Shop,
                 Some("libretto") => NativeListPatchKind::Libretto,
                 Some("fmlv") => NativeListPatchKind::FormLevel,
+                Some("lvpm") => NativeListPatchKind::LevelParams,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }

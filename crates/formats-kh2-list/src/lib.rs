@@ -10,6 +10,7 @@ use thiserror::Error;
 mod command;
 mod form_level;
 mod item;
+mod level_params;
 mod libretto;
 mod selection;
 mod shop;
@@ -18,6 +19,7 @@ mod skeleton;
 pub use command::patch_command_table;
 pub use form_level::patch_form_level_table;
 pub use item::patch_item_table;
+pub use level_params::patch_level_params_table;
 pub use libretto::patch_libretto_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
@@ -86,6 +88,10 @@ pub enum ListPatchError {
     InvalidFormLevelTable(&'static str),
     #[error("invalid form-level patch: {0}")]
     InvalidFormLevelPatch(String),
+    #[error("invalid level-parameter table: {0}")]
+    InvalidLevelParamsTable(&'static str),
+    #[error("invalid level-parameter patch: {0}")]
+    InvalidLevelParamsPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

@@ -15,6 +15,7 @@ mod item;
 mod level_params;
 mod level_up;
 mod libretto;
+mod magic;
 mod prize;
 mod selection;
 mod shop;
@@ -28,6 +29,7 @@ pub use item::patch_item_table;
 pub use level_params::patch_level_params_table;
 pub use level_up::patch_level_up_table;
 pub use libretto::patch_libretto_table;
+pub use magic::patch_magic_table;
 pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
@@ -116,6 +118,10 @@ pub enum ListPatchError {
     InvalidBattleLevelTable(&'static str),
     #[error("invalid battle-level patch: {0}")]
     InvalidBattleLevelPatch(String),
+    #[error("invalid magic table: {0}")]
+    InvalidMagicTable(&'static str),
+    #[error("invalid magic patch: {0}")]
+    InvalidMagicPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

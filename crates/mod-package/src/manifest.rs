@@ -192,6 +192,8 @@ pub enum ListPatchKindSpec {
     Kh2Prize,
     /// KH2 world battle-level table.
     Kh2BattleLevel,
+    /// KH2 magic table.
+    Kh2Magic,
 }
 
 /// Message formats available to native recipes.
@@ -387,6 +389,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Bonus => ListPatchKind::Kh2Bonus,
                     ListPatchKindSpec::Kh2Prize => ListPatchKind::Kh2Prize,
                     ListPatchKindSpec::Kh2BattleLevel => ListPatchKind::Kh2BattleLevel,
+                    ListPatchKindSpec::Kh2Magic => ListPatchKind::Kh2Magic,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -514,6 +517,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Bonus => ListPatchKind::Kh2Bonus,
                     ListPatchKindSpec::Kh2Prize => ListPatchKind::Kh2Prize,
                     ListPatchKindSpec::Kh2BattleLevel => ListPatchKind::Kh2BattleLevel,
+                    ListPatchKindSpec::Kh2Magic => ListPatchKind::Kh2Magic,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

@@ -297,6 +297,20 @@ undeclared world values and padding. Complete new IDs append in deterministic
 numeric order. See
 [KH2 battle-level table](formats/kh2-battle-level-table.md).
 
+A KH2 magic patch is restricted to the exact `magc` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "magc" }
+action = { kind = "list_patch", table = "kh2_magic", source = "content/magc.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML selects records by `(Id, Level, World)`, partially edits
+existing records while preserving omitted fields and padding, and appends only
+complete new records in deterministic key order. See
+[KH2 magic table](formats/kh2-magic-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

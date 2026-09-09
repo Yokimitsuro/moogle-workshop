@@ -216,6 +216,20 @@ The bounded YAML applies partial edits by character ID. Existing records retain
 their order and undeclared bone values. New IDs require both bone values and are
 appended in source order. See [KH2 skeleton table](formats/kh2-skeleton.md).
 
+A KH2 form-level patch is restricted to the exact `fmlv` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "fmlv" }
+action = { kind = "list_patch", table = "kh2_form_level", source = "content/form-levels.yml", size = 96, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML applies partial edits by form and level. Existing records
+preserve undeclared fields and packed nibbles; complete validated new records
+append in deterministic order. See
+[KH2 form level table](formats/kh2-form-level-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

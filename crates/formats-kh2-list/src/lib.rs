@@ -8,6 +8,7 @@ use std::fmt;
 use thiserror::Error;
 
 mod command;
+mod form_level;
 mod item;
 mod libretto;
 mod selection;
@@ -15,6 +16,7 @@ mod shop;
 mod skeleton;
 
 pub use command::patch_command_table;
+pub use form_level::patch_form_level_table;
 pub use item::patch_item_table;
 pub use libretto::patch_libretto_table;
 pub use selection::patch_selection_table;
@@ -80,6 +82,10 @@ pub enum ListPatchError {
     InvalidSelectionTable(&'static str),
     #[error("invalid selection patch: {0}")]
     InvalidSelectionPatch(String),
+    #[error("invalid form-level table: {0}")]
+    InvalidFormLevelTable(&'static str),
+    #[error("invalid form-level patch: {0}")]
+    InvalidFormLevelPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

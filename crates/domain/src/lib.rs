@@ -528,6 +528,8 @@ pub enum ListPatchKind {
     Kh2Libretto,
     /// KH2 pause-menu selection table stored in `14mission.bin`.
     Kh2Selection,
+    /// KH2 form and summon level table stored in `00battle.bin`.
+    Kh2FormLevel,
 }
 
 /// Language column used by a declarative KH2 message patch.

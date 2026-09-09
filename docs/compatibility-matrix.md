@@ -84,7 +84,7 @@ staged, copy-on-write payload replacement. Version-2 package recipes and the
 legacy repository translator can now represent recursive archive trees. The PC
 adapters execute a deliberately bounded subset: recursive decoded BAR levels
 with positional or exact native selectors, direct copy leaves, KH2 treasure
-command and skeleton table list patches, KH2 international system-message patches, KH2
+command, skeleton, and form-level table list patches, KH2 international system-message patches, KH2
 spawnpoint compilation, the verified KH2 area-script command subset, and
 top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
 supported as a typed KH2 local-set patch, while the exact `item` and `shop`
@@ -94,7 +94,9 @@ World-specific `libretto-xx.bar` assets support typed talk-message routing
 patches when the exact BAR entry name matches the target suffix.
 `14mission.bin` supports typed pause-menu selection patches with complete
 validated 64-byte records.
-Multiple patches for the same object table, selection table, local-set table, item table, shop table, libretto table, treasure table,
+The exact `fmlv` entry of `00battle.bin` supports typed form and summon level
+patches with validated packed nibbles and partial-field preservation.
+Multiple patches for the same object table, selection table, local-set table, item table, shop table, libretto table, treasure table, form-level table,
 message list, or area-script program
 compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
@@ -144,12 +146,12 @@ no package was rebuilt and no game was launched. Desktop Play dispatches eligibl
 KH2 profiles to this adapter. Complete base-asset replacements, top-level
 object-entry and selection-table patches, and the narrow
 BAR copy, treasure-list, command-table, skeleton-table, local-set, item-table,
-shop-table, international system-message,
+shop-table, form-level, international system-message,
 spawnpoint, and area-script recipe subsets are wired for plaintext, encoded, and encoded-zlib
 base assets and existing remastered BAR sections. BAR recipes may be nested up to
 16 levels and are rebuilt from the innermost selected entry outward under recursive
 entry, payload, and materialized-archive limits. Object-entry, selection-table,
-item-table, and shop-table patches compose by profile priority and preserve
+item-table, shop-table, and form-level patches compose by profile priority and preserve
 undeclared fields. Other list tables,
 Japanese messages, spawnpoint signals, unverified area-script commands,
 complex overhaul profiles, and networked randomizers remain

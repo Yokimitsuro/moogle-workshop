@@ -180,6 +180,8 @@ pub enum ListPatchKindSpec {
     Kh2Libretto,
     /// KH2 pause-menu selection table.
     Kh2Selection,
+    /// KH2 form and summon level table.
+    Kh2FormLevel,
 }
 
 /// Message formats available to native recipes.
@@ -369,6 +371,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
                     ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
                     ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
+                    ListPatchKindSpec::Kh2FormLevel => ListPatchKind::Kh2FormLevel,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -490,6 +493,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
                     ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
                     ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
+                    ListPatchKindSpec::Kh2FormLevel => ListPatchKind::Kh2FormLevel,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

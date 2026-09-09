@@ -11,9 +11,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:desktop-debug": "tsc -b && vite build && cargo build --manifest-path ../../Cargo.toml -p moogle-workshop-desktop",
     "test": "vitest run",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:dev": "node scripts/tauri-dev.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.11.1",

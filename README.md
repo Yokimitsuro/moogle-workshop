@@ -54,16 +54,17 @@ cargo run -p moogle-workshop-cli -- validate-installation --product kh-1.5-2.5 -
 corepack pnpm install
 pnpm test
 pnpm build
-pnpm tauri dev
+pnpm tauri:dev
 # To produce a directly runnable debug executable, build the frontend first,
-# then run from the repository root:
-cargo build -p moogle-workshop-desktop
+# then compile the desktop binary:
+pnpm build:desktop-debug
 ```
 
-`pnpm tauri dev` deliberately disables the embedded frontend and requires its
-Vite development server. A normal Cargo debug build enables Tauri's custom
-protocol by default and embeds the previously built `apps/desktop/dist`
-frontend, so `target/debug/moogle-workshop-desktop.exe` runs without localhost.
+`pnpm tauri:dev` deliberately uses `target/tauri-dev` because its executable
+requires the Vite development server. It therefore cannot overwrite the
+standalone `target/debug/moogle-workshop-desktop.exe`. The
+`pnpm build:desktop-debug` command embeds `apps/desktop/dist`, so the standalone
+executable runs without localhost.
 
 Every pull request and push to `main` repeats these checks on Windows, Linux,
 and macOS. A successful push then publishes versioned installer releases for

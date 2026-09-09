@@ -15,6 +15,7 @@ mod item;
 mod level_params;
 mod level_up;
 mod libretto;
+mod limit;
 mod magic;
 mod prize;
 mod selection;
@@ -29,6 +30,7 @@ pub use item::patch_item_table;
 pub use level_params::patch_level_params_table;
 pub use level_up::patch_level_up_table;
 pub use libretto::patch_libretto_table;
+pub use limit::patch_limit_table;
 pub use magic::patch_magic_table;
 pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
@@ -122,6 +124,10 @@ pub enum ListPatchError {
     InvalidMagicTable(&'static str),
     #[error("invalid magic patch: {0}")]
     InvalidMagicPatch(String),
+    #[error("invalid limit table: {0}")]
+    InvalidLimitTable(&'static str),
+    #[error("invalid limit patch: {0}")]
+    InvalidLimitPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

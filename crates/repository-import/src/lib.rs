@@ -756,6 +756,7 @@ fn translate_manifest_observed(
                                     NativeListPatchKind::Prize => "kh2_prize",
                                     NativeListPatchKind::BattleLevel => "kh2_battle_level",
                                     NativeListPatchKind::Magic => "kh2_magic",
+                                    NativeListPatchKind::Limit => "kh2_limit",
                                 },
                                 source: source.package_path.clone(),
                                 size: source.size,
@@ -867,6 +868,7 @@ fn translate_manifest_observed(
                         NativeListPatchKind::Prize => "kh2_prize",
                         NativeListPatchKind::BattleLevel => "kh2_battle_level",
                         NativeListPatchKind::Magic => "kh2_magic",
+                        NativeListPatchKind::Limit => "kh2_limit",
                     },
                     source: source.package_path.clone(),
                     size: source.size,
@@ -924,7 +926,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or newer
     // typed structured patches. Do not reuse them; identity/version stays
     // stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe26.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe27.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1238,7 +1240,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1309,7 +1311,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1496,7 +1498,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1554,7 +1556,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1612,7 +1614,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1670,7 +1672,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1728,7 +1730,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1786,7 +1788,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe26.khmod")
+                .ends_with("-recipe27.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1960,6 +1962,64 @@ mod tests {
             &recipe.entries[0].action,
             moogle_domain::ArchiveEntryAction::ListPatch {
                 kind: moogle_domain::ListPatchKind::Kh2Magic,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn limit_patch_becomes_a_verified_named_v2_recipe() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/limits.yml"),
+            b"- { Id: 1, Character: Sora, Summon: None, Group: 0, World: 0, Command: 99 }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Limit fixture\ngame: kh2\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: limt\n    type: List\n    method: listpatch\n    source:\n    - name: data/limits.yml\n      type: limt\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/limit-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        assert!(
+            imported
+                .package_path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-recipe27.khmod")
+        );
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 2,
+                name: *b"limt"
+            }
+        );
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2Limit,
                 patches
             } if patches.len() == 1
         ));

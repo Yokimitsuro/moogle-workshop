@@ -118,14 +118,14 @@ supported copies; no partial complex-mod import is marked successful.
 The native PC adapters currently execute root `00objentry.bin` and
 `14mission.bin` patches and bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
-character level-up, event bonus, prize, battle-level, and magic table patches,
+character level-up, event bonus, prize, battle-level, magic, and limit table patches,
 typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
 encoded bytes, or encoded zlib. Multiple patches for the
 same object table, selection table, treasure table, command table, skeleton
 table, form-level table, enemy level-parameter table, character level-up table,
-event bonus table, prize table, battle-level table, magic table, message list,
+event bonus table, prize table, battle-level table, magic table, limit table, message list,
 or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
@@ -158,11 +158,11 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe26 cache suffix prevents reimport from silently reusing a package that
+The recipe27 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
-prize-table, battle-level-table, magic-table,
+prize-table, battle-level-table, magic-table, limit-table,
 local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted

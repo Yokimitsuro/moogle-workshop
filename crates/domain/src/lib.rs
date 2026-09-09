@@ -542,6 +542,8 @@ pub enum ListPatchKind {
     Kh2BattleLevel,
     /// KH2 magic table stored in `00battle.bin`.
     Kh2Magic,
+    /// KH2 limit table stored in `00battle.bin`.
+    Kh2Limit,
 }
 
 /// Language column used by a declarative KH2 message patch.

@@ -214,6 +214,8 @@ pub enum ListPatchKindSpec {
     Kh2AreaInfo,
     /// KH2 localized place-name table.
     Kh2Place,
+    /// KH2 Final Mix puzzle-piece table.
+    Kh2Jigsaw,
 }
 
 /// Message formats available to native recipes.
@@ -420,6 +422,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
                     ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
                     ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
+                    ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -558,6 +561,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
                     ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
                     ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
+                    ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

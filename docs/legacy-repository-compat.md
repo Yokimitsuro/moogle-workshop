@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 36.
+Status: independent compatibility subset, recipe revision 37.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -121,6 +121,10 @@ Supported fields:
   `type: slct` YAML source. Complete 64-byte pause-menu selection records replace
   matching IDs or append in source order after choice, padding, count and table
   validation;
+- top-level `method: listpatch` for `15jigsaw.bin` with one plain
+  `type: jigsaw` YAML source. Complete ten-byte puzzle-piece records replace by
+  `(Picture, Part)` identity or append in source order after bounded enum, count,
+  identity and layout validation;
 - `method: kh2msg` for a `type: List` BAR entry and exactly one plain YAML
   source with an explicit `language`. The translator preserves it as a typed
   message patch; international system text is encoded independently and
@@ -155,8 +159,8 @@ every method other than the listed subset fail closed instead of being silently
 dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
 
-The native PC adapters currently execute root `00objentry.bin` and
-`14mission.bin` patches and bounded BAR recipe trees with direct copy leaves,
+The native PC adapters currently execute root `00objentry.bin`,
+`14mission.bin`, and `15jigsaw.bin` patches and bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
 character level-up, event bonus, prize, battle-level, magic, limit, voice,
 enemy-parameter, system-parameter, attack-parameter, sound-info, and localized
@@ -165,7 +169,7 @@ typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
 encoded bytes, or encoded zlib. Multiple patches for the
-same object table, selection table, treasure table, command table, skeleton
+same object table, selection table, jigsaw table, treasure table, command table, skeleton
 table, form-level table, enemy level-parameter table, character level-up table,
 event bonus table, prize table, battle-level table, magic table, limit table,
 voice table, enemy-parameter table, system-parameter table, attack-parameter table,
@@ -202,9 +206,9 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe36 cache suffix prevents reimport from silently reusing a package that
+The recipe37 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
-object-table, selection-table, command-table, skeleton-table, form-level-table,
+object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
 prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,

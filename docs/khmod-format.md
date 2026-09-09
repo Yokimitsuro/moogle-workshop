@@ -533,6 +533,24 @@ reader requires `ChoiceNum` to match zero to four declared choices, validates
 `ChoiceDefault`, and requires exactly 25 explicit padding bytes before it
 returns output. See [KH2 selection table](formats/kh2-selection-table.md).
 
+A root KH2 jigsaw patch targets `15jigsaw.bin` directly:
+
+```toml
+[[variants.operations]]
+kind = "list_patch"
+target = { path = "15jigsaw.bin" }
+table = "kh2_jigsaw"
+source = "content/jigsaw.yml"
+size = 96
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+Each YAML item is a complete puzzle-piece record identified by `(Picture,
+Part)`. Matching identities retain their table position and are replaced; new
+identities append in source order. Picture and world names are mapped through
+closed documented sets before output is returned. See
+[KH2 jigsaw table](formats/kh2-jigsaw-table.md).
+
 The independently implemented KH2 system-message action keeps the selected
 language explicit in the portable package:
 

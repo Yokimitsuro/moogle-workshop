@@ -468,6 +468,45 @@ sha256 = "{}"
 }
 
 #[test]
+fn version_two_root_jigsaw_patch_verifies_its_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { Picture: Heart, Part: 1, Text: 100 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.jigsaw-list-patch"
+name = "Synthetic jigsaw list patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "list_patch"
+target = {{ path = "15jigsaw.bin" }}
+table = "kh2_jigsaw"
+source = "content/jigsaw.yml"
+size = {}
+sha256 = "{}"
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/jigsaw.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    assert!(matches!(
+        package.manifest().variants[0].operations[0].action(&package.manifest().id),
+        PatchAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Jigsaw,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_form_level_patch_verifies_its_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"Final: [{ FormId: 5, FormLevel: 1, Ability: 578 }]";

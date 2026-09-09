@@ -15,6 +15,7 @@ mod command;
 mod enemy;
 mod form_level;
 mod item;
+mod jigsaw;
 mod level_params;
 mod level_up;
 mod libretto;
@@ -39,6 +40,7 @@ pub use command::patch_command_table;
 pub use enemy::patch_enemy_params_table;
 pub use form_level::patch_form_level_table;
 pub use item::patch_item_table;
+pub use jigsaw::patch_jigsaw_table;
 pub use level_params::patch_level_params_table;
 pub use level_up::patch_level_up_table;
 pub use libretto::patch_libretto_table;
@@ -182,6 +184,10 @@ pub enum ListPatchError {
     InvalidPlaceTable(&'static str),
     #[error("invalid place patch: {0}")]
     InvalidPlacePatch(String),
+    #[error("invalid jigsaw table: {0}")]
+    InvalidJigsawTable(&'static str),
+    #[error("invalid jigsaw patch: {0}")]
+    InvalidJigsawPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

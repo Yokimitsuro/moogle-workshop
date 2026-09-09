@@ -562,6 +562,8 @@ pub enum ListPatchKind {
     Kh2AreaInfo,
     /// KH2 localized place-name table stored in a world entry of a place BAR.
     Kh2Place,
+    /// KH2 Final Mix puzzle-piece table stored in `15jigsaw.bin`.
+    Kh2Jigsaw,
 }
 
 /// Language column used by a declarative KH2 message patch.

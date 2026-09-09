@@ -443,6 +443,7 @@ impl Kh1PcAdapter {
                         (raw, kind),
                         ("00objentry.bin", ListPatchKind::Kh2ObjectEntry)
                             | ("14mission.bin", ListPatchKind::Kh2Selection)
+                            | ("15jigsaw.bin", ListPatchKind::Kh2Jigsaw)
                     );
                     if self.game != KH2_GAME
                         || target != RouteTarget::Base
@@ -729,6 +730,19 @@ impl Kh1PcAdapter {
                                         },
                                     )?
                                 }
+                                ListPatchKind::Kh2Jigsaw => {
+                                    moogle_formats_kh2_list::patch_jigsaw_table(
+                                        &bytes,
+                                        &yaml,
+                                        &|| {
+                                            !(observer_cell.borrow_mut())(BuildEvent {
+                                                phase: "patching-list-table",
+                                                completed: patch_index as u64,
+                                                total: patches.len() as u64,
+                                            })
+                                        },
+                                    )?
+                                }
                                 ListPatchKind::Kh2FormLevel => {
                                     return Err(Error::Unsupported(
                                         "root form-level list patch".into(),
@@ -975,6 +989,11 @@ impl Kh1PcAdapter {
                                             ListPatchKind::Kh2Selection => {
                                                 return Err(Error::Unsupported(
                                                     "nested selection list patch".into(),
+                                                ));
+                                            }
+                                            ListPatchKind::Kh2Jigsaw => {
+                                                return Err(Error::Unsupported(
+                                                    "nested jigsaw list patch".into(),
                                                 ));
                                             }
                                             ListPatchKind::Kh2FormLevel => {
@@ -1860,6 +1879,9 @@ fn patch_archive_list_entry(
             ListPatchKind::Kh2Selection => {
                 return Err(Error::Unsupported("nested selection list patch".into()));
             }
+            ListPatchKind::Kh2Jigsaw => {
+                return Err(Error::Unsupported("nested jigsaw list patch".into()));
+            }
             ListPatchKind::Kh2FormLevel => {
                 moogle_formats_kh2_list::patch_form_level_table(&bytes, &yaml, &|| {
                     !(observer_cell.borrow_mut())(BuildEvent {
@@ -2303,6 +2325,7 @@ fn validate_archive_recipe_at(
                         libretto_selector_matches(target, &entry.selector)
                     }
                     ListPatchKind::Kh2Selection => false,
+                    ListPatchKind::Kh2Jigsaw => false,
                     ListPatchKind::Kh2FormLevel => {
                         target.eq_ignore_ascii_case("00battle.bin")
                             && matches!(

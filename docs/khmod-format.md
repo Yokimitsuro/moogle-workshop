@@ -155,6 +155,26 @@ The core planner turns these declarations into a deterministic patch plan. A
 game adapter is responsible for translating logical targets into changes for a
 specific verified installation.
 
+An ordered top-level list-patch set carries multiple independently verified
+declarative sources without losing author order. The currently supported use is
+the KH1 ARD resource-name table:
+
+```toml
+[[variants.operations]]
+kind = "list_patch_set"
+target = { path = "room.ard" }
+table = "kh1_ard_resource"
+sources = [
+  { source = "content/base.yml", size = 14, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" },
+  { source = "content/override.yml", size = 18, sha256 = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" },
+]
+```
+
+Each YAML source maps a zero-based existing slot to a 1-to-31-byte non-NUL
+ASCII resource name. Later sources override earlier declarations for the same
+slot. Empty source sets and unverified table kinds are rejected. See
+[KH1 ARD resources](formats/kh1-ard-resource.md).
+
 An archive recipe selects entries by zero-based directory position or by an
 exact numeric kind and one-to-four-byte ASCII name. Actions are a verified
 payload replacement, a supported structured list patch, a structured message

@@ -1879,3 +1879,81 @@ fn enforces_configured_entry_limits_before_streaming() {
         Err(PackageError::TooManyEntries { .. })
     ));
 }
+
+#[test]
+fn ordered_list_patch_set_is_verified_and_preserved() {
+    const FIRST: &[u8] = b"0: first.mdls\n";
+    const SECOND: &[u8] = b"0: second.mdls\n";
+    let directory = TempDir::new().unwrap();
+    let text = format!(
+        r#"format_version = 2
+id = "example.resources"
+name = "Resource patches"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh1-pc"
+games = ["kh1-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "list_patch_set"
+target = {{ path = "room.ard" }}
+table = "kh1_ard_resource"
+sources = [
+  {{ source = "content/z-first.yml", size = {}, sha256 = "{}" }},
+  {{ source = "content/a-second.yml", size = {}, sha256 = "{}" }},
+]
+"#,
+        FIRST.len(),
+        digest(FIRST),
+        SECOND.len(),
+        digest(SECOND),
+    );
+    let path = write_package(
+        &directory,
+        &text,
+        &[
+            ("content/z-first.yml", FIRST),
+            ("content/a-second.yml", SECOND),
+        ],
+    );
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::ListPatch { kind, patches } =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected ordered list patch set");
+    };
+    assert_eq!(kind, moogle_domain::ListPatchKind::Kh1ArdResource);
+    assert_eq!(patches[0].path.as_str(), "content/z-first.yml");
+    assert_eq!(patches[1].path.as_str(), "content/a-second.yml");
+}
+
+#[test]
+fn empty_list_patch_set_is_rejected() {
+    let directory = TempDir::new().unwrap();
+    let text = r#"format_version = 2
+id = "example.resources"
+name = "Resource patches"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh1-pc"
+games = ["kh1-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "list_patch_set"
+target = { path = "room.ard" }
+table = "kh1_ard_resource"
+sources = []
+"#;
+    let path = write_package(&directory, text, &[]);
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(ManifestError::EmptyListPatchSet))
+    ));
+}

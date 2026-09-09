@@ -60,6 +60,8 @@ pub enum Error {
     #[error(transparent)]
     Archive(#[from] moogle_formats_bar::BarError),
     #[error(transparent)]
+    ArdResource(#[from] moogle_formats_kh1_ard::ArdResourceError),
+    #[error(transparent)]
     ListPatch(#[from] moogle_formats_kh2_list::ListPatchError),
     #[error(transparent)]
     MessagePatch(#[from] moogle_formats_kh2_message::MessagePatchError),
@@ -439,17 +441,16 @@ impl Kh1PcAdapter {
                     validate_archive_recipe(recipe, base, self.game)?;
                 }
                 RouteAction::ListPatch { kind, patches } => {
-                    let supported = matches!(
-                        (raw, kind),
-                        ("00objentry.bin", ListPatchKind::Kh2ObjectEntry)
-                            | ("14mission.bin", ListPatchKind::Kh2Selection)
-                            | ("15jigsaw.bin", ListPatchKind::Kh2Jigsaw)
-                    );
-                    if self.game != KH2_GAME
-                        || target != RouteTarget::Base
-                        || !supported
-                        || patches.is_empty()
-                    {
+                    let supported = match (self.game, raw, kind) {
+                        (GAME, path, ListPatchKind::Kh1ArdResource) => {
+                            path.to_ascii_lowercase().ends_with(".ard")
+                        }
+                        (KH2_GAME, "00objentry.bin", ListPatchKind::Kh2ObjectEntry)
+                        | (KH2_GAME, "14mission.bin", ListPatchKind::Kh2Selection)
+                        | (KH2_GAME, "15jigsaw.bin", ListPatchKind::Kh2Jigsaw) => true,
+                        _ => false,
+                    };
+                    if target != RouteTarget::Base || !supported || patches.is_empty() {
                         return Err(Error::Unsupported(format!("root list patch: {path}")));
                     }
                 }
@@ -652,7 +653,11 @@ impl Kh1PcAdapter {
                         let decoded_size =
                             usize::try_from(route_decoded_size(bundle, &route.target)?)
                                 .map_err(|_| Error::Invalid("list table size"))?;
-                        if decoded_size > moogle_formats_kh2_list::MAX_TABLE_BYTES {
+                        let maximum = match kind {
+                            ListPatchKind::Kh1ArdResource => moogle_formats_kh1_ard::MAX_ARD_BYTES,
+                            _ => moogle_formats_kh2_list::MAX_TABLE_BYTES,
+                        };
+                        if decoded_size > maximum {
                             return Err(Error::Invalid("list table size"));
                         }
                         let original_pkg = io::file(&self.root, &self.pairs[position].pkg)?;
@@ -673,6 +678,19 @@ impl Kh1PcAdapter {
                             copy_verified_content(content, patch, &mut yaml, observer)?;
                             let observer_cell = std::cell::RefCell::new(&mut *observer);
                             bytes = match kind {
+                                ListPatchKind::Kh1ArdResource => {
+                                    moogle_formats_kh1_ard::patch_resource_names(
+                                        &bytes,
+                                        &yaml,
+                                        &|| {
+                                            !(observer_cell.borrow_mut())(BuildEvent {
+                                                phase: "patching-ard-resources",
+                                                completed: patch_index as u64,
+                                                total: patches.len() as u64,
+                                            })
+                                        },
+                                    )?
+                                }
                                 ListPatchKind::Kh2ObjectEntry => {
                                     moogle_formats_kh2_list::patch_object_entry_table(
                                         &bytes,
@@ -906,6 +924,11 @@ impl Kh1PcAdapter {
                                         copy_verified_content(content, patch, &mut yaml, observer)?;
                                         let observer_cell = std::cell::RefCell::new(&mut *observer);
                                         bytes = match kind {
+                                            ListPatchKind::Kh1ArdResource => {
+                                                return Err(Error::Unsupported(
+                                                    "remastered KH1 ARD resource patch".into(),
+                                                ));
+                                            }
                                             ListPatchKind::Kh2Treasure => {
                                                 moogle_formats_kh2_list::patch_treasure_table(
                                                     &bytes,
@@ -1904,6 +1927,9 @@ fn patch_archive_list_entry(
         copy_verified_content(content, patch, &mut yaml, observer)?;
         let observer_cell = std::cell::RefCell::new(&mut *observer);
         bytes = match kind {
+            ListPatchKind::Kh1ArdResource => {
+                return Err(Error::Unsupported("nested KH1 ARD resource patch".into()));
+            }
             ListPatchKind::Kh2Treasure => {
                 moogle_formats_kh2_list::patch_treasure_table(&bytes, &yaml, &|| {
                     !(observer_cell.borrow_mut())(BuildEvent {
@@ -2417,6 +2443,7 @@ fn validate_archive_recipe_at(
             }
             ArchiveEntryAction::ListPatch { kind, patches } => {
                 let supported_target = match kind {
+                    ListPatchKind::Kh1ArdResource => false,
                     ListPatchKind::Kh2Treasure => matches!(
                         entry.selector,
                         ArchiveEntrySelector::Named {

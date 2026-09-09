@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 41.
+Status: independent compatibility subset, recipe revision 42.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -17,7 +17,7 @@ Supported fields:
 - `assets` entries with `name`, `method: copy`, and exactly one leaf `source.name`;
   existing complete PC base assets and remastered sections are routed to the
   game adapter without changing the repository data;
-- `method: binarc` containing bounded positional `index` selectors or exact
+- `method: binarc` or its `method: bar` alias containing bounded positional `index` selectors or exact
   symbolic `(type, name)` selectors and `copy` leaves. These become native
   version-2 archive recipes rather than flattened whole-file replacements.
   Verified symbolic selector mappings currently include `Binary`, `List`,
@@ -154,6 +154,12 @@ Supported fields:
   matching `recipe`, `condition`, or `level` type. Sources retain author order;
   records replace by their verified identity and new records append in source
   order. See [KH2 synthesis tables](formats/kh2-synthesis-tables.md);
+- top-level `method: kh1ardresource` for a KH1 `.ard` target and one or more
+  plain YAML sources. Sources retain author order and map zero-based resource
+  slots to replacement names. The adapter accepts only an existing canonical
+  32-entry KH1 ARD, changes only fixed 32-byte resource-name slots, and rejects
+  insertion, deletion, non-ASCII names, duplicate indexes, malformed offsets,
+  and out-of-range slots. See [KH1 ARD resources](formats/kh1-ard-resource.md);
 - `multi: [{name: ...}]` expands into separate logical replacements with a shared
   verified payload; exact repeated target/source pairs are deduplicated;
 - `package` is preserved as an explicit storage partition. The PC adapter accepts
@@ -174,7 +180,7 @@ every method other than the listed subset fail closed instead of being silently
 dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
 
-The native PC adapters currently execute root `00objentry.bin`,
+The native PC adapters currently execute KH1 ARD resource-name patches, root `00objentry.bin`,
 `14mission.bin`, and `15jigsaw.bin` patches and bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
 character level-up, event bonus, prize, battle-level, magic, limit, voice,
@@ -225,7 +231,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe41 cache suffix prevents reimport from silently reusing a package that
+The recipe42 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -233,7 +239,8 @@ prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, movement-ability-table,
 party-parameter-table, player-parameter-table, attack-parameter-table,
 sound-info-table, weapon-entity-table, member-table, area-info-table, place-table,
-local-set, item-table, shop-table, libretto-table, synthesis-table, dependency,
+local-set, item-table, shop-table, libretto-table, synthesis-table, KH1 ARD resource,
+dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.

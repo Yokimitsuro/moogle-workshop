@@ -131,6 +131,15 @@ pub enum OperationSpec {
         /// Expected SHA-256 patch digest.
         sha256: Digest,
     },
+    /// Apply ordered declarative patches to one root list table.
+    ListPatchSet {
+        /// Game list asset to patch.
+        target: TargetSpec,
+        /// Independently implemented table layout.
+        table: ListPatchKindSpec,
+        /// Verified sources in low-to-high precedence order.
+        sources: Vec<ArchiveContentSpec>,
+    },
     /// Rebuild an existing archive using a bounded native recipe.
     Transform {
         /// Game asset containing the outer archive.
@@ -162,6 +171,8 @@ pub enum ArchiveFormatSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ListPatchKindSpec {
+    /// KH1 ARD fixed-size resource-name table.
+    Kh1ArdResource,
     /// KH2 treasure table.
     Kh2Treasure,
     /// KH2 command table.
@@ -423,6 +434,7 @@ impl ArchiveEntryActionSpec {
                 sha256,
             } => ArchiveEntryAction::ListPatch {
                 kind: match table {
+                    ListPatchKindSpec::Kh1ArdResource => ListPatchKind::Kh1ArdResource,
                     ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
                     ListPatchKindSpec::Kh2Command => ListPatchKind::Kh2Command,
                     ListPatchKindSpec::Kh2Skeleton => ListPatchKind::Kh2Skeleton,
@@ -542,6 +554,7 @@ impl OperationSpec {
             | Self::Add { target, .. }
             | Self::Remove { target }
             | Self::ListPatch { target, .. }
+            | Self::ListPatchSet { target, .. }
             | Self::Transform { target, .. } => target.to_domain(),
         }
     }
@@ -581,6 +594,7 @@ impl OperationSpec {
                 ..
             } => PatchAction::ListPatch {
                 kind: match table {
+                    ListPatchKindSpec::Kh1ArdResource => ListPatchKind::Kh1ArdResource,
                     ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
                     ListPatchKindSpec::Kh2Command => ListPatchKind::Kh2Command,
                     ListPatchKindSpec::Kh2Skeleton => ListPatchKind::Kh2Skeleton,
@@ -619,6 +633,50 @@ impl OperationSpec {
                     digest: *sha256,
                 }],
             },
+            Self::ListPatchSet { table, sources, .. } => PatchAction::ListPatch {
+                kind: match table {
+                    ListPatchKindSpec::Kh1ArdResource => ListPatchKind::Kh1ArdResource,
+                    ListPatchKindSpec::Kh2Treasure => ListPatchKind::Kh2Treasure,
+                    ListPatchKindSpec::Kh2Command => ListPatchKind::Kh2Command,
+                    ListPatchKindSpec::Kh2Skeleton => ListPatchKind::Kh2Skeleton,
+                    ListPatchKindSpec::Kh2ObjectEntry => ListPatchKind::Kh2ObjectEntry,
+                    ListPatchKindSpec::Kh2LocalSet => ListPatchKind::Kh2LocalSet,
+                    ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
+                    ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
+                    ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
+                    ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
+                    ListPatchKindSpec::Kh2FormLevel => ListPatchKind::Kh2FormLevel,
+                    ListPatchKindSpec::Kh2LevelParams => ListPatchKind::Kh2LevelParams,
+                    ListPatchKindSpec::Kh2LevelUp => ListPatchKind::Kh2LevelUp,
+                    ListPatchKindSpec::Kh2Bonus => ListPatchKind::Kh2Bonus,
+                    ListPatchKindSpec::Kh2Prize => ListPatchKind::Kh2Prize,
+                    ListPatchKindSpec::Kh2BattleLevel => ListPatchKind::Kh2BattleLevel,
+                    ListPatchKindSpec::Kh2Magic => ListPatchKind::Kh2Magic,
+                    ListPatchKindSpec::Kh2Limit => ListPatchKind::Kh2Limit,
+                    ListPatchKindSpec::Kh2Voice => ListPatchKind::Kh2Voice,
+                    ListPatchKindSpec::Kh2EnemyParams => ListPatchKind::Kh2EnemyParams,
+                    ListPatchKindSpec::Kh2SystemParams => ListPatchKind::Kh2SystemParams,
+                    ListPatchKindSpec::Kh2AttackParams => ListPatchKind::Kh2AttackParams,
+                    ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
+                    ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
+                    ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
+                    ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
+                    ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
+                    ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
+                    ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
+                    ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
+                    ListPatchKindSpec::Kh2PlayerParams => ListPatchKind::Kh2PlayerParams,
+                },
+                patches: sources
+                    .iter()
+                    .map(|source| ContentRef {
+                        package: package.clone(),
+                        path: source.source.clone(),
+                        size: source.size,
+                        digest: source.sha256,
+                    })
+                    .collect(),
+            },
             Self::Transform { recipe, .. } => PatchAction::Transform(recipe.to_domain(package)),
         }
     }
@@ -643,6 +701,10 @@ impl OperationSpec {
                 sha256,
                 ..
             } => vec![(source, *size, *sha256)],
+            Self::ListPatchSet { sources, .. } => sources
+                .iter()
+                .map(|source| (&source.source, source.size, source.sha256))
+                .collect(),
             Self::Remove { .. } => Vec::new(),
             Self::Transform { recipe, .. } => {
                 let mut content = Vec::new();
@@ -763,7 +825,9 @@ pub(crate) fn validate_manifest(
         for operation in &variant.operations {
             if matches!(
                 operation,
-                OperationSpec::Transform { .. } | OperationSpec::ListPatch { .. }
+                OperationSpec::Transform { .. }
+                    | OperationSpec::ListPatch { .. }
+                    | OperationSpec::ListPatchSet { .. }
             ) && manifest.format_version < 2
             {
                 return Err(ManifestError::RecipeRequiresVersion2);
@@ -781,6 +845,11 @@ pub(crate) fn validate_manifest(
             }
             if let OperationSpec::Transform { recipe, .. } = operation {
                 validate_recipe(recipe, 1, &mut 0)?;
+            }
+            if let OperationSpec::ListPatchSet { sources, .. } = operation
+                && sources.is_empty()
+            {
+                return Err(ManifestError::EmptyListPatchSet);
             }
             for (source, size, digest) in operation.content() {
                 if !source.as_str().starts_with("content/") {

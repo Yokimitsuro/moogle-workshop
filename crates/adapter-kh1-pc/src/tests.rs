@@ -990,6 +990,23 @@ fn plaintext_pair_with_bar(base: &str, bar: &[u8]) -> (Vec<u8>, Vec<u8>) {
     (hed, pkg)
 }
 
+fn kh1_ard_fixture() -> Vec<u8> {
+    let mut bytes = vec![0xCC; 512];
+    put(&mut bytes, 0, 32);
+    for index in 0..=32 {
+        let offset = if index <= 5 {
+            160
+        } else {
+            224 + (index as u32 - 6) * 8
+        };
+        put(&mut bytes, 4 + index * 4, offset);
+    }
+    bytes[160..224].fill(0);
+    bytes[160..168].copy_from_slice(b"old.mdls");
+    bytes[192..200].copy_from_slice(b"old.mset");
+    bytes
+}
+
 fn test_hex(value: &str) -> Vec<u8> {
     let (pairs, remainder) = value.as_bytes().as_chunks::<2>();
     assert!(remainder.is_empty(), "test vector must contain byte pairs");
@@ -2102,6 +2119,27 @@ fn object_patch_operation_from(package: &str, source: &str, yaml: &[u8]) -> Patc
     }
 }
 
+fn ard_resource_patch_operation(package: &str, sources: &[(&str, &[u8])]) -> PatchOperation {
+    let package = ModId::new(package).unwrap();
+    let patches = sources
+        .iter()
+        .map(|(path, bytes)| ContentRef {
+            package: package.clone(),
+            path: VirtualPath::new(*path).unwrap(),
+            size: bytes.len() as u64,
+            digest: Digest::new(Sha256::digest(bytes).into()),
+        })
+        .collect();
+    PatchOperation {
+        source_mod: package,
+        target: AssetTarget::Path(VirtualPath::new("room0.ard").unwrap()),
+        action: PatchAction::ListPatch {
+            kind: ListPatchKind::Kh1ArdResource,
+            patches,
+        },
+    }
+}
+
 fn selection_patch_operation_from(package: &str, source: &str, yaml: &[u8]) -> PatchOperation {
     let content = ContentRef {
         package: ModId::new(package).unwrap(),
@@ -2641,6 +2679,92 @@ fn encoded_remastered_archive_is_decoded_rebuilt_and_rolled_back() {
         fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
         original.1
     );
+}
+
+#[test]
+fn kh1_ard_resource_patches_compose_install_and_restore_exact_originals() {
+    const LOW: &[u8] = b"0: first.mdls\n";
+    const HIGH: &[u8] = b"0: final.mdls\n1: final.mset\n";
+    const CONTENT: &[(&str, &[u8])] =
+        &[("content/z-first.yml", LOW), ("content/a-second.yml", HIGH)];
+    let fixture = Fixture::new();
+    let original = plaintext_pair_with_bar("room0.ard", &kh1_ard_fixture());
+    fs::write(fixture.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![ard_resource_patch_operation("test.ard", CONTENT)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &PathProvider(CONTENT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(&rebuilt[160..170], b"final.mdls");
+    assert_eq!(&rebuilt[192..202], b"final.mset");
+    assert!(rebuilt[170..192].iter().all(|byte| *byte == 0));
+    assert_eq!(&rebuilt[224..], &kh1_ard_fixture()[224..]);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn kh1_ard_resource_rejects_wrong_game_and_target_before_staging() {
+    const YAML: &[u8] = b"0: final.mdls\n";
+    let kh1 = Fixture::new();
+    let mut wrong_target = ard_resource_patch_operation("test.ard", &[("content/edit.yml", YAML)]);
+    wrong_target.target = AssetTarget::Path(VirtualPath::new("room0.bin").unwrap());
+    let kh1_plan = PatchPlan::new(kh1.id, vec![wrong_target]).unwrap();
+    assert!(matches!(
+        kh1.adapter().validate_plan(&kh1_plan, &mut |_| true),
+        Err(Error::Unsupported(_))
+    ));
+    assert_eq!(fs::read_dir(&kh1.stage).unwrap().count(), 0);
+
+    let kh2 = Kh2Fixture::new();
+    let kh2_plan = PatchPlan::new(
+        kh2.id,
+        vec![ard_resource_patch_operation(
+            "test.ard",
+            &[("content/edit.yml", YAML)],
+        )],
+    )
+    .unwrap();
+    assert!(matches!(
+        kh2.adapter().validate_plan(&kh2_plan, &mut |_| true),
+        Err(Error::Unsupported(_))
+    ));
+    assert_eq!(fs::read_dir(&kh2.stage).unwrap().count(), 0);
 }
 
 #[test]

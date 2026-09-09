@@ -91,7 +91,10 @@ KH2 system-parameter table, KH2 international and Japanese
 system-message patches, KH2
 spawnpoint compilation, the verified KH2 area-script command subset, the three
 bounded synthesis tables in `mixdata.bar`, and
-top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
+top-level KH2 object-entry patches. Top-level KH1 ARD resource-name patches are
+also supported for existing canonical resource tables; ordered YAML sources
+compose by profile priority and change only fixed resource-name slots. Position
+4 of `07localset.bin` is also
 supported as a typed KH2 local-set patch, while the exact `item` and `shop`
 entries of `03system.bin` support typed item/statistic and shop/inventory/product
 patches.
@@ -124,7 +127,8 @@ item table, shop table, libretto table, treasure table, form-level table, enemy
 level-parameter table, character level-up table, event bonus table, prize table,
 battle-level table, magic table, limit table, voice table, enemy-parameter
 table, system-parameter table, attack-parameter table, sound-info table,
-weapon-entity table, synthesis table, message list, or area-script program
+weapon-entity table, synthesis table, KH1 ARD resource table, message list, or
+area-script program
 compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
 tests cover installation, composition, cancellation, invalid/opaque input

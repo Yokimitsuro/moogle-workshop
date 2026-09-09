@@ -510,6 +510,8 @@ pub enum ArchiveFormat {
 /// Independently implemented structured list-table patch formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ListPatchKind {
+    /// KH1 ARD fixed-size resource-name table.
+    Kh1ArdResource,
     /// KH2 treasure table: type-3 header and fixed 12-byte records.
     Kh2Treasure,
     /// KH2 command table: type-2 header and fixed 48-byte records.

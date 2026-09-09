@@ -2554,6 +2554,7 @@ dependencies = [
  "moogle-adapter-api",
  "moogle-domain",
  "moogle-formats-bar",
+ "moogle-formats-kh1-ard",
  "moogle-formats-kh2-areascript",
  "moogle-formats-kh2-list",
  "moogle-formats-kh2-message",
@@ -2597,6 +2598,15 @@ version = "0.1.0"
 dependencies = [
  "sha2",
  "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-formats-kh1-ard"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_yaml_ng",
  "thiserror 2.0.20",
 ]
 

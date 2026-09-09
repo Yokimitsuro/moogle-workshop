@@ -22,6 +22,9 @@ Implemented in `moogle-adapter-kh1-pc` with independent
 - Connect prepared output to `FileInstaller`: snapshot validation, backups,
   installation, cancellation and journal recovery work on synthetic fixtures.
 - Preserve priority: the final/highest-precedence replacement in a PatchPlan wins.
+- Patch the fixed resource-name table of an existing canonical KH1 ARD from
+  ordered, bounded YAML mappings. Sources compose from low to high precedence;
+  undeclared slots and every byte outside the table remain unchanged.
 - Restrict the KH2 `przt` list patch to the exact type-2 entry in
   `00battle.bin`; existing IDs preserve undeclared bytes and complete new IDs
   append deterministically.
@@ -92,8 +95,8 @@ transaction ownership, recovery UI and Windows game/client checks; see
 install/launch/restore cycle remains required before claiming build support.
 Restore previous changes before applying another profile; no incremental switching.
 
-New/deleted assets, nested archive recipes, non-copy structured edits, and
-arbitrary native mods remain unsupported. Direct KH1 Lua operations now use optional
+New/deleted assets, unverified structured edits, and arbitrary native mods
+remain unsupported. Direct KH1 Lua operations now use optional
 [LuaBackend Hook](lua-backend-integration.md) with separate consent and the same
 transaction as containers. The native hook executes only after the game starts;
 the adapter never evaluates scripts. Unsupported operations still block the whole

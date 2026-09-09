@@ -88,6 +88,9 @@ pub enum ManifestError {
     /// A synthesis patch action contains no declarative sources.
     #[error("synthesis patch action must contain at least one source")]
     EmptySynthesisPatch,
+    /// A multi-source list patch contains no declarative sources.
+    #[error("list patch set must contain at least one source")]
+    EmptyListPatchSet,
     /// Recursive archive nesting exceeds the validated limit.
     #[error("archive recipe nesting exceeds the supported depth")]
     RecipeTooDeep,

@@ -99,6 +99,9 @@ pub(super) enum NativeAction {
         kind: NativeSynthesisPatchKind,
         sources: Vec<String>,
     },
+    Kh1ArdResource {
+        sources: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -324,6 +327,7 @@ impl LegacyManifest {
                 && !matches!(
                     method.as_str(),
                     "copy"
+                        | "bar"
                         | "binarc"
                         | "listpatch"
                         | "kh2msg"
@@ -340,7 +344,10 @@ impl LegacyManifest {
         }
         let mut result = BTreeSet::new();
         for asset in &self.assets {
-            if !matches!(asset.method.as_str(), "copy" | "binarc" | "listpatch") {
+            if !matches!(
+                asset.method.as_str(),
+                "copy" | "bar" | "binarc" | "listpatch" | "kh1ardresource"
+            ) {
                 result.insert(asset.method.clone());
             }
             for source in &asset.source {
@@ -567,6 +574,33 @@ impl LegacyManifest {
                 source: patch.name.clone(),
             })
         }
+        fn kh1_ard_resource(asset: &Asset) -> Result<NativeAction, ImportError> {
+            if asset.source.is_empty() {
+                return Err(ImportError::Manifest(
+                    "A KH1 ARD resource patch requires at least one YAML source.".into(),
+                ));
+            }
+            let sources = asset
+                .source
+                .iter()
+                .map(|source| {
+                    if source.name.is_empty()
+                        || source.index.is_some()
+                        || source.method.is_some()
+                        || !source.source.is_empty()
+                        || source.kind.is_some()
+                        || source.language.is_some()
+                        || !source.extra.is_empty()
+                    {
+                        return Err(ImportError::Manifest(
+                            "A KH1 ARD resource patch source must be one plain YAML file.".into(),
+                        ));
+                    }
+                    Ok(source.name.clone())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(NativeAction::Kh1ArdResource { sources })
+        }
         fn message_patch(source: &Source) -> Result<NativeAction, ImportError> {
             if !source
                 .kind
@@ -761,9 +795,11 @@ impl LegacyManifest {
                 Some("copy") if source.source.len() == 1 => {
                     NativeAction::Copy(leaf(&source.source[0])?)
                 }
-                Some("binarc") if !source.source.is_empty() => NativeAction::Archive(ArchiveTree {
-                    entries: source.source.iter().map(entry).collect::<Result<_, _>>()?,
-                }),
+                Some("bar" | "binarc") if !source.source.is_empty() => {
+                    NativeAction::Archive(ArchiveTree {
+                        entries: source.source.iter().map(entry).collect::<Result<_, _>>()?,
+                    })
+                }
                 Some("listpatch") => list_patch(source)?,
                 Some("kh2msg") => message_patch(source)?,
                 Some("spawnpoint") => spawn_point(source)?,
@@ -774,7 +810,7 @@ impl LegacyManifest {
                         "An archive copy entry requires exactly one source file.".into(),
                     ));
                 }
-                Some("binarc") => {
+                Some("bar" | "binarc") => {
                     return Err(ImportError::Manifest("An archive recipe is empty.".into()));
                 }
                 Some(method) => return Err(ImportError::UnsupportedMethod(method.to_owned())),
@@ -806,12 +842,15 @@ impl LegacyManifest {
         for asset in &self.assets {
             let action = match asset.method.as_str() {
                 "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
-                "binarc" if !asset.source.is_empty() => NativeAction::Archive(ArchiveTree {
-                    entries: asset.source.iter().map(entry).collect::<Result<_, _>>()?,
-                }),
+                "bar" | "binarc" if !asset.source.is_empty() => {
+                    NativeAction::Archive(ArchiveTree {
+                        entries: asset.source.iter().map(entry).collect::<Result<_, _>>()?,
+                    })
+                }
                 "listpatch" => root_list_patch(asset)?,
+                "kh1ardresource" => kh1_ard_resource(asset)?,
                 "copy" => return Err(ImportError::InvalidSourceCount(asset.name.clone())),
-                "binarc" => {
+                "bar" | "binarc" => {
                     return Err(ImportError::Manifest("An archive recipe is empty.".into()));
                 }
                 method => return Err(ImportError::UnsupportedMethod(method.to_owned())),
@@ -1398,6 +1437,32 @@ mod tests {
             b"title: Synthetic\nassets:\n- name: mixdata.bar\n  method: binarc\n  source:\n  - name: other\n    type: Synthesis\n    method: synthpatch\n    source:\n    - name: synthesis/base.yml\n      type: recipe\n".as_slice(),
         ] {
             assert!(parse(invalid).unwrap().native_assets().is_err());
+        }
+    }
+
+    #[test]
+    fn translates_ordered_kh1_ard_resources_and_bar_alias() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source:\n  - name: data/z-first.yml\n  - name: data/a-second.yml\n- name: archive.bin\n  method: bar\n  source:\n  - name: data\n    type: Binary\n    method: copy\n    source:\n    - name: data/replacement.bin\n",
+        )
+        .unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        assert!(matches!(
+            &assets[0].action,
+            NativeAction::Kh1ArdResource { sources }
+                if sources == &["data/z-first.yml", "data/a-second.yml"]
+        ));
+        assert!(matches!(&assets[1].action, NativeAction::Archive(_)));
+
+        for invalid in [
+            b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source: []\n".as_slice(),
+            b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source:\n  - name: data/edit.yml\n    type: list\n",
+            b"title: Synthetic\nassets:\n- name: room.ard\n  method: kh1ardresource\n  source:\n  - name: data/edit.yml\n    method: copy\n",
+        ] {
+            assert!(parse(invalid)
+                .and_then(|manifest| manifest.native_assets())
+                .is_err());
         }
     }
 }

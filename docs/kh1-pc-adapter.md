@@ -25,6 +25,9 @@ Implemented in `moogle-adapter-kh1-pc` with independent
 - Restrict the KH2 `przt` list patch to the exact type-2 entry in
   `00battle.bin`; existing IDs preserve undeclared bytes and complete new IDs
   append deterministically.
+- Restrict the KH2 `btlv` list patch to the exact type-2 entry in
+  `00battle.bin`; existing IDs preserve undeclared world levels and padding,
+  while complete new IDs append deterministically.
 
 `Kh1PcAdapter::open(root, language, stable_installation_id, observer)` supplies a
 concrete adapter. `prepare(plan, ContentProvider, staging_parent, observer)`

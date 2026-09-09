@@ -283,6 +283,20 @@ The bounded YAML partially edits existing prize IDs while retaining undeclared
 bytes. Complete new IDs append in deterministic numeric order. See
 [KH2 prize table](formats/kh2-prize-table.md).
 
+A KH2 world battle-level patch is restricted to the exact `btlv` list entry of
+`00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "btlv" }
+action = { kind = "list_patch", table = "kh2_battle_level", source = "content/btlv.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML partially edits existing battle-level IDs while retaining
+undeclared world values and padding. Complete new IDs append in deterministic
+numeric order. See
+[KH2 battle-level table](formats/kh2-battle-level-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use thiserror::Error;
 
+mod battle_level;
 mod bonus;
 mod command;
 mod form_level;
@@ -19,6 +20,7 @@ mod selection;
 mod shop;
 mod skeleton;
 
+pub use battle_level::patch_battle_level_table;
 pub use bonus::patch_bonus_table;
 pub use command::patch_command_table;
 pub use form_level::patch_form_level_table;
@@ -110,6 +112,10 @@ pub enum ListPatchError {
     InvalidPrizeTable(&'static str),
     #[error("invalid prize patch: {0}")]
     InvalidPrizePatch(String),
+    #[error("invalid battle-level table: {0}")]
+    InvalidBattleLevelTable(&'static str),
+    #[error("invalid battle-level patch: {0}")]
+    InvalidBattleLevelPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

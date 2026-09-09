@@ -113,6 +113,7 @@ pub(super) enum NativeListPatchKind {
     LevelUp,
     Bonus,
     Prize,
+    BattleLevel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -461,6 +462,7 @@ impl LegacyManifest {
                 Some("lvup") => NativeListPatchKind::LevelUp,
                 Some("bons") => NativeListPatchKind::Bonus,
                 Some("przt") => NativeListPatchKind::Prize,
+                Some("btlv") => NativeListPatchKind::BattleLevel,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -965,6 +967,19 @@ mod tests {
                 kind: NativeListPatchKind::Prize,
                 source
             } if source == "data/prizes.yml"
+        ));
+
+        let battle_level = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: btlv\n    type: List\n    method: listpatch\n    source:\n    - name: data/battle-levels.yml\n      type: btlv\n").unwrap();
+        let battle_level_assets = battle_level.native_assets().unwrap();
+        let NativeAction::Archive(battle_level_tree) = &battle_level_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert!(matches!(
+            &battle_level_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::BattleLevel,
+                source
+            } if source == "data/battle-levels.yml"
         ));
     }
 

@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 24.
+Status: independent compatibility subset, recipe revision 25.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -52,6 +52,9 @@ Supported fields:
 - nested `method: listpatch` with one plain `type: przt` YAML source for the
   exact `przt` list entry of `00battle.bin`. Existing prize/drop records retain
   undeclared fields and padding; complete new IDs append in numeric order;
+- nested `method: listpatch` with one plain `type: btlv` YAML source for the
+  exact `btlv` list entry of `00battle.bin`. Existing world battle-level records
+  retain undeclared levels and padding; complete new IDs append in numeric order;
 - top-level `method: listpatch` for `00objentry.bin` with one plain
   `type: objentry` YAML source. It becomes a typed root-table operation.
   Existing records retain their original order and undeclared bytes; new IDs
@@ -111,13 +114,13 @@ supported copies; no partial complex-mod import is marked successful.
 The native PC adapters currently execute root `00objentry.bin` and
 `14mission.bin` patches and bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
-character level-up, event bonus, and prize table patches, typed KH2 system-message patches, typed KH2
+character level-up, event bonus, prize, and battle-level table patches, typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
 encoded bytes, or encoded zlib. Multiple patches for the
 same object table, selection table, treasure table, command table, skeleton
 table, form-level table, enemy level-parameter table, character level-up table,
-event bonus table, prize table, message list, or area-script
+event bonus table, prize table, battle-level table, message list, or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
 The archive is rebuilt in staging and then
@@ -149,11 +152,11 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe24 cache suffix prevents reimport from silently reusing a package that
+The recipe25 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
-prize-table,
+prize-table, battle-level-table,
 local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted

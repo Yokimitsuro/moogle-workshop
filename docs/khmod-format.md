@@ -273,6 +273,24 @@ The bounded YAML replaces complete content lists for declared talk-message IDs
 and appends validated new IDs in source order. See
 [KH2 libretto table](formats/kh2-libretto.md).
 
+A root KH2 pause-menu selection patch targets `14mission.bin` directly:
+
+```toml
+[[variants.operations]]
+kind = "list_patch"
+target = { path = "14mission.bin" }
+table = "kh2_selection"
+source = "content/selections.yml"
+size = 256
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+Each YAML item is a complete record identified by `Id`. Matching IDs retain
+their table position and are replaced; new IDs append in source order. The
+reader requires `ChoiceNum` to match zero to four declared choices, validates
+`ChoiceDefault`, and requires exactly 25 explicit padding bytes before it
+returns output. See [KH2 selection table](formats/kh2-selection-table.md).
+
 The independently implemented KH2 system-message action keeps the selected
 language explicit in the portable package:
 

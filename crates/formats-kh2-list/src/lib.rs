@@ -10,12 +10,14 @@ use thiserror::Error;
 mod command;
 mod item;
 mod libretto;
+mod selection;
 mod shop;
 mod skeleton;
 
 pub use command::patch_command_table;
 pub use item::patch_item_table;
 pub use libretto::patch_libretto_table;
+pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
 
@@ -74,6 +76,10 @@ pub enum ListPatchError {
     InvalidSkeletonTable(&'static str),
     #[error("invalid skeleton patch: {0}")]
     InvalidSkeletonPatch(String),
+    #[error("invalid selection table: {0}")]
+    InvalidSelectionTable(&'static str),
+    #[error("invalid selection patch: {0}")]
+    InvalidSelectionPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

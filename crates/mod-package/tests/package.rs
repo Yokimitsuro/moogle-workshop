@@ -429,6 +429,45 @@ sha256 = "{}"
 }
 
 #[test]
+fn version_two_root_selection_patch_verifies_its_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"- { Id: 1, ChoiceNum: 0 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.selection-list-patch"
+name = "Synthetic selection list patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "list_patch"
+target = {{ path = "14mission.bin" }}
+table = "kh2_selection"
+source = "content/selections.yml"
+size = {}
+sha256 = "{}"
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/selections.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    assert!(matches!(
+        package.manifest().variants[0].operations[0].action(&package.manifest().id),
+        PatchAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Selection,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_local_set_patch_verifies_its_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"- { ProgramId: 0x1301, MapNumber: 1 }";

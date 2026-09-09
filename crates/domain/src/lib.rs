@@ -526,6 +526,8 @@ pub enum ListPatchKind {
     Kh2Shop,
     /// KH2 talk-message routing table stored in a world libretto BAR.
     Kh2Libretto,
+    /// KH2 pause-menu selection table stored in `14mission.bin`.
+    Kh2Selection,
 }
 
 /// Language column used by a declarative KH2 message patch.

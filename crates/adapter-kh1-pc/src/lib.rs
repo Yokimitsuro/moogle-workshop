@@ -381,10 +381,14 @@ impl Kh1PcAdapter {
                     validate_archive_recipe(recipe, base, self.game)?;
                 }
                 RouteAction::ListPatch { kind, patches } => {
+                    let supported = matches!(
+                        (raw, kind),
+                        ("00objentry.bin", ListPatchKind::Kh2ObjectEntry)
+                            | ("14mission.bin", ListPatchKind::Kh2Selection)
+                    );
                     if self.game != KH2_GAME
                         || target != RouteTarget::Base
-                        || raw != "00objentry.bin"
-                        || *kind != ListPatchKind::Kh2ObjectEntry
+                        || !supported
                         || patches.is_empty()
                     {
                         return Err(Error::Unsupported(format!("root list patch: {path}")));
@@ -700,6 +704,19 @@ impl Kh1PcAdapter {
                                         "root libretto list patch".into(),
                                     ));
                                 }
+                                ListPatchKind::Kh2Selection => {
+                                    moogle_formats_kh2_list::patch_selection_table(
+                                        &bytes,
+                                        &yaml,
+                                        &|| {
+                                            !(observer_cell.borrow_mut())(BuildEvent {
+                                                phase: "patching-list-table",
+                                                completed: patch_index as u64,
+                                                total: patches.len() as u64,
+                                            })
+                                        },
+                                    )?
+                                }
                             };
                         }
                         let output_path =
@@ -873,6 +890,11 @@ impl Kh1PcAdapter {
                                                         })
                                                     },
                                                 )?
+                                            }
+                                            ListPatchKind::Kh2Selection => {
+                                                return Err(Error::Unsupported(
+                                                    "nested selection list patch".into(),
+                                                ));
                                             }
                                         };
                                     }
@@ -1533,6 +1555,9 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Selection => {
+                return Err(Error::Unsupported("nested selection list patch".into()));
+            }
         };
     }
     Ok(bytes)
@@ -1792,6 +1817,7 @@ fn validate_archive_recipe_at(
                     ListPatchKind::Kh2Libretto => {
                         libretto_selector_matches(target, &entry.selector)
                     }
+                    ListPatchKind::Kh2Selection => false,
                 };
                 if game != KH2_GAME || patches.is_empty() || !supported_target {
                     return Err(Error::Unsupported(format!("list patch: {target}")));

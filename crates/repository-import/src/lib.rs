@@ -748,6 +748,7 @@ fn translate_manifest_observed(
                                     NativeListPatchKind::Item => "kh2_item",
                                     NativeListPatchKind::Shop => "kh2_shop",
                                     NativeListPatchKind::Libretto => "kh2_libretto",
+                                    NativeListPatchKind::Selection => "kh2_selection",
                                 },
                                 source: source.package_path.clone(),
                                 size: source.size,
@@ -851,6 +852,7 @@ fn translate_manifest_observed(
                         NativeListPatchKind::Item => "kh2_item",
                         NativeListPatchKind::Shop => "kh2_shop",
                         NativeListPatchKind::Libretto => "kh2_libretto",
+                        NativeListPatchKind::Selection => "kh2_selection",
                     },
                     source: source.package_path.clone(),
                     size: source.size,
@@ -908,7 +910,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or typed
     // message patches. Do not reuse them; identity/version stays stable so
     // profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe18.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe19.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1222,7 +1224,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe18.khmod")
+                .ends_with("-recipe19.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1293,7 +1295,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe18.khmod")
+                .ends_with("-recipe19.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1480,7 +1482,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe18.khmod")
+                .ends_with("-recipe19.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1538,7 +1540,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe18.khmod")
+                .ends_with("-recipe19.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1601,6 +1603,45 @@ mod tests {
             package.manifest().variants[0].operations[0].action(&package.manifest().id),
             moogle_domain::PatchAction::ListPatch {
                 kind: moogle_domain::ListPatchKind::Kh2ObjectEntry,
+                patches
+            } if patches.len() == 1
+        ));
+    }
+
+    #[test]
+    fn root_selection_patch_becomes_a_verified_v2_operation() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/selections.yml"),
+            b"- Id: 1\n  ChoiceNum: 0\n  ChoiceDefault: 0\n  Choice: []\n  BaseSequence: 0\n  TitleSequence: 0\n  Information: 0\n  EntryId: 0\n  Task: 0\n  PauseMode: 0\n  Flag: 0\n  SoundPause: 0\n  Padding: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Selection fixture\ngame: kh2\nassets:\n- name: 14mission.bin\n  method: listpatch\n  source:\n  - name: data/selections.yml\n    type: slct\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/selection-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().format_version, 2);
+        assert!(matches!(
+            package.manifest().variants[0].operations[0].action(&package.manifest().id),
+            moogle_domain::PatchAction::ListPatch {
+                kind: moogle_domain::ListPatchKind::Kh2Selection,
                 patches
             } if patches.len() == 1
         ));

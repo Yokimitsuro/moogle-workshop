@@ -107,6 +107,7 @@ pub(super) enum NativeListPatchKind {
     Item,
     Shop,
     Libretto,
+    Selection,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -489,6 +490,7 @@ impl LegacyManifest {
                 .as_deref()
             {
                 Some("objentry") => NativeListPatchKind::ObjectEntry,
+                Some("slct") => NativeListPatchKind::Selection,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!(
                         "root-listpatch/{kind}"

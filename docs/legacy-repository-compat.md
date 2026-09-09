@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 17.
+Status: independent compatibility subset, recipe revision 19.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -52,6 +52,10 @@ Supported fields:
   world-specific `libretto-xx.bar`. The exact two-byte BAR entry name must match
   the target suffix; message routing edits preserve unmodified blocks and append
   validated new IDs in source order;
+- top-level `method: listpatch` for `14mission.bin` with one plain
+  `type: slct` YAML source. Complete 64-byte pause-menu selection records replace
+  matching IDs or append in source order after choice, padding, count and table
+  validation;
 - `method: kh2msg` for a `type: List` BAR entry and exactly one plain YAML
   source with an explicit `language`. The translator preserves it as a typed
   message patch; international system text is encoded independently and
@@ -86,13 +90,14 @@ every method other than the listed subset fail closed instead of being silently
 dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
 
-The native PC adapters currently execute root `00objentry.bin` patches and
+The native PC adapters currently execute root `00objentry.bin` and
+`14mission.bin` patches and
 bounded BAR recipe trees with direct copy leaves, the typed KH2 treasure-table and
 command-table and skeleton-table list patches, typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
 encoded bytes, or encoded zlib. Multiple patches for the
-same object table, treasure table, command table, skeleton table, message list, or area-script
+same object table, selection table, treasure table, command table, skeleton table, message list, or area-script
 program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
 The archive is rebuilt in staging and then
@@ -124,9 +129,9 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe18 cache suffix prevents reimport from silently reusing a package that
+The recipe19 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
-object-table, command-table, skeleton-table, local-set, item-table, shop-table, libretto-table, dependency,
+object-table, selection-table, command-table, skeleton-table, local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.

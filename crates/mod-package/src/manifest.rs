@@ -178,6 +178,8 @@ pub enum ListPatchKindSpec {
     Kh2Shop,
     /// KH2 talk-message routing table.
     Kh2Libretto,
+    /// KH2 pause-menu selection table.
+    Kh2Selection,
 }
 
 /// Message formats available to native recipes.
@@ -366,6 +368,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
                     ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
                     ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
+                    ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -486,6 +489,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Item => ListPatchKind::Kh2Item,
                     ListPatchKindSpec::Kh2Shop => ListPatchKind::Kh2Shop,
                     ListPatchKindSpec::Kh2Libretto => ListPatchKind::Kh2Libretto,
+                    ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

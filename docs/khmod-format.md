@@ -398,6 +398,20 @@ and appends only complete sequential records. Omitted words are preserved and
 multiple profile patches compose from low to high priority. See
 [KH2 sound info](formats/kh2-sound-info-table.md).
 
+A KH2 weapon-entity patch is restricted to the exact top-level `went` list
+entry of `03system.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "went" }
+action = { kind = "list_patch", table = "kh2_went", source = "content/went.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML maps documented weapon-set names to indexed object IDs.
+Existing IDs may be replaced and new indexes may append sequentially. Pointer
+aliases and every omitted set are preserved when later sets are relocated. See
+[KH2 weapon entities](formats/kh2-went-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

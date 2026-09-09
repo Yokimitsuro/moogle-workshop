@@ -26,6 +26,7 @@ mod skeleton;
 mod sound_info;
 mod system;
 mod voice;
+mod went;
 
 pub use attack::patch_attack_params_table;
 pub use battle_level::patch_battle_level_table;
@@ -46,6 +47,7 @@ pub use skeleton::patch_skeleton_table;
 pub use sound_info::patch_sound_info_table;
 pub use system::patch_system_params_table;
 pub use voice::patch_voice_table;
+pub use went::patch_went_table;
 
 /// Maximum accepted base table size.
 pub const MAX_TABLE_BYTES: usize = 8 * 1024 * 1024;
@@ -158,6 +160,10 @@ pub enum ListPatchError {
     InvalidSoundInfoTable(&'static str),
     #[error("invalid sound-info patch: {0}")]
     InvalidSoundInfoPatch(String),
+    #[error("invalid WENT table: {0}")]
+    InvalidWentTable(&'static str),
+    #[error("invalid WENT patch: {0}")]
+    InvalidWentPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

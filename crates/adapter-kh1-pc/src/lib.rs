@@ -782,6 +782,9 @@ impl Kh1PcAdapter {
                                         "root sound-info list patch".into(),
                                     ));
                                 }
+                                ListPatchKind::Kh2Went => {
+                                    return Err(Error::Unsupported("root WENT list patch".into()));
+                                }
                             };
                         }
                         let output_path =
@@ -1119,6 +1122,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2SoundInfo => {
                                                 moogle_formats_kh2_list::patch_sound_info_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2Went => {
+                                                moogle_formats_kh2_list::patch_went_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -1909,6 +1925,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2Went => {
+                moogle_formats_kh2_list::patch_went_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2315,6 +2340,17 @@ fn validate_archive_recipe_at(
                         target.eq_ignore_ascii_case("12soundinfo.bar")
                             && ancestors.is_empty()
                             && sound_info_selector_matches(&entry.selector)
+                    }
+                    ListPatchKind::Kh2Went => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && ancestors.is_empty()
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name: [b'w', b'e', b'n', b't']
+                                }
+                            )
                     }
                 };
                 if game != KH2_GAME || patches.is_empty() || !supported_target {

@@ -524,6 +524,38 @@ fn sound_info_bar_fixture() -> Vec<u8> {
     bytes
 }
 
+fn went_table_fixture() -> Vec<u8> {
+    const POINTER_COUNT: usize = 70;
+    const SET_COUNT: usize = 24;
+    const WORD_BYTES: usize = 4;
+    let mut table = vec![0_u8; POINTER_COUNT * WORD_BYTES];
+    let mut offsets = Vec::with_capacity(SET_COUNT);
+    for set in 0..SET_COUNT {
+        let offset = table.len() / WORD_BYTES;
+        offsets.push(offset);
+        table.extend_from_slice(&2_u32.to_le_bytes());
+        table.extend_from_slice(&(1000 + set as u32).to_le_bytes());
+    }
+    for (slot, offset) in offsets.iter().copied().enumerate() {
+        put(&mut table, slot * WORD_BYTES, offset as u32);
+    }
+    put(&mut table, 69 * WORD_BYTES, offsets[0] as u32);
+    table
+}
+
+fn went_bar_fixture() -> Vec<u8> {
+    let table = went_table_fixture();
+    let mut bytes = vec![0; 128 + table.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"went");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, table.len() as u32);
+    bytes[128..].copy_from_slice(&table);
+    bytes
+}
+
 fn system_params_table_fixture() -> Vec<u8> {
     let mut table = vec![0_u8; 388];
     put(&mut table, 0, 1);
@@ -1448,6 +1480,32 @@ fn sound_info_patch_operation_from(package: &str, source: &str, yaml: &[u8]) -> 
                 },
                 action: ArchiveEntryAction::ListPatch {
                     kind: ListPatchKind::Kh2SoundInfo,
+                    patches: vec![content],
+                },
+            }],
+        }),
+    }
+}
+
+fn went_patch_operation_from(package: &str, source: &str, yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new(package).unwrap(),
+        path: VirtualPath::new(source).unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new("03system.bin").unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 2,
+                    name: *b"went",
+                },
+                action: ArchiveEntryAction::ListPatch {
+                    kind: ListPatchKind::Kh2Went,
                     patches: vec![content],
                 },
             }],
@@ -5661,6 +5719,168 @@ fn sound_info_patch_rejects_wrong_routes_and_cancellation_before_staging() {
         vec![sound_info_patch_operation_from(
             "test.sound-cancel",
             "content/sound.yml",
+            YAML,
+        )],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture
+            .adapter()
+            .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| false),
+        Err(Error::Cancelled)
+    ));
+    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn kh2_went_patches_compose_install_and_roll_back_exactly() {
+    const LOWER: &[u8] = b"Sora:\n  0: 111\n  1: 112\n";
+    const HIGHER: &[u8] = b"Sora:\n  0: 222\n";
+    const CONTENT: &[(&str, &[u8])] = &[
+        ("content/went-lower.yml", LOWER),
+        ("content/went-higher.yml", HIGHER),
+    ];
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("03system.bin", &went_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            went_patch_operation_from("test.went-lower", "content/went-lower.yml", LOWER),
+            went_patch_operation_from("test.went-higher", "content/went-higher.yml", HIGHER),
+        ],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &PathProvider(CONTENT), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let table = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"went",
+        },
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    let expected = moogle_formats_kh2_list::patch_went_table(
+        &moogle_formats_kh2_list::patch_went_table(&went_table_fixture(), LOWER, &|| false)
+            .unwrap(),
+        HIGHER,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(table, expected);
+    assert_eq!(u32::from_le_bytes(table[0..4].try_into().unwrap()), 70);
+    assert_eq!(
+        u32::from_le_bytes(table[69 * 4..70 * 4].try_into().unwrap()),
+        70
+    );
+    assert_eq!(
+        u32::from_le_bytes(table[70 * 4..71 * 4].try_into().unwrap()),
+        3
+    );
+    assert_eq!(
+        u32::from_le_bytes(table[71 * 4..72 * 4].try_into().unwrap()),
+        222
+    );
+    assert_eq!(
+        u32::from_le_bytes(table[72 * 4..73 * 4].try_into().unwrap()),
+        112
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn went_patch_rejects_wrong_routes_and_cancellation_before_staging() {
+    const YAML: &[u8] = b"Sora:\n  0: 7\n";
+    let fixture = Kh2Fixture::new();
+    let mut wrong_target = went_patch_operation_from("test.went-target", "content/went.yml", YAML);
+    wrong_target.target = AssetTarget::Path(VirtualPath::new("00battle.bin").unwrap());
+    let mut wrong_selector =
+        went_patch_operation_from("test.went-selector", "content/went.yml", YAML);
+    let PatchAction::Transform(recipe) = &mut wrong_selector.action else {
+        unreachable!();
+    };
+    recipe.entries[0].selector = ArchiveEntrySelector::Named {
+        kind: 2,
+        name: *b"xxxx",
+    };
+    let inner = went_patch_operation_from("test.went-nested", "content/went.yml", YAML);
+    let PatchAction::Transform(inner_recipe) = inner.action else {
+        unreachable!();
+    };
+    let nested = PatchOperation {
+        source_mod: inner.source_mod,
+        target: inner.target,
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 1,
+                    name: *b"nest",
+                },
+                action: ArchiveEntryAction::Transform(Box::new(inner_recipe)),
+            }],
+        }),
+    };
+    for operation in [wrong_target, wrong_selector, nested] {
+        let plan = PatchPlan::new(fixture.id, vec![operation]).unwrap();
+        assert!(matches!(
+            fixture.adapter().validate_plan(&plan, &mut |_| true),
+            Err(Error::Unsupported(_))
+        ));
+        assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    }
+
+    let original = plaintext_pair_with_bar("03system.bin", &went_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![went_patch_operation_from(
+            "test.went-cancel",
+            "content/went.yml",
             YAML,
         )],
     )

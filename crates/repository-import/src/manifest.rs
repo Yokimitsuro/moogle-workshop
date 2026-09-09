@@ -121,6 +121,7 @@ pub(super) enum NativeListPatchKind {
     SystemParams,
     AttackParams,
     SoundInfo,
+    Went,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -477,6 +478,7 @@ impl LegacyManifest {
                 Some("sstm") => NativeListPatchKind::SystemParams,
                 Some("atkp") => NativeListPatchKind::AttackParams,
                 Some("soundinfo") => NativeListPatchKind::SoundInfo,
+                Some("went") => NativeListPatchKind::Went,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -936,6 +938,26 @@ mod tests {
                 kind: NativeListPatchKind::Skeleton,
                 source
             } if source == "data/skeleton.yml"
+        ));
+
+        let went = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: went\n    type: List\n    method: listpatch\n    source:\n    - name: data/went.yml\n      type: went\n").unwrap();
+        let went_assets = went.native_assets().unwrap();
+        let NativeAction::Archive(went_tree) = &went_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            went_tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 2,
+                name: "went".into()
+            }
+        );
+        assert!(matches!(
+            &went_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::Went,
+                source
+            } if source == "data/went.yml"
         ));
 
         let item = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: item\n    type: List\n    method: listpatch\n    source:\n    - name: data/items.yml\n      type: item\n").unwrap();

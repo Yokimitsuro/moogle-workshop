@@ -204,7 +204,10 @@ pub enum ListPatchKindSpec {
     Kh2SystemParams,
     /// KH2 attack-parameter table.
     Kh2AttackParams,
+    /// KH2 per-world sound and footstep table.
     Kh2SoundInfo,
+    /// KH2 weapon-entity table.
+    Kh2Went,
 }
 
 /// Message formats available to native recipes.
@@ -407,6 +410,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2SystemParams => ListPatchKind::Kh2SystemParams,
                     ListPatchKindSpec::Kh2AttackParams => ListPatchKind::Kh2AttackParams,
                     ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
+                    ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -541,6 +545,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2SystemParams => ListPatchKind::Kh2SystemParams,
                     ListPatchKindSpec::Kh2AttackParams => ListPatchKind::Kh2AttackParams,
                     ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
+                    ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

@@ -1020,6 +1020,52 @@ action = {{ kind = "list_patch", table = "kh2_sound_info", source = "content/sou
 }
 
 #[test]
+fn version_two_went_patch_verifies_its_declarative_payload() {
+    let directory = TempDir::new().unwrap();
+    let yaml = b"Sora:\n  0: 84\n  1: 85\n";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.went-patch"
+name = "Synthetic WENT patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "03system.bin" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 2, name = "went" }}
+action = {{ kind = "list_patch", table = "kh2_went", source = "content/went.yml", size = {}, sha256 = "{}" }}
+"#,
+        yaml.len(),
+        digest(yaml)
+    );
+    let path = write_package(&directory, &manifest, &[("content/went.yml", yaml)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2Went,
+            patches
+        } if patches.len() == 1
+    ));
+}
+
+#[test]
 fn version_two_system_params_patch_verifies_its_nested_declarative_payload() {
     let directory = TempDir::new().unwrap();
     let yaml = b"CeilingStop: 1.5\nDefenseMasterRatio: 4\n";

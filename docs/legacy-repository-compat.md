@@ -143,8 +143,7 @@ Supported fields:
 - `method: spawnpoint` for an exact `type: AreaDataSpawn` BAR entry and
   exactly one plain YAML source. The source is compiled into the independently
   specified version-two spawn layout with bounded groups, entities, event
-  activators, walk paths and return parameters. Non-empty signal records fail
-  closed until their binary layout is verified;
+  activators, walk paths, return parameters, and signal records;
 - `method: areadatascript` for an exact `type: AreaDataScript` BAR entry
   and one or more plain declarative sources. Sources are preserved in declared
   order and compiled by the independent bounded implementation. Declared
@@ -196,8 +195,8 @@ committed through the same journaled HED/PKG transaction as ordinary
 replacements. Nested BAR entries are rebuilt from the innermost recipe outward,
 with a maximum depth of 16, a recursive 65,536-entry cap, a 64 MiB verified leaf
 payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables,
-unverified area-script commands, and spawnpoint signals
-and native binary recipes remain blocked. Adapter validation rejects unsupported
+unverified area-script commands and native binary recipes remain blocked.
+Adapter validation rejects unsupported
 portions before any game write.
 
 Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`,

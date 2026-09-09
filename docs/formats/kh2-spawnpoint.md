@@ -18,29 +18,34 @@ The 44-byte group header contains:
 | ---: | --- |
 | 0 | `u8 Type` |
 | 1 | `u8 Flag` |
-| 2 | `u16 Id` |
-| 4 | `u16` entity count |
-| 6 | `u16` event-activator count |
-| 8 | `u16` walk-path count |
-| 10 | `u16` return-parameter count |
-| 12 | `u16` signal count |
+| 2 | `i16 Id` |
+| 4 | non-negative `i16` entity count |
+| 6 | non-negative `i16` event-activator count |
+| 8 | non-negative `i16` walk-path count |
+| 10 | non-negative `i16` return-parameter count |
+| 12 | non-negative `i16` signal count |
 | 14 | zero padding |
-| 16 | four `u8` teleport fields: Place, Door, World, Unknown |
-| 20 | `u32 Unk20` |
-| 24 | `u32 Unk24` |
-| 28 | 16 reserved zero bytes |
+| 16 | 12 reserved zero bytes |
+| 28 | four `u8` teleport fields: Place, Door, World, Unknown |
+| 32 | `u32 Unk20` |
+| 36 | `u32 Unk24` |
+| 40 | four reserved zero bytes |
 
 Records follow in this order:
 
-- entities: 64 bytes each, containing the declared object ID, six position and
-  rotation floats, spawn flags and arguments, followed by 18 reserved zeros;
-- event activators: 64 bytes each, containing shape and option, nine position,
-  scale and rotation floats, flags, type and background groups, with reserved
-  bytes written as zero;
-- walk paths: an 8-byte header containing `Serial`, point count, `Flag` and
-  `Id`, followed by X/Y/Z float triples;
+- entities: 64 bytes each, containing a signed 32-bit object ID, six position
+  and rotation floats, byte spawn flags, signed serial and command fields,
+  signed 32-bit arguments, and reserved zeros;
+- event activators: 64 bytes each, containing signed 16-bit shape and option,
+  nine position, scale and rotation floats, signed flags and type, byte
+  background groups, and reserved zeros;
+- walk paths: an 8-byte header containing signed 16-bit `Serial` and point
+  count, byte `Flag` and `Id`, and a reserved word, followed by X/Y/Z floats;
 - return parameters: 16 bytes each, containing four one-byte fields followed by
   three signed 32-bit arguments.
+- signals: 8 bytes each, containing `SignalId` and `Argument` as unsigned
+  16-bit values followed by `Action` and the three explicitly named padding
+  bytes.
 
 The YAML uses the PascalCase names above. Missing documented fields default to
 zero. Unknown fields, out-of-range integers, non-finite floats and malformed
@@ -50,11 +55,11 @@ YAML are rejected.
 
 - YAML input: 8 MiB.
 - Generated binary: 64 MiB.
-- Every group record count and every walk-path point count: 65,535.
+- Every group record count and every walk-path point count: 32,767.
 - Cancellation is checked before parsing, while sizing each group and while
   writing every variable record.
-- Non-empty `Signals` currently fail closed. Empty arrays are accepted. No
-  guessed signal serialization is emitted.
+- Signal records are validated declaratively and emitted only with their exact
+  documented eight-byte layout.
 
 Synthetic fixtures verify exact offsets and sizes for every enabled record.
 Adapter tests place the compiled output into a synthetic BAR/HED/PKG chain,

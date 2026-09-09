@@ -2999,8 +2999,8 @@ fn spawnpoint_is_compiled_inside_bar_installed_and_rolled_back() {
 }
 
 #[test]
-fn unsupported_spawnpoint_data_fails_before_installation_changes() {
-    const YAML: &[u8] = b"- Signals: [{ Id: 1 }]\n";
+fn spawnpoint_signals_install_and_roll_back_exactly() {
+    const YAML: &[u8] = b"- Signals: [{ SignalId: 4660, Argument: 22136, Action: 9 }]\n";
     let fixture = Kh2Fixture::new();
     let original = plaintext_pair_with_bar("kh2_room0.ard", &spawnpoint_bar_fixture());
     fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
@@ -3011,13 +3011,48 @@ fn unsupported_spawnpoint_data_fails_before_installation_changes() {
     )
     .unwrap();
 
-    assert!(
-        fixture
-            .adapter()
-            .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
-            .is_err()
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let rebuilt_len = rebuilt.len() as u64;
+    let spawn = read_entry_bounded(
+        &mut Cursor::new(rebuilt),
+        rebuilt_len,
+        BarSelector::Named {
+            kind: 12,
+            name: *b"b_40",
+        },
+        moogle_formats_kh2_spawnpoint::MAX_SPAWNPOINT_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(
+        spawn,
+        moogle_formats_kh2_spawnpoint::compile_spawnpoint(YAML, &|| false).unwrap()
     );
-    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    assert_eq!(&spawn[52..56], &[0x34, 0x12, 0x78, 0x56]);
+    assert_eq!(&spawn[56..60], &[9, 0, 0, 0]);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
     assert_eq!(
         fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
         original.1

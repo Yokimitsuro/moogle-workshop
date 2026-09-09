@@ -128,8 +128,7 @@ compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
 tests cover installation, composition, cancellation, invalid/opaque input
 rejection, exact rollback, and unchanged entry preservation. Other list tables,
-unverified area-script commands, non-empty
-spawnpoint signals, and other recipe
+unverified area-script commands and other recipe
 methods remain blocked, so no title/build row
 is promoted.
 
@@ -188,6 +187,6 @@ voice-table, enemy-parameter-table, system-parameter-table, attack-parameter-tab
 weapon-entity-table, and sound-info-table patches compose
 by profile priority and preserve
 undeclared fields. Other list tables,
-spawnpoint signals, unverified area-script commands,
+unverified area-script commands,
 complex overhaul profiles, and networked randomizers remain
 blocked. No row is promoted to supported.

@@ -2,7 +2,6 @@
 //! This crate accepts declarative data only and never opens game files.
 
 use serde::Deserialize;
-use serde_yaml_ng::Value;
 use thiserror::Error;
 
 /// Maximum accepted declarative spawnpoint source size.
@@ -17,6 +16,7 @@ const EVENT_ACTIVATOR_BYTES: usize = 64;
 const WALK_PATH_HEADER_BYTES: usize = 8;
 const POSITION_BYTES: usize = 12;
 const RETURN_PARAMETER_BYTES: usize = 16;
+const SIGNAL_BYTES: usize = 8;
 
 /// Failure while validating or compiling a spawnpoint declaration.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -29,8 +29,6 @@ pub enum SpawnPointError {
     InvalidSource(String),
     #[error("spawnpoint field {0} contains a non-finite number")]
     NonFinite(&'static str),
-    #[error("spawnpoint signals are not supported safely yet")]
-    UnsupportedSignals,
     #[error("spawnpoint compilation cancelled")]
     Cancelled,
 }
@@ -43,7 +41,7 @@ struct Group {
     #[serde(default)]
     flag: u8,
     #[serde(default)]
-    id: u16,
+    id: i16,
     #[serde(default)]
     teleport: Teleport,
     #[serde(default)]
@@ -59,7 +57,7 @@ struct Group {
     #[serde(default)]
     return_parameters: Vec<ReturnParameter>,
     #[serde(default)]
-    signals: Vec<Value>,
+    signals: Vec<Signal>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -79,7 +77,7 @@ struct Teleport {
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct Entity {
     #[serde(default)]
-    object_id: u32,
+    object_id: i32,
     #[serde(default)]
     position_x: f32,
     #[serde(default)]
@@ -97,19 +95,19 @@ struct Entity {
     #[serde(default)]
     spawn_argument: u8,
     #[serde(default)]
-    serial: u16,
+    serial: i16,
     #[serde(default)]
-    argument1: u16,
+    argument1: i32,
     #[serde(default)]
-    argument2: u16,
+    argument2: i32,
     #[serde(default)]
-    reaction_command: u16,
+    reaction_command: i16,
     #[serde(default)]
-    spawn_delay: u16,
+    spawn_delay: i16,
     #[serde(default)]
-    command: u16,
+    command: i16,
     #[serde(default)]
-    spawn_range: u16,
+    spawn_range: i16,
     #[serde(default)]
     level: u8,
     #[serde(default)]
@@ -120,9 +118,9 @@ struct Entity {
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct EventActivator {
     #[serde(default)]
-    shape: u8,
+    shape: i16,
     #[serde(default)]
-    option: u8,
+    option: i16,
     #[serde(default)]
     position_x: f32,
     #[serde(default)]
@@ -142,24 +140,24 @@ struct EventActivator {
     #[serde(default)]
     rotation_z: f32,
     #[serde(default)]
-    flags: u32,
+    flags: i32,
     #[serde(default)]
-    r#type: u16,
+    r#type: i16,
     #[serde(default)]
-    on_bg_group: u16,
+    on_bg_group: u8,
     #[serde(default)]
-    off_bg_group: u16,
+    off_bg_group: u8,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct WalkPath {
     #[serde(default)]
-    serial: u16,
+    serial: i16,
     #[serde(default)]
-    flag: u16,
+    flag: u8,
     #[serde(default)]
-    id: u16,
+    id: u8,
     #[serde(default)]
     positions: Vec<Position>,
 }
@@ -194,6 +192,23 @@ struct ReturnParameter {
     argument0c: i32,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", deny_unknown_fields)]
+struct Signal {
+    #[serde(default)]
+    signal_id: u16,
+    #[serde(default)]
+    argument: u16,
+    #[serde(default)]
+    action: u8,
+    #[serde(default)]
+    padding05: u8,
+    #[serde(default)]
+    padding06: u8,
+    #[serde(default)]
+    padding07: u8,
+}
+
 fn cancelled(cancel: &impl Fn() -> bool) -> Result<(), SpawnPointError> {
     if cancel() {
         Err(SpawnPointError::Cancelled)
@@ -202,9 +217,9 @@ fn cancelled(cancel: &impl Fn() -> bool) -> Result<(), SpawnPointError> {
     }
 }
 
-fn count(value: usize, field: &'static str) -> Result<u16, SpawnPointError> {
-    u16::try_from(value).map_err(|_| {
-        SpawnPointError::InvalidSource(format!("{field} exceeds the 16-bit record limit"))
+fn count(value: usize, field: &'static str) -> Result<i16, SpawnPointError> {
+    i16::try_from(value).map_err(|_| {
+        SpawnPointError::InvalidSource(format!("{field} exceeds the signed 16-bit record limit"))
     })
 }
 
@@ -227,6 +242,10 @@ fn finite(value: f32, field: &'static str) -> Result<f32, SpawnPointError> {
 }
 
 fn push_u16(output: &mut Vec<u8>, value: u16) {
+    output.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_i16(output: &mut Vec<u8>, value: i16) {
     output.extend_from_slice(&value.to_le_bytes());
 }
 
@@ -265,9 +284,6 @@ pub fn compile_spawnpoint(
         count(group.walk_path.len(), "WalkPath")?;
         count(group.return_parameters.len(), "ReturnParameters")?;
         count(group.signals.len(), "Signals")?;
-        if !group.signals.is_empty() {
-            return Err(SpawnPointError::UnsupportedSignals);
-        }
         checked_add(&mut output_size, GROUP_HEADER_BYTES)?;
         checked_add(
             &mut output_size,
@@ -275,6 +291,14 @@ pub fn compile_spawnpoint(
                 .entities
                 .len()
                 .checked_mul(ENTITY_BYTES)
+                .ok_or(SpawnPointError::OutputTooLarge)?,
+        )?;
+        checked_add(
+            &mut output_size,
+            group
+                .signals
+                .len()
+                .checked_mul(SIGNAL_BYTES)
                 .ok_or(SpawnPointError::OutputTooLarge)?,
         )?;
         checked_add(
@@ -313,19 +337,20 @@ pub fn compile_spawnpoint(
         cancelled(cancel)?;
         output.push(group.r#type);
         output.push(group.flag);
-        push_u16(&mut output, group.id);
-        push_u16(&mut output, count(group.entities.len(), "Entities")?);
-        push_u16(
+        push_i16(&mut output, group.id);
+        push_i16(&mut output, count(group.entities.len(), "Entities")?);
+        push_i16(
             &mut output,
             count(group.event_activators.len(), "EventActivators")?,
         );
-        push_u16(&mut output, count(group.walk_path.len(), "WalkPath")?);
-        push_u16(
+        push_i16(&mut output, count(group.walk_path.len(), "WalkPath")?);
+        push_i16(
             &mut output,
             count(group.return_parameters.len(), "ReturnParameters")?,
         );
-        push_u16(&mut output, 0);
-        push_u16(&mut output, 0);
+        push_i16(&mut output, count(group.signals.len(), "Signals")?);
+        push_i16(&mut output, 0);
+        output.extend_from_slice(&[0; 12]);
         output.extend_from_slice(&[
             group.teleport.place,
             group.teleport.door,
@@ -334,11 +359,11 @@ pub fn compile_spawnpoint(
         ]);
         push_u32(&mut output, group.unk20);
         push_u32(&mut output, group.unk24);
-        output.extend_from_slice(&[0; 16]);
+        push_u32(&mut output, 0);
 
         for entity in group.entities {
             cancelled(cancel)?;
-            push_u32(&mut output, entity.object_id);
+            push_i32(&mut output, entity.object_id);
             push_f32(&mut output, entity.position_x, "Entity.PositionX")?;
             push_f32(&mut output, entity.position_y, "Entity.PositionY")?;
             push_f32(&mut output, entity.position_z, "Entity.PositionZ")?;
@@ -347,22 +372,21 @@ pub fn compile_spawnpoint(
             push_f32(&mut output, entity.rotation_z, "Entity.RotationZ")?;
             output.push(entity.spawn_type);
             output.push(entity.spawn_argument);
-            push_u16(&mut output, entity.serial);
-            push_u16(&mut output, entity.argument1);
-            push_u16(&mut output, entity.argument2);
-            push_u16(&mut output, entity.reaction_command);
-            push_u16(&mut output, entity.spawn_delay);
-            push_u16(&mut output, entity.command);
-            push_u16(&mut output, entity.spawn_range);
+            push_i16(&mut output, entity.serial);
+            push_i32(&mut output, entity.argument1);
+            push_i32(&mut output, entity.argument2);
+            push_i16(&mut output, entity.reaction_command);
+            push_i16(&mut output, entity.spawn_delay);
+            push_i16(&mut output, entity.command);
+            push_i16(&mut output, entity.spawn_range);
             output.push(entity.level);
             output.push(entity.medal);
-            output.extend_from_slice(&[0; 18]);
+            output.extend_from_slice(&[0; 14]);
         }
         for event in group.event_activators {
             cancelled(cancel)?;
-            output.push(event.shape);
-            output.push(event.option);
-            output.extend_from_slice(&[0; 2]);
+            push_i16(&mut output, event.shape);
+            push_i16(&mut output, event.option);
             push_f32(&mut output, event.position_x, "EventActivator.PositionX")?;
             push_f32(&mut output, event.position_y, "EventActivator.PositionY")?;
             push_f32(&mut output, event.position_z, "EventActivator.PositionZ")?;
@@ -372,21 +396,19 @@ pub fn compile_spawnpoint(
             push_f32(&mut output, event.rotation_x, "EventActivator.RotationX")?;
             push_f32(&mut output, event.rotation_y, "EventActivator.RotationY")?;
             push_f32(&mut output, event.rotation_z, "EventActivator.RotationZ")?;
-            push_u32(&mut output, event.flags);
-            push_u16(&mut output, event.r#type);
-            push_u16(&mut output, event.on_bg_group);
-            push_u16(&mut output, event.off_bg_group);
-            output.extend_from_slice(&[0; 14]);
+            push_i32(&mut output, event.flags);
+            push_i16(&mut output, event.r#type);
+            output.extend_from_slice(&[event.on_bg_group, event.off_bg_group]);
+            output.extend_from_slice(&[0; 16]);
         }
         for path in group.walk_path {
             cancelled(cancel)?;
-            push_u16(&mut output, path.serial);
-            push_u16(
+            push_i16(&mut output, path.serial);
+            push_i16(
                 &mut output,
                 count(path.positions.len(), "WalkPath.Positions")?,
             );
-            push_u16(&mut output, path.flag);
-            push_u16(&mut output, path.id);
+            output.extend_from_slice(&[path.flag, path.id, 0, 0]);
             for position in path.positions {
                 push_f32(&mut output, position.x, "WalkPath.Position.X")?;
                 push_f32(&mut output, position.y, "WalkPath.Position.Y")?;
@@ -404,6 +426,17 @@ pub fn compile_spawnpoint(
             push_i32(&mut output, parameter.argument04);
             push_i32(&mut output, parameter.argument08);
             push_i32(&mut output, parameter.argument0c);
+        }
+        for signal in group.signals {
+            cancelled(cancel)?;
+            push_u16(&mut output, signal.signal_id);
+            push_u16(&mut output, signal.argument);
+            output.extend_from_slice(&[
+                signal.action,
+                signal.padding05,
+                signal.padding06,
+                signal.padding07,
+            ]);
         }
     }
     debug_assert_eq!(output.len(), output_size);

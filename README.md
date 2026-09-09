@@ -55,16 +55,16 @@ corepack pnpm install
 pnpm test
 pnpm build
 pnpm tauri:dev
-# To produce a directly runnable debug executable, build the frontend first,
-# then compile the desktop binary:
+# To produce a directly runnable debug executable with the frontend embedded:
 pnpm build:desktop-debug
 ```
 
 `pnpm tauri:dev` deliberately uses `target/tauri-dev` because its executable
 requires the Vite development server. It therefore cannot overwrite the
 standalone `target/debug/moogle-workshop-desktop.exe`. The
-`pnpm build:desktop-debug` command embeds `apps/desktop/dist`, so the standalone
-executable runs without localhost.
+`pnpm build:desktop-debug` command uses the Tauri build pipeline in debug mode,
+so it embeds `apps/desktop/dist` and the standalone executable runs without
+localhost.
 
 Every pull request and push to `main` repeats these checks on Windows, Linux,
 and macOS. A successful push then publishes versioned installer releases for

@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:desktop-debug": "tsc -b && vite build && cargo build --manifest-path ../../Cargo.toml -p moogle-workshop-desktop",
+    "build:desktop-debug": "tauri build --debug --no-bundle",
     "test": "vitest run",
     "preview": "vite preview",
     "tauri": "tauri",

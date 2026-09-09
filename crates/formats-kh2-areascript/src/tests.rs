@@ -102,3 +102,178 @@ fn unknown_or_malformed_input_fails_closed() {
         Err(AreaScriptError::Cancelled)
     );
 }
+
+fn assert_single_command(source: &str, opcode: u16, payload: &[u8]) {
+    let source = format!("Program 1\n{source}\n");
+    let programs = compile_source(source.as_bytes(), &|| false).unwrap();
+    assert_eq!(programs.len(), 1, "{source}");
+    let mut expected = Vec::with_capacity(4 + payload.len());
+    expected.extend_from_slice(&opcode.to_le_bytes());
+    expected.extend_from_slice(&(u16::try_from(payload.len() / 4).unwrap()).to_le_bytes());
+    expected.extend_from_slice(payload);
+    assert_eq!(programs[0].body, expected, "{source}");
+}
+
+#[test]
+fn compiles_every_simple_command_with_exact_binary_layout() {
+    let cases: &[(&str, u16, &[u8])] = &[
+        ("Spawn \"AB\"", 0x00, &[b'A', b'B', 0, 0]),
+        (
+            "MapVisibility 0xffffffff -2",
+            0x01,
+            &[0xff, 0xff, 0xff, 0xff, 0xfe, 0xff, 0xff, 0xff],
+        ),
+        (
+            "RandomSpawn \"a\" \"bcde\"",
+            0x02,
+            &[b'a', 0, 0, 0, b'b', b'c', b'd', b'e'],
+        ),
+        (
+            "CasualSpawn -3 \"x\"",
+            0x03,
+            &[0xfd, 0xff, 0xff, 0xff, b'x', 0, 0, 0],
+        ),
+        ("Capacity 0x80000000", 0x04, &[0, 0, 0, 0x80]),
+        ("AllocEnemy 1", 0x05, &[1, 0, 0, 0]),
+        ("Unk06 2", 0x06, &[2, 0, 0, 0]),
+        ("Unk07 3", 0x07, &[3, 0, 0, 0]),
+        ("SpawnAlt \"alt\"", 0x09, &[b'a', b'l', b't', 0]),
+        ("MapScript -4", 0x0a, &[0xfc, 0xff, 0xff, 0xff]),
+        (
+            "BarrierFlag 0x7fffffff 0x80000000",
+            0x0b,
+            &[0xff, 0xff, 0xff, 0x7f, 0, 0, 0, 0x80],
+        ),
+        ("Unk0e 5", 0x0e, &[5, 0, 0, 0]),
+        ("Party W_FRIEND_ONLY", 0x0f, &[5, 0, 0, 0]),
+        ("Bgm -1 456", 0x10, &[0xff, 0xff, 0xc8, 0x01]),
+        ("MsgWall 0xffffffff", 0x11, &[0xff, 0xff, 0xff, 0xff]),
+        ("AllocPacket 6", 0x12, &[6, 0, 0, 0]),
+        ("Camera 3", 0x13, &[3, 0, 0, 0]),
+        ("StatusFlag3", 0x14, &[]),
+        (
+            "Mission 0x1234 \"MISSION\"",
+            0x15,
+            &[
+                0x34, 0x12, 0, 0, b'M', b'I', b'S', b'S', b'I', b'O', b'N', 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            ],
+        ),
+        (
+            "Layout \"menu/%s/x.bar\"",
+            0x16,
+            &[
+                b'm', b'e', b'n', b'u', b'/', b'%', b's', b'/', b'x', b'.', b'b', b'a', b'r', 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            ],
+        ),
+        ("StatusFlag5", 0x17, &[]),
+        ("AllocEffect 7 8", 0x18, &[7, 0, 0, 0, 8, 0, 0, 0]),
+        ("Progress 9", 0x19, &[9, 0, 0, 0]),
+        ("VisibilityOn 10", 0x1a, &[10, 0, 0, 0]),
+        ("VisibilityOff 11", 0x1b, &[11, 0, 0, 0]),
+        ("Unk1d 12", 0x1d, &[12, 0, 0, 0]),
+        ("BattleLevel 13", 0x1e, &[13, 0, 0, 0]),
+        ("Unk1f \"g\"", 0x1f, &[b'g', 0, 0, 0]),
+    ];
+    for (source, opcode, payload) in cases {
+        assert_single_command(source, *opcode, payload);
+    }
+
+    for (index, name) in [
+        "NO_FRIEND",
+        "DEFAULT",
+        "W_FRIEND",
+        "W_FRIEND_IN",
+        "W_FRIEND_FIX",
+        "W_FRIEND_ONLY",
+        "DONALD_ONLY",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_single_command(
+            &format!("Party {name}"),
+            0x0f,
+            &[u8::try_from(index).unwrap(), 0, 0, 0],
+        );
+    }
+}
+
+#[test]
+fn compiles_all_area_settings_with_exact_binary_layout() {
+    let source = br#"Program 1
+AreaSettings -2 -1
+ SetEvent "E" Type -2
+ SetJump Type -1 World hb Area -2 Entrance 3 LocalSet 4 FadeType -1
+ SetProgressFlag -2
+ SetMenuFlag 3
+ SetMember 4
+ SetUnk05 5
+ SetInventory -1 0x80000000 7
+ SetPartyMenu 2
+ SetUnkFlag
+ SetUnkFlag
+"#;
+    let programs = compile_source(source, &|| false).unwrap();
+    assert_eq!(
+        programs[0].body,
+        [
+            0x0c, 0, 0x11, 0, 0xfe, 0xff, 0xff, 0xff, 0, 0, 0xfe, 0xff, b'E', 0, 0, 0, 1, 0, 0, 0,
+            0xff, 0xff, 4, 0, 0xfe, 0xff, 3, 0, 4, 0, 0xff, 0xff, 2, 0, 0xfe, 0xff, 3, 0, 3, 0, 4,
+            0, 4, 0, 5, 0, 5, 0, 6, 0, 3, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0x80, 7, 0, 0, 0, 7,
+            0, 2, 0, 8, 0, 8, 0,
+        ]
+    );
+}
+
+#[test]
+fn compiles_if_blocks_and_keeps_following_commands_at_root() {
+    let source = br#"Program 1
+If Entrance -1
+ Mission 7 "M"
+ Spawn "a"
+If Entrance 2
+ StatusFlag5
+Capacity 3
+"#;
+    let programs = compile_source(source, &|| false).unwrap();
+    let mut expected = vec![
+        0x1c, 0, 0x0d, 0, 0xff, 0xff, 0xff, 0xff, 0x15, 0, 9, 0, 7, 0, 0, 0, b'M',
+    ];
+    expected.extend_from_slice(&[0; 31]);
+    expected.extend_from_slice(&[
+        0, 0, 1, 0, b'a', 0, 0, 0, 0x1c, 0, 2, 0, 2, 0, 0, 0, 0x17, 0, 0, 0, 4, 0, 1, 0, 3, 0, 0, 0,
+    ]);
+    assert_eq!(programs[0].body, expected);
+}
+
+#[test]
+fn malformed_blocks_and_unaligned_settings_fail_closed() {
+    assert!(matches!(
+        compile_area_script(b"Program 1\nIf 2\n", &|| false),
+        Err(AreaScriptError::InvalidSource { .. })
+    ));
+    assert!(matches!(
+        compile_area_script(b"Program 1\n If Entrance 2\n", &|| false),
+        Err(AreaScriptError::InvalidSource { .. })
+    ));
+    assert!(matches!(
+        compile_area_script(b"Program 1\nAreaSettings 0 -1\n SetUnkFlag\n", &|| false),
+        Err(AreaScriptError::InvalidSource { .. })
+    ));
+    assert!(matches!(
+        compile_area_script(b"Program 1\nMapScript 2147483648\n", &|| false),
+        Err(AreaScriptError::InvalidSource { .. })
+    ));
+}
+
+#[test]
+fn accepts_indented_programs_inline_comments_and_hashes_in_strings() {
+    let source = br##"  Program 0x123 # program comment
+Spawn "#" # command comment
+"##;
+    let programs = compile_source(source, &|| false).unwrap();
+    assert_eq!(programs[0].id, 0x123);
+    assert_eq!(programs[0].body, [0, 0, 1, 0, b'#', 0, 0, 0]);
+}

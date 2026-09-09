@@ -12,20 +12,28 @@ size. The file ends with program ID `0xffff` and a zero size. Parsing rejects
 truncation, duplicate IDs, invalid alignment, invalid sizes, trailing bytes,
 and files larger than 8 MiB.
 
-The verified declarative command subset is:
+The verified declarative commands are:
 
-- `Program`, `Party DEFAULT`, `Party NO_FRIEND`, `Bgm`, `Layout`, and
-  `MapScript`;
-- `Capacity`, `Spawn`, `StatusFlag3`, `Mission`, `BattleLevel`, and `Unk1d`;
-- `AreaSettings` containing `SetProgressFlag`, `SetEvent`, `SetPartyMenu`,
-  `SetUnk05`, `SetInventory`, and `SetJump`;
+- `Spawn`, `MapVisibility`, `RandomSpawn`, `CasualSpawn`, `Capacity`,
+  `AllocEnemy`, `Unk06`, `Unk07`, `SpawnAlt`, `MapScript`, `BarrierFlag`,
+  `Unk0e`, `Party`, `Bgm`, `MsgWall`, `AllocPacket`, and `Camera`;
+- `StatusFlag3`, `Mission`, `Layout`, `StatusFlag5`, `AllocEffect`, `Progress`,
+  `VisibilityOn`, `VisibilityOff`, `Unk1d`, `BattleLevel`, and `Unk1f`;
+- `If Entrance` blocks containing ordinary commands;
+- `AreaSettings` containing `SetEvent`, `SetJump`, `SetProgressFlag`,
+  `SetMenuFlag`, `SetMember`, `SetUnk05`, multi-item `SetInventory`,
+  `SetPartyMenu`, and `SetUnkFlag`;
+- every documented `Party` layout: `NO_FRIEND`, `DEFAULT`, `W_FRIEND`,
+  `W_FRIEND_IN`, `W_FRIEND_FIX`, `W_FRIEND_ONLY`, and `DONALD_ONLY`;
 - `SetJump` world identifiers `ZZ`, `ES`, `TT`, `DI`, `HB`, `BB`, `HE`, `AL`,
   `MU`, `PO`, `LK`, `LM`, `DC`, `WI`, `NM`, `WM`, `CA`, `TR`, and `EH`.
 
-Numbers accept decimal or a `0x` hexadecimal prefix where unsigned values are
-allowed. Quoted fixed-size fields accept bounded ASCII only. Unknown commands,
-unknown worlds, invalid nesting, duplicate programs, oversized records, and
-out-of-range values fail the complete profile before game files are staged.
+Signed numbers accept decimal or their exact 32-bit `0x` hexadecimal bit
+pattern. Quoted fixed-size fields accept bounded ASCII only. A `#` starts an
+inline comment outside a quoted string. Nested `If` or `AreaSettings` blocks,
+unknown commands, unknown worlds, invalid or unaligned nesting, duplicate
+programs, oversized records, and out-of-range values fail the complete profile
+before game files are staged.
 
 Patch sources are applied in declared order. A declared program replaces the
 same program ID while all undeclared original program bytes and their order are

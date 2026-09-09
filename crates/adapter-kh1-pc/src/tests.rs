@@ -3061,7 +3061,7 @@ fn spawnpoint_signals_install_and_roll_back_exactly() {
 
 #[test]
 fn area_script_is_patched_inside_bar_installed_and_rolled_back() {
-    const SCRIPT: &[u8] = b"Program 2\nMapScript 7\n\nProgram 3\nBgm Default Default\n";
+    const SCRIPT: &[u8] = b"Program 2\nMapVisibility 0xffffffff 1\nIf Entrance 5\n StatusFlag5\n\nProgram 3\nBgm Default Default\n";
     let fixture = Kh2Fixture::new();
     let original = plaintext_pair_with_bar("kh2_room0.ard", &area_script_bar_fixture());
     fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
@@ -3105,7 +3105,10 @@ fn area_script_is_patched_inside_bar_installed_and_rolled_back() {
     .unwrap();
     assert_eq!(&script[..8], &[1, 0, 8, 0, 0xaa, 0xbb, 0xcc, 0xdd]);
     assert_eq!(u16::from_le_bytes([script[8], script[9]]), 2);
-    assert_eq!(u16::from_le_bytes([script[20], script[21]]), 3);
+    assert_eq!(&script[12..16], &[1, 0, 2, 0]);
+    assert_eq!(&script[16..24], &[0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0]);
+    assert_eq!(&script[24..28], &[0x1c, 0, 2, 0]);
+    assert_eq!(u16::from_le_bytes([script[36], script[37]]), 3);
     drop(pkg);
     drop(prepared);
 

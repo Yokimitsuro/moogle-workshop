@@ -36,6 +36,13 @@ struct ProgramBuilder {
     id: u16,
     body: Vec<u8>,
     area: Option<Vec<u8>>,
+    conditional: Option<ConditionalBuilder>,
+}
+
+#[derive(Debug)]
+struct ConditionalBuilder {
+    entrance: i32,
+    body: Vec<u8>,
 }
 
 fn cancelled(cancel: &impl Fn() -> bool) -> Result<(), AreaScriptError> {
@@ -61,33 +68,55 @@ fn push_i16(output: &mut Vec<u8>, value: i16) {
     output.extend_from_slice(&value.to_le_bytes());
 }
 
-fn push_u32(output: &mut Vec<u8>, value: u32) {
+fn push_i32(output: &mut Vec<u8>, value: i32) {
     output.extend_from_slice(&value.to_le_bytes());
 }
 
-fn parse_u16(value: &str, line: usize, field: &str) -> Result<u16, AreaScriptError> {
-    parse_u32(value, line, field).and_then(|value| {
-        u16::try_from(value)
-            .map_err(|_| source_error(line, format!("{field} must be a 16-bit integer")))
+fn parse_i16(value: &str, line: usize, field: &str) -> Result<i16, AreaScriptError> {
+    parse_i32(value, line, field).and_then(|value| {
+        i16::try_from(value)
+            .map_err(|_| source_error(line, format!("{field} must be a signed 16-bit integer")))
     })
 }
 
-fn parse_u32(value: &str, line: usize, field: &str) -> Result<u32, AreaScriptError> {
+fn parse_i32(value: &str, line: usize, field: &str) -> Result<i32, AreaScriptError> {
     let parsed = if let Some(hex) = value
         .strip_prefix("0x")
         .or_else(|| value.strip_prefix("0X"))
     {
-        u32::from_str_radix(hex, 16)
+        u32::from_str_radix(hex, 16).map(|value| value as i32)
     } else {
-        value.parse::<u32>()
+        value.parse::<i32>()
     };
-    parsed.map_err(|_| source_error(line, format!("{field} must be a 32-bit integer")))
+    parsed.map_err(|_| source_error(line, format!("{field} must be a signed 32-bit integer")))
 }
 
-fn parse_i16(value: &str, line: usize, field: &str) -> Result<i16, AreaScriptError> {
-    value
-        .parse::<i16>()
-        .map_err(|_| source_error(line, format!("{field} must be a signed 16-bit integer")))
+fn fixed_ascii(
+    value: &str,
+    length: usize,
+    line: usize,
+    field: &str,
+    require_nonempty: bool,
+) -> Result<Vec<u8>, AreaScriptError> {
+    let bytes = value.as_bytes();
+    if (require_nonempty && bytes.is_empty())
+        || bytes.len() > length
+        || !bytes.iter().all(u8::is_ascii)
+        || bytes.contains(&0)
+    {
+        let qualifier = if require_nonempty {
+            "one to "
+        } else {
+            "at most "
+        };
+        return Err(source_error(
+            line,
+            format!("{field} must contain {qualifier}{length} non-NUL ASCII bytes"),
+        ));
+    }
+    let mut output = vec![0_u8; length];
+    output[..bytes.len()].copy_from_slice(bytes);
+    Ok(output)
 }
 
 fn tokenize(line: &str, line_number: usize) -> Result<Vec<String>, AreaScriptError> {
@@ -128,6 +157,23 @@ fn tokenize(line: &str, line_number: usize) -> Result<Vec<String>, AreaScriptErr
     Ok(tokens)
 }
 
+fn strip_inline_comment(line: &str) -> &str {
+    let mut quoted = false;
+    let mut escaped = false;
+    for (offset, character) in line.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if quoted && character == '\\' {
+            escaped = true;
+        } else if character == '"' {
+            quoted = !quoted;
+        } else if character == '#' && !quoted {
+            return &line[..offset];
+        }
+    }
+    line
+}
+
 fn require<'a>(
     tokens: &'a [String],
     expected: usize,
@@ -165,6 +211,21 @@ fn flush_area(program: &mut ProgramBuilder, line: usize) -> Result<(), AreaScrip
     Ok(())
 }
 
+fn flush_conditional(program: &mut ProgramBuilder, line: usize) -> Result<(), AreaScriptError> {
+    if let Some(conditional) = program.conditional.take() {
+        let mut payload = Vec::with_capacity(4 + conditional.body.len());
+        push_i32(&mut payload, conditional.entrance);
+        payload.extend_from_slice(&conditional.body);
+        emit_command(&mut program.body, 0x1c, &payload, line)?;
+    }
+    Ok(())
+}
+
+fn flush_pending(program: &mut ProgramBuilder, line: usize) -> Result<(), AreaScriptError> {
+    flush_area(program, line)?;
+    flush_conditional(program, line)
+}
+
 fn finish_program(
     current: &mut Option<ProgramBuilder>,
     programs: &mut Vec<Program>,
@@ -174,7 +235,7 @@ fn finish_program(
     let Some(mut program) = current.take() else {
         return Ok(());
     };
-    flush_area(&mut program, line)?;
+    flush_pending(&mut program, line)?;
     if !seen.insert(program.id) {
         return Err(source_error(
             line,
@@ -203,40 +264,55 @@ fn compile_nested(
         Some("SetProgressFlag") => {
             require(tokens, 2, line, "SetProgressFlag <flag>")?;
             push_u16(area, 0x02);
-            push_u16(area, parse_u16(&tokens[1], line, "progress flag")?);
+            push_i16(area, parse_i16(&tokens[1], line, "progress flag")?);
         }
         Some("SetEvent") => {
             require(tokens, 4, line, "SetEvent \"<event>\" Type <type>")?;
             if tokens[2] != "Type" {
                 return Err(source_error(line, "SetEvent requires the Type keyword"));
             }
-            let event = tokens[1].as_bytes();
-            if event.is_empty() || event.len() > 4 || !event.iter().all(u8::is_ascii_graphic) {
-                return Err(source_error(
-                    line,
-                    "event must contain one to four printable ASCII bytes",
-                ));
-            }
             push_u16(area, 0);
-            push_u16(area, parse_u16(&tokens[3], line, "event type")?);
-            area.extend_from_slice(event);
-            area.resize(area.len() + (4 - event.len()), 0);
+            push_i16(area, parse_i16(&tokens[3], line, "event type")?);
+            area.extend_from_slice(&fixed_ascii(&tokens[1], 4, line, "event", true)?);
+        }
+        Some("SetMenuFlag") => {
+            require(tokens, 2, line, "SetMenuFlag <value>")?;
+            push_u16(area, 0x03);
+            push_i16(area, parse_i16(&tokens[1], line, "menu flag")?);
+        }
+        Some("SetMember") => {
+            require(tokens, 2, line, "SetMember <value>")?;
+            push_u16(area, 0x04);
+            push_i16(area, parse_i16(&tokens[1], line, "member value")?);
         }
         Some("SetPartyMenu") => {
             require(tokens, 2, line, "SetPartyMenu <value>")?;
             push_u16(area, 0x07);
-            push_u16(area, parse_u16(&tokens[1], line, "party-menu value")?);
+            push_i16(area, parse_i16(&tokens[1], line, "party-menu value")?);
         }
         Some("SetUnk05") => {
             require(tokens, 2, line, "SetUnk05 <value>")?;
             push_u16(area, 0x05);
-            push_u16(area, parse_u16(&tokens[1], line, "SetUnk05 value")?);
+            push_i16(area, parse_i16(&tokens[1], line, "SetUnk05 value")?);
         }
         Some("SetInventory") => {
-            require(tokens, 2, line, "SetInventory <item>")?;
-            let mut payload = Vec::with_capacity(4);
-            push_u32(&mut payload, parse_u32(&tokens[1], line, "inventory item")?);
-            emit_command(area, 0x06, &payload, line)?;
+            if tokens.len() < 2 {
+                return Err(source_error(
+                    line,
+                    "expected SetInventory <item> [item ...]",
+                ));
+            }
+            let count = i16::try_from(tokens.len() - 1)
+                .map_err(|_| source_error(line, "SetInventory contains too many items"))?;
+            push_u16(area, 0x06);
+            push_i16(area, count);
+            for item in &tokens[1..] {
+                push_i32(area, parse_i32(item, line, "inventory item")?);
+            }
+        }
+        Some("SetUnkFlag") => {
+            require(tokens, 1, line, "SetUnkFlag")?;
+            push_u16(area, 0x08);
         }
         Some("SetJump") => {
             require(
@@ -263,17 +339,17 @@ fn compile_nested(
             ];
             let world = worlds
                 .iter()
-                .position(|candidate| *candidate == tokens[4])
-                .and_then(|value| u16::try_from(value).ok())
+                .position(|candidate| candidate.eq_ignore_ascii_case(&tokens[4]))
+                .and_then(|value| i16::try_from(value).ok())
                 .ok_or_else(|| source_error(line, "unknown world identifier"))?;
             push_u16(area, 0x01);
-            push_u16(area, 0);
-            push_u16(area, parse_u16(&tokens[2], line, "jump type")?);
-            push_u16(area, world);
-            push_u16(area, parse_u16(&tokens[6], line, "area")?);
-            push_u16(area, parse_u16(&tokens[8], line, "entrance")?);
-            push_u16(area, parse_u16(&tokens[10], line, "local set")?);
-            push_u16(area, parse_u16(&tokens[12], line, "fade type")?);
+            push_i16(area, 0);
+            push_i16(area, parse_i16(&tokens[2], line, "jump type")?);
+            push_i16(area, world);
+            push_i16(area, parse_i16(&tokens[6], line, "area")?);
+            push_i16(area, parse_i16(&tokens[8], line, "entrance")?);
+            push_i16(area, parse_i16(&tokens[10], line, "local set")?);
+            push_i16(area, parse_i16(&tokens[12], line, "fade type")?);
         }
         Some(command) => {
             return Err(source_error(
@@ -286,23 +362,51 @@ fn compile_nested(
     Ok(())
 }
 
+fn emit_i32_command(
+    output: &mut Vec<u8>,
+    opcode: u16,
+    token: &str,
+    line: usize,
+    field: &str,
+) -> Result<(), AreaScriptError> {
+    let mut payload = Vec::with_capacity(4);
+    push_i32(&mut payload, parse_i32(token, line, field)?);
+    emit_command(output, opcode, &payload, line)
+}
+
+fn emit_two_i32_command(
+    output: &mut Vec<u8>,
+    opcode: u16,
+    first: &str,
+    second: &str,
+    line: usize,
+    field: &str,
+) -> Result<(), AreaScriptError> {
+    let mut payload = Vec::with_capacity(8);
+    push_i32(&mut payload, parse_i32(first, line, field)?);
+    push_i32(&mut payload, parse_i32(second, line, field)?);
+    emit_command(output, opcode, &payload, line)
+}
+
 fn compile_top_level(
     program: &mut ProgramBuilder,
     tokens: &[String],
     line: usize,
 ) -> Result<(), AreaScriptError> {
-    flush_area(program, line)?;
+    flush_pending(program, line)?;
     match tokens.first().map(String::as_str) {
         Some("Party") => {
-            require(tokens, 2, line, "Party DEFAULT|NO_FRIEND")?;
+            require(tokens, 2, line, "Party <party-layout>")?;
             let value = match tokens[1].as_str() {
-                "DEFAULT" => 1,
                 "NO_FRIEND" => 0,
+                "DEFAULT" => 1,
+                "W_FRIEND" => 2,
+                "W_FRIEND_IN" => 3,
+                "W_FRIEND_FIX" => 4,
+                "W_FRIEND_ONLY" => 5,
+                "DONALD_ONLY" => 6,
                 _ => {
-                    return Err(source_error(
-                        line,
-                        "only Party DEFAULT and Party NO_FRIEND are verified",
-                    ));
+                    return Err(source_error(line, "unknown Party layout"));
                 }
             };
             emit_command(&mut program.body, 0x0f, &[value, 0, 0, 0], line)?;
@@ -312,58 +416,117 @@ fn compile_top_level(
             let primary = if tokens[1] == "Default" {
                 0
             } else {
-                parse_u16(&tokens[1], line, "primary BGM")?
+                parse_i16(&tokens[1], line, "primary BGM")?
             };
             let secondary = if tokens[2] == "Default" {
                 0
             } else {
-                parse_u16(&tokens[2], line, "secondary BGM")?
+                parse_i16(&tokens[2], line, "secondary BGM")?
             };
             let mut payload = Vec::with_capacity(4);
-            push_u16(&mut payload, primary);
-            push_u16(&mut payload, secondary);
+            push_i16(&mut payload, primary);
+            push_i16(&mut payload, secondary);
             emit_command(&mut program.body, 0x10, &payload, line)?;
         }
         Some("Layout") => {
             require(tokens, 2, line, "Layout \"<path>\"")?;
-            let value = tokens[1].as_bytes();
-            if value.len() > 32 || !value.iter().all(u8::is_ascii) || value.contains(&0) {
-                return Err(source_error(
-                    line,
-                    "layout must contain at most 32 non-NUL ASCII bytes",
-                ));
-            }
-            let mut payload = [0_u8; 32];
-            payload[..value.len()].copy_from_slice(value);
+            let payload = fixed_ascii(&tokens[1], 32, line, "layout", false)?;
             emit_command(&mut program.body, 0x16, &payload, line)?;
         }
         Some("MapScript") => {
             require(tokens, 2, line, "MapScript <id>")?;
             let mut payload = Vec::with_capacity(4);
-            push_u32(
-                &mut payload,
-                u32::from(parse_u16(&tokens[1], line, "map script")?),
-            );
+            push_i32(&mut payload, parse_i32(&tokens[1], line, "map script")?);
             emit_command(&mut program.body, 0x0a, &payload, line)?;
         }
         Some("Capacity") => {
             require(tokens, 2, line, "Capacity <value>")?;
             let mut payload = Vec::with_capacity(4);
-            push_u32(&mut payload, parse_u32(&tokens[1], line, "capacity")?);
+            push_i32(&mut payload, parse_i32(&tokens[1], line, "capacity")?);
             emit_command(&mut program.body, 0x04, &payload, line)?;
         }
         Some("Spawn") => {
             require(tokens, 2, line, "Spawn \"<name>\"")?;
-            let value = tokens[1].as_bytes();
-            if value.is_empty() || value.len() > 4 || !value.iter().all(u8::is_ascii_graphic) {
+            let payload = fixed_ascii(&tokens[1], 4, line, "spawn name", true)?;
+            emit_command(&mut program.body, 0, &payload, line)?;
+        }
+        Some("MapVisibility") => {
+            require(tokens, 3, line, "MapVisibility <flags-1> <flags-2>")?;
+            emit_two_i32_command(
+                &mut program.body,
+                0x01,
+                &tokens[1],
+                &tokens[2],
+                line,
+                "map-visibility flag",
+            )?;
+        }
+        Some("RandomSpawn") => {
+            if tokens.len() < 2 {
                 return Err(source_error(
                     line,
-                    "spawn name must contain one to four printable ASCII bytes",
+                    "expected RandomSpawn \"<name>\" [\"<name>\" ...]",
                 ));
             }
-            let mut payload = [0_u8; 4];
-            payload[..value.len()].copy_from_slice(value);
-            emit_command(&mut program.body, 0, &payload, line)?;
+            let mut payload = Vec::with_capacity((tokens.len() - 1) * 4);
+            for name in &tokens[1..] {
+                payload.extend_from_slice(&fixed_ascii(name, 4, line, "random spawn name", true)?);
+            }
+            emit_command(&mut program.body, 0x02, &payload, line)?;
+        }
+        Some("CasualSpawn") => {
+            require(tokens, 3, line, "CasualSpawn <chance> \"<name>\"")?;
+            let mut payload = Vec::with_capacity(8);
+            push_i32(
+                &mut payload,
+                parse_i32(&tokens[1], line, "casual-spawn chance")?,
+            );
+            payload.extend_from_slice(&fixed_ascii(
+                &tokens[2],
+                4,
+                line,
+                "casual spawn name",
+                true,
+            )?);
+            emit_command(&mut program.body, 0x03, &payload, line)?;
+        }
+        Some("AllocEnemy") => {
+            require(tokens, 2, line, "AllocEnemy <value>")?;
+            emit_i32_command(
+                &mut program.body,
+                0x05,
+                &tokens[1],
+                line,
+                "enemy allocation",
+            )?;
+        }
+        Some("Unk06") => {
+            require(tokens, 2, line, "Unk06 <value>")?;
+            emit_i32_command(&mut program.body, 0x06, &tokens[1], line, "Unk06 value")?;
+        }
+        Some("Unk07") => {
+            require(tokens, 2, line, "Unk07 <value>")?;
+            emit_i32_command(&mut program.body, 0x07, &tokens[1], line, "Unk07 value")?;
+        }
+        Some("SpawnAlt") => {
+            require(tokens, 2, line, "SpawnAlt \"<name>\"")?;
+            let payload = fixed_ascii(&tokens[1], 4, line, "alternate spawn name", true)?;
+            emit_command(&mut program.body, 0x09, &payload, line)?;
+        }
+        Some("BarrierFlag") => {
+            require(tokens, 3, line, "BarrierFlag <value-1> <value-2>")?;
+            emit_two_i32_command(
+                &mut program.body,
+                0x0b,
+                &tokens[1],
+                &tokens[2],
+                line,
+                "barrier flag",
+            )?;
+        }
+        Some("Unk0e") => {
+            require(tokens, 2, line, "Unk0e <value>")?;
+            emit_i32_command(&mut program.body, 0x0e, &tokens[1], line, "Unk0e value")?;
         }
         Some("StatusFlag3") => {
             require(tokens, 1, line, "StatusFlag3")?;
@@ -371,43 +534,107 @@ fn compile_top_level(
         }
         Some("Mission") => {
             require(tokens, 3, line, "Mission <id> \"<name>\"")?;
-            let name = tokens[2].as_bytes();
-            if name.len() > 32 || !name.iter().all(u8::is_ascii) || name.contains(&0) {
-                return Err(source_error(
-                    line,
-                    "mission name must contain at most 32 non-NUL ASCII bytes",
-                ));
-            }
             let mut payload = Vec::with_capacity(36);
-            push_u32(&mut payload, parse_u32(&tokens[1], line, "mission id")?);
-            payload.extend_from_slice(name);
-            payload.resize(36, 0);
+            push_i32(&mut payload, parse_i32(&tokens[1], line, "mission id")?);
+            payload.extend_from_slice(&fixed_ascii(&tokens[2], 32, line, "mission name", false)?);
             emit_command(&mut program.body, 0x15, &payload, line)?;
+        }
+        Some("MsgWall") => {
+            require(tokens, 2, line, "MsgWall <message-id>")?;
+            emit_i32_command(&mut program.body, 0x11, &tokens[1], line, "wall message id")?;
+        }
+        Some("AllocPacket") => {
+            require(tokens, 2, line, "AllocPacket <value>")?;
+            emit_i32_command(
+                &mut program.body,
+                0x12,
+                &tokens[1],
+                line,
+                "packet allocation",
+            )?;
+        }
+        Some("Camera") => {
+            require(tokens, 2, line, "Camera <mode>")?;
+            emit_i32_command(&mut program.body, 0x13, &tokens[1], line, "camera mode")?;
+        }
+        Some("StatusFlag5") => {
+            require(tokens, 1, line, "StatusFlag5")?;
+            emit_command(&mut program.body, 0x17, &[], line)?;
+        }
+        Some("AllocEffect") => {
+            require(tokens, 3, line, "AllocEffect <value-1> <value-2>")?;
+            emit_two_i32_command(
+                &mut program.body,
+                0x18,
+                &tokens[1],
+                &tokens[2],
+                line,
+                "effect allocation",
+            )?;
+        }
+        Some("Progress") => {
+            require(tokens, 2, line, "Progress <flag>")?;
+            emit_i32_command(&mut program.body, 0x19, &tokens[1], line, "progress flag")?;
+        }
+        Some("VisibilityOn") => {
+            require(tokens, 2, line, "VisibilityOn <value>")?;
+            emit_i32_command(
+                &mut program.body,
+                0x1a,
+                &tokens[1],
+                line,
+                "visibility-on value",
+            )?;
+        }
+        Some("VisibilityOff") => {
+            require(tokens, 2, line, "VisibilityOff <value>")?;
+            emit_i32_command(
+                &mut program.body,
+                0x1b,
+                &tokens[1],
+                line,
+                "visibility-off value",
+            )?;
         }
         Some("BattleLevel") => {
             require(tokens, 2, line, "BattleLevel <value>")?;
             let mut payload = Vec::with_capacity(4);
-            push_u32(&mut payload, parse_u32(&tokens[1], line, "battle level")?);
+            push_i32(&mut payload, parse_i32(&tokens[1], line, "battle level")?);
             emit_command(&mut program.body, 0x1e, &payload, line)?;
         }
         Some("Unk1d") => {
             require(tokens, 2, line, "Unk1d <value>")?;
             let mut payload = Vec::with_capacity(4);
-            push_u32(&mut payload, parse_u32(&tokens[1], line, "Unk1d value")?);
+            push_i32(&mut payload, parse_i32(&tokens[1], line, "Unk1d value")?);
             emit_command(&mut program.body, 0x1d, &payload, line)?;
+        }
+        Some("Unk1f") => {
+            require(tokens, 2, line, "Unk1f \"<name>\"")?;
+            let payload = fixed_ascii(&tokens[1], 4, line, "Unk1f name", true)?;
+            emit_command(&mut program.body, 0x1f, &payload, line)?;
         }
         Some("AreaSettings") => {
             require(tokens, 3, line, "AreaSettings <id> <local-set>")?;
             let mut payload = Vec::new();
-            push_u16(
+            push_i16(
                 &mut payload,
-                parse_u16(&tokens[1], line, "area-settings id")?,
+                parse_i16(&tokens[1], line, "area-settings id")?,
             );
             push_i16(
                 &mut payload,
                 parse_i16(&tokens[2], line, "area-settings local set")?,
             );
             program.area = Some(payload);
+        }
+        Some("If") => {
+            require(tokens, 3, line, "If Entrance <number>")?;
+            if tokens[1] != "Entrance" {
+                return Err(source_error(line, "If requires the Entrance keyword"));
+            }
+            program.conditional = Some(ConditionalBuilder {
+                entrance: parse_i32(&tokens[2], line, "entrance")?,
+                body: Vec::new(),
+            });
         }
         Some(command) => {
             return Err(source_error(
@@ -436,7 +663,8 @@ fn compile_source(
     for (index, raw_line) in text.lines().enumerate() {
         cancelled(cancel)?;
         let line_number = index + 1;
-        let trimmed = raw_line.trim();
+        let code = strip_inline_comment(raw_line);
+        let trimmed = code.trim();
         if trimmed.is_empty()
             || trimmed.starts_with('#')
             || trimmed.starts_with(';')
@@ -444,20 +672,17 @@ fn compile_source(
         {
             continue;
         }
-        let indented = raw_line.chars().next().is_some_and(char::is_whitespace);
+        let indented = code.chars().next().is_some_and(char::is_whitespace);
         let tokens = tokenize(trimmed, line_number)?;
         if tokens.first().is_some_and(|token| token == "Program") {
-            if indented {
-                return Err(source_error(line_number, "Program cannot be indented"));
-            }
             require(&tokens, 2, line_number, "Program <id>")?;
             finish_program(&mut current, &mut programs, &mut seen, line_number)?;
-            let id = parse_u16(&tokens[1], line_number, "program id")?;
-            if id == u16::MAX {
+            let id = parse_i16(&tokens[1], line_number, "program id")?;
+            if id == -1 {
                 return Err(source_error(line_number, "program id 0xffff is reserved"));
             }
             current = Some(ProgramBuilder {
-                id,
+                id: id as u16,
                 ..ProgramBuilder::default()
             });
             continue;
@@ -466,13 +691,28 @@ fn compile_source(
             .as_mut()
             .ok_or_else(|| source_error(line_number, "command appears before Program"))?;
         if indented {
-            let area = program.area.as_mut().ok_or_else(|| {
-                source_error(
+            if let Some(area) = program.area.as_mut() {
+                compile_nested(area, &tokens, line_number)?;
+            } else if let Some(conditional) = program.conditional.as_mut() {
+                if tokens
+                    .first()
+                    .is_some_and(|command| command == "If" || command == "AreaSettings")
+                {
+                    return Err(source_error(
+                        line_number,
+                        "nested If and AreaSettings commands are not supported inside If",
+                    ));
+                }
+                let mut nested = ProgramBuilder::default();
+                compile_top_level(&mut nested, &tokens, line_number)?;
+                flush_pending(&mut nested, line_number)?;
+                conditional.body.extend_from_slice(&nested.body);
+            } else {
+                return Err(source_error(
                     line_number,
-                    "indented command requires a preceding AreaSettings",
-                )
-            })?;
-            compile_nested(area, &tokens, line_number)?;
+                    "indented command requires a preceding AreaSettings or If",
+                ));
+            }
         } else {
             compile_top_level(program, &tokens, line_number)?;
         }

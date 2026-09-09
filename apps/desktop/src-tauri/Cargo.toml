@@ -43,10 +43,10 @@ tauri-plugin-dialog = "=2.7.2"
 tauri-plugin-opener = "=2.5.4"
 tauri-plugin-process = "=2.3.1"
 tauri-plugin-updater = "=2.10.1"
+zip.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-zip.workspace = true
 moogle-formats-pc-package = { path = "../../../crates/formats-pc-package" }

@@ -386,4 +386,11 @@ export const japanese: Record<string, string> = {
   "Creando copia de recuperación…": "復元用バックアップを作成中…",
   "Restaurando archivos originales…": "元のファイルを復元中…",
   "Desinstalar": "アンインストール"
+  ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "公式フォルダーをダウンロードしてください。Moogle Workshop がダウンロード内の ZIP またはフォルダーを検出します。"
+  ,"Reinstalar assets descargados": "ダウンロード済み assets を再インストール"
+  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "これらのゲームの Mod 対応は今後追加されます。"
+  ,"Mods próximamente": "Mod 対応予定"
+  ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "現在はプロフィールを作成して選択できます。Mod のインストールは今後のバージョンで追加されます。"
+  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "ROM ごとに別のプロフィールを使用できます。Mod 対応は今後追加されます。"
+  ,"Este juego no se puede iniciar con KHMelonMix": "このゲームは KHMelonMix では起動できません"
 };

@@ -18,6 +18,7 @@ import type {
   ProfileState,
   ResolutionReport,
   ProductSlot,
+  ProfileProductId,
 } from "./types";
 
 const browserPreview: DiscoveryResponse = {
@@ -98,16 +99,6 @@ export async function chooseKhMelonMixInstallDirectory(): Promise<string | null>
   return typeof selected === "string" ? selected : null;
 }
 
-export async function chooseKhMelonMixAssetsDirectory(): Promise<string | null> {
-  if (!isDesktopRuntime()) return null;
-  const selected = await open({
-    directory: true,
-    multiple: false,
-    title: t("Selecciona la carpeta de assets descargada"),
-  });
-  return typeof selected === "string" ? selected : null;
-}
-
 export async function getKhMelonMixStatus(root: string | null): Promise<KhMelonMixStatus> {
   if (!isDesktopRuntime()) {
     return {
@@ -169,10 +160,9 @@ export async function removeKhMelonMix(
 }
 
 export async function installKhMelonMixAssets(
-  directory: string,
   operationId: string,
 ): Promise<KhMelonMixStatus> {
-  return invoke<KhMelonMixStatus>("install_khmelonmix_assets", { directory, operationId });
+  return invoke<KhMelonMixStatus>("install_khmelonmix_assets", { operationId });
 }
 
 export async function cancelKhMelonMixOperation(operationId: string): Promise<void> {
@@ -321,15 +311,16 @@ export async function loadProfileState(): Promise<ProfileState> {
 }
 
 export async function createModProfile(
-  productId: ProductSlot["id"],
+  productId: ProfileProductId,
   gameId: string,
   gameName: string,
 ): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
-    const editions: Record<ProductSlot["id"], string> = {
+    const editions: Record<ProfileProductId, string> = {
       "kh-1.5-2.5": "pc-hd-1.5-2.5",
       "kh-2.8": "pc-hd-2.8",
       kh3: "pc-kh3-remind",
+      khmelonmix: "khmelonmix-ds",
     };
     const id = crypto.randomUUID();
     browserProfiles = {

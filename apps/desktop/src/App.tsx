@@ -48,6 +48,12 @@ import { GameProfilePicker } from "./ProfileLaunch";
 import { ProfilePlay } from "./ProfilePlay";
 import { ProfileInstallation } from "./ProfileInstallation";
 import { KhMelonMixLibraryGames, KhMelonMixPanel } from "./KhMelonMixPanel";
+import {
+  availableKhMelonMixGames,
+  isKhMelonMixGame,
+  khMelonMixLaunchId,
+  khMelonMixProduct,
+} from "./khMelonMixGames";
 import type { ModMoveDirection } from "./modOrder";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
@@ -65,6 +71,8 @@ import {
   importReviewedRepository,
   loadModLibrary,
   loadProfileState,
+  getKhMelonMixStatus,
+  launchKhMelonMix,
   moveProfileMod,
   previewProfilePlan,
   readPreviewPage,
@@ -89,6 +97,8 @@ import type {
   ResolutionIssue,
   ResolutionReport,
   ProductSlot,
+  ProfileProduct,
+  KhMelonMixStatus,
 } from "./types";
 import { useControllerNavigation } from "./useControllerNavigation";
 import {
@@ -117,6 +127,8 @@ const shortGameLabels: Record<string, string> = {
   "kh-dream-drop-distance-hd": "DDD",
   "kh-0.2-birth-by-sleep": "0.2",
   "kh3-remind": "KH III",
+  "kh-358-2-days": "Days",
+  "kh-recoded": "Re:coded",
 };
 
 function initialView(): ActiveView {
@@ -134,6 +146,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [busyProduct, setBusyProduct] = useState<string | null>(null);
   const [launchingGame, setLaunchingGame] = useState<string | null>(null);
+  const [khMelonMixStatus, setKhMelonMixStatus] = useState<KhMelonMixStatus | null>(null);
   const launchLock = useRef(false);
   const [gameProfileChoices, setGameProfileChoices] = useState<GameProfileChoices>(() => {
     try { return readGameProfileChoices(localStorage.getItem(gameProfileStorageKey)); }
@@ -436,7 +449,7 @@ function App() {
     setGameProfileChoices((current) => ({ ...current, [gameId]: profileId }));
   }
 
-  function profileForGame(product: ProductSlot, gameId: string) {
+  function profileForGame(product: ProfileProduct, gameId: string) {
     return chosenGameProfile(profilesForGame(profileState.profiles, product, gameId), gameProfileChoices, gameId);
   }
 
@@ -473,6 +486,34 @@ function App() {
         rememberGameProfile(gameId, profileId);
       }
       setPendingLaunch({ product, gameId, root: installation.root, profile: selected });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      launchLock.current = false;
+      setLaunchingGame(null);
+    }
+  }
+
+  async function launchDsGame(gameId: string, profileId: string | null) {
+    if (launchLock.current || profileBusy) return;
+    const launchId = khMelonMixLaunchId(gameId);
+    if (!launchId) {
+      setError(t("Este juego no se puede iniciar con KHMelonMix"));
+      return;
+    }
+    launchLock.current = true;
+    setLaunchingGame(gameId);
+    setError(null);
+    try {
+      if (profileId) {
+        const latest = await loadProfileState();
+        const selected = profilesForGame(latest.profiles, khMelonMixProduct, gameId)
+          .find((profile) => profile.id === profileId);
+        if (!selected) throw new Error(t("El perfil ya no está disponible para este juego. Elige otro."));
+        setProfileState(await activateModProfile(profileId));
+        rememberGameProfile(gameId, profileId);
+      }
+      await launchKhMelonMix(launchId);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -592,13 +633,26 @@ function App() {
   const visibleProfiles = profileState.profiles.filter(
     (profile) => selectedGame === "all" || profile.gameId === selectedGame,
   );
-  const selectedProduct = data?.products.find(
-    (product) => product.games.includes(selectedGame),
-  );
   const khCollection = data?.products.find((product) => product.id === "kh-1.5-2.5");
   const khCollectionRoot = khCollection
     ? preferredInstallation(khCollection)?.root ?? null
     : null;
+  const khMelonMixGames = availableKhMelonMixGames(khMelonMixStatus);
+  const profileProducts: ProfileProduct[] = [
+    ...(data?.products ?? []),
+    ...(khMelonMixGames.length ? [khMelonMixProduct] : []),
+  ];
+  const selectedProduct = profileProducts.find((product) => product.games.includes(selectedGame));
+
+  useEffect(() => {
+    let cancelled = false;
+    void getKhMelonMixStatus(khCollectionRoot).then((status) => {
+      if (!cancelled) setKhMelonMixStatus(status);
+    }).catch((reason: unknown) => {
+      if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+    });
+    return () => { cancelled = true; };
+  }, [khCollectionRoot]);
 
   return (
     <div className="app-shell">
@@ -740,6 +794,12 @@ function App() {
                   {shortProductName(product.id)}
                 </button>
               ))}
+              {khMelonMixGames.map((gameId) => (
+                <button key={gameId} type="button" aria-pressed={libraryCollection === gameId}
+                  onClick={() => setLibraryCollection(gameId as LibraryCollection)}>
+                  {shortGameLabels[gameId] ?? gameId}
+                </button>
+              ))}
             </div>
             <div className="library-games" aria-busy={loading}>
               {libraryGames(data?.products ?? [], libraryCollection).map(({ product, index, gameId }) => {
@@ -802,8 +862,17 @@ function App() {
             </div>
           </section>
 
-          {(libraryCollection === "all" || libraryCollection === "kh-1.5-2.5") && (
-            <KhMelonMixLibraryGames root={khCollectionRoot} onConfigure={() => openView("settings")} />
+          {(libraryCollection === "all" || isKhMelonMixGame(libraryCollection)) && (
+            <KhMelonMixLibraryGames
+              status={khMelonMixStatus}
+              profiles={profileState.profiles}
+              selectedGame={isKhMelonMixGame(libraryCollection) ? libraryCollection : null}
+              selectedProfile={(gameId) => profileForGame(khMelonMixProduct, gameId)}
+              launchingGame={launchingGame}
+              onSelectProfile={rememberGameProfile}
+              onPlay={(gameId, profileId) => void launchDsGame(gameId, profileId)}
+              onConfigure={() => openView("settings")}
+            />
           )}
 
           <section className="library-overview" aria-label={t("Resumen de la biblioteca")}>
@@ -1097,9 +1166,7 @@ function App() {
                   />
                 ))}
           </section>
-          <KhMelonMixPanel
-            root={khCollectionRoot}
-          />
+          <KhMelonMixPanel root={khCollectionRoot} onStatusChange={setKhMelonMixStatus} />
           </>
           )}
 
@@ -1116,7 +1183,7 @@ function App() {
                 className="primary-button"
                 type="button"
                 onClick={() => void importMod()}
-                disabled={importing || !!importOperation.progress}
+                disabled={importing || !!importOperation.progress || isKhMelonMixGame(selectedGame)}
               >
                 {importing ? (
                   <RefreshCw className="spinning" size={16} />
@@ -1127,7 +1194,8 @@ function App() {
               </button>
             </div>
 
-            <GameFilter products={data?.products ?? []} selected={selectedGame} onChange={setSelectedGame} />
+            <GameFilter products={data?.products ?? []} extraGames={khMelonMixGames}
+              selected={selectedGame} onChange={setSelectedGame} />
             {visibleMods.length ? (
               <div className="mods-browser">
               <div className="mod-list">
@@ -1151,16 +1219,20 @@ function App() {
                   <FileArchive size={23} />
                 </div>
                 <div>
-                  <strong>{selectedGame === "all" ? t("Aún no has importado mods") : t("No hay mods importados para este juego")}</strong>
+                  <strong>{isKhMelonMixGame(selectedGame)
+                    ? t("La compatibilidad con mods para estos juegos llegará más adelante.")
+                    : selectedGame === "all" ? t("Aún no has importado mods") : t("No hay mods importados para este juego")}</strong>
                   <span>
-                    {t("Abre un paquete .khmod para revisar su autor, versión, juegos y operaciones.")}
+                    {isKhMelonMixGame(selectedGame)
+                      ? t("Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.")
+                      : t("Abre un paquete .khmod para revisar su autor, versión, juegos y operaciones.")}
                   </span>
                 </div>
                 <button
                   className="secondary-button"
                   type="button"
                   onClick={() => void importMod()}
-                  disabled={importing || !!importOperation.progress}
+                  disabled={importing || !!importOperation.progress || isKhMelonMixGame(selectedGame)}
                 >
                   {t("Seleccionar paquete")}
                 </button>
@@ -1197,7 +1269,8 @@ function App() {
               </div>
             </div>
 
-            <GameFilter products={data?.products ?? []} selected={selectedGame} onChange={setSelectedGame} />
+            <GameFilter products={data?.products ?? []} extraGames={khMelonMixGames}
+              selected={selectedGame} onChange={setSelectedGame} />
             {visibleProfiles.length ? (
               <div className="profile-grid">
                 {visibleProfiles.map((profile) => (
@@ -1205,18 +1278,26 @@ function App() {
                     key={profile.id}
                     profile={profile}
                     packages={mods}
-                    active={!!data?.products.some((product) =>
+                    active={profileProducts.some((product) =>
                       profileForGame(product, profile.gameId ?? "")?.id === profile.id)}
+                    modsSupported={!isKhMelonMixGame(profile.gameId)}
                     onAddMods={() => {
+                      if (isKhMelonMixGame(profile.gameId)) return;
                       setModActionError(null);
                       setProfileModTargetId(profile.id);
                       void changeProfiles(() => activateModProfile(profile.id));
                     }}
                     busy={profileBusy || launchingGame !== null}
                     launching={launchingGame === profile.gameId}
-                    canPlay={!!data?.products.some((product) =>
-                      !!preferredInstallation(product) && profilesForGame([profile], product, profile.gameId ?? "").length > 0)}
+                    canPlay={isKhMelonMixGame(profile.gameId)
+                      ? khMelonMixGames.includes(profile.gameId ?? "")
+                      : !!data?.products.some((product) =>
+                        !!preferredInstallation(product) && profilesForGame([profile], product, profile.gameId ?? "").length > 0)}
                     onPlay={() => {
+                      if (profile.gameId && isKhMelonMixGame(profile.gameId)) {
+                        void launchDsGame(profile.gameId, profile.id);
+                        return;
+                      }
                       const product = data?.products.find((item) =>
                         profilesForGame([profile], item, profile.gameId ?? "").length > 0);
                       if (product && profile.gameId) requestGameLaunch(product, profile.gameId, profile);
@@ -1413,6 +1494,7 @@ function ProfileCard({
   profile,
   packages,
   active,
+  modsSupported,
   onAddMods,
   busy,
   launching,
@@ -1428,6 +1510,7 @@ function ProfileCard({
   profile: ProfileSummary;
   packages: ModSummary[];
   active: boolean;
+  modsSupported: boolean;
   onAddMods: () => void;
   busy: boolean;
   launching: boolean;
@@ -1496,8 +1579,10 @@ function ProfileCard({
       </div>
       <div className="profile-management">
         {!editing && !confirmDelete && <>
-          <button type="button" className="secondary-button" disabled={busy || !profile.gameId}
-            onClick={onAddMods}><Plus size={15} />{t("Añadir mods")}</button>
+          <button type="button" className="secondary-button"
+            disabled={busy || !profile.gameId || !modsSupported}
+            title={modsSupported ? t("Añadir mods") : t("La compatibilidad con mods para estos juegos llegará más adelante.")}
+            onClick={onAddMods}><Plus size={15} />{modsSupported ? t("Añadir mods") : t("Mods próximamente")}</button>
           <button type="button" className="play-button" disabled={busy || !canPlay} onClick={onPlay}
             title={canPlay ? t("Jugar") : t("Configura y valida primero la instalación de esta colección")}>
             {launching ? <RefreshCw className="spinning" size={15} /> : <Play size={15} fill="currentColor" />}
@@ -1528,7 +1613,11 @@ function ProfileCard({
           <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>{t("Cancelar")}</button>
         </div>}
       </div>
-      {profile.mods.length ? (
+      {!modsSupported ? (
+        <p className="profile-empty-copy">
+          {t("Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.")}
+        </p>
+      ) : profile.mods.length ? (
         <div className="profile-mod-list">
           <p className="profile-order-hint">{t("Arriba: mayor prioridad. Los nuevos mods se añaden al final.")}</p>
           {profile.mods.map((mod, index) => (
@@ -1818,9 +1907,10 @@ function RepositoryFiles({ review, luaChecks, onCheckLua, busy }: {
 }
 
 function GameFilter({
-  products, selected, onChange, allowAll = true, disabled = false,
+  products, extraGames = [], selected, onChange, allowAll = true, disabled = false,
 }: {
   products: ProductSlot[];
+  extraGames?: string[];
   selected: string;
   onChange: (gameId: string) => void;
   allowAll?: boolean;
@@ -1844,6 +1934,13 @@ function GameFilter({
           {shortGameLabels[gameId] ?? gameId}
         </button>
       )))}
+      {extraGames.map((gameId) => (
+        <button type="button" key={gameId} disabled={disabled}
+          aria-pressed={selected === gameId} title={gameLabels[gameId] ?? gameId}
+          aria-label={gameLabels[gameId] ?? gameId} onClick={() => onChange(gameId)}>
+          {shortGameLabels[gameId] ?? gameId}
+        </button>
+      ))}
     </div>
   );
 }

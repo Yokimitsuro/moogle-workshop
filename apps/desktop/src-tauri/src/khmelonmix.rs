@@ -12,12 +12,12 @@ use std::{
     collections::BTreeMap,
     fs::File,
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
@@ -30,6 +30,7 @@ const COLLECTION_ROMS_MARKER: &str = "Image/melon/roms/DELETE_ME";
 const ASSETS_DIRECTORY: &str = "assets";
 const MAX_ASSET_FILES: usize = 4_000;
 const MAX_ASSET_BYTES: u64 = 32 * 1024 * 1024 * 1024;
+const MAX_DOWNLOAD_ENTRIES: usize = 4_096;
 const MAX_CONFIG_BYTES: u64 = 128 * 1024;
 const MAX_RELEASE_METADATA_BYTES: u64 = 256 * 1024;
 const MAX_RELEASE_ARCHIVE_BYTES: usize = 512 * 1024 * 1024;
@@ -1027,6 +1028,19 @@ struct AssetSource {
     size: u64,
 }
 
+#[derive(Debug)]
+struct ArchiveAssetSource {
+    index: usize,
+    relative: String,
+    size: u64,
+}
+
+#[derive(Debug)]
+enum DownloadedAssets {
+    Directory(PathBuf),
+    Archive(PathBuf),
+}
+
 fn asset_source_root(selected: &Path) -> Result<PathBuf> {
     let selected = regular_directory(selected)?;
     if selected
@@ -1101,6 +1115,200 @@ fn collect_asset_sources(selected: &Path) -> Result<Vec<AssetSource>> {
     Ok(files)
 }
 
+fn downloaded_assets(downloads: &Path) -> Result<DownloadedAssets> {
+    let downloads = regular_directory(downloads)?;
+    let mut candidates = Vec::new();
+    let mut count = 0_usize;
+    for entry in std::fs::read_dir(&downloads).map_err(|error| error.to_string())? {
+        count += 1;
+        if count > MAX_DOWNLOAD_ENTRIES {
+            return Err("The Downloads folder contains too many entries to search safely".into());
+        }
+        let entry = entry.map_err(|error| error.to_string())?;
+        let file_type = entry.file_type().map_err(|error| error.to_string())?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        let candidate = if file_type.is_dir()
+            && (name == ASSETS_DIRECTORY || name.contains("melonmix"))
+            && asset_source_root(&path).is_ok()
+        {
+            Some(DownloadedAssets::Directory(path))
+        } else if file_type.is_file()
+            && path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+            && (name.contains("melonmix") || name.contains("assets"))
+        {
+            Some(DownloadedAssets::Archive(path))
+        } else {
+            None
+        };
+        if let Some(candidate) = candidate {
+            let modified = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            candidates.push((modified, candidate));
+        }
+    }
+    candidates.sort_by_key(|candidate| candidate.0);
+    candidates.pop().map(|(_, candidate)| candidate).ok_or_else(|| {
+        "No downloaded KHMelonMix assets were found. Download the official folder, leave its ZIP or extracted assets folder in Downloads, and try again".into()
+    })
+}
+
+fn archive_relative_asset(path: &Path) -> Option<String> {
+    let components = path
+        .components()
+        .map(|component| match component {
+            Component::Normal(value) => Some(value.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let assets = components
+        .iter()
+        .position(|component| component.eq_ignore_ascii_case(ASSETS_DIRECTORY))?;
+    if assets + 1 >= components.len() {
+        return None;
+    }
+    Some(components[assets + 1..].join("/"))
+}
+
+fn collect_archive_asset_sources(archive_path: &Path) -> Result<Vec<ArchiveAssetSource>> {
+    let file = File::open(archive_path).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
+    if archive.len() > MAX_DOWNLOAD_ENTRIES {
+        return Err("The downloaded assets archive contains too many entries".into());
+    }
+    let mut sources = Vec::new();
+    let mut paths = BTreeMap::<String, ()>::new();
+    let mut total = 0_u64;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(|error| error.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
+        if entry.unix_mode().is_some_and(|mode| {
+            let kind = mode & 0o170000;
+            kind != 0 && kind != 0o100000
+        }) {
+            return Err(
+                "The downloaded assets archive contains a symbolic link or special file".into(),
+            );
+        }
+        let enclosed = entry
+            .enclosed_name()
+            .ok_or("The downloaded assets archive contains an unsafe path")?;
+        let Some(relative) = archive_relative_asset(&enclosed) else {
+            continue;
+        };
+        let collision_key = relative.to_ascii_lowercase();
+        if paths.insert(collision_key, ()).is_some() {
+            return Err("The downloaded assets archive contains duplicate Windows paths".into());
+        }
+        total = total
+            .checked_add(entry.size())
+            .ok_or("Assets size overflow")?;
+        if total > MAX_ASSET_BYTES {
+            return Err("The downloaded assets archive exceeds the supported 32 GiB limit".into());
+        }
+        sources.push(ArchiveAssetSource {
+            index,
+            relative,
+            size: entry.size(),
+        });
+        if sources.len() > MAX_ASSET_FILES {
+            return Err("The downloaded assets archive contains more than 4,000 files".into());
+        }
+    }
+    if sources.is_empty() {
+        return Err("The downloaded ZIP does not contain an assets folder".into());
+    }
+    sources.sort_by(|left, right| left.relative.cmp(&right.relative));
+    Ok(sources)
+}
+
+fn stage_archive_assets(
+    mode: InstallMode,
+    root: &Path,
+    archive_path: &Path,
+    staging: &Path,
+    job: &Job,
+) -> Result<Vec<StagedChange>> {
+    let sources = collect_archive_asset_sources(archive_path)?;
+    let total = sources
+        .iter()
+        .try_fold(0_u64, |sum, source| sum.checked_add(source.size))
+        .ok_or("Assets size overflow")?;
+    let file = File::open(archive_path).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
+    let mut completed = 0_u64;
+    let mut changes = Vec::with_capacity(sources.len());
+    for source in sources {
+        let destination = format!("{}/{}", assets_relative(mode), source.relative);
+        let staged_relative = format!("asset-staging/{}", source.relative);
+        let staged_path = staging.join(&staged_relative);
+        std::fs::create_dir_all(staged_path.parent().ok_or("Invalid asset path")?)
+            .map_err(|error| error.to_string())?;
+        let mut input = archive
+            .by_index(source.index)
+            .map_err(|error| error.to_string())?;
+        let mut output = File::options()
+            .write(true)
+            .create_new(true)
+            .open(&staged_path)
+            .map_err(|error| error.to_string())?;
+        let mut hasher = Sha256::new();
+        let mut remaining = source.size;
+        let mut buffer = [0_u8; 64 * 1024];
+        while remaining > 0 {
+            if !job.report("staging", completed, total) {
+                return Err("KHMelonMix assets installation cancelled".into());
+            }
+            let limit = usize::try_from(remaining.min(buffer.len() as u64))
+                .map_err(|_| "Assets size overflow")?;
+            let count = input
+                .read(&mut buffer[..limit])
+                .map_err(|error| error.to_string())?;
+            if count == 0 {
+                return Err("The downloaded assets archive ended unexpectedly".into());
+            }
+            output
+                .write_all(&buffer[..count])
+                .map_err(|error| error.to_string())?;
+            hasher.update(&buffer[..count]);
+            remaining -= count as u64;
+            completed = completed
+                .checked_add(count as u64)
+                .ok_or("Assets size overflow")?;
+        }
+        let mut extra = [0_u8; 1];
+        if input.read(&mut extra).map_err(|error| error.to_string())? != 0 {
+            return Err("The downloaded assets archive entry exceeds its declared size".into());
+        }
+        output.sync_all().map_err(|error| error.to_string())?;
+        let target = root.join(&destination);
+        let original_digest = if target.try_exists().map_err(|error| error.to_string())? {
+            Some(digest_file(&target, MAX_ASSET_BYTES)?)
+        } else {
+            None
+        };
+        changes.push(StagedChange {
+            destination: InstallPath::new(&destination).map_err(|error| error.to_string())?,
+            staged_path: InstallPath::new(&staged_relative).map_err(|error| error.to_string())?,
+            new_digest: Digest::new(hasher.finalize().into()),
+            original_digest,
+        });
+    }
+    if !job.report("staging", total, total) {
+        return Err("KHMelonMix assets installation cancelled".into());
+    }
+    Ok(changes)
+}
+
 fn stage_local_assets(
     mode: InstallMode,
     root: &Path,
@@ -1164,7 +1372,6 @@ fn stage_local_assets(
 #[tauri::command]
 pub async fn install_khmelonmix_assets(
     app: tauri::AppHandle,
-    directory: String,
     operation_id: String,
 ) -> Result<Status> {
     let job = start_job(&app, operation_id, "checking")?;
@@ -1184,13 +1391,19 @@ pub async fn install_khmelonmix_assets(
                 .map_err(|error| error.to_string())?,
         )
         .map_err(|error| error.to_string())?;
-        let changes = stage_local_assets(
-            installation.mode,
-            &root,
-            Path::new(&directory),
-            staging.path(),
-            &job,
-        )?;
+        let downloads = app
+            .path()
+            .download_dir()
+            .map_err(|error| error.to_string())?;
+        let source = downloaded_assets(&downloads)?;
+        let changes = match source {
+            DownloadedAssets::Directory(directory) => {
+                stage_local_assets(installation.mode, &root, &directory, staging.path(), &job)?
+            }
+            DownloadedAssets::Archive(archive) => {
+                stage_archive_assets(installation.mode, &root, &archive, staging.path(), &job)?
+            }
+        };
         install_staged_files(&root, staging.path(), changes, &job)?;
         status_for(&app, installation, true)
     })
@@ -1392,6 +1605,67 @@ mod tests {
         let files = collect_asset_sources(selected.path()).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].relative, "audio/example.bin");
+    }
+
+    #[test]
+    fn downloaded_asset_archive_is_normalized_and_staged_without_extracting_in_place() {
+        let downloads = tempfile::tempdir().unwrap();
+        let archive_path = downloads.path().join("KHMelonMix-assets.zip");
+        let mut archive = zip::ZipWriter::new(File::create(&archive_path).unwrap());
+        archive
+            .start_file(
+                "download/assets/audio/example.bin",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        archive.write_all(b"asset").unwrap();
+        archive.finish().unwrap();
+
+        let source = downloaded_assets(downloads.path()).unwrap();
+        let DownloadedAssets::Archive(source_path) = source else {
+            panic!("expected an archive");
+        };
+        let root = tempfile::tempdir().unwrap();
+        let staging = tempfile::tempdir().unwrap();
+        let changes = stage_archive_assets(
+            InstallMode::Collection,
+            root.path(),
+            &source_path,
+            staging.path(),
+            &job(false),
+        )
+        .unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(
+            changes[0].destination.as_path(),
+            Path::new("Image/melon/assets/audio/example.bin")
+        );
+        assert_eq!(
+            std::fs::read(staging.path().join("asset-staging/audio/example.bin")).unwrap(),
+            b"asset"
+        );
+        assert!(
+            !root
+                .path()
+                .join("Image/melon/assets/audio/example.bin")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn downloaded_asset_archive_rejects_unsafe_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("assets.zip");
+        let mut archive = zip::ZipWriter::new(File::create(&archive_path).unwrap());
+        archive
+            .start_file(
+                "../assets/example.bin",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        archive.write_all(b"asset").unwrap();
+        archive.finish().unwrap();
+        assert!(collect_archive_asset_sources(&archive_path).is_err());
     }
 
     #[test]

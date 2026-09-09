@@ -1,6 +1,6 @@
 import type { ProductSlot } from "./types";
 
-export type LibraryCollection = "all" | ProductSlot["id"];
+export type LibraryCollection = "all" | ProductSlot["id"] | "kh-358-2-days" | "kh-recoded";
 
 /** Preserve the catalog index (and collection color) when narrowing the library. */
 export function libraryGames(products: ProductSlot[], collection: LibraryCollection) {

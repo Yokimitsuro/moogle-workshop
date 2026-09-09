@@ -431,10 +431,17 @@ fn create_profile(
     game_id: String,
     name: String,
 ) -> Result<ProfileState, String> {
-    let game = game_by_id(&game_id).ok_or_else(|| "Juego desconocido".to_owned())?;
-    let product =
-        product_by_id(game.product_id).ok_or_else(|| "Producto desconocido".to_owned())?;
-    let edition = EditionId::new(product.edition).map_err(|error| error.to_string())?;
+    let edition = match game_id.as_str() {
+        "kh-358-2-days" | "kh-recoded" => {
+            EditionId::new("khmelonmix-ds").map_err(|error| error.to_string())?
+        }
+        _ => {
+            let game = game_by_id(&game_id).ok_or_else(|| "Unknown game".to_owned())?;
+            let product =
+                product_by_id(game.product_id).ok_or_else(|| "Unknown product".to_owned())?;
+            EditionId::new(product.edition).map_err(|error| error.to_string())?
+        }
+    };
     let library_write = app.state::<LibraryWrite>();
     let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
@@ -780,10 +787,14 @@ fn profile_state(library: &ModLibrary) -> ProfileState {
             .map(|profile| ProfileSummary {
                 id: profile.id.to_string(),
                 name: profile.name.clone(),
-                product_id: KH_PRODUCTS
-                    .iter()
-                    .find(|product| product.edition == profile.edition.as_str())
-                    .map_or_else(|| "custom".to_owned(), |product| product.id.to_owned()),
+                product_id: if profile.edition.as_str() == "khmelonmix-ds" {
+                    "khmelonmix".to_owned()
+                } else {
+                    KH_PRODUCTS
+                        .iter()
+                        .find(|product| product.edition == profile.edition.as_str())
+                        .map_or_else(|| "custom".to_owned(), |product| product.id.to_owned())
+                },
                 edition: profile.edition.to_string(),
                 game_id: profile.game.as_ref().map(ToString::to_string),
                 mods: profile
@@ -1115,5 +1126,23 @@ mod tests {
         assert_eq!(state.active_profile, Some(profile_id.to_string()));
         assert_eq!(state.profiles.len(), 1);
         assert_eq!(state.profiles[0].product_id, "kh-2.8");
+    }
+
+    #[test]
+    fn profile_state_preserves_the_khmelonmix_product_scope() {
+        let mut library = ModLibrary::default();
+        let profile_id = library
+            .create_game_profile(
+                "Nintendo DS profile",
+                EditionId::new("khmelonmix-ds").expect("valid KHMelonMix edition"),
+                GameId::new("kh-358-2-days").expect("valid Nintendo DS game id"),
+            )
+            .expect("valid profile");
+
+        let state = profile_state(&library);
+        assert_eq!(state.active_profile, Some(profile_id.to_string()));
+        assert_eq!(state.profiles.len(), 1);
+        assert_eq!(state.profiles[0].product_id, "khmelonmix");
+        assert_eq!(state.profiles[0].game_id.as_deref(), Some("kh-358-2-days"));
     }
 }

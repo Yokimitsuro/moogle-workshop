@@ -7,4 +7,6 @@ export const gameLabels: Record<string, string> = {
   "kh-dream-drop-distance-hd": "Dream Drop Distance HD",
   "kh-0.2-birth-by-sleep": "Birth by Sleep 0.2",
   "kh3-remind": "KINGDOM HEARTS III + Re Mind",
+  "kh-358-2-days": "KINGDOM HEARTS 358/2 Days",
+  "kh-recoded": "KINGDOM HEARTS Re:coded",
 };

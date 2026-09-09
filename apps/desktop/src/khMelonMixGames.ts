@@ -1,0 +1,29 @@
+import type { KhMelonMixStatus, ProfileProduct } from "./types";
+
+export const KH_MELONMIX_PRODUCT_ID = "khmelonmix" as const;
+export const KH_MELONMIX_EDITION = "khmelonmix-ds";
+export const KH_DAYS_GAME_ID = "kh-358-2-days";
+export const KH_RECODED_GAME_ID = "kh-recoded";
+
+export const khMelonMixProduct: ProfileProduct = {
+  id: KH_MELONMIX_PRODUCT_ID,
+  games: [KH_DAYS_GAME_ID, KH_RECODED_GAME_ID],
+};
+
+export function availableKhMelonMixGames(status: KhMelonMixStatus | null): string[] {
+  if (!status?.installed) return [];
+  return [
+    ...(status.daysAvailable ? [KH_DAYS_GAME_ID] : []),
+    ...(status.recodedAvailable ? [KH_RECODED_GAME_ID] : []),
+  ];
+}
+
+export function isKhMelonMixGame(gameId: string | null): boolean {
+  return gameId === KH_DAYS_GAME_ID || gameId === KH_RECODED_GAME_ID;
+}
+
+export function khMelonMixLaunchId(gameId: string): "days" | "recoded" | null {
+  if (gameId === KH_DAYS_GAME_ID) return "days";
+  if (gameId === KH_RECODED_GAME_ID) return "recoded";
+  return null;
+}

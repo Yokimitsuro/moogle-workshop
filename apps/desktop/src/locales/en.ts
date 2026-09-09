@@ -387,4 +387,11 @@ export const english: Record<string, string> = {
   ,"Creando copia de recuperación…": "Creating recovery backup…"
   ,"Restaurando archivos originales…": "Restoring original files…"
   ,"Desinstalar": "Uninstall"
+  ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Download the official folder; Moogle Workshop will find the ZIP or folder in Downloads."
+  ,"Reinstalar assets descargados": "Reinstall downloaded assets"
+  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "Mod support for these games will be added later."
+  ,"Mods próximamente": "Mods coming later"
+  ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "You can create and select profiles now; mod installation will be added in a future version."
+  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "You can use a different profile for each ROM. Mod support will be added later."
+  ,"Este juego no se puede iniciar con KHMelonMix": "This game cannot be launched with KHMelonMix"
 };

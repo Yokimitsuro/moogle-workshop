@@ -14,7 +14,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import {
   cancelKhMelonMixOperation,
-  chooseKhMelonMixAssetsDirectory,
   chooseKhMelonMixInstallDirectory,
   chooseKhMelonMixRomDirectory,
   getKhMelonMixProgress,
@@ -22,16 +21,18 @@ import {
   getKhMelonMixUpdateStatus,
   installKhMelonMix,
   installKhMelonMixAssets,
-  launchKhMelonMix,
   openKhMelonMixAssetsDownload,
   removeKhMelonMix,
   setKhMelonMixRomDirectory,
 } from "./api";
 import { t } from "./i18n";
+import { KH_DAYS_GAME_ID, KH_RECODED_GAME_ID } from "./khMelonMixGames";
+import { GameProfilePicker } from "./ProfileLaunch";
 import type {
   KhMelonMixProgress,
   KhMelonMixStatus,
   KhMelonMixUpdateStatus,
+  ProfileSummary,
 } from "./types";
 
 type InstallMode = "standalone" | "collection";
@@ -70,7 +71,10 @@ function useStatus(root: string | null) {
   return { status, setStatus, error, setError, refresh };
 }
 
-export function KhMelonMixPanel({ root }: { root: string | null }) {
+export function KhMelonMixPanel({ root, onStatusChange }: {
+  root: string | null;
+  onStatusChange?: (status: KhMelonMixStatus) => void;
+}) {
   const { status, setStatus, error, setError, refresh } = useStatus(root);
   const [update, setUpdate] = useState<KhMelonMixUpdateStatus | null>(null);
   const [progress, setProgress] = useState<KhMelonMixProgress | null>(null);
@@ -85,6 +89,9 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
   useEffect(() => {
     if (status?.installationMode) setMode(status.installationMode);
   }, [status?.installationMode]);
+  useEffect(() => {
+    if (status) onStatusChange?.(status);
+  }, [onStatusChange, status]);
   useEffect(() => {
     if (!busy) return;
     const timer = window.setInterval(() => {
@@ -124,11 +131,6 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
     } catch (reason) {
       setError(String(reason));
     }
-  }
-
-  async function chooseAssets() {
-    const directory = await chooseKhMelonMixAssetsDirectory();
-    if (directory) void run((id) => installKhMelonMixAssets(directory, id));
   }
 
   const installRoot = mode === "collection" ? root : standaloneRoot;
@@ -250,12 +252,13 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
       {status?.installed && (
         <div className="tool-assets">
           <div><strong>{t("Mejoras opcionales de audio y vídeo")}</strong>
-            <small>{status.assetsInstalled ? t("Assets instalados") : t("Descarga la carpeta oficial y selecciónala para instalarla con recuperación.")}</small></div>
+            <small>{status.assetsInstalled ? t("Assets instalados") : t("Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.")}</small></div>
           <button type="button" className="secondary-button" onClick={() => void openKhMelonMixAssetsDownload()}>
             <ExternalLink size={16} /> {t("Descargar assets")}
           </button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void chooseAssets()}>
-            <FolderOpen size={16} /> {status.assetsInstalled ? t("Reinstalar assets") : t("Instalar assets descargados")}
+          <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => void run((id) => installKhMelonMixAssets(id))}>
+            <HardDriveDownload size={16} /> {status.assetsInstalled ? t("Reinstalar assets descargados") : t("Instalar assets descargados")}
           </button>
         </div>
       )}
@@ -263,31 +266,29 @@ export function KhMelonMixPanel({ root }: { root: string | null }) {
   );
 }
 
-export function KhMelonMixLibraryGames({ root, onConfigure }: { root: string | null; onConfigure: () => void }) {
-  const { status, error } = useStatus(root);
-  const [launching, setLaunching] = useState<"days" | "recoded" | null>(null);
-  const [launchError, setLaunchError] = useState<string | null>(null);
+export function KhMelonMixLibraryGames({ status, profiles, selectedGame, selectedProfile,
+  launchingGame, onSelectProfile, onPlay, onConfigure }: {
+  status: KhMelonMixStatus | null;
+  profiles: ProfileSummary[];
+  selectedGame: string | null;
+  selectedProfile: (gameId: string) => ProfileSummary | null;
+  launchingGame: string | null;
+  onSelectProfile: (gameId: string, profileId: string | null) => void;
+  onPlay: (gameId: string, profileId: string | null) => void;
+  onConfigure: () => void;
+}) {
   if (!status?.installed) return null;
-
-  async function play(game: "days" | "recoded") {
-    setLaunching(game);
-    setLaunchError(null);
-    try { await launchKhMelonMix(game); }
-    catch (reason) { setLaunchError(String(reason)); }
-    finally { setLaunching(null); }
-  }
-
   const games = [
-    { id: "days" as const, short: "Days", name: "KINGDOM HEARTS 358/2 Days", available: status.daysAvailable, file: "days.nds" },
-    { id: "recoded" as const, short: "Re:coded", name: "KINGDOM HEARTS Re:coded", available: status.recodedAvailable, file: "recoded.nds" },
-  ];
+    { id: KH_DAYS_GAME_ID, short: "Days", name: "KINGDOM HEARTS 358/2 Days", available: status.daysAvailable, file: "days.nds" },
+    { id: KH_RECODED_GAME_ID, short: "Re:coded", name: "KINGDOM HEARTS Re:coded", available: status.recodedAvailable, file: "recoded.nds" },
+  ].filter((game) => game.available && (!selectedGame || selectedGame === game.id));
+  if (!games.length) return null;
   return (
     <section className="ds-library" aria-labelledby="ds-library-title">
       <div className="section-heading">
         <div><small>{t("Nintendo DS mediante KHMelonMix")}</small><h2 id="ds-library-title">{t("Tus ROMs")}</h2></div>
         <button type="button" className="secondary-button" onClick={onConfigure}><Settings2 size={16} />{t("Configurar")}</button>
       </div>
-      {(error || launchError) && <p className="tool-error" role="alert">{t(error ?? launchError ?? "")}</p>}
       {!status.romDirectory && (
         <p className="tool-warning" role="alert"><TriangleAlert size={18} />
           <span><strong>{t("Aún no has seleccionado una carpeta de ROMs.")}</strong><small>{t("Configúrala para mostrar y jugar tus títulos de Nintendo DS.")}</small></span>
@@ -295,18 +296,26 @@ export function KhMelonMixLibraryGames({ root, onConfigure }: { root: string | n
       )}
       <div className="library-games ds-library-games">
         {games.map((game) => (
-          <article className="library-game product-ds" key={game.id}>
+          <article className="library-game product-ds" key={game.id}
+            data-search-target={`game:${game.id}:khmelonmix`}>
             <div className="library-game-mark"><span>{game.short}</span></div>
             <div className="library-game-copy">
               <span>KHMelonMix</span><strong>{game.name}</strong>
               <small>{game.available ? t("ROM detectada") : t("No encontrada: {file}", { file: game.file })}</small>
             </div>
+            <GameProfilePicker gameName={game.name}
+              profiles={profiles.filter((profile) => profile.gameId === game.id && profile.productId === "khmelonmix")}
+              selected={selectedProfile(game.id)} disabled={launchingGame !== null}
+              onSelect={(id) => onSelectProfile(game.id, id)} />
             <div className="library-game-actions ds-game-actions">
-              <button type="button" className="secondary-button" onClick={onConfigure}><FolderOpen size={16} />{t("ROMs")}</button>
-              <button type="button" className="play-button" disabled={!game.available || launching !== null}
-                onClick={() => void play(game.id)}>
-                {launching === game.id ? <RefreshCw className="spinning" size={16} /> : <Play size={16} fill="currentColor" />}
-                {game.available ? t("Jugar") : t("Seleccionar ROM")}
+              <button type="button" className="secondary-button" disabled
+                title={t("La compatibilidad con mods para estos juegos llegará más adelante.")}>
+                <Settings2 size={16} />{t("Mods próximamente")}
+              </button>
+              <button type="button" className="play-button" disabled={launchingGame !== null}
+                onClick={() => onPlay(game.id, selectedProfile(game.id)?.id ?? null)}>
+                {launchingGame === game.id ? <RefreshCw className="spinning" size={16} /> : <Play size={16} fill="currentColor" />}
+                {t("Jugar")}
               </button>
             </div>
           </article>

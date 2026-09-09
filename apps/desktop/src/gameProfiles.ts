@@ -1,15 +1,17 @@
-import type { ProductSlot, ProfileSummary } from "./types";
+import { KH_MELONMIX_EDITION } from "./khMelonMixGames";
+import type { ProfileProduct, ProfileProductId, ProfileSummary } from "./types";
 
-const editions: Record<ProductSlot["id"], string> = {
+const editions: Record<ProfileProductId, string> = {
   "kh-1.5-2.5": "pc-hd-1.5-2.5",
   "kh-2.8": "pc-hd-2.8",
   kh3: "pc-kh3-remind",
+  khmelonmix: KH_MELONMIX_EDITION,
 };
 
 export type GameProfileChoices = Record<string, string | null>;
 export const gameProfileStorageKey = "moogle-workshop.game-profiles.v1";
 
-export function profilesForGame(profiles: ProfileSummary[], product: ProductSlot, gameId: string) {
+export function profilesForGame(profiles: ProfileSummary[], product: ProfileProduct, gameId: string) {
   if (!product.games.includes(gameId)) return [];
   return profiles.filter((profile) => profile.gameId === gameId &&
     profile.productId === product.id && profile.edition === editions[product.id]);

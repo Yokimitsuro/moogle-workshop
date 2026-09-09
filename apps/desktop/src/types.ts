@@ -11,8 +11,16 @@ export interface InstallationCandidate {
   validation: ValidationResult;
 }
 
-export interface ProductSlot {
-  id: "kh-1.5-2.5" | "kh-2.8" | "kh3";
+export type PcProductId = "kh-1.5-2.5" | "kh-2.8" | "kh3";
+export type ProfileProductId = PcProductId | "khmelonmix";
+
+export interface ProfileProduct {
+  id: ProfileProductId;
+  games: string[];
+}
+
+export interface ProductSlot extends ProfileProduct {
+  id: PcProductId;
   displayName: string;
   games: string[];
   installations: InstallationCandidate[];
@@ -143,7 +151,7 @@ export interface ProfileModSummary {
 export interface ProfileSummary {
   id: string;
   name: string;
-  productId: ProductSlot["id"] | "custom";
+  productId: ProfileProductId | "custom";
   edition: string;
   gameId: string | null;
   mods: ProfileModSummary[];

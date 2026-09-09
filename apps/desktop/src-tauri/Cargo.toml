@@ -10,6 +10,10 @@ publish.workspace = true
 name = "moogle_workshop_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "=2.6.3", features = [] }
 

@@ -393,4 +393,7 @@ export const german: Record<string, string> = {
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "Du kannst jetzt Profile erstellen und auswählen; die Mod-Installation folgt in einer zukünftigen Version."
   ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "Du kannst für jedes ROM ein anderes Profil verwenden. Mod-Unterstützung folgt später."
   ,"Este juego no se puede iniciar con KHMelonMix": "Dieses Spiel kann nicht mit KHMelonMix gestartet werden"
+  ,"Abrir descarga en Drive": "Download in Drive öffnen"
+  ,"Instalar automáticamente": "Automatisch installieren"
+  ,"Reinstalar automáticamente": "Automatisch neu installieren"
 };

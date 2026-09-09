@@ -72,9 +72,12 @@ absolute path; no shell command is involved.
 ## Optional assets
 
 The upstream release links to optional audio and video assets through a hosted
-folder rather than a stable, hashed archive. Moogle Workshop therefore opens
-that exact official link and asks the user to select the downloaded `assets`
-folder. It does not automate an unverifiable folder download.
+folder rather than a stable, hashed archive. Moogle Workshop therefore exposes
+two explicit actions: one opens that exact official Drive link, and the other
+finds the newest matching ZIP or extracted `assets` folder in the operating
+system Downloads directory and installs it automatically in the active
+KHMelonMix layout. It does not automate an unverifiable folder download and it
+does not ask the user to choose an installation destination.
 
 Selected assets reject symbolic links, special files, escaping paths, excessive
 file counts, and excessive total size. They are then staged, hashed, installed

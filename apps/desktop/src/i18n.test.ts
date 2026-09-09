@@ -9,6 +9,7 @@ import profileLaunchSource from "./ProfileLaunch.tsx?raw";
 import profilePlaySource from "./ProfilePlay.tsx?raw";
 import modProfileActionsSource from "./ModProfileActions.tsx?raw";
 import globalSearchSource from "./GlobalSearch.tsx?raw";
+import khMelonMixPanelSource from "./KhMelonMixPanel.tsx?raw";
 import previewPaginationSource from "./PreviewPagination.tsx?raw";
 import { availableLocales, catalogs, localeNames, readPreference, resolveLocale, translate } from "./i18n";
 import { english } from "./locales/en";
@@ -60,7 +61,7 @@ describe("application language", () => {
     expect(translate("toString", "en")).toBe("toString");
   });
   it("has an English translation for every literal UI key", () => {
-    for (const source of [appSource, apiSource, updatesSource, operationSource, presentationSource, repositorySummarySource, profileLaunchSource, profilePlaySource, modProfileActionsSource, globalSearchSource, previewPaginationSource]) {
+    for (const source of [appSource, apiSource, updatesSource, operationSource, presentationSource, repositorySummarySource, profileLaunchSource, profilePlaySource, modProfileActionsSource, globalSearchSource, khMelonMixPanelSource, previewPaginationSource]) {
       for (const match of source.matchAll(/\bt\("((?:\\.|[^"\\])*)"/g)) {
         const key = JSON.parse('"' + match[1] + '"') as string;
         expect(Object.hasOwn(english, key), key).toBe(true);

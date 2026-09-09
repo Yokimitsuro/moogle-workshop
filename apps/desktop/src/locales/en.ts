@@ -394,4 +394,7 @@ export const english: Record<string, string> = {
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "You can create and select profiles now; mod installation will be added in a future version."
   ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "You can use a different profile for each ROM. Mod support will be added later."
   ,"Este juego no se puede iniciar con KHMelonMix": "This game cannot be launched with KHMelonMix"
+  ,"Abrir descarga en Drive": "Open download in Drive"
+  ,"Instalar automáticamente": "Install automatically"
+  ,"Reinstalar automáticamente": "Reinstall automatically"
 };

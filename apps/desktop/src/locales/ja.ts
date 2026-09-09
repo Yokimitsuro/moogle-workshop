@@ -393,4 +393,7 @@ export const japanese: Record<string, string> = {
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "現在はプロフィールを作成して選択できます。Mod のインストールは今後のバージョンで追加されます。"
   ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "ROM ごとに別のプロフィールを使用できます。Mod 対応は今後追加されます。"
   ,"Este juego no se puede iniciar con KHMelonMix": "このゲームは KHMelonMix では起動できません"
+  ,"Abrir descarga en Drive": "Drive のダウンロードを開く"
+  ,"Instalar automáticamente": "自動インストール"
+  ,"Reinstalar automáticamente": "自動再インストール"
 };

@@ -254,11 +254,11 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
           <div><strong>{t("Mejoras opcionales de audio y vídeo")}</strong>
             <small>{status.assetsInstalled ? t("Assets instalados") : t("Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.")}</small></div>
           <button type="button" className="secondary-button" onClick={() => void openKhMelonMixAssetsDownload()}>
-            <ExternalLink size={16} /> {t("Descargar assets")}
+            <ExternalLink size={16} /> {t("Abrir descarga en Drive")}
           </button>
-          <button type="button" className="secondary-button" disabled={busy}
+          <button type="button" className="primary-button" disabled={busy}
             onClick={() => void run((id) => installKhMelonMixAssets(id))}>
-            <HardDriveDownload size={16} /> {status.assetsInstalled ? t("Reinstalar assets descargados") : t("Instalar assets descargados")}
+            <HardDriveDownload size={16} /> {status.assetsInstalled ? t("Reinstalar automáticamente") : t("Instalar automáticamente")}
           </button>
         </div>
       )}

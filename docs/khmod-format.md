@@ -243,6 +243,19 @@ The bounded YAML partially edits one of the fixed zero-based levels `0..98`.
 It cannot extend the table, and every undeclared field preserves its original
 bytes. See [KH2 enemy level parameters](formats/kh2-level-params-table.md).
 
+A KH2 character level-up patch is restricted to the exact `lvup` list entry
+of `00battle.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "lvup" }
+action = { kind = "list_patch", table = "kh2_level_up", source = "content/lvup.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML partially edits levels 2 through 100 in one of thirteen
+fixed character blocks. It cannot alter pointers, resize blocks, or change
+undeclared fields. See [KH2 character level-up table](formats/kh2-level-up-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

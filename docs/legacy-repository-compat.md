@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 21.
+Status: independent compatibility subset, recipe revision 22.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -41,6 +41,10 @@ Supported fields:
 - nested `method: listpatch` with one plain `type: lvpm` YAML source for the
   exact `lvpm` list entry of `00battle.bin`. It partially edits one of the 99
   fixed enemy level-parameter records and cannot resize the table;
+- nested `method: listpatch` with one plain `type: lvup` YAML source for the
+  exact `lvup` list entry of `00battle.bin`. It partially edits the fixed
+  levels 2 through 100 of thirteen character blocks after validating the null
+  sentinel, pointer layout, character identity, and level identity;
 - top-level `method: listpatch` for `00objentry.bin` with one plain
   `type: objentry` YAML source. It becomes a typed root-table operation.
   Existing records retain their original order and undeclared bytes; new IDs
@@ -136,7 +140,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe21 cache suffix prevents reimport from silently reusing a package that
+The recipe22 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, command-table, skeleton-table, form-level-table, enemy-level-parameter-table, local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are

@@ -184,6 +184,8 @@ pub enum ListPatchKindSpec {
     Kh2FormLevel,
     /// KH2 fixed enemy level-parameter table.
     Kh2LevelParams,
+    /// KH2 character level-up table.
+    Kh2LevelUp,
 }
 
 /// Message formats available to native recipes.
@@ -375,6 +377,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
                     ListPatchKindSpec::Kh2FormLevel => ListPatchKind::Kh2FormLevel,
                     ListPatchKindSpec::Kh2LevelParams => ListPatchKind::Kh2LevelParams,
+                    ListPatchKindSpec::Kh2LevelUp => ListPatchKind::Kh2LevelUp,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -498,6 +501,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Selection => ListPatchKind::Kh2Selection,
                     ListPatchKindSpec::Kh2FormLevel => ListPatchKind::Kh2FormLevel,
                     ListPatchKindSpec::Kh2LevelParams => ListPatchKind::Kh2LevelParams,
+                    ListPatchKindSpec::Kh2LevelUp => ListPatchKind::Kh2LevelUp,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

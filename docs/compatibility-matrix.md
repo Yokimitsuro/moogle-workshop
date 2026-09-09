@@ -98,7 +98,10 @@ The exact `fmlv` entry of `00battle.bin` supports typed form and summon level
 patches with validated packed nibbles and partial-field preservation.
 The exact `lvpm` entry supports typed partial edits to its fixed 99 enemy-level
 records without permitting table growth.
-Multiple patches for the same object table, selection table, local-set table, item table, shop table, libretto table, treasure table, form-level table, enemy level-parameter table,
+The exact `lvup` entry supports typed partial edits to the fixed levels 2
+through 100 of thirteen validated character blocks while preserving pointers
+and undeclared record fields.
+Multiple patches for the same object table, selection table, local-set table, item table, shop table, libretto table, treasure table, form-level table, enemy level-parameter table, character level-up table,
 message list, or area-script program
 compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic

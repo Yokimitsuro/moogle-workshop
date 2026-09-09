@@ -532,6 +532,8 @@ pub enum ListPatchKind {
     Kh2FormLevel,
     /// KH2 fixed enemy level-parameter table stored in `00battle.bin`.
     Kh2LevelParams,
+    /// KH2 character level-up table stored in `00battle.bin`.
+    Kh2LevelUp,
 }
 
 /// Language column used by a declarative KH2 message patch.

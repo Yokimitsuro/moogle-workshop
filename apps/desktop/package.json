@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:desktop-debug": "tauri build --debug --no-bundle",
+    "build:desktop-debug": "node scripts/tauri-build-debug.mjs",
     "test": "vitest run",
     "preview": "vite preview",
     "tauri": "tauri",

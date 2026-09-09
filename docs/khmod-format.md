@@ -383,6 +383,20 @@ Sequential YAML replaces complete records from index zero, while the bounded
 use zero defaults and the fixed table cannot grow. See
 [KH2 movement abilities](formats/kh2-fmab-table.md).
 
+A KH2 party-parameter patch is restricted to the exact nested route from the
+type-1 `pref` entry of `03system.bin` to its type-2 `prty` entry:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 1, name = "pref" }
+action = { kind = "archive_transform", format = "bar", entries = [{ selector = { by = "named", kind = 2, name = "prty" }, action = { kind = "list_patch", table = "kh2_party_params", source = "content/prty.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] }
+```
+
+The bounded YAML selects documented characters by name and partially edits
+their fixed 52-byte records while preserving the 70-slot pointer table and all
+aliases. Null character slots and malformed layouts fail closed. See
+[KH2 party parameters](formats/kh2-party-params-table.md).
+
 A KH2 attack-parameter patch is restricted to the exact `atkp` list entry of
 `00battle.bin`:
 

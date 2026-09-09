@@ -218,6 +218,8 @@ pub enum ListPatchKindSpec {
     Kh2Jigsaw,
     /// KH2 movement-ability table.
     Kh2Fmab,
+    /// KH2 party-parameter table.
+    Kh2PartyParams,
 }
 
 /// Message formats available to native recipes.
@@ -426,6 +428,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
                     ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
+                    ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -566,6 +569,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Place => ListPatchKind::Kh2Place,
                     ListPatchKindSpec::Kh2Jigsaw => ListPatchKind::Kh2Jigsaw,
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
+                    ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

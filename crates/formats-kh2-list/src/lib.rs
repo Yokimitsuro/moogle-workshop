@@ -23,6 +23,7 @@ mod libretto;
 mod limit;
 mod magic;
 mod member;
+mod party_params;
 mod place;
 mod prize;
 mod selection;
@@ -49,6 +50,7 @@ pub use libretto::patch_libretto_table;
 pub use limit::patch_limit_table;
 pub use magic::patch_magic_table;
 pub use member::patch_member_table;
+pub use party_params::patch_party_params_table;
 pub use place::patch_place_table;
 pub use prize::patch_prize_table;
 pub use selection::patch_selection_table;
@@ -194,6 +196,10 @@ pub enum ListPatchError {
     InvalidFmabTable(&'static str),
     #[error("invalid movement-ability patch: {0}")]
     InvalidFmabPatch(String),
+    #[error("invalid party-parameter table: {0}")]
+    InvalidPartyParamsTable(&'static str),
+    #[error("invalid party-parameter patch: {0}")]
+    InvalidPartyParamsPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

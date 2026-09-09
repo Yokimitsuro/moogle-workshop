@@ -566,6 +566,8 @@ pub enum ListPatchKind {
     Kh2Jigsaw,
     /// KH2 movement-ability table stored in the nested `pref/fmab` route.
     Kh2Fmab,
+    /// KH2 party-parameter table stored in the nested `pref/prty` route.
+    Kh2PartyParams,
 }
 
 /// Language column used by a declarative KH2 message patch.

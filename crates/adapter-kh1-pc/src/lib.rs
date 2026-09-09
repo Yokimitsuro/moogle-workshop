@@ -746,6 +746,9 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2Fmab => {
                                     return Err(Error::Unsupported("root fmab list patch".into()));
                                 }
+                                ListPatchKind::Kh2PartyParams => {
+                                    return Err(Error::Unsupported("root prty list patch".into()));
+                                }
                                 ListPatchKind::Kh2FormLevel => {
                                     return Err(Error::Unsupported(
                                         "root form-level list patch".into(),
@@ -1144,6 +1147,19 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2Fmab => {
                                                 moogle_formats_kh2_list::patch_fmab_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2PartyParams => {
+                                                moogle_formats_kh2_list::patch_party_params_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -2006,6 +2022,15 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2PartyParams => {
+                moogle_formats_kh2_list::patch_party_params_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
             ListPatchKind::Kh2AttackParams => {
                 moogle_formats_kh2_list::patch_attack_params_table(&bytes, &yaml, &|| {
                     !(observer_cell.borrow_mut())(BuildEvent {
@@ -2479,6 +2504,21 @@ fn validate_archive_recipe_at(
                                     kind: 2,
                                     name
                                 } if name == *b"fmab"
+                            )
+                    }
+                    ListPatchKind::Kh2PartyParams => {
+                        target.eq_ignore_ascii_case("03system.bin")
+                            && ancestors.as_slice()
+                                == [ArchiveEntrySelector::Named {
+                                    kind: 1,
+                                    name: *b"pref",
+                                }]
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 2,
+                                    name
+                                } if name == *b"prty"
                             )
                     }
                     ListPatchKind::Kh2AttackParams => {

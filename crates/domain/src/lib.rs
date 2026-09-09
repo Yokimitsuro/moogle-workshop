@@ -558,6 +558,8 @@ pub enum ListPatchKind {
     Kh2Went,
     /// KH2 member and party-index table stored in `03system.bin`.
     Kh2Member,
+    /// KH2 per-world area-information table stored in `03system.bin`.
+    Kh2AreaInfo,
 }
 
 /// Language column used by a declarative KH2 message patch.

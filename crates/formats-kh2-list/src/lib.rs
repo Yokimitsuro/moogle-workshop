@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use thiserror::Error;
 
+mod area_info;
 mod attack;
 mod battle_level;
 mod bonus;
@@ -29,6 +30,7 @@ mod system;
 mod voice;
 mod went;
 
+pub use area_info::patch_area_info_table;
 pub use attack::patch_attack_params_table;
 pub use battle_level::patch_battle_level_table;
 pub use bonus::patch_bonus_table;
@@ -170,6 +172,10 @@ pub enum ListPatchError {
     InvalidMemberTable(&'static str),
     #[error("invalid member-table patch: {0}")]
     InvalidMemberPatch(String),
+    #[error("invalid area-info table: {0}")]
+    InvalidAreaInfoTable(&'static str),
+    #[error("invalid area-info patch: {0}")]
+    InvalidAreaInfoPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

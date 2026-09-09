@@ -123,6 +123,7 @@ pub(super) enum NativeListPatchKind {
     SoundInfo,
     Went,
     Member,
+    AreaInfo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -481,6 +482,7 @@ impl LegacyManifest {
                 Some("soundinfo") => NativeListPatchKind::SoundInfo,
                 Some("went") => NativeListPatchKind::Went,
                 Some("memt") => NativeListPatchKind::Member,
+                Some("arif") => NativeListPatchKind::AreaInfo,
                 Some(kind) => {
                     return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
                 }
@@ -980,6 +982,26 @@ mod tests {
                 kind: NativeListPatchKind::Member,
                 source
             } if source == "data/member.yml"
+        ));
+
+        let area_info = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: arif\n    type: List\n    method: listpatch\n    source:\n    - name: data/arif.yml\n      type: arif\n").unwrap();
+        let area_info_assets = area_info.native_assets().unwrap();
+        let NativeAction::Archive(area_info_tree) = &area_info_assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            area_info_tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 2,
+                name: "arif".into()
+            }
+        );
+        assert!(matches!(
+            &area_info_tree.entries[0].action,
+            NativeAction::ListPatch {
+                kind: NativeListPatchKind::AreaInfo,
+                source
+            } if source == "data/arif.yml"
         ));
 
         let item = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: item\n    type: List\n    method: listpatch\n    source:\n    - name: data/items.yml\n      type: item\n").unwrap();

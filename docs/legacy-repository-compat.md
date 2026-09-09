@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 34.
+Status: independent compatibility subset, recipe revision 35.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -91,6 +91,10 @@ Supported fields:
   exact top-level `memt` entry of `03system.bin`. Complete member records may
   replace or append by index, named story-flag worlds are encoded explicitly,
   and the fixed seven-record party-index trailer remains bounded;
+- nested `method: listpatch` with one plain `type: arif` YAML source for the
+  exact top-level `arif` entry of `03system.bin`. Documented world names select
+  bounded area records, omitted fields remain unchanged, and later world
+  pointers are rebuilt when a world gains sequential zero records;
 - top-level `method: listpatch` for `00objentry.bin` with one plain
   `type: objentry` YAML source. It becomes a typed root-table operation.
   Existing records retain their original order and undeclared bytes; new IDs
@@ -194,13 +198,13 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe34 cache suffix prevents reimport from silently reusing a package that
+The recipe35 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
 prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,
-sound-info-table, weapon-entity-table, member-table,
+sound-info-table, weapon-entity-table, member-table, area-info-table,
 local-set, item-table, shop-table, libretto-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted

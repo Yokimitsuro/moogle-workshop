@@ -423,6 +423,21 @@ to one of the seven fixed party-index records. New member indexes extend the
 table deterministically while retaining the original party trailer. See
 [KH2 member table](formats/kh2-member-table.md).
 
+A KH2 area-info patch is restricted to the exact top-level `arif` list entry
+of `03system.bin`:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "arif" }
+action = { kind = "list_patch", table = "kh2_area_info", source = "content/arif.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+The bounded YAML maps documented world names to zero-based area indexes and
+partially edits their 64-byte records. Existing omitted fields remain intact;
+new indexes extend only that world with zero records and relocate all later
+world pointers deterministically. See
+[KH2 area info](formats/kh2-area-info-table.md).
+
 A root KH2 object-entry patch is represented directly as an operation:
 
 ```toml

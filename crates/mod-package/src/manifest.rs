@@ -210,6 +210,8 @@ pub enum ListPatchKindSpec {
     Kh2Went,
     /// KH2 member and party-index table.
     Kh2Member,
+    /// KH2 per-world area-information table.
+    Kh2AreaInfo,
 }
 
 /// Message formats available to native recipes.
@@ -414,6 +416,7 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
                     ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
                     ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
+                    ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -550,6 +553,7 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2SoundInfo => ListPatchKind::Kh2SoundInfo,
                     ListPatchKindSpec::Kh2Went => ListPatchKind::Kh2Went,
                     ListPatchKindSpec::Kh2Member => ListPatchKind::Kh2Member,
+                    ListPatchKindSpec::Kh2AreaInfo => ListPatchKind::Kh2AreaInfo,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),

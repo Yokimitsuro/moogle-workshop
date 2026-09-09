@@ -85,6 +85,9 @@ pub enum ManifestError {
     /// An area-script action contains no declarative sources.
     #[error("area-data script action must contain at least one source")]
     EmptyAreaDataScript,
+    /// A synthesis patch action contains no declarative sources.
+    #[error("synthesis patch action must contain at least one source")]
+    EmptySynthesisPatch,
     /// Recursive archive nesting exceeds the validated limit.
     #[error("archive recipe nesting exceeds the supported depth")]
     RecipeTooDeep,

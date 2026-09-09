@@ -1701,6 +1701,65 @@ action = {{ kind = "area_data_script", sources = [
 }
 
 #[test]
+fn version_two_synthesis_patch_verifies_every_ordered_source() {
+    let directory = TempDir::new().unwrap();
+    let first = b"- { Id: 1, Unlock: 2 }";
+    let second = b"- { Id: 1, Unlock: 3 }";
+    let manifest = format!(
+        r#"format_version = 2
+id = "example.synthesis-patch"
+name = "Synthetic synthesis patch"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2"
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "mixdata.bar" }}
+
+[variants.operations.recipe]
+format = "bar_v1"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "named", kind = 45, name = "reci" }}
+action = {{ kind = "synthesis_patch", format = "recipe", sources = [
+  {{ source = "content/first.yml", size = {}, sha256 = "{}" }},
+  {{ source = "content/second.yml", size = {}, sha256 = "{}" }}
+] }}
+"#,
+        first.len(),
+        digest(first),
+        second.len(),
+        digest(second)
+    );
+    let path = write_package(
+        &directory,
+        &manifest,
+        &[("content/first.yml", first), ("content/second.yml", second)],
+    );
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::ListPatch {
+            kind: moogle_domain::ListPatchKind::Kh2SynthesisRecipe,
+            patches
+        } if patches.len() == 2
+            && patches[0].path.as_str() == "content/first.yml"
+            && patches[1].path.as_str() == "content/second.yml"
+    ));
+}
+
+#[test]
 fn opens_and_verifies_a_synthetic_package_without_extraction() {
     let directory = TempDir::new().expect("create temp directory");
     let expected_digest = digest(CONTENT);

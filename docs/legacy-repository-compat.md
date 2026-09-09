@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 40.
+Status: independent compatibility subset, recipe revision 41.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -22,7 +22,7 @@ Supported fields:
   version-2 archive recipes rather than flattened whole-file replacements.
   Verified symbolic selector mappings currently include `Binary`, `List`,
   `Bdx`, `AreaDataSpawn`, `AreaDataScript`, `Event`, `imgd`, `seqd`, and
-  `Unknown41`. Inert `type` metadata on a direct-copy source leaf is accepted
+  `Unknown41`, and `Synthesis`. Inert `type` metadata on a direct-copy source leaf is accepted
   without changing the copied bytes;
 - `method: listpatch` for the KH2 `trsr` table, nested under an exact
   `type: List`, `name: trsr` archive selector and containing exactly one plain
@@ -149,6 +149,11 @@ Supported fields:
   order and compiled by the independent bounded implementation. Declared
   program IDs replace matching programs while undeclared original programs are
   preserved byte-for-byte. Unknown commands block the complete profile;
+- `method: synthpatch` for the exact `type: Synthesis` entries `reci`, `cond`,
+  and `leve` of `mixdata.bar`. One or more plain YAML sources must declare the
+  matching `recipe`, `condition`, or `level` type. Sources retain author order;
+  records replace by their verified identity and new records append in source
+  order. See [KH2 synthesis tables](formats/kh2-synthesis-tables.md);
 - `multi: [{name: ...}]` expands into separate logical replacements with a shared
   verified payload; exact repeated target/source pairs are deduplicated;
 - `package` is preserved as an explicit storage partition. The PC adapter accepts
@@ -177,7 +182,8 @@ enemy-parameter, system-parameter, movement-ability, party-parameter, player-par
 attack-parameter, sound-info, and localized place table patches, the KH2
 weapon-entity, member, and area-info tables,
 typed KH2 system-message patches, typed KH2
-spawnpoint compilation, and ordered KH2 area-script patches
+spawnpoint compilation, ordered KH2 area-script patches, and the three KH2
+synthesis-table patches
 against an existing base asset or remastered section stored as plaintext,
 encoded bytes, or encoded zlib. Multiple patches for the
 same object table, selection table, jigsaw table, treasure table, command table, skeleton
@@ -185,7 +191,7 @@ table, form-level table, enemy level-parameter table, character level-up table,
 event bonus table, prize table, battle-level table, magic table, limit table,
 voice table, enemy-parameter table, system-parameter table, movement-ability table,
 party-parameter table, player-parameter table, attack-parameter table, sound-info table, weapon-entity table, member table,
-area-info table, place table, message list,
+area-info table, place table, synthesis table, message list,
 or area-script
 program compose from low to high precedence. A later edit follows the table's
 documented semantics: partial tables override only declared fields, while
@@ -219,7 +225,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe40 cache suffix prevents reimport from silently reusing a package that
+The recipe41 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -227,7 +233,7 @@ prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, movement-ability-table,
 party-parameter-table, player-parameter-table, attack-parameter-table,
 sound-info-table, weapon-entity-table, member-table, area-info-table, place-table,
-local-set, item-table, shop-table, libretto-table, dependency,
+local-set, item-table, shop-table, libretto-table, synthesis-table, dependency,
 or explicit package-routing recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.

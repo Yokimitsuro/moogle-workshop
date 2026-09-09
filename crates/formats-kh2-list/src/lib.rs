@@ -31,6 +31,7 @@ mod selection;
 mod shop;
 mod skeleton;
 mod sound_info;
+mod synthesis;
 mod system;
 mod voice;
 mod went;
@@ -59,6 +60,9 @@ pub use selection::patch_selection_table;
 pub use shop::patch_shop_table;
 pub use skeleton::patch_skeleton_table;
 pub use sound_info::patch_sound_info_table;
+pub use synthesis::{
+    patch_synthesis_condition_table, patch_synthesis_level_table, patch_synthesis_recipe_table,
+};
 pub use system::patch_system_params_table;
 pub use voice::patch_voice_table;
 pub use went::patch_went_table;
@@ -206,6 +210,10 @@ pub enum ListPatchError {
     InvalidPlayerParamsTable(&'static str),
     #[error("invalid player-parameter patch: {0}")]
     InvalidPlayerParamsPatch(String),
+    #[error("invalid synthesis table: {0}")]
+    InvalidSynthesisTable(&'static str),
+    #[error("invalid synthesis patch: {0}")]
+    InvalidSynthesisPatch(String),
     #[error("list patch cancelled")]
     Cancelled,
 }

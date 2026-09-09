@@ -158,7 +158,8 @@ specific verified installation.
 An archive recipe selects entries by zero-based directory position or by an
 exact numeric kind and one-to-four-byte ASCII name. Actions are a verified
 payload replacement, a supported structured list patch, a structured message
-patch, a typed spawnpoint compilation, an ordered area-script patch, or another bounded recipe. The package reader
+patch, a typed spawnpoint compilation, an ordered area-script patch, an ordered
+synthesis-table patch, or another bounded recipe. The package reader
 limits nesting to 16 levels, limits the recursive entry count to 65,536, rejects
 duplicate selectors in one parent, and verifies every leaf payload. For example:
 
@@ -635,6 +636,24 @@ Programs not declared by any source retain their original bytes. Later sources
 have precedence for repeated program IDs. The strict command subset, binary
 validation, limits, and cancellation behavior are documented in
 [KH2 area scripts](formats/kh2-area-script.md).
+
+A KH2 synthesis action carries one or more ordered, verified YAML sources:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 45, name = "reci" }
+action = { kind = "synthesis_patch", format = "recipe", sources = [
+  { source = "content/base.yml", size = 24, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" },
+  { source = "content/override.yml", size = 24, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+] }
+```
+
+Formats `recipe`, `condition`, and `level` are bound respectively to the exact
+`reci`, `cond`, and `leve` Synthesis entries in `mixdata.bar`. Sources apply in
+declared order. Matching identities are replaced and new identities append in
+source order. These formats replace complete records; omitted fields take their
+documented default. See
+[KH2 synthesis tables](formats/kh2-synthesis-tables.md).
 
 Describing a recipe does not imply every adapter can execute it. Adapter
 validation occurs before staging and must reject the entire plan when an archive

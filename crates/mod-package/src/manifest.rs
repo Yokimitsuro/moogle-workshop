@@ -243,6 +243,15 @@ pub enum MessageLanguageSpec {
     Jp,
 }
 
+/// Synthesis tables accepted by a legacy-compatible synthesis patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SynthesisPatchFormatSpec {
+    Recipe,
+    Condition,
+    Level,
+}
+
 /// One selected entry and its requested action.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -305,6 +314,11 @@ pub enum ArchiveEntryActionSpec {
     },
     /// Patch a KH2 area-script entry while preserving undeclared programs.
     AreaDataScript { sources: Vec<ArchiveContentSpec> },
+    /// Apply ordered declarative patches to one KH2 synthesis table.
+    SynthesisPatch {
+        format: SynthesisPatchFormatSpec,
+        sources: Vec<ArchiveContentSpec>,
+    },
     /// Interpret the selected entry as another bounded archive.
     Transform { recipe: Box<ArchiveRecipeSpec> },
 }
@@ -354,6 +368,13 @@ impl ArchiveRecipeSpec {
                     output.push((source, *size, *sha256));
                 }
                 ArchiveEntryActionSpec::AreaDataScript { sources } => {
+                    output.extend(
+                        sources
+                            .iter()
+                            .map(|source| (&source.source, source.size, source.sha256)),
+                    );
+                }
+                ArchiveEntryActionSpec::SynthesisPatch { sources, .. } => {
                     output.extend(
                         sources
                             .iter()
@@ -480,6 +501,22 @@ impl ArchiveEntryActionSpec {
             },
             Self::AreaDataScript { sources } => ArchiveEntryAction::AreaDataScript {
                 sources: sources
+                    .iter()
+                    .map(|source| ContentRef {
+                        package: package.clone(),
+                        path: source.source.clone(),
+                        size: source.size,
+                        digest: source.sha256,
+                    })
+                    .collect(),
+            },
+            Self::SynthesisPatch { format, sources } => ArchiveEntryAction::ListPatch {
+                kind: match format {
+                    SynthesisPatchFormatSpec::Recipe => ListPatchKind::Kh2SynthesisRecipe,
+                    SynthesisPatchFormatSpec::Condition => ListPatchKind::Kh2SynthesisCondition,
+                    SynthesisPatchFormatSpec::Level => ListPatchKind::Kh2SynthesisLevel,
+                },
+                patches: sources
                     .iter()
                     .map(|source| ContentRef {
                         package: package.clone(),
@@ -806,6 +843,11 @@ fn validate_recipe(
             && sources.is_empty()
         {
             return Err(ManifestError::EmptyAreaDataScript);
+        }
+        if let ArchiveEntryActionSpec::SynthesisPatch { sources, .. } = &entry.action
+            && sources.is_empty()
+        {
+            return Err(ManifestError::EmptySynthesisPatch);
         }
     }
     Ok(())

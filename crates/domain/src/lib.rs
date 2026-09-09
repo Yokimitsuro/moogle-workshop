@@ -570,6 +570,12 @@ pub enum ListPatchKind {
     Kh2PartyParams,
     /// KH2 player-parameter table stored in the `plrp` entry.
     Kh2PlayerParams,
+    /// KH2 synthesis recipe table stored in the `reci` entry of `mixdata.bar`.
+    Kh2SynthesisRecipe,
+    /// KH2 synthesis condition table stored in the `cond` entry of `mixdata.bar`.
+    Kh2SynthesisCondition,
+    /// KH2 synthesis level table stored in the `leve` entry of `mixdata.bar`.
+    Kh2SynthesisLevel,
 }
 
 /// Language column used by a declarative KH2 message patch.

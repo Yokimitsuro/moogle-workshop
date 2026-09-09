@@ -89,7 +89,8 @@ event bonus, prize, battle-level, magic, limit, voice, enemy-parameter,
 attack-parameter, sound-info, and weapon-entity table list patches, the nested
 KH2 system-parameter table, KH2 international and Japanese
 system-message patches, KH2
-spawnpoint compilation, the verified KH2 area-script command subset, and
+spawnpoint compilation, the verified KH2 area-script command subset, the three
+bounded synthesis tables in `mixdata.bar`, and
 top-level KH2 object-entry patches. Position 4 of `07localset.bin` is also
 supported as a typed KH2 local-set patch, while the exact `item` and `shop`
 entries of `03system.bin` support typed item/statistic and shop/inventory/product
@@ -123,7 +124,7 @@ item table, shop table, libretto table, treasure table, form-level table, enemy
 level-parameter table, character level-up table, event bonus table, prize table,
 battle-level table, magic table, limit table, voice table, enemy-parameter
 table, system-parameter table, attack-parameter table, sound-info table,
-weapon-entity table, message list, or area-script program
+weapon-entity table, synthesis table, message list, or area-script program
 compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
 tests cover installation, composition, cancellation, invalid/opaque input
@@ -176,7 +177,8 @@ prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,
 sound-info-table,
 weapon-entity-table,
-international and Japanese system-message, spawnpoint, and area-script recipe subsets are
+international and Japanese system-message, spawnpoint, area-script, and
+synthesis-table recipe subsets are
 wired for plaintext, encoded, and encoded-zlib
 base assets and existing remastered BAR sections. BAR recipes may be nested up to
 16 levels and are rebuilt from the innermost selected entry outward under recursive

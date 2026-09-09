@@ -95,6 +95,17 @@ pub(super) enum NativeAction {
     AreaDataScript {
         sources: Vec<String>,
     },
+    SynthesisPatch {
+        kind: NativeSynthesisPatchKind,
+        sources: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NativeSynthesisPatchKind {
+    Recipe,
+    Condition,
+    Level,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,7 +323,13 @@ impl LegacyManifest {
             if let Some(method) = &source.method
                 && !matches!(
                     method.as_str(),
-                    "copy" | "binarc" | "listpatch" | "kh2msg" | "spawnpoint" | "areadatascript"
+                    "copy"
+                        | "binarc"
+                        | "listpatch"
+                        | "kh2msg"
+                        | "spawnpoint"
+                        | "areadatascript"
+                        | "synthpatch"
                 )
             {
                 result.insert(method.clone());
@@ -424,6 +441,7 @@ impl LegacyManifest {
                 Some("imgd") => 24,
                 Some("seqd") => 25,
                 Some("unknown41") => 41,
+                Some("synthesis") => 45,
                 _ => {
                     return Err(ImportError::Manifest(
                         "This symbolic archive entry type does not have a verified numeric mapping."
@@ -664,6 +682,74 @@ impl LegacyManifest {
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(NativeAction::AreaDataScript { sources })
         }
+        fn synthesis_patch(source: &Source) -> Result<NativeAction, ImportError> {
+            if !source
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("synthesis"))
+                || source.source.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "A synthesis patch requires at least one source and an archive entry type of Synthesis."
+                        .into(),
+                ));
+            }
+            let expected = match source.name.to_ascii_lowercase().as_str() {
+                "reci" => NativeSynthesisPatchKind::Recipe,
+                "cond" => NativeSynthesisPatchKind::Condition,
+                "leve" => NativeSynthesisPatchKind::Level,
+                _ => {
+                    return Err(ImportError::Manifest(
+                        "A synthesis patch must target reci, cond, or leve in mixdata.bar.".into(),
+                    ));
+                }
+            };
+            let sources = source
+                .source
+                .iter()
+                .map(|patch| {
+                    if patch.name.is_empty()
+                        || patch.index.is_some()
+                        || patch.method.is_some()
+                        || !patch.source.is_empty()
+                        || patch.language.is_some()
+                        || !patch.extra.is_empty()
+                    {
+                        return Err(ImportError::Manifest(
+                            "A synthesis patch source must be one plain YAML file with a table type."
+                                .into(),
+                        ));
+                    }
+                    let actual = match patch
+                        .kind
+                        .as_deref()
+                        .map(str::to_ascii_lowercase)
+                        .as_deref()
+                    {
+                        Some("recipe") => NativeSynthesisPatchKind::Recipe,
+                        Some("condition") => NativeSynthesisPatchKind::Condition,
+                        Some("level") => NativeSynthesisPatchKind::Level,
+                        _ => {
+                            return Err(ImportError::Manifest(
+                                "A synthesis patch source type must be recipe, condition, or level."
+                                    .into(),
+                            ));
+                        }
+                    };
+                    if actual != expected {
+                        return Err(ImportError::Manifest(
+                            "A synthesis patch source type does not match its target entry."
+                                .into(),
+                        ));
+                    }
+                    Ok(patch.name.clone())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(NativeAction::SynthesisPatch {
+                kind: expected,
+                sources,
+            })
+        }
         fn entry(source: &Source) -> Result<ArchiveTreeEntry, ImportError> {
             let selector = selector(source)?;
             if !source.extra.is_empty() {
@@ -682,6 +768,7 @@ impl LegacyManifest {
                 Some("kh2msg") => message_patch(source)?,
                 Some("spawnpoint") => spawn_point(source)?,
                 Some("areadatascript") => area_data_script(source)?,
+                Some("synthpatch") => synthesis_patch(source)?,
                 Some("copy") => {
                     return Err(ImportError::Manifest(
                         "An archive copy entry requires exactly one source file.".into(),
@@ -1277,5 +1364,40 @@ mod tests {
             NativeAction::AreaDataScript { sources }
                 if sources == &["scripts/base.asm", "scripts/override.yml"]
         ));
+    }
+
+    #[test]
+    fn translates_ordered_synthesis_sources_and_rejects_mismatches() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: mixdata.bar\n  method: binarc\n  source:\n  - name: reci\n    type: Synthesis\n    method: synthpatch\n    source:\n    - name: synthesis/base.yml\n      type: recipe\n    - name: synthesis/override.yml\n      type: recipe\n",
+        )
+        .unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(
+            tree.entries[0].selector,
+            NativeSelector::Named {
+                kind: 45,
+                name: "reci".into()
+            }
+        );
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::SynthesisPatch {
+                kind: NativeSynthesisPatchKind::Recipe,
+                sources
+            } if sources == &["synthesis/base.yml", "synthesis/override.yml"]
+        ));
+
+        for invalid in [
+            b"title: Synthetic\nassets:\n- name: mixdata.bar\n  method: binarc\n  source:\n  - name: reci\n    type: List\n    method: synthpatch\n    source:\n    - name: synthesis/base.yml\n      type: recipe\n".as_slice(),
+            b"title: Synthetic\nassets:\n- name: mixdata.bar\n  method: binarc\n  source:\n  - name: cond\n    type: Synthesis\n    method: synthpatch\n    source:\n    - name: synthesis/base.yml\n      type: recipe\n".as_slice(),
+            b"title: Synthetic\nassets:\n- name: mixdata.bar\n  method: binarc\n  source:\n  - name: other\n    type: Synthesis\n    method: synthpatch\n    source:\n    - name: synthesis/base.yml\n      type: recipe\n".as_slice(),
+        ] {
+            assert!(parse(invalid).unwrap().native_assets().is_err());
+        }
     }
 }

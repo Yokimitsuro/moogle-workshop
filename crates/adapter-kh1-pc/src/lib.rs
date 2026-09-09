@@ -821,6 +821,13 @@ impl Kh1PcAdapter {
                                 ListPatchKind::Kh2Place => {
                                     return Err(Error::Unsupported("root place list patch".into()));
                                 }
+                                ListPatchKind::Kh2SynthesisRecipe
+                                | ListPatchKind::Kh2SynthesisCondition
+                                | ListPatchKind::Kh2SynthesisLevel => {
+                                    return Err(Error::Unsupported(
+                                        "root synthesis list patch".into(),
+                                    ));
+                                }
                             };
                         }
                         let output_path =
@@ -1254,6 +1261,45 @@ impl Kh1PcAdapter {
                                             }
                                             ListPatchKind::Kh2Place => {
                                                 moogle_formats_kh2_list::patch_place_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2SynthesisRecipe => {
+                                                moogle_formats_kh2_list::patch_synthesis_recipe_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2SynthesisCondition => {
+                                                moogle_formats_kh2_list::patch_synthesis_condition_table(
+                                                    &bytes,
+                                                    &yaml,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-list-table",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?
+                                            }
+                                            ListPatchKind::Kh2SynthesisLevel => {
+                                                moogle_formats_kh2_list::patch_synthesis_level_table(
                                                     &bytes,
                                                     &yaml,
                                                     &|| {
@@ -2110,6 +2156,33 @@ fn patch_archive_list_entry(
                     })
                 })?
             }
+            ListPatchKind::Kh2SynthesisRecipe => {
+                moogle_formats_kh2_list::patch_synthesis_recipe_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2SynthesisCondition => {
+                moogle_formats_kh2_list::patch_synthesis_condition_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2SynthesisLevel => {
+                moogle_formats_kh2_list::patch_synthesis_level_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
         };
     }
     Ok(bytes)
@@ -2608,6 +2681,39 @@ fn validate_archive_recipe_at(
                     }
                     ListPatchKind::Kh2Place => {
                         ancestors.is_empty() && place_selector_matches(target, &entry.selector)
+                    }
+                    ListPatchKind::Kh2SynthesisRecipe => {
+                        ancestors.is_empty()
+                            && target.eq_ignore_ascii_case("mixdata.bar")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 45,
+                                    name: [b'r', b'e', b'c', b'i']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2SynthesisCondition => {
+                        ancestors.is_empty()
+                            && target.eq_ignore_ascii_case("mixdata.bar")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 45,
+                                    name: [b'c', b'o', b'n', b'd']
+                                }
+                            )
+                    }
+                    ListPatchKind::Kh2SynthesisLevel => {
+                        ancestors.is_empty()
+                            && target.eq_ignore_ascii_case("mixdata.bar")
+                            && matches!(
+                                entry.selector,
+                                ArchiveEntrySelector::Named {
+                                    kind: 45,
+                                    name: [b'l', b'e', b'v', b'e']
+                                }
+                            )
                     }
                 };
                 if game != KH2_GAME || patches.is_empty() || !supported_target {

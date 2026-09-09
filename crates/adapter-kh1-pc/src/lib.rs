@@ -46,6 +46,10 @@ const KH2_PACKAGES: [&str; 6] = [
 ];
 // Explicit data directory, not the UI language. Never guess one from the host locale.
 const LANGUAGES: [&str; 7] = ["dt", "en", "fr", "gr", "it", "jp", "sp"];
+const MAX_ARCHIVE_RECIPE_PAYLOAD: u64 = 64 * 1024 * 1024;
+const MAX_ARCHIVE_RECIPE_DEPTH: usize = 16;
+const MAX_ARCHIVE_RECIPE_ENTRIES: usize = 65_536;
+const MAX_NESTED_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -608,6 +612,7 @@ impl Kh1PcAdapter {
         let temporary = tempfile::Builder::new()
             .prefix(&format!("moogle-{game}-stage-", game = self.game))
             .tempdir_in(parent)?;
+        let mut archive_sequence = 0_u64;
         let mut changes = Vec::new();
         let mut validations = Vec::new();
         for (position, items) in grouped {
@@ -973,10 +978,16 @@ impl Kh1PcAdapter {
                                         },
                                     )?
                                 }
-                                ArchiveEntryAction::Transform(_) => {
-                                    return Err(Error::Unsupported(
-                                        "nested archive recipes are not executable yet".into(),
-                                    ));
+                                ArchiveEntryAction::Transform(nested_recipe) => {
+                                    rebuild_nested_archive_entry(
+                                        &input_path,
+                                        selector,
+                                        nested_recipe,
+                                        content,
+                                        temporary.path(),
+                                        &mut archive_sequence,
+                                        observer,
+                                    )?
                                 }
                             };
                             edits.push(BarReplacement { selector, bytes });
@@ -1282,6 +1293,361 @@ struct PayloadWriter<'a, 'b> {
     observer: &'a mut Observer<'b>,
 }
 
+fn rebuild_nested_archive_entry(
+    parent: &Path,
+    selector: BarSelector,
+    recipe: &ArchiveRecipe,
+    content: &dyn ContentProvider,
+    temporary: &Path,
+    sequence: &mut u64,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let bytes = read_archive_entry(
+        parent,
+        selector,
+        MAX_NESTED_ARCHIVE_BYTES,
+        "reading-nested-archive",
+        observer,
+    )?;
+    let input_path = next_archive_path(temporary, sequence, "input")?;
+    let mut input = File::create_new(&input_path)?;
+    input.write_all(&bytes)?;
+    input.sync_all()?;
+    drop(input);
+
+    let output_path =
+        rebuild_archive_recipe_file(&input_path, recipe, content, temporary, sequence, observer)?;
+    let result = read_file_bounded(
+        &output_path,
+        MAX_NESTED_ARCHIVE_BYTES,
+        "reading-rebuilt-archive",
+        observer,
+    );
+    std::fs::remove_file(&output_path)?;
+    std::fs::remove_file(&input_path)?;
+    result
+}
+
+fn rebuild_archive_recipe_file(
+    input_path: &Path,
+    recipe: &ArchiveRecipe,
+    content: &dyn ContentProvider,
+    temporary: &Path,
+    sequence: &mut u64,
+    observer: &mut Observer<'_>,
+) -> Result<PathBuf> {
+    let mut edits = Vec::with_capacity(recipe.entries.len());
+    for (entry_index, entry) in recipe.entries.iter().enumerate() {
+        let selector = bar_selector(&entry.selector);
+        let bytes = materialize_archive_entry(
+            input_path,
+            selector,
+            &entry.action,
+            content,
+            temporary,
+            sequence,
+            observer,
+        )?;
+        edits.push(BarReplacement { selector, bytes });
+        check(
+            observer,
+            "preparing-nested-archive-recipe",
+            entry_index as u64 + 1,
+            recipe.entries.len() as u64,
+        )?;
+    }
+    let output_path = next_archive_path(temporary, sequence, "output")?;
+    let mut input = File::open(input_path)?;
+    let input_length = input.metadata()?.len();
+    {
+        let observer_cell = std::cell::RefCell::new(&mut *observer);
+        moogle_formats_bar::rebuild_to_new_file(
+            &mut input,
+            input_length,
+            &output_path,
+            &edits,
+            &|| {
+                !(observer_cell.borrow_mut())(BuildEvent {
+                    phase: "building-nested-archive",
+                    completed: 0,
+                    total: 1,
+                })
+            },
+        )?;
+    }
+    Ok(output_path)
+}
+
+fn materialize_archive_entry(
+    input_path: &Path,
+    selector: BarSelector,
+    action: &ArchiveEntryAction,
+    content: &dyn ContentProvider,
+    temporary: &Path,
+    sequence: &mut u64,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    match action {
+        ArchiveEntryAction::Replace(content_ref) => {
+            let mut bytes = Vec::with_capacity(
+                usize::try_from(content_ref.size)
+                    .map_err(|_| Error::Invalid("recipe payload size"))?,
+            );
+            copy_verified_content(content, content_ref, &mut bytes, observer)?;
+            Ok(bytes)
+        }
+        ArchiveEntryAction::ListPatch { kind, patches } => {
+            patch_archive_list_entry(input_path, selector, kind, patches, content, observer)
+        }
+        ArchiveEntryAction::MessagePatch { kind, patches } => {
+            patch_archive_message_entry(input_path, selector, kind, patches, content, observer)
+        }
+        ArchiveEntryAction::SpawnPoint { source } => {
+            let mut yaml = Vec::with_capacity(
+                usize::try_from(source.size)
+                    .map_err(|_| Error::Invalid("spawnpoint source size"))?,
+            );
+            copy_verified_content(content, source, &mut yaml, observer)?;
+            let observer_cell = std::cell::RefCell::new(&mut *observer);
+            Ok(moogle_formats_kh2_spawnpoint::compile_spawnpoint(
+                &yaml,
+                &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "compiling-spawnpoint",
+                        completed: 0,
+                        total: 1,
+                    })
+                },
+            )?)
+        }
+        ArchiveEntryAction::AreaDataScript { sources } => {
+            patch_archive_area_script(input_path, selector, sources, content, observer)
+        }
+        ArchiveEntryAction::Transform(recipe) => rebuild_nested_archive_entry(
+            input_path, selector, recipe, content, temporary, sequence, observer,
+        ),
+    }
+}
+
+fn patch_archive_list_entry(
+    input_path: &Path,
+    selector: BarSelector,
+    kind: &ListPatchKind,
+    patches: &[ContentRef],
+    content: &dyn ContentProvider,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let mut bytes = read_archive_entry(
+        input_path,
+        selector,
+        moogle_formats_kh2_list::MAX_TABLE_BYTES,
+        "reading-list-table",
+        observer,
+    )?;
+    for (patch_index, patch) in patches.iter().enumerate() {
+        let mut yaml = Vec::with_capacity(
+            usize::try_from(patch.size).map_err(|_| Error::Invalid("list patch payload size"))?,
+        );
+        copy_verified_content(content, patch, &mut yaml, observer)?;
+        let observer_cell = std::cell::RefCell::new(&mut *observer);
+        bytes = match kind {
+            ListPatchKind::Kh2Treasure => {
+                moogle_formats_kh2_list::patch_treasure_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2Command => {
+                moogle_formats_kh2_list::patch_command_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2Skeleton => {
+                moogle_formats_kh2_list::patch_skeleton_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2ObjectEntry => {
+                return Err(Error::Unsupported("nested object-entry list patch".into()));
+            }
+            ListPatchKind::Kh2LocalSet => {
+                moogle_formats_kh2_list::patch_local_set_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2Item => {
+                moogle_formats_kh2_list::patch_item_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+            ListPatchKind::Kh2Libretto => {
+                moogle_formats_kh2_list::patch_libretto_table(&bytes, &yaml, &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "patching-list-table",
+                        completed: patch_index as u64,
+                        total: patches.len() as u64,
+                    })
+                })?
+            }
+        };
+    }
+    Ok(bytes)
+}
+
+fn patch_archive_message_entry(
+    input_path: &Path,
+    selector: BarSelector,
+    kind: &MessagePatchKind,
+    patches: &[ContentRef],
+    content: &dyn ContentProvider,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let mut bytes = read_archive_entry(
+        input_path,
+        selector,
+        moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+        "reading-message-list",
+        observer,
+    )?;
+    let language = match kind {
+        MessagePatchKind::Kh2System { language } => match language {
+            MessageLanguage::English => moogle_formats_kh2_message::MessageLanguage::English,
+            MessageLanguage::French => moogle_formats_kh2_message::MessageLanguage::French,
+            MessageLanguage::German => moogle_formats_kh2_message::MessageLanguage::German,
+            MessageLanguage::Italian => moogle_formats_kh2_message::MessageLanguage::Italian,
+            MessageLanguage::Spanish => moogle_formats_kh2_message::MessageLanguage::Spanish,
+            MessageLanguage::Japanese => moogle_formats_kh2_message::MessageLanguage::Japanese,
+        },
+    };
+    for (patch_index, patch) in patches.iter().enumerate() {
+        let mut yaml = Vec::with_capacity(
+            usize::try_from(patch.size)
+                .map_err(|_| Error::Invalid("message patch payload size"))?,
+        );
+        copy_verified_content(content, patch, &mut yaml, observer)?;
+        let observer_cell = std::cell::RefCell::new(&mut *observer);
+        bytes =
+            moogle_formats_kh2_message::patch_system_messages(&bytes, &yaml, language, &|| {
+                !(observer_cell.borrow_mut())(BuildEvent {
+                    phase: "patching-message-list",
+                    completed: patch_index as u64,
+                    total: patches.len() as u64,
+                })
+            })?;
+    }
+    Ok(bytes)
+}
+
+fn patch_archive_area_script(
+    input_path: &Path,
+    selector: BarSelector,
+    sources: &[ContentRef],
+    content: &dyn ContentProvider,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let original = read_archive_entry(
+        input_path,
+        selector,
+        moogle_formats_kh2_areascript::MAX_AREA_SCRIPT_BYTES,
+        "reading-area-script",
+        observer,
+    )?;
+    let mut owned_sources = Vec::with_capacity(sources.len());
+    for source in sources {
+        let mut bytes = Vec::with_capacity(
+            usize::try_from(source.size).map_err(|_| Error::Invalid("area-script source size"))?,
+        );
+        copy_verified_content(content, source, &mut bytes, observer)?;
+        owned_sources.push(bytes);
+    }
+    let source_refs = owned_sources.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let observer_cell = std::cell::RefCell::new(&mut *observer);
+    Ok(moogle_formats_kh2_areascript::patch_area_script(
+        &original,
+        &source_refs,
+        &|| {
+            !(observer_cell.borrow_mut())(BuildEvent {
+                phase: "patching-area-script",
+                completed: 0,
+                total: sources.len() as u64,
+            })
+        },
+    )?)
+}
+
+fn next_archive_path(temporary: &Path, sequence: &mut u64, suffix: &str) -> Result<PathBuf> {
+    let current = *sequence;
+    *sequence = sequence
+        .checked_add(1)
+        .ok_or(Error::Invalid("nested archive sequence"))?;
+    Ok(temporary.join(format!("nested-archive-{current}-{suffix}")))
+}
+
+fn read_archive_entry(
+    path: &Path,
+    selector: BarSelector,
+    maximum: usize,
+    phase: &'static str,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let mut input = File::open(path)?;
+    let input_length = input.metadata()?.len();
+    let observer_cell = std::cell::RefCell::new(&mut *observer);
+    read_entry_bounded(&mut input, input_length, selector, maximum, &|| {
+        !(observer_cell.borrow_mut())(BuildEvent {
+            phase,
+            completed: 0,
+            total: 1,
+        })
+    })
+    .map_err(Into::into)
+}
+
+fn read_file_bounded(
+    path: &Path,
+    maximum: usize,
+    phase: &'static str,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let mut input = File::open(path)?;
+    let length = usize::try_from(input.metadata()?.len())
+        .map_err(|_| Error::Invalid("nested archive size"))?;
+    if length > maximum {
+        return Err(Error::Unsupported(
+            "nested archive exceeds the safe limit".into(),
+        ));
+    }
+    let mut output = Vec::with_capacity(length);
+    let mut buffer = [0_u8; 64 * 1024];
+    while output.len() < length {
+        check(observer, phase, output.len() as u64, length as u64)?;
+        let size = (length - output.len()).min(buffer.len());
+        input.read_exact(&mut buffer[..size])?;
+        output.extend_from_slice(&buffer[..size]);
+    }
+    check(observer, phase, length as u64, length as u64)?;
+    Ok(output)
+}
+
 fn libretto_selector_matches(target: &str, selector: &ArchiveEntrySelector) -> bool {
     let target = target.to_ascii_lowercase();
     let Some(world) = target
@@ -1304,12 +1670,37 @@ fn libretto_selector_matches(target: &str, selector: &ArchiveEntrySelector) -> b
 }
 
 fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> Result<()> {
-    const MAX_RECIPE_PAYLOAD: u64 = 64 * 1024 * 1024;
+    let payload = recipe
+        .required_staging_bytes()
+        .map_err(|_| Error::Invalid("recipe payload size"))?;
+    if payload > MAX_ARCHIVE_RECIPE_PAYLOAD {
+        return Err(Error::Unsupported(format!("archive recipe: {target}")));
+    }
+    let mut entry_count = 0_usize;
+    validate_archive_recipe_at(recipe, target, game, 1, &mut entry_count)
+}
+
+fn validate_archive_recipe_at(
+    recipe: &ArchiveRecipe,
+    target: &str,
+    game: &str,
+    depth: usize,
+    entry_count: &mut usize,
+) -> Result<()> {
+    if depth > MAX_ARCHIVE_RECIPE_DEPTH {
+        return Err(Error::Unsupported(format!("archive recipe: {target}")));
+    }
     if recipe.format != ArchiveFormat::BarV1 || recipe.entries.is_empty() {
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
     }
     let mut total = 0_u64;
     for entry in &recipe.entries {
+        *entry_count = entry_count
+            .checked_add(1)
+            .ok_or(Error::Invalid("archive recipe entry count"))?;
+        if *entry_count > MAX_ARCHIVE_RECIPE_ENTRIES {
+            return Err(Error::Unsupported(format!("archive recipe: {target}")));
+        }
         match &entry.action {
             ArchiveEntryAction::Replace(content) => {
                 total = total
@@ -1427,13 +1818,11 @@ fn validate_archive_recipe(recipe: &ArchiveRecipe, target: &str, game: &str) -> 
                         .ok_or(Error::Invalid("recipe payload size"))?;
                 }
             }
-            ArchiveEntryAction::Transform(_) => {
-                return Err(Error::Unsupported(
-                    "nested archive recipes are not executable yet".into(),
-                ));
+            ArchiveEntryAction::Transform(nested) => {
+                validate_archive_recipe_at(nested, target, game, depth + 1, entry_count)?;
             }
         }
-        if total > MAX_RECIPE_PAYLOAD {
+        if total > MAX_ARCHIVE_RECIPE_PAYLOAD {
             return Err(Error::Unsupported(format!("archive recipe: {target}")));
         }
     }

@@ -1357,6 +1357,49 @@ mod tests {
     }
 
     #[test]
+    fn nested_archives_remain_a_verified_recipe_tree() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("files")).unwrap();
+        fs::write(checkout.path().join("files/replacement.bin"), b"synthetic").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Nested archive fixture\ngame: kh2\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: NEST\n    type: Binary\n    method: binarc\n    source:\n    - index: 1\n      method: copy\n      source:\n      - name: files/replacement.bin\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/nested-archive-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected outer archive recipe");
+        };
+        let moogle_domain::ArchiveEntryAction::Transform(nested) = &recipe.entries[0].action else {
+            panic!("expected nested archive recipe");
+        };
+        assert_eq!(
+            nested.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Position(1)
+        );
+        assert!(matches!(
+            nested.entries[0].action,
+            moogle_domain::ArchiveEntryAction::Replace(_)
+        ));
+    }
+
+    #[test]
     fn treasure_list_patch_becomes_a_verified_named_v2_recipe() {
         let checkout = tempfile::tempdir().unwrap();
         let output = tempfile::tempdir().unwrap();

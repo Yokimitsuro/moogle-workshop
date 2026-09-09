@@ -6,7 +6,7 @@ in Settings and does not require a surviving profile or source package.
 See [automatic preparation](profile-play-workflow.md) for the current flow.
 
 This remains experimental. It handles existing KH1 and KH2 complete base assets
-and remastered assets in `Image/<language>`. A single-level native BAR recipe
+and remastered assets in `Image/<language>`. A bounded native BAR recipe tree
 with direct copy, treasure-list, and international system-message leaves is
 executable when its base or existing remastered section uses plaintext, encoded,
 or encoded-zlib storage. The
@@ -16,7 +16,7 @@ the installation untouched. No real-game play cycle has been validated and this
 is not full legacy-recipe compatibility. Approved
 direct KH1 and KH2 Lua scripts can use the optional
 [LuaBackend Hook](lua-backend-integration.md). Other native code, new/deleted
-assets, nested recipes, and unimplemented structured methods block the whole
+assets, over-limit or invalid nested archives, and unimplemented structured methods block the whole
 profile. Store-restricted variants are rejected until store evidence is bound;
 build-restricted variants must match the observed adapter fingerprint.
 

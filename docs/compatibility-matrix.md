@@ -142,8 +142,10 @@ KH2 profiles to this adapter. Complete base-asset replacements, top-level
 object-entry patches, and the narrow
 BAR copy, treasure-list, command-table, skeleton-table, local-set, item-table, international system-message,
 spawnpoint, and area-script recipe subsets are wired for plaintext, encoded, and encoded-zlib
-base assets and existing remastered BAR sections. Object-entry and item-table patches compose by profile priority and preserve
-undeclared fields. Other list tables, nested recipes,
+base assets and existing remastered BAR sections. BAR recipes may be nested up to
+16 levels and are rebuilt from the innermost selected entry outward under recursive
+entry, payload, and materialized-archive limits. Object-entry and item-table patches compose by profile priority and preserve
+undeclared fields. Other list tables,
 Japanese messages, spawnpoint signals, unverified area-script commands,
 complex overhaul profiles, and networked randomizers remain
 blocked. No row is promoted to supported.

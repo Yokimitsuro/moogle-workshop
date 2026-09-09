@@ -51,6 +51,19 @@ fn bar_fixture() -> Vec<u8> {
     bytes
 }
 
+fn nested_bar_fixture() -> Vec<u8> {
+    let nested = bar_fixture();
+    let mut bytes = vec![0; 128 + nested.len()];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 1);
+    bytes[16..18].copy_from_slice(&1_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"NEST");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, nested.len() as u32);
+    bytes[128..].copy_from_slice(&nested);
+    bytes
+}
+
 fn treasure_table_fixture() -> Vec<u8> {
     vec![
         3, 0, 2, 0, 2, 0, 91, 1, 0, 4, 9, 3, 52, 18, 7, 0, 7, 0, 8, 0, 1, 8, 2, 1, 33, 0, 9, 0,
@@ -510,6 +523,32 @@ fn archive_operation(path: &str, selector: ArchiveEntrySelector, bytes: &[u8]) -
     }
 }
 
+fn nested_archive_operation(path: &str, bytes: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.nested-archive").unwrap(),
+        path: VirtualPath::new("content/nested-entry").unwrap(),
+        size: bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(bytes).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Position(0),
+                action: ArchiveEntryAction::Transform(Box::new(ArchiveRecipe {
+                    format: ArchiveFormat::BarV1,
+                    entries: vec![ArchiveEntryRecipe {
+                        selector: ArchiveEntrySelector::Position(1),
+                        action: ArchiveEntryAction::Replace(content),
+                    }],
+                })),
+            }],
+        }),
+    }
+}
+
 fn treasure_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
     treasure_patch_operation_from(path, "test.treasure-patch", "content/treasures.yml", yaml)
 }
@@ -888,6 +927,148 @@ fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
         fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
         original.1
     );
+}
+
+#[test]
+fn nested_archive_recipe_is_installed_verified_and_rolled_back() {
+    let fixture = Fixture::new();
+    let original = plaintext_pair_with_bar("room0.ard", &nested_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![nested_archive_operation("room0.ard", b"nested-new")],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(b"nested-new"), &fixture.stage, &mut |_| {
+            true
+        })
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut outer = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut outer, &mut |_, _| true)
+        .unwrap();
+    let nested = read_entry_bounded(
+        &mut Cursor::new(&outer),
+        outer.len() as u64,
+        BarSelector::Position(0),
+        MAX_NESTED_ARCHIVE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    for (selector, expected) in [
+        (BarSelector::Position(0), b"old1".as_slice()),
+        (BarSelector::Position(1), b"nested-new".as_slice()),
+    ] {
+        let bytes = read_entry_bounded(
+            &mut Cursor::new(&nested),
+            nested.len() as u64,
+            selector,
+            64,
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(bytes, expected);
+    }
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn cancelling_nested_archive_preparation_does_not_modify_the_installation() {
+    let fixture = Fixture::new();
+    let original = plaintext_pair_with_bar("room0.ard", &nested_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![nested_archive_operation("room0.ard", b"nested-new")],
+    )
+    .unwrap();
+    let result = fixture.adapter().prepare(
+        &plan,
+        &Provider(b"nested-new"),
+        &fixture.stage,
+        &mut |event| event.phase != "reading-nested-archive",
+    );
+    assert!(matches!(result, Err(Error::Archive(_))));
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn archive_recipe_depth_is_rejected_before_staging() {
+    let fixture = Fixture::new();
+    let bytes = b"replacement";
+    let content = ContentRef {
+        package: ModId::new("test.deep-archive").unwrap(),
+        path: VirtualPath::new("content/replacement").unwrap(),
+        size: bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(bytes).into()),
+    };
+    let mut recipe = ArchiveRecipe {
+        format: ArchiveFormat::BarV1,
+        entries: vec![ArchiveEntryRecipe {
+            selector: ArchiveEntrySelector::Position(0),
+            action: ArchiveEntryAction::Replace(content.clone()),
+        }],
+    };
+    for _ in 0..MAX_ARCHIVE_RECIPE_DEPTH {
+        recipe = ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Position(0),
+                action: ArchiveEntryAction::Transform(Box::new(recipe)),
+            }],
+        };
+    }
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![PatchOperation {
+            source_mod: content.package,
+            target: AssetTarget::Path(VirtualPath::new("room0.ard").unwrap()),
+            action: PatchAction::Transform(recipe),
+        }],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture.adapter().validate_plan(&plan, &mut |_| true),
+        Err(Error::Unsupported(_))
+    ));
 }
 
 #[test]

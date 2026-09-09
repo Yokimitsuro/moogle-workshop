@@ -82,8 +82,8 @@ every method other than the listed subset fail closed instead of being silently
 dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
 
-The native PC adapters currently execute root `00objentry.bin` patches and one
-archive level with direct copy leaves, the typed KH2 treasure-table and
+The native PC adapters currently execute root `00objentry.bin` patches and
+bounded BAR recipe trees with direct copy leaves, the typed KH2 treasure-table and
 command-table and skeleton-table list patches, typed KH2 system-message patches, typed KH2
 spawnpoint compilation, and ordered KH2 area-script patches
 against an existing base asset or remastered section stored as plaintext,
@@ -93,10 +93,12 @@ program compose from low to high precedence; a later edit overrides only the
 fields or program IDs it declares.
 The archive is rebuilt in staging and then
 committed through the same journaled HED/PKG transaction as ordinary
-replacements. Nested archive execution, other root list tables,
+replacements. Nested BAR entries are rebuilt from the innermost recipe outward,
+with a maximum depth of 16, a recursive 65,536-entry cap, a 64 MiB verified leaf
+payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables,
 Japanese messages, unverified area-script commands, and spawnpoint signals
-and native binary recipes remain blocked. The model and importer may preserve a nested tree, but adapter
-validation rejects unsupported portions before any game write.
+and native binary recipes remain blocked. Adapter validation rejects unsupported
+portions before any game write.
 
 Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`,
 `kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. This is metadata

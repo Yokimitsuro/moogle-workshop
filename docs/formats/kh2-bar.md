@@ -59,12 +59,17 @@ again and compared with the planned layout. Replacement and preserved payloads
 are SHA-256 checked against output. No full-game extraction is needed.
 
 This is an internal staged builder, not the transaction committer. The PC adapter
-now combines it with verified package lookup and the transaction engine for the
-documented direct-copy and treasure-list subsets. Other structured tables,
-text/script recipes, payload relocation rules and live game/build validation
-remain separate work.
+combines it with verified package lookup and the transaction engine for supported
+typed leaves. A selected BAR payload may itself be rebuilt as another BAR. Nested
+recipes are validated before staging, limited to 16 levels and 65,536 entries,
+and reconstructed from the innermost archive outward. Each materialized nested
+archive is limited to 64 MiB and temporary input/output files are removed after
+their verified bytes have been attached to the parent recipe. Other structured
+tables, payload relocation rules and live game/build validation remain separate
+work.
 
 Synthetic tests cover golden fields, replacement by position/type+name, unchanged
 payload preservation, cancellation/cleanup, destination protection, truncation,
 bad counts/ranges/overlaps, reserved/link flags, ambiguous names, bounded entry
-reading and limits. They contain no game or third-party mod payloads.
+reading, recursive reconstruction, nested cancellation/cleanup and limits. They
+contain no game or third-party mod payloads.

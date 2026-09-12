@@ -296,13 +296,18 @@ details and Lua syntax checking live in a collapsed details section.
 Imports/downloads run in a killable helper with measured phase progress;
 see import-operations.md for cancellation and temporary-file ownership.
 
-Optional icon and preview rasters are now preserved under media/ in the generated
-package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each with
-.png/.jpg/.jpeg/.webp, at repository root or inside media/. Root takes precedence.
+Optional icon and preview rasters are preserved under media/ in the generated
+package. A normalized repository-local `logo` path declared in `mod.yml` takes
+precedence as the icon. Its raster type is detected from bounded content, so the
+source filename does not need a conventional extension. If it is absent or invalid,
+the importer falls back to a conventional icon. Independently, it discovers icon,
+preview, preview-1, preview-2 and preview-3 with .png/.jpg/.jpeg/.webp at repository
+root or inside media/. Root takes precedence.
 At most one icon and three previews are copied after bounded raster checks;
-invalid, oversized or symlinked images are ignored. No network image fetch occurs.
-Previously generated packages did not retain these files and require reimport.
-The recipe46 cache suffix prevents reimport from silently reusing a package that
+invalid, oversized or symlinked images are ignored. Declared paths cannot escape
+the checkout, no network image fetch occurs, and an explicit logo is not duplicated
+as a preview. Previously generated packages require reimport. The recipe47 cache
+suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -316,8 +321,9 @@ explicit package-routing, or BBS ARC recipes. Mod ID, version and profile member
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.
 
-Optional `icon.png` and `preview.png` files are treated as bounded presentation
-media and never as patch content.
+Declared logos and optional conventional artwork are treated as bounded
+presentation media and never as patch content. Gallery previews are never used as
+icons unless the manifest explicitly declares that local file as its logo.
 
 Missing or unrecognized `game` values require explicit selection. Neither the
 title nor the URL name is evidence of the game. Known declarations cannot be

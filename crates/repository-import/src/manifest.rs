@@ -13,6 +13,8 @@ pub(super) struct LegacyManifest {
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
+    pub logo: Option<String>,
+    #[serde(default)]
     pub game: Option<String>,
     #[serde(default)]
     pub is_collection: bool,
@@ -243,6 +245,9 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     let mut manifest: LegacyManifest = serde_yaml_ng::from_value(value)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
     validate_text("title", &manifest.title)?;
+    if let Some(logo) = &mut manifest.logo {
+        *logo = normalize_path(logo)?;
+    }
     if let Some(dependencies) = &mut manifest.dependencies {
         if dependencies.len() > 1_024 {
             return Err(ImportError::TooLarge);
@@ -1214,6 +1219,19 @@ mod tests {
         );
         let assets = manifest.native_assets().unwrap();
         assert!(assets[0].target_is_optional);
+    }
+
+    #[test]
+    fn normalizes_declared_logo_and_rejects_unsafe_logo_paths() {
+        let manifest = parse(b"title: Synthetic\nlogo: artwork\\custom.brand\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n").unwrap();
+        assert_eq!(manifest.logo.as_deref(), Some("artwork/custom.brand"));
+
+        for logo in ["../icon.png", "/icon.png", "C:\\icon.png"] {
+            let yaml = format!(
+                "title: Synthetic\nlogo: '{logo}'\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n"
+            );
+            assert!(parse(yaml.as_bytes()).is_err(), "accepted {logo}");
+        }
     }
 
     #[test]

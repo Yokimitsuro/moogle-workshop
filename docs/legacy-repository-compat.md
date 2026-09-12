@@ -265,6 +265,15 @@ unverified area-script commands and native binary recipes remain blocked.
 Adapter validation rejects unsupported
 portions before any game write.
 
+For KH1, KH2 and BBS, a required direct copy/add target that is absent from every
+native HED/PKG index can be routed to a bounded manager-owned Panacea data overlay
+when the user already has a structurally valid Panacea installation. Payloads are
+streamed and hash-verified into the same recoverable transaction as settings and
+native package changes. Missing conditional targets are skipped. Partitioned
+targets, transforms, list patches and other structured recipes never use this
+fallback and still fail before restoration or staging when their native base is
+missing. The manager neither installs nor repairs Panacea.
+
 The experimental BBS PC adapter opens the four `bbs_{first..fourth}` HED/PKG
 pairs and executes `bbsarc` recipes through the same staging, verification,
 journaling and rollback boundary. Direct BBS Lua targets use the separately

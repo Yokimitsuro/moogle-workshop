@@ -17,9 +17,12 @@ is not full legacy-recipe compatibility. Approved
 direct KH1, KH2 and BBS Lua scripts can use the optional
 [native runtime integration](lua-backend-integration.md). Direct one-level DLL
 plugins can reuse an existing validated Panacea installation with separate
-consent and transactional settings restoration. Other native code, new/deleted
-assets, over-limit or invalid nested archives, and unimplemented structured
-methods block the whole profile. Store-restricted variants are rejected until store evidence is bound;
+consent and transactional settings restoration. Required direct copy/add targets
+absent from the native indexes can use bounded manager-owned Panacea data overlays;
+they share the same transaction and require an existing validated Panacea
+installation. Other native code, deleted assets, over-limit or invalid nested archives, and unimplemented structured
+methods block the whole profile. Store-restricted variants are rejected until
+store evidence is bound;
 build-restricted variants must match the observed adapter fingerprint.
 
 ## Workflow

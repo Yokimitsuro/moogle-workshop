@@ -368,6 +368,19 @@ impl PcAdapter {
         .map_err(|error| error.to_string())
     }
 
+    fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        observer: &mut moogle_adapter_kh1_pc::Observer<'_>,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        match self {
+            Self::Kh1(adapter) => adapter.partition_panacea_overlays(plan, observer),
+            Self::Kh2(adapter) => adapter.partition_panacea_overlays(plan, observer),
+            Self::Bbs(adapter) => adapter.partition_panacea_overlays(plan, observer),
+        }
+        .map_err(|error| error.to_string())
+    }
+
     fn prepare(
         &self,
         plan: &PatchPlan,
@@ -498,7 +511,10 @@ fn apply_with_runtime(
     }
     let (asset_plan, scripts, plugins) =
         lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
-    let loader_state = if scripts.is_empty() && plugins.is_empty() {
+    let (asset_plan, overlays) = adapter.partition_panacea_overlays(&asset_plan, &mut |event| {
+        job.report(event.phase, event.completed, event.total)
+    })?;
+    let loader_state = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
         let mut managed = Vec::new();
@@ -518,12 +534,13 @@ fn apply_with_runtime(
             }
         }
         Some(
-            lua_backend::inspect_installation(
+            lua_backend::inspect_installation_with_overlays(
                 root,
                 &managed,
                 game,
                 !scripts.is_empty(),
                 &plugins,
+                &overlays,
                 &mut |e| job.report(e.phase, e.completed, e.total),
             )
             .map_err(|e| e.to_string())?,
@@ -534,7 +551,7 @@ fn apply_with_runtime(
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v7",
+                "pc-hd-selection-v8",
                 lua_backend::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
                 loader_state.as_ref().map(|state| state.runtime_identity()),
@@ -574,10 +591,11 @@ fn apply_with_runtime(
             job.report(e.phase, e.completed, e.total)
         })
         .map_err(|e| e.to_string())?;
-    let backend_files = if scripts.is_empty() && plugins.is_empty() {
+    let backend_files = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
-        if lua_consent_key != Some(key.to_string().as_str()) {
+        let needs_native_consent = !scripts.is_empty() || !plugins.is_empty();
+        if needs_native_consent && lua_consent_key != Some(key.to_string().as_str()) {
             return Ok(Preparation::LuaConsent {
                 key: key.to_string(),
                 version: lua_backend::VERSION.into(),
@@ -600,11 +618,10 @@ fn apply_with_runtime(
         }
         let state = loader_state.as_ref().ok_or("Lua review missing")?;
         let files = if state.reuses_existing_runtime() {
-            lua_backend::BackendFiles::prepare_existing(
+            lua_backend::BackendFiles::prepare_existing_with_overlays(
                 root,
                 game,
-                &scripts,
-                &plugins,
+                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
                 &packages,
                 &mut |e| job.report(e.phase, e.completed, e.total),
             )
@@ -613,12 +630,11 @@ fn apply_with_runtime(
                 &stage.join("runtime-cache"),
                 &mut |done, total| job.report("downloading-lua", done, total),
             )?;
-            lua_backend::BackendFiles::prepare(
+            lua_backend::BackendFiles::prepare_with_overlays(
                 &archive,
                 root,
                 game,
-                &scripts,
-                &plugins,
+                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
                 &packages,
                 &mut |e| job.report(e.phase, e.completed, e.total),
             )
@@ -644,9 +660,10 @@ fn apply_with_runtime(
         .map_err(|e| e.to_string())?;
     if let Some(files) = backend_files {
         built = built
-            .with_lua_backend(
+            .with_lua_backend_and_overlays(
                 files,
                 loader_state.as_ref().ok_or("Lua review missing")?,
+                &packages,
                 &mut |e| job.report(e.phase, e.completed, e.total),
             )
             .map_err(|e| e.to_string())?;

@@ -652,6 +652,53 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
 }
 
 #[test]
+fn data_overlay_pipeline_needs_no_native_consent_and_restores_panacea_configuration() {
+    let mut fixture = Fixture::new();
+    fixture.add("overlay.mod", "new/virtual/asset.bin", "");
+    assert!(
+        fixture
+            .apply()
+            .unwrap_err()
+            .contains("require an existing Panacea installation")
+    );
+    assert!(
+        FileInstaller::open_existing(&fixture.root)
+            .unwrap()
+            .is_none()
+    );
+    fixture.original();
+
+    let panacea = pe_dll(0x31);
+    let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
+    fs::write(fixture.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.root.join("panacea_settings.txt"), settings).unwrap();
+
+    fixture.apply().unwrap();
+    let overlay = fixture
+        .root
+        .join(".moogle-panacea/kh1/new/virtual/asset.bin");
+    assert_eq!(
+        fs::read(&overlay).unwrap(),
+        b"synthetic replacement".as_slice()
+    );
+    assert_eq!(fs::read(fixture.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert!(
+        fs::read_to_string(fixture.root.join("panacea_settings.txt"))
+            .unwrap()
+            .contains(".moogle-panacea")
+    );
+
+    restore_originals(&fixture.root, &mut |_| InstallControl::Continue).unwrap();
+    assert!(!overlay.exists());
+    assert_eq!(
+        fs::read(fixture.root.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(fs::read(fixture.root.join("DBGHELP.dll")).unwrap(), panacea);
+    fixture.original();
+}
+
+#[test]
 fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
     let mut f = Fixture::new_kh2();
     f.add("script.mod", "scripts/runtime.lua", "");

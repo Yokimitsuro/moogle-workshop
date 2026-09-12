@@ -1188,6 +1188,63 @@ fn optional_missing_target_is_skipped_without_weakening_other_validation() {
 }
 
 #[test]
+fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skipped() {
+    let fixture = Fixture::new();
+    let required =
+        PatchPlan::new(fixture.id, vec![operation("new/path/data.bin", b"overlay")]).unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&required, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert_eq!(overlays.len(), 1);
+    assert_eq!(
+        overlays[0].destination,
+        ".moogle-panacea/kh1/new/path/data.bin"
+    );
+
+    let precedence = PatchPlan::new(
+        fixture.id,
+        vec![
+            operation("new/path/shared.bin", b"low"),
+            operation("NEW/path/shared.bin", b"high"),
+        ],
+    )
+    .unwrap();
+    let (_, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&precedence, &mut |_| true)
+        .unwrap();
+    assert_eq!(overlays.len(), 1);
+    assert_eq!(
+        overlays[0].content.digest,
+        Digest::new(Sha256::digest(b"high").into())
+    );
+
+    let conditional = PatchPlan::new_with_optional_targets(
+        fixture.id,
+        vec![operation("new/path/optional.bin", b"unused")],
+        vec![0],
+    )
+    .unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&conditional, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert!(overlays.is_empty());
+
+    let existing =
+        PatchPlan::new(fixture.id, vec![operation("room0.ard", b"replacement")]).unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&existing, &mut |_| true)
+        .unwrap();
+    assert_eq!(native.operations(), existing.operations());
+    assert!(overlays.is_empty());
+}
+
+#[test]
 fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
     let fixture = Fixture::new();
     let first = fixture_pair("shared.bin");
@@ -4192,6 +4249,74 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     );
     assert!(!plugin_path.exists());
     assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+}
+
+#[test]
+fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() {
+    let fixture = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
+    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join("panacea_settings.txt"), settings).unwrap();
+
+    let bytes = b"new virtual asset";
+    let plan = PatchPlan::new(fixture.id, vec![operation("new/virtual/asset.bin", bytes)]).unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let provider = Provider(bytes);
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = fixture
+        .adapter()
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let destination = fixture
+        .game
+        .join(".moogle-panacea/kh1/new/virtual/asset.bin");
+    assert_eq!(fs::read(&destination).unwrap(), bytes);
+    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert!(
+        fs::read_to_string(fixture.game.join("panacea_settings.txt"))
+            .unwrap()
+            .contains(".moogle-panacea")
+    );
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert!(!destination.exists());
+    assert_eq!(
+        fs::read(fixture.game.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    fixture.assert_original();
 }
 
 fn assert_loader_restored(f: &Fixture) {

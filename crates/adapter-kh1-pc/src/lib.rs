@@ -564,6 +564,118 @@ impl Kh1PcAdapter {
         self.routes(plan, observer).map(|_| ())
     }
 
+    /// Routes direct files that are absent from the native package index to
+    /// manager-owned Panacea overlays. Conditional missing targets are skipped;
+    /// structured and partitioned operations remain in the native plan so its
+    /// strict validation can reject unsupported input before any write.
+    pub fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        observer: &mut Observer<'_>,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        if plan.installation() != self.id {
+            return Err(Error::Invalid("plan belongs to a different installation"));
+        }
+        let mut assets = Vec::new();
+        let mut optional_assets = Vec::new();
+        let mut overlays = BTreeMap::<String, (usize, lua_backend::Overlay)>::new();
+        let mut bundles = BTreeMap::new();
+        for (index, operation) in plan.operations().iter().enumerate() {
+            check(
+                observer,
+                "resolving-panacea-overlays",
+                index as u64,
+                plan.operations().len() as u64,
+            )?;
+            let AssetTarget::Path(path) = &operation.target else {
+                if plan.target_is_optional(index) {
+                    optional_assets.push(assets.len());
+                }
+                assets.push(operation.clone());
+                continue;
+            };
+            let content = match &operation.action {
+                PatchAction::Replace(content) | PatchAction::Add(content) => content,
+                _ => {
+                    if plan.target_is_optional(index) {
+                        optional_assets.push(assets.len());
+                    }
+                    assets.push(operation.clone());
+                    continue;
+                }
+            };
+            if self.direct_target_exists(path.as_str(), &mut bundles)? {
+                if plan.target_is_optional(index) {
+                    optional_assets.push(assets.len());
+                }
+                assets.push(operation.clone());
+                continue;
+            }
+            if plan.target_is_optional(index) {
+                continue;
+            }
+            let overlay = lua_backend::overlay(self.game, path.as_str(), content.clone())?;
+            overlays.insert(path.as_str().to_ascii_lowercase(), (index, overlay));
+        }
+        let mut overlays = overlays.into_values().collect::<Vec<_>>();
+        overlays.sort_by_key(|(order, _)| *order);
+        Ok((
+            PatchPlan::new_with_optional_targets(plan.installation(), assets, optional_assets)
+                .map_err(|_| Error::Invalid("asset plan size"))?,
+            overlays.into_iter().map(|(_, overlay)| overlay).collect(),
+        ))
+    }
+
+    fn direct_target_exists(
+        &self,
+        raw: &str,
+        bundles: &mut BTreeMap<(usize, usize), Bundle>,
+    ) -> Result<bool> {
+        if raw.starts_with("scripts/")
+            || raw.starts_with("dll/")
+            || raw.starts_with("dlls/")
+            || raw.eq_ignore_ascii_case("DBGHELP.dll")
+            || raw.eq_ignore_ascii_case("LuaBackend.toml")
+        {
+            return Err(Error::Unsupported(raw.to_owned()));
+        }
+        let (base, section) = raw
+            .strip_prefix("remastered/")
+            .and_then(|value| value.rsplit_once('/'))
+            .map_or((raw, None), |(base, section)| (base, Some(section)));
+        if base.is_empty() || !base.is_ascii() || section.is_some_and(|section| section.is_empty())
+        {
+            return Err(Error::Unsupported(raw.to_owned()));
+        }
+        let found = self
+            .pairs
+            .iter()
+            .enumerate()
+            .filter_map(|(pair, value)| value.index.find(base).map(|position| (pair, position)))
+            .collect::<Vec<_>>();
+        let [] = found.as_slice() else {
+            let [(pair, position)] = found.as_slice() else {
+                return Err(Error::Missing(raw.to_owned()));
+            };
+            if let Some(section) = section {
+                if let std::collections::btree_map::Entry::Vacant(entry) =
+                    bundles.entry((*pair, *position))
+                {
+                    let pair = &self.pairs[*pair];
+                    let package = io::file(&self.root, &pair.pkg)?;
+                    entry.insert(Bundle::read(
+                        &mut File::open(package)?,
+                        &pair.index.entries()[*position],
+                    )?);
+                }
+                let bundle = &bundles[&(*pair, *position)];
+                return Ok(bundle.sections.iter().any(|entry| entry.name == section));
+            }
+            return Ok(true);
+        };
+        Ok(false)
+    }
+
     /// Resolves every target before creating files. Does not install or execute.
     /// `parent` must exist outside the game; use a sibling on the same volume.
     pub fn prepare(
@@ -1703,6 +1815,14 @@ impl Kh2PcAdapter {
         self.0.validate_plan(plan, observer)
     }
 
+    pub fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        observer: &mut Observer<'_>,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        self.0.partition_panacea_overlays(plan, observer)
+    }
+
     pub fn prepare(
         &self,
         plan: &PatchPlan,
@@ -1763,6 +1883,14 @@ impl BbsPcAdapter {
 
     pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
         self.0.validate_plan(plan, observer)
+    }
+
+    pub fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        observer: &mut Observer<'_>,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        self.0.partition_panacea_overlays(plan, observer)
     }
 
     pub fn prepare(

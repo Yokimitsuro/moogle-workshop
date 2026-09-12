@@ -46,8 +46,11 @@ runtime DLLs remain untouched and their hashes bind consent and precommit
 validation. Direct, one-level `dlls/` or `dll/` AMD64 plugins are now validated
 without loading, staged under the selected game's manager-owned Panacea tree, and
 committed with the settings and package changes in one recoverable transaction.
-Lua additionally requires LuaBackend. Panacea asset overlays and automatic Panacea
-installation remain unsupported.
+Required direct copy/add targets absent from the HED/PKG indexes are now streamed
+to bounded, manager-owned Panacea data overlays and committed in that same
+transaction; conditional absent targets are skipped. Lua additionally requires
+LuaBackend. Structured overlay fallback and automatic Panacea installation remain
+unsupported.
 The generated configuration enables only the selected game's owned profile
 directory, and the selected game is bound into the consent receipt.
 See [verification results](verification-2026-09-05.md). No game/build

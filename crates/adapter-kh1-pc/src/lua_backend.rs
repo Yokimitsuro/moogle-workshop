@@ -25,6 +25,9 @@ const MAX_TOTAL_SOURCE: u64 = 4 * 1024 * 1024;
 const MAX_PLUGINS: usize = 64;
 const MAX_PLUGIN_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_TOTAL_PLUGIN_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_OVERLAYS: usize = 50_000;
+const MAX_OVERLAY_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_TOTAL_OVERLAY_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct Script {
@@ -39,15 +42,56 @@ pub struct Plugin {
     pub content: ContentRef,
 }
 
+#[derive(Debug, Clone)]
+pub struct Overlay {
+    pub(super) destination: String,
+    pub(super) content: ContentRef,
+}
+
+pub struct BackendInputs<'a> {
+    scripts: &'a [Script],
+    plugins: &'a [Plugin],
+    overlays: &'a [Overlay],
+}
+
+impl<'a> BackendInputs<'a> {
+    pub fn new(scripts: &'a [Script], plugins: &'a [Plugin], overlays: &'a [Overlay]) -> Self {
+        Self {
+            scripts,
+            plugins,
+            overlays,
+        }
+    }
+}
+
+pub(super) fn overlay(game: &str, target: &str, content: ContentRef) -> Result<Overlay> {
+    let game = runtime_game(game)?;
+    if target.is_empty()
+        || target.len() > 4_096
+        || content.size == 0
+        || content.size > MAX_OVERLAY_BYTES
+    {
+        return Err(Error::Unsupported(target.to_owned()));
+    }
+    Ok(Overlay {
+        destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
+        content,
+    })
+}
+
 /// Every operation has exactly one destination: container adapter or Lua host.
 /// Same-path conflicts keep the last winner, preserving low-to-high precedence.
 pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>, Vec<Plugin>)> {
     let runtime_game = runtime_game(game)?;
     let mut assets = Vec::new();
+    let mut optional_assets = Vec::new();
     let mut scripts = BTreeMap::new();
     let mut plugins = BTreeMap::new();
     for (order, operation) in plan.operations().iter().enumerate() {
         let AssetTarget::Path(path) = &operation.target else {
+            if plan.target_is_optional(order) {
+                optional_assets.push(assets.len());
+            }
             assets.push(operation.clone());
             continue;
         };
@@ -56,6 +100,9 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
             .strip_prefix("dlls/")
             .or_else(|| lower.strip_prefix("dll/"));
         if !lower.starts_with("scripts/") && plugin_name.is_none() {
+            if plan.target_is_optional(order) {
+                optional_assets.push(assets.len());
+            }
             assets.push(operation.clone());
             continue;
         }
@@ -123,7 +170,7 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
         return Err(Error::Invalid("native plugin profile exceeds limits"));
     }
     Ok((
-        PatchPlan::new(plan.installation(), assets)
+        PatchPlan::new_with_optional_targets(plan.installation(), assets, optional_assets)
             .map_err(|_| Error::Invalid("asset plan size"))?,
         scripts,
         plugins,
@@ -139,6 +186,7 @@ pub struct LoaderState {
     game: &'static str,
     needs_lua: bool,
     plugins: Vec<String>,
+    overlays: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,8 +220,8 @@ impl LoaderState {
         }
     }
 
-    fn needs_plugins(&self) -> bool {
-        !self.plugins.is_empty()
+    fn needs_panacea(&self) -> bool {
+        !self.plugins.is_empty() || !self.overlays.is_empty()
     }
 
     fn has_lua_backend(&self) -> bool {
@@ -193,6 +241,7 @@ impl LoaderState {
             self.game,
             self.needs_lua,
             &self.plugins,
+            &self.overlays,
             observer,
         )? == *self)
     }
@@ -224,7 +273,7 @@ fn validated_amd64_dll(root: &Path, name: &str, observer: &mut Observer<'_>) -> 
 fn runtime_state(
     root: &Path,
     needs_lua: bool,
-    needs_plugins: bool,
+    needs_panacea: bool,
     settings_identity: Option<Digest>,
     observer: &mut Observer<'_>,
 ) -> Result<RuntimeState> {
@@ -232,9 +281,9 @@ fn runtime_state(
     let panacea = present(root, PANACEA_RUNTIME)?;
     let lua_backend = present(root, PANACEA_LUA_BACKEND)?;
     if !settings && !lua_backend {
-        if needs_plugins {
+        if needs_panacea {
             return Err(Error::Runtime(
-                "Native plugins require an existing Panacea installation. Install Panacea with its official installer, then retry."
+                "Panacea data overlays and native plugins require an existing Panacea installation. Install it with its official installer, then retry."
                     .into(),
             ));
         }
@@ -275,9 +324,9 @@ fn runtime_state(
                 .into(),
         ));
     }
-    if needs_plugins && mod_paths.len() != 1 {
+    if needs_panacea && mod_paths.len() != 1 {
         return Err(Error::Runtime(
-            "Panacea settings must contain exactly one mod_path entry before native plugins can be activated."
+            "Panacea settings must contain exactly one mod_path entry before profile overlays can be activated."
                 .into(),
         ));
     }
@@ -303,7 +352,7 @@ fn runtime_state(
     })
 }
 
-fn inspect_managed_plugin_tree(root: &Path, managed: &[(String, Option<Digest>)]) -> Result<()> {
+fn inspect_managed_panacea_tree(root: &Path, managed: &[(String, Option<Digest>)]) -> Result<()> {
     let directory = root.join(PANACEA_MOD_DIR);
     match std::fs::symlink_metadata(&directory) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -317,8 +366,8 @@ fn inspect_managed_plugin_tree(root: &Path, managed: &[(String, Option<Digest>)]
         for entry in std::fs::read_dir(directory)? {
             let entry = entry?;
             entries += 1;
-            if entries > MAX_PLUGINS.saturating_mul(8) {
-                return Err(Error::Invalid("managed plugin tree exceeds entry limit"));
+            if entries > MAX_OVERLAYS.saturating_mul(2) {
+                return Err(Error::Invalid("managed Panacea tree exceeds entry limit"));
             }
             let metadata = std::fs::symlink_metadata(entry.path())?;
             if metadata.file_type().is_dir() {
@@ -357,11 +406,35 @@ pub fn inspect_installation(
     plugins: &[Plugin],
     observer: &mut Observer<'_>,
 ) -> Result<LoaderState> {
-    let destinations = plugins
+    inspect_installation_with_overlays(root, managed, game, needs_lua, plugins, &[], observer)
+}
+
+pub fn inspect_installation_with_overlays(
+    root: &Path,
+    managed: &[(String, Option<Digest>)],
+    game: &str,
+    needs_lua: bool,
+    plugins: &[Plugin],
+    overlays: &[Overlay],
+    observer: &mut Observer<'_>,
+) -> Result<LoaderState> {
+    let plugin_destinations = plugins
         .iter()
         .map(|plugin| plugin.destination.clone())
         .collect::<Vec<_>>();
-    inspect_requirements(root, managed, game, needs_lua, &destinations, observer)
+    let overlay_destinations = overlays
+        .iter()
+        .map(|overlay| overlay.destination.clone())
+        .collect::<Vec<_>>();
+    inspect_requirements(
+        root,
+        managed,
+        game,
+        needs_lua,
+        &plugin_destinations,
+        &overlay_destinations,
+        observer,
+    )
 }
 
 fn inspect_requirements(
@@ -370,6 +443,7 @@ fn inspect_requirements(
     game: &str,
     needs_lua: bool,
     plugin_destinations: &[String],
+    overlay_destinations: &[String],
     observer: &mut Observer<'_>,
 ) -> Result<LoaderState> {
     let root = io::root(root)?;
@@ -391,7 +465,7 @@ fn inspect_requirements(
             }
         }
     }
-    inspect_managed_plugin_tree(&root, managed)?;
+    inspect_managed_panacea_tree(&root, managed)?;
     let managed_settings = owned(PANACEA_SETTINGS).map(|(_, digest)| {
         digest.ok_or(Error::Invalid(
             "managed Panacea settings have no recoverable original",
@@ -401,7 +475,7 @@ fn inspect_requirements(
     let runtime = runtime_state(
         &root,
         needs_lua,
-        !plugin_destinations.is_empty(),
+        !plugin_destinations.is_empty() || !overlay_destinations.is_empty(),
         settings_identity,
         observer,
     )?;
@@ -432,7 +506,7 @@ fn inspect_requirements(
             owned_runtime_files.extend(["DBGHELP.dll", "LuaBackend.toml"]);
         }
     }
-    if !plugin_destinations.is_empty() {
+    if !plugin_destinations.is_empty() || !overlay_destinations.is_empty() {
         owned_runtime_files.push(PANACEA_SETTINGS);
     }
     for name in owned_runtime_files {
@@ -471,12 +545,32 @@ fn inspect_requirements(
         originals.push((destination.clone(), digest));
         selected_plugins.push(destination);
     }
+    let mut selected_overlays = Vec::new();
+    for destination in overlay_destinations {
+        let destination = destination.clone();
+        let digest = if let Some((_, original)) = owned(&destination) {
+            *original
+        } else {
+            match std::fs::symlink_metadata(root.join(&destination)) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error.into()),
+                Ok(_) => {
+                    return Err(Error::Runtime(format!(
+                        "An unmanaged data overlay already exists: {destination}. Move it outside the manager-owned directory before playing."
+                    )));
+                }
+            }
+        };
+        originals.push((destination.clone(), digest));
+        selected_overlays.push(destination);
+    }
     Ok(LoaderState {
         originals,
         runtime,
         game,
         needs_lua,
         plugins: selected_plugins,
+        overlays: selected_overlays,
     })
 }
 
@@ -487,6 +581,7 @@ pub struct BackendFiles {
     config: Vec<u8>,
     dispatcher: Vec<u8>,
     plugins: Vec<(String, Vec<u8>)>,
+    overlays: Vec<Overlay>,
 }
 impl BackendFiles {
     #[cfg(test)]
@@ -504,6 +599,7 @@ impl BackendFiles {
             dispatcher: dispatcher(&[("fixture.lua".into(), "function _OnFrame() end".into())])
                 .into_bytes(),
             plugins: Vec::new(),
+            overlays: Vec::new(),
         }
     }
 
@@ -523,14 +619,32 @@ impl BackendFiles {
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
+        Self::prepare_with_overlays(
+            archive,
+            root,
+            game,
+            BackendInputs::new(scripts, plugins, &[]),
+            content,
+            observer,
+        )
+    }
+
+    pub fn prepare_with_overlays(
+        archive: &[u8],
+        root: &Path,
+        game: &str,
+        inputs: BackendInputs<'_>,
+        content: &dyn ContentProvider,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
         let dll = decode_archive(archive)?;
-        if !plugins.is_empty() {
+        if !inputs.plugins.is_empty() || !inputs.overlays.is_empty() {
             return Err(Error::Runtime(
-                "Native plugins require an existing Panacea installation; the standalone LuaBackend runtime cannot load them."
+                "Panacea data overlays and native plugins require an existing Panacea installation; the standalone LuaBackend runtime cannot load them."
                     .into(),
             ));
         }
-        Self::prepare_sources(Some(dll), root, game, scripts, plugins, content, observer)
+        Self::prepare_sources(Some(dll), root, game, inputs, content, observer)
     }
 
     pub fn prepare_existing(
@@ -541,33 +655,60 @@ impl BackendFiles {
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        Self::prepare_sources(None, root, game, scripts, plugins, content, observer)
+        Self::prepare_existing_with_overlays(
+            root,
+            game,
+            BackendInputs::new(scripts, plugins, &[]),
+            content,
+            observer,
+        )
+    }
+
+    pub fn prepare_existing_with_overlays(
+        root: &Path,
+        game: &str,
+        inputs: BackendInputs<'_>,
+        content: &dyn ContentProvider,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Self::prepare_sources(None, root, game, inputs, content, observer)
     }
 
     fn prepare_sources(
         dll: Option<Vec<u8>>,
         root: &Path,
         game: &str,
-        scripts: &[Script],
-        plugins: &[Plugin],
+        inputs: BackendInputs<'_>,
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         let game = supported_game(game)?;
-        if (scripts.is_empty() && plugins.is_empty())
-            || scripts.len() > MAX_SCRIPTS
-            || plugins.len() > MAX_PLUGINS
+        if (inputs.scripts.is_empty() && inputs.plugins.is_empty() && inputs.overlays.is_empty())
+            || inputs.scripts.len() > MAX_SCRIPTS
+            || inputs.plugins.len() > MAX_PLUGINS
+            || inputs.overlays.len() > MAX_OVERLAYS
         {
             return Err(Error::Invalid("empty or oversized native profile"));
         }
+        let overlay_total = inputs.overlays.iter().try_fold(0_u64, |total, overlay| {
+            if overlay.content.size == 0 || overlay.content.size > MAX_OVERLAY_BYTES {
+                return Err(Error::Invalid("data overlay size limit"));
+            }
+            total
+                .checked_add(overlay.content.size)
+                .ok_or(Error::Invalid("data overlay size limit"))
+        })?;
+        if overlay_total > MAX_TOTAL_OVERLAY_BYTES {
+            return Err(Error::Invalid("data overlay size limit"));
+        }
         let mut sources = Vec::new();
         let mut total = 0;
-        for (index, script) in scripts.iter().enumerate() {
+        for (index, script) in inputs.scripts.iter().enumerate() {
             check(
                 observer,
                 "preparing-lua",
                 index as u64,
-                scripts.len() as u64,
+                inputs.scripts.len() as u64,
             )?;
             total += script.content.size;
             if script.content.size > moogle_lua_runtime::MAX_SOURCE_BYTES as u64
@@ -593,12 +734,12 @@ impl BackendFiles {
         }
         let mut prepared_plugins = Vec::new();
         let mut plugin_total = 0_u64;
-        for (index, plugin) in plugins.iter().enumerate() {
+        for (index, plugin) in inputs.plugins.iter().enumerate() {
             check(
                 observer,
                 "preparing-native-plugins",
                 index as u64,
-                plugins.len() as u64,
+                inputs.plugins.len() as u64,
             )?;
             plugin_total = plugin_total.saturating_add(plugin.content.size);
             if plugin.content.size == 0
@@ -635,17 +776,18 @@ impl BackendFiles {
         Ok(Self {
             game,
             dll,
-            config: if scripts.is_empty() {
+            config: if inputs.scripts.is_empty() {
                 Vec::new()
             } else {
                 configuration(root, game)?.into_bytes()
             },
-            dispatcher: if scripts.is_empty() {
+            dispatcher: if inputs.scripts.is_empty() {
                 Vec::new()
             } else {
                 dispatcher(&sources).into_bytes()
             },
             plugins: prepared_plugins,
+            overlays: inputs.overlays.to_vec(),
         })
     }
 }
@@ -735,7 +877,7 @@ fn panacea_configuration(root: &Path) -> Result<Vec<u8>> {
     }
     if replacements != 1 {
         return Err(Error::Runtime(
-            "Panacea settings must contain exactly one mod_path entry before native plugins can be activated."
+            "Panacea settings must contain exactly one mod_path entry before profile data can be activated."
                 .into(),
         ));
     }
@@ -839,9 +981,19 @@ impl PreparedPcHdBuild {
     /// Adds the approved runtime content to the SAME transaction as asset
     /// containers. Called only after restoring previously owned files.
     pub fn with_lua_backend(
+        self,
+        files: BackendFiles,
+        reviewed: &LoaderState,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        self.with_lua_backend_and_overlays(files, reviewed, &NoOverlayContent, observer)
+    }
+
+    pub fn with_lua_backend_and_overlays(
         mut self,
         files: BackendFiles,
         reviewed: &LoaderState,
+        content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         if !matches!(self.game, GAME | KH2_GAME | BBS_GAME) || files.game != self.game {
@@ -855,6 +1007,7 @@ impl PreparedPcHdBuild {
             reviewed.game,
             reviewed.needs_lua,
             &reviewed.plugins,
+            &reviewed.overlays,
             observer,
         )? != *reviewed
         {
@@ -868,6 +1021,12 @@ impl PreparedPcHdBuild {
                     .plugins
                     .iter()
                     .map(|(destination, _)| destination.clone())
+                    .collect::<Vec<_>>()
+            || reviewed.overlays
+                != files
+                    .overlays
+                    .iter()
+                    .map(|overlay| overlay.destination.clone())
                     .collect::<Vec<_>>()
             || (reviewed.needs_lua
                 && reviewed.reuses_existing_runtime()
@@ -886,7 +1045,7 @@ impl PreparedPcHdBuild {
             staged.push(("LuaBackend.toml".into(), files.config));
             staged.push((".moogle-lua-kh1/profile.lua".into(), files.dispatcher));
         }
-        if reviewed.needs_plugins() {
+        if reviewed.needs_panacea() {
             staged.push((PANACEA_SETTINGS.into(), panacea_configuration(&self.root)?));
             staged.extend(files.plugins);
         }
@@ -908,8 +1067,44 @@ impl PreparedPcHdBuild {
                     .and_then(|(_, digest)| *digest),
             });
         }
+        let overlay_total = files.overlays.len() as u64;
+        for (index, overlay) in files.overlays.into_iter().enumerate() {
+            check(
+                observer,
+                "staging-panacea-overlays",
+                index as u64,
+                overlay_total,
+            )?;
+            let staged_path = relative(format!("overlay-{index}.bin"));
+            let mut file = File::create_new(self.build.staging_root.join(staged_path.as_path()))?;
+            copy_verified_content(content, &overlay.content, &mut file, observer)?;
+            file.sync_all()?;
+            self.build.changes.push(StagedChange {
+                destination: relative(&overlay.destination),
+                staged_path,
+                new_digest: overlay.content.digest,
+                original_digest: reviewed
+                    .originals
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(&overlay.destination))
+                    .and_then(|(_, digest)| *digest),
+            });
+        }
         self.validate(&self.build, observer)?;
         Ok(self)
+    }
+}
+
+struct NoOverlayContent;
+impl ContentProvider for NoOverlayContent {
+    fn copy_to(
+        &self,
+        _: &ContentRef,
+        _: &mut dyn Write,
+    ) -> std::result::Result<(), moogle_adapter_api::AdapterError> {
+        Err(moogle_adapter_api::AdapterError::Other(
+            "overlay content provider is unavailable".into(),
+        ))
     }
 }
 
@@ -1019,6 +1214,24 @@ mod tests {
             let plan = PatchPlan::new(InstallationId::new(), vec![operation(path, "bad")]).unwrap();
             assert!(partition(&plan, GAME).is_err());
         }
+    }
+
+    #[test]
+    fn partition_preserves_conditional_asset_targets() {
+        let plan = PatchPlan::new_with_optional_targets(
+            InstallationId::new(),
+            vec![
+                operation("missing/conditional.bin", "asset"),
+                operation("scripts/profile.lua", "script"),
+            ],
+            vec![0],
+        )
+        .unwrap();
+        let (assets, scripts, plugins) = partition(&plan, GAME).unwrap();
+        assert_eq!(assets.operations().len(), 1);
+        assert!(assets.target_is_optional(0));
+        assert_eq!(scripts.len(), 1);
+        assert!(plugins.is_empty());
     }
 
     #[test]

@@ -7,9 +7,12 @@ memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, KH2 or BBS FINAL MIX PC profiles to this
 integration. Direct `dlls/<name>.dll` and `dll/<name>.dll` targets are also
 supported as explicitly consented native plugins when a structurally valid
-Panacea installation already exists.
-Existing remastered replacements and Lua can share a profile; a script-only
-or plugin-only profile is also accepted. Other games, nested script/plugin
+Panacea installation already exists. Direct copy/add targets that are absent
+from the selected game's HED/PKG indexes can use the same existing Panacea
+installation as bounded manager-owned data overlays.
+Existing remastered replacements and Lua can share a profile; a script-only,
+plugin-only or data-overlay-only profile is also accepted. Other games, nested
+script/plugin
 resources, other native targets and recipe types outside the documented adapter
 subset remain unsupported.
 No partial profile is launched to hide an unsupported operation.
@@ -49,7 +52,8 @@ The independent restricted worker remains separate and is not enabled by Play.
    consume another manager's configuration.
 6. A structurally valid existing Panacea `DBGHELP.dll` and
    `panacea_settings.txt` with exactly one non-empty `mod_path` can be reused for
-   native plugins. Lua profiles additionally require a valid `LuaBackend.dll`.
+   native plugins and data overlays. Lua profiles additionally require a valid
+   `LuaBackend.dll`.
    Present runtime DLLs must be bounded AMD64 PE32+ library images. Their exact
    hashes and the original settings hash are bound into consent and rechecked
    before commit. Runtime DLLs are never copied, replaced, downloaded or executed
@@ -65,7 +69,18 @@ The independent restricted worker remains separate and is not enabled by Play.
    restores the exact previous settings bytes and removes only manager-owned
    plugin files. A plugin profile never installs Panacea or silently falls back to
    standalone LuaBackend.
-8. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
+8. Required direct copy/add targets missing from the native HED/PKG indexes are
+   streamed into `.moogle-panacea/<game>/<virtual-path>`. The reviewed immutable
+   size and SHA-256 are verified while staging; bounds are 50,000 files, 512 MiB
+   per file and 16 GiB total. Same-path conflicts keep only the highest-priority
+   payload. A missing conditional target is skipped instead. Partitioned targets,
+   transforms and structured patches never fall back to overlays; they retain
+   strict adapter validation. Data-only overlays do not request script/plugin
+   authorization because the manager does not add native code, but they still
+   require a structurally valid user-installed Panacea runtime. Settings, overlays
+   and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
+   files in the reserved manager tree fail closed before restoration or staging.
+9. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
    replacement review with an unchecked acknowledgement and **Back up and play**.
    Their exact bytes are backed up by the same recoverable transaction before
    replacement. Configuration is opaque: it is not parsed, executed or adopted.
@@ -75,7 +90,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    The notice explains that the loader/configuration is shared by the collection.
    `DINPUT8.dll`, `lua54.dll`, links and unknown owned-directory entries still
    block replacement; these require their original installer's removal workflow.
-9. Turning mods off, choosing no profile and pressing Play restores owned files,
+10. Turning mods off, choosing no profile and pressing Play restores owned files,
    including any previous loader/configuration and its previous script behavior.
    Cancellation during commit also restores them; interrupted journals are
    recoverable without profiles or packages. Empty created directories are removed
@@ -109,9 +124,9 @@ runtime and scripts run with the game's permissions, which is why consent and
 trusted mods are required. This integration does not validate every script offset
 for the user's build and does not guarantee correctness of any individual mod.
 
-Panacea asset-overlay recipes are not added here. Native support is deliberately
-limited to direct, bounded plugin DLLs in the selected profile; it does not import
-arbitrary loader files or install/repair Panacea.
+Panacea data overlays are deliberately limited to direct, bounded immutable
+payloads whose native target is absent. They do not emulate structured recipes,
+delete arbitrary files, import arbitrary loader files, or install/repair Panacea.
 Archipelago
 requires per-game seed formats/recipes, dependency ordering, client integration
 and real check/item exchange testing. Neither Archipelago nor complex KH2 overhaul

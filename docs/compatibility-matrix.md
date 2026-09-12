@@ -212,7 +212,8 @@ rollback. A read-only inspection recognized all six owned Steam `dt` indexes;
 no package was rebuilt and no game was launched. Desktop Play dispatches eligible
 KH2 profiles to this adapter. Complete base-asset replacements, top-level
 object-entry and selection-table patches, and the narrow
-BAR copy, treasure-list, command-table, skeleton-table, local-set, item-table,
+BAR copy subset, including opaque model and model-texture entry replacements,
+treasure-list, command-table, skeleton-table, local-set, item-table,
 shop-table, form-level, enemy level-parameter, character level-up, event bonus,
 prize-table, battle-level-table, magic-table, limit-table, voice-table,
 enemy-parameter-table, system-parameter-table, attack-parameter-table,

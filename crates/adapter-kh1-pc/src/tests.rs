@@ -51,6 +51,23 @@ fn bar_fixture() -> Vec<u8> {
     bytes
 }
 
+fn model_texture_bar_fixture() -> Vec<u8> {
+    let mut bytes = vec![0; 267];
+    bytes[..4].copy_from_slice(b"BAR\x01");
+    put(&mut bytes, 4, 2);
+    bytes[16..18].copy_from_slice(&4_u16.to_le_bytes());
+    bytes[20..24].copy_from_slice(b"MDL0");
+    put(&mut bytes, 24, 128);
+    put(&mut bytes, 28, 9);
+    bytes[32..34].copy_from_slice(&7_u16.to_le_bytes());
+    bytes[36..40].copy_from_slice(b"TEX0");
+    put(&mut bytes, 40, 256);
+    put(&mut bytes, 44, 11);
+    bytes[128..137].copy_from_slice(b"old-model");
+    bytes[256..267].copy_from_slice(b"old-texture");
+    bytes
+}
+
 fn bbs_arc_fixture(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"ARC\0");
@@ -2769,6 +2786,107 @@ fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
     );
     assert_eq!(
         fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn model_and_texture_copies_are_installed_verified_and_rolled_back() {
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &model_texture_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+
+    let package = ModId::new("test.model-texture").unwrap();
+    let content = |path: &str, bytes: &[u8]| ContentRef {
+        package: package.clone(),
+        path: VirtualPath::new(path).unwrap(),
+        size: bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(bytes).into()),
+    };
+    let model = content("content/model", b"new-model");
+    let texture = content("content/texture", b"new-texture");
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![PatchOperation {
+            source_mod: package,
+            target: AssetTarget::Path(VirtualPath::new("kh2_room0.ard").unwrap()),
+            action: PatchAction::Transform(ArchiveRecipe {
+                format: ArchiveFormat::BarV1,
+                entries: vec![
+                    ArchiveEntryRecipe {
+                        selector: ArchiveEntrySelector::Named {
+                            kind: 4,
+                            name: *b"MDL0",
+                        },
+                        action: ArchiveEntryAction::Replace(model),
+                    },
+                    ArchiveEntryRecipe {
+                        selector: ArchiveEntrySelector::Named {
+                            kind: 7,
+                            name: *b"TEX0",
+                        },
+                        action: ArchiveEntryAction::Replace(texture),
+                    },
+                ],
+            }),
+        }],
+    )
+    .unwrap();
+    let provider = MapProvider(vec![
+        ("content/model".into(), b"new-model".to_vec()),
+        ("content/texture".into(), b"new-texture".to_vec()),
+    ]);
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &provider, &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    for (kind, name, expected) in [
+        (4, *b"MDL0", b"new-model".as_slice()),
+        (7, *b"TEX0", b"new-texture".as_slice()),
+    ] {
+        assert_eq!(
+            read_entry_bounded(
+                &mut Cursor::new(&rebuilt),
+                rebuilt.len() as u64,
+                BarSelector::Named { kind, name },
+                64,
+                &|| false,
+            )
+            .unwrap(),
+            expected
+        );
+    }
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
         original.1
     );
 }

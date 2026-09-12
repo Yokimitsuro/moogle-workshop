@@ -737,6 +737,8 @@ impl LegacyManifest {
                 Some("binary") => 1,
                 Some("list") => 2,
                 Some("bdx") => 3,
+                Some("model") => 4,
+                Some("modeltexture") => 7,
                 Some("areadataspawn") => 12,
                 Some("areadatascript") => 13,
                 Some("event") => 22,
@@ -1482,8 +1484,15 @@ mod tests {
     }
 
     #[test]
-    fn archive_translation_maps_observed_event_and_documented_media_types() {
-        for (symbolic, expected) in [("Event", 22), ("imgd", 24), ("seqd", 25), ("Unknown41", 41)] {
+    fn archive_translation_maps_documented_opaque_types() {
+        for (symbolic, expected) in [
+            ("Model", 4),
+            ("ModelTexture", 7),
+            ("Event", 22),
+            ("imgd", 24),
+            ("seqd", 25),
+            ("Unknown41", 41),
+        ] {
             let yaml = format!(
                 "title: Synthetic\nassets:\n- name: data/example.bar\n  method: binarc\n  source:\n  - name: test\n    type: {symbolic}\n    method: copy\n    source:\n    - name: files/replacement.bin\n"
             );

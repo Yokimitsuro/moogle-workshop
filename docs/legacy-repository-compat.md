@@ -42,9 +42,10 @@ Supported fields:
   symbolic `(type, name)` selectors and `copy` leaves. These become native
   version-2 archive recipes rather than flattened whole-file replacements.
   Verified symbolic selector mappings currently include `Binary`, `List`,
-  `Bdx`, `AreaDataSpawn`, `AreaDataScript`, `Event`, `imgd`, `seqd`, and
-  `Unknown41`, and `Synthesis`. Inert `type` metadata on a direct-copy source leaf is accepted
-  without changing the copied bytes;
+  `Bdx`, `Model`, `ModelTexture`, `AreaDataSpawn`, `AreaDataScript`,
+  `Event`, `imgd`, `seqd`, `Unknown41`, and `Synthesis`. Inert `type`
+  metadata on a direct-copy source leaf is accepted without changing the copied
+  bytes;
 - top-level `specifications` values 0 and 1 are accepted explicitly. A newer
   value fails during review instead of being treated as a compatible recipe;
 - `motionsetType` values `Default`, `Player`, and `Raw` (or 0, 1, and 2)

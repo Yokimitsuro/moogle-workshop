@@ -2557,6 +2557,59 @@ mod tests {
     }
 
     #[test]
+    fn model_archive_copies_become_verified_native_v2_recipes() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("files")).unwrap();
+        fs::write(checkout.path().join("files/model.bin"), b"model").unwrap();
+        fs::write(checkout.path().join("files/texture.bin"), b"texture").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Model archive fixture\ngame: kh2\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: MDL0\n    type: Model\n    method: copy\n    source:\n    - name: files/model.bin\n  - name: TEX0\n    type: ModelTexture\n    method: copy\n    source:\n    - name: files/texture.bin\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/model-archive-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::Transform(recipe) =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected archive recipe");
+        };
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 4,
+                name: *b"MDL0"
+            }
+        );
+        assert_eq!(
+            recipe.entries[1].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 7,
+                name: *b"TEX0"
+            }
+        );
+        assert!(
+            recipe
+                .entries
+                .iter()
+                .all(|entry| matches!(entry.action, moogle_domain::ArchiveEntryAction::Replace(_)))
+        );
+    }
+
+    #[test]
     fn nested_archives_remain_a_verified_recipe_tree() {
         let checkout = tempfile::tempdir().unwrap();
         let output = tempfile::tempdir().unwrap();

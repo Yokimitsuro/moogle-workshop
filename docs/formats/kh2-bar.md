@@ -39,7 +39,8 @@ entries, 512 MiB per payload and 2 GiB minus one per container. Unknown content
 types remain opaque; parsing their payload formats is a separate responsibility.
 
 Legacy symbolic selectors are translated only after their numeric identity is
-documented or independently observed. In particular, event payloads embedded in
+documented or independently observed. Publicly documented `Model` and
+`ModelTexture` selectors map to types 4 and 7. Event payloads embedded in
 observed ARD containers use type 22, while `imgd`, `seqd`, and the literal
 `Unknown41` map to 24, 25, and 41 respectively. These mappings select opaque
 payloads; they do not claim to parse those payload formats.
@@ -77,8 +78,9 @@ their verified bytes have been attached to the parent recipe. Other structured
 tables, payload relocation rules and live game/build validation remain separate
 work.
 
-Synthetic tests cover golden fields, replacement, explicit append and new
-container creation by type+name, unchanged payload preservation,
+Synthetic tests cover golden fields, replacement, including model and model
+texture entries, explicit append and new container creation by type+name,
+unchanged payload preservation,
 cancellation/cleanup, destination protection, truncation,
 bad counts/ranges/overlaps, reserved/link flags, valid and unknown motion-set
 types, ambiguous names, bounded entry

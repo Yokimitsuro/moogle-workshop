@@ -2065,6 +2065,12 @@ html[data-input-method="controller"] [tabindex]:focus {
   gap: 6px;
 }
 
+.profile-mod-entry {
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(4, 7, 14, 0.22);
+}
+
 .profile-mod-row {
   display: flex;
   min-height: 44px;
@@ -2072,7 +2078,59 @@ html[data-input-method="controller"] [tabindex]:focus {
   gap: 10px;
   padding: 7px 8px;
   border-radius: 9px;
-  background: rgba(4, 7, 14, 0.22);
+  background: transparent;
+}
+
+.profile-mod-options {
+  margin: 0 8px 8px 82px;
+  border-top: 1px solid rgba(128, 151, 210, 0.12);
+  color: #91a9de;
+  font-size: 9px;
+}
+
+.profile-mod-options summary {
+  padding: 8px 0 5px;
+  cursor: pointer;
+}
+
+.profile-mod-option-list {
+  display: grid;
+  max-height: 180px;
+  gap: 5px;
+  overflow-y: auto;
+  padding: 3px 4px 7px 0;
+}
+
+.profile-mod-option-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(128, 151, 210, 0.12);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+}
+
+.profile-mod-option-list input {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.profile-mod-option-list span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.profile-mod-option-list strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.profile-mod-option-list small {
+  color: #626d83;
+  font-size: 8px;
 }
 
 .profile-remove-mod {

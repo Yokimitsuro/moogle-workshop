@@ -80,6 +80,7 @@ import {
   unassignModFromProfile,
   resolveModProfile,
   setProfileModEnabled,
+  setProfileModOptionEnabled,
   validateManualInstallation,
   validateRepositoryLua,
   type LuaCheck,
@@ -1337,6 +1338,11 @@ function App() {
                         setProfileModEnabled(profile.id, modId, enabled),
                       )
                     }
+                    onToggleOption={(modId, optionId, enabled) =>
+                      void changeProfiles(() =>
+                        setProfileModOptionEnabled(profile.id, modId, optionId, enabled),
+                      )
+                    }
                     onMove={(modId, direction) =>
                       void changeProfiles(() =>
                         moveProfileMod(profile.id, modId, direction),
@@ -1522,6 +1528,7 @@ function ProfileCard({
   onPlay,
   onActivate,
   onToggle,
+  onToggleOption,
   onMove,
   onRename,
   onDelete,
@@ -1538,6 +1545,7 @@ function ProfileCard({
   onPlay: () => void;
   onActivate: () => void;
   onToggle: (modId: string, enabled: boolean) => void;
+  onToggleOption: (modId: string, optionId: string, enabled: boolean) => void;
   onMove: (modId: string, direction: ModMoveDirection) => void;
   onRename: (name: string) => void;
   onDelete: () => void;
@@ -1641,7 +1649,8 @@ function ProfileCard({
         <div className="profile-mod-list">
           <p className="profile-order-hint">{t("Arriba: mayor prioridad. Los nuevos mods se añaden al final.")}</p>
           {profile.mods.map((mod, index) => (
-            <div className="profile-mod-row" key={mod.id}>
+            <div className="profile-mod-entry" key={mod.id}>
+            <div className="profile-mod-row">
               <div className="priority-controls" role="group" aria-label={t("Orden de prioridad de {name}", { name: mod.name })}>
                 <button
                   type="button"
@@ -1702,6 +1711,30 @@ function ProfileCard({
               <button type="button" className="profile-remove-mod" disabled={busy}
                 title={t("Quitar del perfil")} aria-label={t("Quitar del perfil") + ": " + mod.name}
                 onClick={() => { removingMod.current = mod.id; onRemoveMod(mod.id); }}><Trash2 size={15} /></button>
+            </div>
+            {(mod.options ?? []).length > 0 && (
+              <details className="profile-mod-options">
+                <summary>
+                  {t("Componentes opcionales")} · {(mod.options ?? []).filter((option) => option.enabled).length}/{(mod.options ?? []).length}
+                </summary>
+                <div className="profile-mod-option-list">
+                  {(mod.options ?? []).map((option) => (
+                    <label key={option.id}>
+                      <input
+                        type="checkbox"
+                        checked={option.enabled}
+                        disabled={busy || !profile.gameId}
+                        onChange={(event) => onToggleOption(mod.id, option.id, event.currentTarget.checked)}
+                      />
+                      <span>
+                        <strong>{option.name}</strong>
+                        <small>{t("{count} cambios", { count: option.operationCount })}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
             </div>
           ))}
         </div>

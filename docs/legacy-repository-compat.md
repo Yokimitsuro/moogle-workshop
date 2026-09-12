@@ -272,7 +272,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe45 cache suffix prevents reimport from silently reusing a package that
+The recipe46 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -298,9 +298,10 @@ Collection manifests declare `isCollection`, `collectionGames`, and optional
 per-asset `game` scopes. Review exposes only game slices whose complete enabled
 recipe can be translated. Confirmation creates one independently identified
 package for the selected game, retaining global assets and excluding assets for
-other games. `collectionOptional` assets remain disabled by default; they are
-never silently enabled or included until user-controlled collection options are
-represented by the native package and profile model.
+other games. `collectionOptional` assets are preserved as verified package
+options, remain disabled by default, and can be enabled independently in each
+profile. Changing an option does not regenerate or duplicate the imported
+package.
 
 Clone HTTP 401/403/404 errors explain that the public repository may be missing,
 private or inaccessible. They are not reported as unsupported mod formats.

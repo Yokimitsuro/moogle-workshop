@@ -282,6 +282,15 @@ struct PackageVariant {
     games: Vec<String>,
     editions: Vec<String>,
     operations: Vec<PackageOperation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    optional_groups: Vec<PackageOptionalGroup>,
+}
+
+#[derive(Debug, Serialize)]
+struct PackageOptionalGroup {
+    id: String,
+    name: String,
+    operations: Vec<PackageOperation>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1169,115 +1178,150 @@ fn translate_manifest_observed(
                     | NativeAction::Fac(_)
             )
     });
-    let operations = assets
+    let translated_operations = assets
         .iter()
-        .map(|asset| match &asset.action {
-            NativeAction::Copy(path) => {
-                let source = &sources[path];
-                PackageOperation::Replace {
+        .map(|asset| {
+            let operation = match &asset.action {
+                NativeAction::Copy(path) => {
+                    let source = &sources[path];
+                    PackageOperation::Replace {
+                        target: PackageTarget {
+                            path: asset.target.clone(),
+                            partition: asset.package.clone(),
+                        },
+                        source: source.package_path.clone(),
+                        size: source.size,
+                        sha256: source.sha256.clone(),
+                        if_target_exists: asset.target_is_optional,
+                    }
+                }
+                NativeAction::Archive(_) | NativeAction::BbsArc(_) | NativeAction::Imgz(_) => {
+                    PackageOperation::Transform {
+                        target: PackageTarget {
+                            path: asset.target.clone(),
+                            partition: asset.package.clone(),
+                        },
+                        recipe: archive_recipe(&asset.action, &sources),
+                        if_target_exists: asset.target_is_optional,
+                    }
+                }
+                NativeAction::ListPatch { kind, source } => {
+                    let source = &sources[source];
+                    PackageOperation::ListPatch {
+                        target: PackageTarget {
+                            path: asset.target.clone(),
+                            partition: asset.package.clone(),
+                        },
+                        table: match kind {
+                            NativeListPatchKind::Treasure => "kh2_treasure",
+                            NativeListPatchKind::Command => "kh2_command",
+                            NativeListPatchKind::Skeleton => "kh2_skeleton",
+                            NativeListPatchKind::ObjectEntry => "kh2_object_entry",
+                            NativeListPatchKind::LocalSet => "kh2_local_set",
+                            NativeListPatchKind::Item => "kh2_item",
+                            NativeListPatchKind::Shop => "kh2_shop",
+                            NativeListPatchKind::Libretto => "kh2_libretto",
+                            NativeListPatchKind::Selection => "kh2_selection",
+                            NativeListPatchKind::FormLevel => "kh2_form_level",
+                            NativeListPatchKind::LevelParams => "kh2_level_params",
+                            NativeListPatchKind::LevelUp => "kh2_level_up",
+                            NativeListPatchKind::Bonus => "kh2_bonus",
+                            NativeListPatchKind::Prize => "kh2_prize",
+                            NativeListPatchKind::BattleLevel => "kh2_battle_level",
+                            NativeListPatchKind::Magic => "kh2_magic",
+                            NativeListPatchKind::Limit => "kh2_limit",
+                            NativeListPatchKind::Voice => "kh2_voice",
+                            NativeListPatchKind::EnemyParams => "kh2_enemy_params",
+                            NativeListPatchKind::SystemParams => "kh2_system_params",
+                            NativeListPatchKind::AttackParams => "kh2_attack_params",
+                            NativeListPatchKind::SoundInfo => "kh2_sound_info",
+                            NativeListPatchKind::Went => "kh2_went",
+                            NativeListPatchKind::Member => "kh2_member",
+                            NativeListPatchKind::AreaInfo => "kh2_area_info",
+                            NativeListPatchKind::Place => "kh2_place",
+                            NativeListPatchKind::Fmab => "kh2_fmab",
+                            NativeListPatchKind::PartyParams => "kh2_party_params",
+                            NativeListPatchKind::PlayerParams => "kh2_player_params",
+                            NativeListPatchKind::Jigsaw => "kh2_jigsaw",
+                        },
+                        source: source.package_path.clone(),
+                        size: source.size,
+                        sha256: source.sha256.clone(),
+                        if_target_exists: asset.target_is_optional,
+                    }
+                }
+                NativeAction::BdScript(_) => {
+                    unreachable!("generated actions are compiled before operation creation")
+                }
+                NativeAction::Imgd(_) | NativeAction::Fac(_) => {
+                    unreachable!("image actions are compiled before operation creation")
+                }
+                NativeAction::Kh1ArdResource {
+                    sources: patch_sources,
+                } => PackageOperation::ListPatchSet {
                     target: PackageTarget {
                         path: asset.target.clone(),
                         partition: asset.package.clone(),
                     },
-                    source: source.package_path.clone(),
-                    size: source.size,
-                    sha256: source.sha256.clone(),
+                    table: "kh1_ard_resource",
+                    sources: patch_sources
+                        .iter()
+                        .map(|path| {
+                            let source = &sources[path];
+                            PackageArchiveContent {
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        })
+                        .collect(),
                     if_target_exists: asset.target_is_optional,
-                }
-            }
-            NativeAction::Archive(_) | NativeAction::BbsArc(_) | NativeAction::Imgz(_) => {
-                PackageOperation::Transform {
-                    target: PackageTarget {
-                        path: asset.target.clone(),
-                        partition: asset.package.clone(),
-                    },
-                    recipe: archive_recipe(&asset.action, &sources),
-                    if_target_exists: asset.target_is_optional,
-                }
-            }
-            NativeAction::ListPatch { kind, source } => {
-                let source = &sources[source];
-                PackageOperation::ListPatch {
-                    target: PackageTarget {
-                        path: asset.target.clone(),
-                        partition: asset.package.clone(),
-                    },
-                    table: match kind {
-                        NativeListPatchKind::Treasure => "kh2_treasure",
-                        NativeListPatchKind::Command => "kh2_command",
-                        NativeListPatchKind::Skeleton => "kh2_skeleton",
-                        NativeListPatchKind::ObjectEntry => "kh2_object_entry",
-                        NativeListPatchKind::LocalSet => "kh2_local_set",
-                        NativeListPatchKind::Item => "kh2_item",
-                        NativeListPatchKind::Shop => "kh2_shop",
-                        NativeListPatchKind::Libretto => "kh2_libretto",
-                        NativeListPatchKind::Selection => "kh2_selection",
-                        NativeListPatchKind::FormLevel => "kh2_form_level",
-                        NativeListPatchKind::LevelParams => "kh2_level_params",
-                        NativeListPatchKind::LevelUp => "kh2_level_up",
-                        NativeListPatchKind::Bonus => "kh2_bonus",
-                        NativeListPatchKind::Prize => "kh2_prize",
-                        NativeListPatchKind::BattleLevel => "kh2_battle_level",
-                        NativeListPatchKind::Magic => "kh2_magic",
-                        NativeListPatchKind::Limit => "kh2_limit",
-                        NativeListPatchKind::Voice => "kh2_voice",
-                        NativeListPatchKind::EnemyParams => "kh2_enemy_params",
-                        NativeListPatchKind::SystemParams => "kh2_system_params",
-                        NativeListPatchKind::AttackParams => "kh2_attack_params",
-                        NativeListPatchKind::SoundInfo => "kh2_sound_info",
-                        NativeListPatchKind::Went => "kh2_went",
-                        NativeListPatchKind::Member => "kh2_member",
-                        NativeListPatchKind::AreaInfo => "kh2_area_info",
-                        NativeListPatchKind::Place => "kh2_place",
-                        NativeListPatchKind::Fmab => "kh2_fmab",
-                        NativeListPatchKind::PartyParams => "kh2_party_params",
-                        NativeListPatchKind::PlayerParams => "kh2_player_params",
-                        NativeListPatchKind::Jigsaw => "kh2_jigsaw",
-                    },
-                    source: source.package_path.clone(),
-                    size: source.size,
-                    sha256: source.sha256.clone(),
-                    if_target_exists: asset.target_is_optional,
-                }
-            }
-            NativeAction::BdScript(_) => {
-                unreachable!("generated actions are compiled before operation creation")
-            }
-            NativeAction::Imgd(_) | NativeAction::Fac(_) => {
-                unreachable!("image actions are compiled before operation creation")
-            }
-            NativeAction::Kh1ArdResource {
-                sources: patch_sources,
-            } => PackageOperation::ListPatchSet {
-                target: PackageTarget {
-                    path: asset.target.clone(),
-                    partition: asset.package.clone(),
                 },
-                table: "kh1_ard_resource",
-                sources: patch_sources
-                    .iter()
-                    .map(|path| {
-                        let source = &sources[path];
-                        PackageArchiveContent {
-                            source: source.package_path.clone(),
-                            size: source.size,
-                            sha256: source.sha256.clone(),
-                        }
-                    })
-                    .collect(),
-                if_target_exists: asset.target_is_optional,
-            },
-            NativeAction::MessagePatch { .. }
-            | NativeAction::SpawnPoint { .. }
-            | NativeAction::AreaDataScript { .. }
-            | NativeAction::SynthesisPatch { .. } => {
-                unreachable!("structured patches are valid only inside archive recipes")
-            }
+                NativeAction::MessagePatch { .. }
+                | NativeAction::SpawnPoint { .. }
+                | NativeAction::AreaDataScript { .. }
+                | NativeAction::SynthesisPatch { .. } => {
+                    unreachable!("structured patches are valid only inside archive recipes")
+                }
+            };
+            (
+                asset.option_id.clone(),
+                asset.option_name.clone(),
+                operation,
+            )
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let mut operations = Vec::new();
+    let mut optional = BTreeMap::<String, (String, Vec<PackageOperation>)>::new();
+    for (option_id, option_name, operation) in translated_operations {
+        if let Some(option_id) = option_id {
+            let option_name = option_name.expect("optional assets always have a label");
+            optional
+                .entry(option_id)
+                .or_insert_with(|| (option_name, Vec::new()))
+                .1
+                .push(operation);
+        } else {
+            operations.push(operation);
+        }
+    }
+    let optional_groups = optional
+        .into_iter()
+        .map(|(id, (name, operations))| PackageOptionalGroup {
+            id,
+            name,
+            operations,
+        })
+        .collect::<Vec<_>>();
     let short_commit = &commit[..commit.len().min(12)];
     let package_manifest = PackageManifest {
-        format_version: if structured { 2 } else { 1 },
+        format_version: if !optional_groups.is_empty() {
+            3
+        } else if structured {
+            2
+        } else {
+            1
+        },
         id: repository_id.clone(),
         name: manifest.title,
         version: format!("0.0.0+git.{short_commit}"),
@@ -1310,6 +1354,7 @@ fn translate_manifest_observed(
             games: vec![game.to_owned()],
             editions: vec![edition.to_owned()],
             operations,
+            optional_groups,
         }],
     };
     let toml = toml::to_string(&package_manifest)?;
@@ -1319,7 +1364,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or newer
     // typed structured patches. Do not reuse them; identity/version stays
     // stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe45.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe46.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1539,9 +1584,9 @@ fn select_collection_game(
             *game = map_game(game)?.0.to_owned();
         }
     }
-    manifest.assets.retain(|asset| {
-        asset.game.as_deref().is_none_or(|game| game == selected) && !asset.collection_optional
-    });
+    manifest
+        .assets
+        .retain(|asset| asset.game.as_deref().is_none_or(|game| game == selected));
     if manifest.assets.is_empty() {
         return Err(ImportError::EmptyCollectionGame);
     }
@@ -1550,7 +1595,6 @@ fn select_collection_game(
     manifest.collection_games.clear();
     for asset in &mut manifest.assets {
         asset.game = None;
-        asset.collection_optional = false;
     }
     Ok(manifest)
 }
@@ -1912,7 +1956,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1998,7 +2042,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2246,7 +2290,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2304,7 +2348,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2362,7 +2406,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2420,7 +2464,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2478,7 +2522,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2536,7 +2580,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2744,7 +2788,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2802,7 +2846,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2860,7 +2904,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2918,7 +2962,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2976,7 +3020,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3034,7 +3078,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3247,7 +3291,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3307,7 +3351,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3354,7 +3398,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe45.khmod")
+                .ends_with("-recipe46.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -4073,7 +4117,7 @@ mod tests {
     }
 
     #[test]
-    fn collection_scope_requires_a_declared_member_and_keeps_optional_assets_disabled() {
+    fn collection_scope_requires_a_declared_member_and_preserves_optional_assets() {
         let manifest = manifest::parse(
             b"title: Collection fixture\nisCollection: true\ncollectionGames: [kh1, kh2]\nassets:\n- name: global.bin\n  method: copy\n  source:\n  - name: global-source.bin\n- name: kh1.bin\n  method: copy\n  game: kh1\n  source:\n  - name: kh1-source.bin\n- name: kh2.bin\n  method: copy\n  game: kh2\n  source:\n  - name: kh2-source.bin\n- name: optional.bin\n  method: copy\n  game: kh1\n  collectionOptional: true\n  source:\n  - name: optional-source.bin\n",
         )
@@ -4093,9 +4137,19 @@ mod tests {
         let selected = select_collection_game(manifest, "kh1-final-mix").unwrap();
         assert_eq!(
             selected.target_paths(),
-            ["global.bin".to_owned(), "kh1.bin".to_owned()]
+            [
+                "global.bin".to_owned(),
+                "kh1.bin".to_owned(),
+                "optional.bin".to_owned(),
+            ]
         );
-        assert!(selected.native_assets().is_ok());
+        let assets = selected.native_assets().unwrap();
+        assert_eq!(assets.len(), 3);
+        assert!(assets[0].option_id.is_none());
+        assert_eq!(
+            assets[2].option_id.as_deref(),
+            Some("collection-option-00003")
+        );
     }
 
     #[test]
@@ -4151,6 +4205,20 @@ mod tests {
             assert!(targets.contains(expected_specific));
             assert!(!targets.contains(excluded_specific));
             assert!(!targets.contains("optional.bin"));
+            if selected == "kh1" {
+                assert_eq!(package.manifest().format_version, 3);
+                assert_eq!(variant.optional_groups.len(), 1);
+                let optional = &variant.optional_groups[0];
+                assert_eq!(optional.id, "collection-option-00003");
+                assert_eq!(optional.name, "optional.bin");
+                assert_eq!(optional.operations.len(), 1);
+                assert!(matches!(
+                    optional.operations[0].target(),
+                    moogle_domain::AssetTarget::Path(path) if path.as_str() == "optional.bin"
+                ));
+            } else {
+                assert!(variant.optional_groups.is_empty());
+            }
         }
     }
 

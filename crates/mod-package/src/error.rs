@@ -40,15 +40,24 @@ pub enum ManifestError {
     /// Variant identity is not portable.
     #[error("variant identifier '{0}' is invalid")]
     InvalidVariantId(String),
+    /// An optional operation-group identity is not portable.
+    #[error("optional group identifier '{0}' is invalid")]
+    InvalidOptionalGroupId(String),
     /// A variant identity was repeated.
     #[error("variant '{0}' is declared more than once")]
     DuplicateVariant(String),
+    /// An optional operation-group identity was repeated within a variant.
+    #[error("variant '{variant}' declares optional group '{group}' more than once")]
+    DuplicateOptionalGroup { variant: String, group: String },
     /// A variant does not identify a game.
     #[error("variant '{0}' must target at least one game")]
     VariantWithoutGame(String),
     /// A variant contains no work.
     #[error("variant '{0}' must contain at least one operation")]
     VariantWithoutOperations(String),
+    /// An optional operation group contains no work.
+    #[error("optional group '{group}' in variant '{variant}' must contain at least one operation")]
+    EmptyOptionalGroup { variant: String, group: String },
     /// A variant targets the same asset more than once.
     #[error("variant '{variant}' targets {target:?} more than once")]
     DuplicateTarget {
@@ -79,6 +88,9 @@ pub enum ManifestError {
     /// Partitioned paths require the version-two manifest schema.
     #[error("partitioned path targets require khmod format version 2")]
     PartitionRequiresVersion2,
+    /// Optional operation groups require schema version three.
+    #[error("optional operation groups require khmod format version 3")]
+    OptionalGroupsRequireVersion3,
     /// A recipe contains no mutations.
     #[error("archive recipe must contain at least one entry mutation")]
     EmptyRecipe,

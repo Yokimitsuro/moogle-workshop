@@ -404,6 +404,34 @@ export async function setProfileModEnabled(
   });
 }
 
+export async function setProfileModOptionEnabled(
+  profileId: string,
+  modId: string,
+  optionId: string,
+  enabled: boolean,
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = {
+      ...browserProfiles,
+      profiles: browserProfiles.profiles.map((profile) => profile.id !== profileId ? profile : {
+        ...profile,
+        mods: profile.mods.map((mod) => mod.id !== modId ? mod : {
+          ...mod,
+          options: (mod.options ?? []).map((option) =>
+            option.id === optionId ? { ...option, enabled } : option),
+        }),
+      }),
+    };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("set_profile_mod_option_enabled", {
+    profileId,
+    modId,
+    optionId,
+    enabled,
+  });
+}
+
 export async function moveProfileMod(
   profileId: string,
   modId: string,

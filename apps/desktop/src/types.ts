@@ -84,6 +84,13 @@ export interface ModVariantSummary {
   games: string[];
   editions: string[];
   operationCount: number;
+  options?: ModOptionSummary[];
+}
+
+export interface ModOptionSummary {
+  id: string;
+  name: string;
+  operationCount: number;
 }
 
 export interface ModSummary {
@@ -152,6 +159,11 @@ export interface ProfileModSummary {
   variantId: string;
   enabled: boolean;
   priority: number;
+  options?: ProfileModOptionSummary[];
+}
+
+export interface ProfileModOptionSummary extends ModOptionSummary {
+  enabled: boolean;
 }
 
 export interface ProfileSummary {

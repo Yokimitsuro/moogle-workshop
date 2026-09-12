@@ -90,6 +90,8 @@ pub(super) struct NativeAsset {
     pub package: Option<String>,
     pub action: NativeAction,
     pub target_is_optional: bool,
+    pub option_id: Option<String>,
+    pub option_name: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -1099,7 +1101,7 @@ impl LegacyManifest {
 
         let mut result = Vec::new();
         let mut targets = BTreeMap::<(Option<String>, String), String>::new();
-        for asset in &self.assets {
+        for (asset_index, asset) in self.assets.iter().enumerate() {
             let action = match asset.method.as_str() {
                 "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
                 "bar" | "binarc" if !asset.source.is_empty() => {
@@ -1148,6 +1150,16 @@ impl LegacyManifest {
                     package: asset.package.clone(),
                     action: action.clone(),
                     target_is_optional: asset.required,
+                    option_id: asset
+                        .collection_optional
+                        .then(|| format!("collection-option-{:05}", asset_index + 1)),
+                    option_name: asset.collection_optional.then(|| {
+                        if asset.name.len() <= 256 {
+                            asset.name.clone()
+                        } else {
+                            format!("Optional asset {}", asset_index + 1)
+                        }
+                    }),
                 });
             }
         }

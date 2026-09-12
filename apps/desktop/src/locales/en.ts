@@ -403,4 +403,6 @@ export const english: Record<string, string> = {
   ,"Descargando dependencias…": "Downloading dependencies…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Choose which game in the collection to import. Only that game's files will be included."
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Optional collection assets remain disabled by default ({count})."
+  ,"Componentes opcionales": "Optional components"
+  ,"{count} cambios": "{count} changes"
 };

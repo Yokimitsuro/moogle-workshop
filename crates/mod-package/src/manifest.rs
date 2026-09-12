@@ -83,7 +83,23 @@ pub struct VariantManifest {
     /// Exact adapter-defined build fingerprints; empty means adapter validation decides.
     #[serde(default)]
     pub builds: Vec<String>,
-    /// Ordered declarative operations.
+    /// Ordered declarative operations that are always part of the variant.
+    #[serde(default)]
+    pub operations: Vec<OperationSpec>,
+    /// User-selectable operation groups, disabled until a profile enables them.
+    #[serde(default)]
+    pub optional_groups: Vec<OptionalOperationGroup>,
+}
+
+/// One independently selectable set of operations in a package variant.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OptionalOperationGroup {
+    /// Stable identifier local to the variant.
+    pub id: String,
+    /// Concise user-facing label.
+    pub name: String,
+    /// Ordered operations enabled together by the profile.
     pub operations: Vec<OperationSpec>,
 }
 
@@ -869,12 +885,39 @@ pub(crate) fn validate_manifest(
         if variant.games.is_empty() {
             return Err(ManifestError::VariantWithoutGame(variant.id.clone()));
         }
-        if variant.operations.is_empty() {
+        if variant.operations.is_empty() && variant.optional_groups.is_empty() {
             return Err(ManifestError::VariantWithoutOperations(variant.id.clone()));
         }
 
+        let mut group_ids = BTreeSet::new();
+        for group in &variant.optional_groups {
+            if manifest.format_version < 3 {
+                return Err(ManifestError::OptionalGroupsRequireVersion3);
+            }
+            validate_variant_id(&group.id)
+                .map_err(|_| ManifestError::InvalidOptionalGroupId(group.id.clone()))?;
+            validate_display_text("optional group name", &group.name, 256)?;
+            if !group_ids.insert(group.id.clone()) {
+                return Err(ManifestError::DuplicateOptionalGroup {
+                    variant: variant.id.clone(),
+                    group: group.id.clone(),
+                });
+            }
+            if group.operations.is_empty() {
+                return Err(ManifestError::EmptyOptionalGroup {
+                    variant: variant.id.clone(),
+                    group: group.id.clone(),
+                });
+            }
+        }
+
         let mut targets = BTreeSet::new();
-        for operation in &variant.operations {
+        for operation in variant.operations.iter().chain(
+            variant
+                .optional_groups
+                .iter()
+                .flat_map(|group| group.operations.iter()),
+        ) {
             if matches!(
                 operation,
                 OperationSpec::Transform { .. }

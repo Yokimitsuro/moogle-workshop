@@ -2094,3 +2094,79 @@ sources = []
         Err(PackageError::Manifest(ManifestError::EmptyListPatchSet))
     ));
 }
+
+#[test]
+fn version_three_preserves_verified_optional_operation_groups() {
+    let directory = TempDir::new().unwrap();
+    let text = format!(
+        r#"format_version = 3
+id = "example.optional"
+name = "Optional package"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh1-pc"
+games = ["kh1-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.optional_groups]]
+id = "extra-audio"
+name = "Extra audio"
+
+[[variants.optional_groups.operations]]
+kind = "replace"
+target = {{ path = "sound/extra.bin" }}
+source = "content/extra.bin"
+size = {}
+sha256 = "{}"
+"#,
+        CONTENT.len(),
+        digest(CONTENT),
+    );
+    let path = write_package(&directory, &text, &[("content/extra.bin", CONTENT)]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let variant = &package.manifest().variants[0];
+    assert!(variant.operations.is_empty());
+    assert_eq!(variant.optional_groups.len(), 1);
+    assert_eq!(variant.optional_groups[0].id, "extra-audio");
+    assert_eq!(variant.optional_groups[0].operations.len(), 1);
+}
+
+#[test]
+fn optional_groups_fail_closed_before_version_three() {
+    let directory = TempDir::new().unwrap();
+    let text = format!(
+        r#"format_version = 2
+id = "example.optional"
+name = "Optional package"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh1-pc"
+games = ["kh1-final-mix"]
+
+[[variants.optional_groups]]
+id = "extra-audio"
+name = "Extra audio"
+
+[[variants.optional_groups.operations]]
+kind = "replace"
+target = {{ path = "sound/extra.bin" }}
+source = "content/extra.bin"
+size = {}
+sha256 = "{}"
+"#,
+        CONTENT.len(),
+        digest(CONTENT),
+    );
+    let path = write_package(&directory, &text, &[("content/extra.bin", CONTENT)]);
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(
+            ManifestError::OptionalGroupsRequireVersion3
+        ))
+    ));
+}

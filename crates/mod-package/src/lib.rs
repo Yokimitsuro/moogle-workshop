@@ -10,14 +10,15 @@ pub use error::{ManifestError, PackageError};
 pub use manifest::{
     ArchiveEntryActionSpec, ArchiveEntryRecipeSpec, ArchiveRecipeSpec, ArchiveSelectorSpec,
     ConflictSpec, DependencySpec, ListPatchKindSpec, MessageLanguageSpec, MessagePatchFormatSpec,
-    ModManifest, OpaqueTarget, OperationSpec, PathTarget, TargetSpec, VariantManifest,
+    ModManifest, OpaqueTarget, OperationSpec, OptionalOperationGroup, PathTarget, TargetSpec,
+    VariantManifest,
 };
 pub use package::ModPackage;
 
 /// Required root manifest name.
 pub const MANIFEST_NAME: &str = "khmod.toml";
 /// Current manifest schema version.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 /// Oldest package schema accepted for simple file operations.
 pub const MIN_FORMAT_VERSION: u32 = 1;
 

@@ -402,4 +402,6 @@ export const japanese: Record<string, string> = {
   ,"Descargando dependencias…": "依存関係をダウンロードしています…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "コレクションから取り込むゲームを選択してください。そのゲームのファイルだけが含まれます。"
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "コレクションのオプションリソースは既定で無効のままです（{count}）。"
+  ,"Componentes opcionales": "オプションコンポーネント"
+  ,"{count} cambios": "{count} 件の変更"
 };

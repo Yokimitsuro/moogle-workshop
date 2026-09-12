@@ -1,7 +1,8 @@
 # `.khmod` package format
 
 Status: stable simple operations in version `1`; bounded archive recipes in
-version `2`. The reader accepts both versions.
+version `2`; user-selectable operation groups in version `3`. The reader
+accepts all three versions.
 
 The `.khmod` format is the portable input consumed by Moogle Workshop. It is a
 ZIP archive with a strict declarative manifest. Installing a package must not
@@ -73,7 +74,7 @@ Top-level fields:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths. |
+| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, or `3` for optional operation groups. |
 | `id` | yes | Stable, validated mod identifier. |
 | `name` | yes | Display name. |
 | `version` | yes | Semantic version. |
@@ -104,21 +105,44 @@ Each variant declares its compatibility selectors:
 | `editions` | no | Release or collection selectors; empty lets the adapter decide. |
 | `stores` | no | Distribution selectors such as `steam` or `epic`. |
 | `builds` | no | Exact adapter-defined build fingerprints. |
-| `operations` | yes | Ordered declarative changes for this variant. |
+| `operations` | no | Ordered declarative changes always enabled with this variant. |
+| `optional_groups` | no | Version-3 operation groups enabled independently by each profile. |
 
 The manager asks the matching game adapter whether a variant is compatible
 with the detected installation. Package metadata alone never grants permission
 to modify an unknown build.
 
+Version 3 may keep independently selectable changes in a named group:
+
+```toml
+[[variants.optional_groups]]
+id = "extra-audio"
+name = "Extra audio"
+
+[[variants.optional_groups.operations]]
+kind = "replace"
+target = { path = "sound/extra.bin" }
+source = "content/extra.bin"
+size = 4096
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+Groups are disabled by default and the enabled group IDs are stored in the
+profile, not baked into or removed from the package. The complete package is
+still structurally checked and every payload is verified before a plan is
+returned. Group IDs are unique within a variant, groups cannot be empty, and a
+target cannot appear more than once across required and optional operations.
+A variant must contain at least one required operation or optional group.
+
 ## Operations
 
-Versions 1 and 2 support:
+Versions 1, 2 and 3 support:
 
 - `replace`: replace an existing logical game target with one payload.
 - `add`: add one payload at a logical game target supported by the adapter.
 - `remove`: remove a logical target through the transaction system.
 
-Version 2 additionally supports:
+Versions 2 and 3 additionally support:
 
 - `transform`: rebuild an existing archive from a bounded declarative recipe.
 - an optional `partition` on path targets when an adapter must disambiguate
@@ -746,7 +770,7 @@ Limits are defense-in-depth against resource exhaustion and ZIP bombs. They
 may become configurable later, but relaxing them must remain an explicit user
 or policy decision.
 
-Only stored and Deflate-compressed ZIP entries are accepted in both current
+Only stored and Deflate-compressed ZIP entries are accepted in all current
 versions.
 
 ### Presentation reading

@@ -18,6 +18,8 @@ pub struct ResolvedSelection {
     pub variant_id: String,
     /// Deterministic precedence after dependency ordering.
     pub priority: i32,
+    /// Optional operation groups enabled for this profile selection.
+    pub enabled_options: BTreeSet<String>,
 }
 
 /// A blocking issue found while resolving an enabled profile.
@@ -220,6 +222,7 @@ impl ProfileResolver {
                     variant_id: selection.variant_id.clone(),
                     priority: i32::try_from(effective_priority)
                         .expect("profile limits keep effective priority in i32 range"),
+                    enabled_options: selection.enabled_options.clone(),
                 }
             })
             .collect();
@@ -337,6 +340,7 @@ mod tests {
                 games: vec![GameId::new("kh.test").expect("valid game")],
                 editions: Vec::new(),
                 operation_count: 1,
+                options: Vec::new(),
             }],
         }
     }

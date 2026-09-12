@@ -107,6 +107,15 @@ struct ModVariantSummary {
     games: Vec<String>,
     editions: Vec<String>,
     operation_count: usize,
+    options: Vec<ModOptionSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModOptionSummary {
+    id: String,
+    name: String,
+    operation_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -150,6 +159,16 @@ struct ProfileModSummary {
     variant_id: String,
     enabled: bool,
     priority: i32,
+    options: Vec<ProfileModOptionSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileModOptionSummary {
+    id: String,
+    name: String,
+    operation_count: usize,
+    enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -576,6 +595,29 @@ fn set_profile_mod_enabled(
 }
 
 #[tauri::command]
+fn set_profile_mod_option_enabled(
+    app: tauri::AppHandle,
+    profile_id: String,
+    mod_id: String,
+    option_id: String,
+    enabled: bool,
+) -> Result<ProfileState, String> {
+    let profile_id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let mod_id = ModId::new(mod_id).map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .set_mod_option_enabled(profile_id, &mod_id, &option_id, enabled)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+#[tauri::command]
 fn move_profile_mod(
     app: tauri::AppHandle,
     profile_id: String,
@@ -797,14 +839,30 @@ fn profile_state(library: &ModLibrary) -> ProfileState {
                     .mods
                     .iter()
                     .map(|selection| {
-                        let name = library
+                        let record = library
                             .packages
                             .iter()
-                            .find(|package| package.key == selection.package)
-                            .map_or_else(
-                                || selection.package.mod_id.to_string(),
-                                |package| package.name.clone(),
-                            );
+                            .find(|package| package.key == selection.package);
+                        let name = record.map_or_else(
+                            || selection.package.mod_id.to_string(),
+                            |package| package.name.clone(),
+                        );
+                        let options = record
+                            .and_then(|package| {
+                                package
+                                    .variants
+                                    .iter()
+                                    .find(|variant| variant.id == selection.variant_id)
+                            })
+                            .into_iter()
+                            .flat_map(|variant| &variant.options)
+                            .map(|option| ProfileModOptionSummary {
+                                id: option.id.clone(),
+                                name: option.name.clone(),
+                                operation_count: option.operation_count,
+                                enabled: selection.enabled_options.contains(&option.id),
+                            })
+                            .collect();
                         ProfileModSummary {
                             id: selection.package.mod_id.to_string(),
                             version: selection.package.version.to_string(),
@@ -812,6 +870,7 @@ fn profile_state(library: &ModLibrary) -> ProfileState {
                             variant_id: selection.variant_id.clone(),
                             enabled: selection.enabled,
                             priority: selection.priority,
+                            options,
                         }
                     })
                     .collect(),
@@ -838,7 +897,21 @@ fn mod_summary_from_manifest(
                 id: variant.id.to_string(),
                 games: variant.games.iter().map(ToString::to_string).collect(),
                 editions: variant.editions.iter().map(ToString::to_string).collect(),
-                operation_count: variant.operations.len(),
+                operation_count: variant.operations.len()
+                    + variant
+                        .optional_groups
+                        .iter()
+                        .map(|group| group.operations.len())
+                        .sum::<usize>(),
+                options: variant
+                    .optional_groups
+                    .iter()
+                    .map(|group| ModOptionSummary {
+                        id: group.id.clone(),
+                        name: group.name.clone(),
+                        operation_count: group.operations.len(),
+                    })
+                    .collect(),
             })
             .collect(),
     }
@@ -860,6 +933,15 @@ fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
                 games: variant.games.iter().map(ToString::to_string).collect(),
                 editions: variant.editions.iter().map(ToString::to_string).collect(),
                 operation_count: variant.operation_count,
+                options: variant
+                    .options
+                    .iter()
+                    .map(|option| ModOptionSummary {
+                        id: option.id.clone(),
+                        name: option.name.clone(),
+                        operation_count: option.operation_count,
+                    })
+                    .collect(),
             })
             .collect(),
     }
@@ -1059,6 +1141,7 @@ pub fn run() {
             assign_profile_mod,
             unassign_profile_mod,
             set_profile_mod_enabled,
+            set_profile_mod_option_enabled,
             move_profile_mod,
             resolve_profile,
             preview_profile_plan,

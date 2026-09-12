@@ -2,7 +2,8 @@
 
 use moogle_domain::{InstallationId, ModId, ProfileId};
 use moogle_library::{
-    ModLibrary, PackageConflict, PackageDependency, PackageKey, PackageRecord, PackageVariant,
+    ModLibrary, PackageConflict, PackageDependency, PackageKey, PackageOption, PackageRecord,
+    PackageVariant,
 };
 use moogle_mod_package::{ModManifest, ModPackage, PackageError, PackageLimits};
 use moogle_planner::{ModIntent, ModOperationIntent, PatchPlanner, PlanOutcome, PlannerError};
@@ -129,6 +130,13 @@ pub fn prepare_profile_plan_with_progress(
         let operations = variant
             .operations
             .iter()
+            .chain(
+                variant
+                    .optional_groups
+                    .iter()
+                    .filter(|group| selection.enabled_options.contains(&group.id))
+                    .flat_map(|group| group.operations.iter()),
+            )
             .map(|operation| ModOperationIntent {
                 target: operation.target(),
                 action: operation.action(&record.key.mod_id),
@@ -192,7 +200,21 @@ fn package_record_from_manifest(path: &Path, manifest: &ModManifest) -> PackageR
                 id: variant.id.clone(),
                 games: variant.games.clone(),
                 editions: variant.editions.clone(),
-                operation_count: variant.operations.len(),
+                operation_count: variant.operations.len()
+                    + variant
+                        .optional_groups
+                        .iter()
+                        .map(|group| group.operations.len())
+                        .sum::<usize>(),
+                options: variant
+                    .optional_groups
+                    .iter()
+                    .map(|group| PackageOption {
+                        id: group.id.clone(),
+                        name: group.name.clone(),
+                        operation_count: group.operations.len(),
+                    })
+                    .collect(),
             })
             .collect(),
     }
@@ -201,7 +223,7 @@ fn package_record_from_manifest(path: &Path, manifest: &ModManifest) -> PackageR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moogle_domain::{Digest, EditionId, GameId};
+    use moogle_domain::{AssetTarget, Digest, EditionId, GameId};
     use sha2::{Digest as ShaDigest, Sha256};
     use std::fs::File;
     use std::io::Write;
@@ -267,6 +289,56 @@ sha256 = "{declared_digest}"
             .expect("write content entry");
         writer.write_all(bytes).expect("write content");
         writer.finish().expect("finish package");
+        path
+    }
+
+    fn write_optional_package(directory: &TempDir) -> PathBuf {
+        let manifest = format!(
+            r#"format_version = 3
+id = "options.mod"
+name = "Options"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "default"
+games = ["kh.test"]
+editions = ["pc.test"]
+
+[[variants.operations]]
+kind = "replace"
+target = {{ path = "base.bin" }}
+source = "content/base.bin"
+size = {size}
+sha256 = "{digest}"
+
+[[variants.optional_groups]]
+id = "extra"
+name = "Extra component"
+
+[[variants.optional_groups.operations]]
+kind = "replace"
+target = {{ path = "extra.bin" }}
+source = "content/extra.bin"
+size = {size}
+sha256 = "{digest}"
+"#,
+            size = CONTENT.len(),
+            digest = digest(CONTENT),
+        );
+        let path = directory.path().join("options.khmod");
+        let file = File::create(&path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        writer
+            .start_file(moogle_mod_package::MANIFEST_NAME, options)
+            .unwrap();
+        writer.write_all(manifest.as_bytes()).unwrap();
+        for name in ["content/base.bin", "content/extra.bin"] {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(CONTENT).unwrap();
+        }
+        writer.finish().unwrap();
         path
     }
 
@@ -340,6 +412,49 @@ sha256 = "{declared_digest}"
     }
 
     #[test]
+    fn planning_includes_only_optional_groups_enabled_by_the_profile() {
+        let directory = TempDir::new().unwrap();
+        let mut library = ModLibrary::default();
+        let key = import_package(&mut library, write_optional_package(&directory));
+        let mod_id = key.mod_id.clone();
+        let profile = profile(&mut library);
+        assign_enabled(&mut library, profile, key, 0);
+
+        let initial = prepare_profile_plan(
+            &library,
+            profile,
+            InstallationId::new(),
+            &PackageLimits::default(),
+        )
+        .unwrap()
+        .outcome
+        .unwrap();
+        assert_eq!(initial.plan.operations().len(), 1);
+        assert!(matches!(
+            &initial.plan.operations()[0].target,
+            AssetTarget::Path(path) if path.as_str() == "base.bin"
+        ));
+
+        library
+            .set_mod_option_enabled(profile, &mod_id, "extra", true)
+            .unwrap();
+        let enabled = prepare_profile_plan(
+            &library,
+            profile,
+            InstallationId::new(),
+            &PackageLimits::default(),
+        )
+        .unwrap()
+        .outcome
+        .unwrap();
+        assert_eq!(enabled.plan.operations().len(), 2);
+        assert!(enabled.plan.operations().iter().any(|operation| matches!(
+            &operation.target,
+            AssetTarget::Path(path) if path.as_str() == "extra.bin"
+        )));
+    }
+
+    #[test]
     fn top_profile_mod_is_last_in_the_patch_plan() {
         let directory = TempDir::new().unwrap();
         let expected = digest(CONTENT);
@@ -402,6 +517,7 @@ sha256 = "{declared_digest}"
                 games: vec![GameId::new("kh.test").expect("valid game")],
                 editions: vec![EditionId::new("pc.test").expect("valid edition")],
                 operation_count: 1,
+                options: Vec::new(),
             }],
         };
         let key = record.key.clone();

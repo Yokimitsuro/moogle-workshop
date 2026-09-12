@@ -263,6 +263,7 @@ mod tests {
                 games: vec![GameId::new("kh1-final-mix").unwrap()],
                 editions: vec![EditionId::new("pc-hd-1.5-2.5").unwrap()],
                 operation_count: 1,
+                options: Vec::new(),
             }],
         }
     }

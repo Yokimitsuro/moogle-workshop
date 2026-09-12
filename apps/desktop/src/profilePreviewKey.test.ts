@@ -20,6 +20,13 @@ describe("profile-bound previews", () => {
     for (const update of [{ enabled: false }, { priority: 2 }, { version: "2.0.0" }, { variantId: "other" }]) {
       expect(profilePreviewKey({ ...profile, mods: [{ ...profile.mods[0], ...update }, profile.mods[1]] }, packages)).not.toBe(key);
     }
+    expect(profilePreviewKey({
+      ...profile,
+      mods: [{
+        ...profile.mods[0],
+        options: [{ id: "extra", name: "Extra", operationCount: 1, enabled: true }],
+      }, profile.mods[1]],
+    }, packages)).not.toBe(key);
     expect(profilePreviewKey(profile, [{ ...packages[0], path: "C:/reimported.khmod" }])).not.toBe(key);
     expect(profilePreviewKey(profile, [])).not.toBe(key);
   });

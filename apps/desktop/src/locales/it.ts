@@ -402,4 +402,6 @@ export const italian: Record<string, string> = {
   ,"Descargando dependencias…": "Download delle dipendenze…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Scegli quale gioco della raccolta importare. Verranno inclusi solo i file di quel gioco."
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Le risorse facoltative della raccolta restano disattivate per impostazione predefinita ({count})."
+  ,"Componentes opcionales": "Componenti opzionali"
+  ,"{count} cambios": "{count} modifiche"
 };

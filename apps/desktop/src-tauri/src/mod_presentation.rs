@@ -149,7 +149,14 @@ fn file_page(manifest: &ModManifest, offset: usize) -> ModFilePage {
     let total = manifest
         .variants
         .iter()
-        .map(|variant| variant.operations.len())
+        .map(|variant| {
+            variant.operations.len()
+                + variant
+                    .optional_groups
+                    .iter()
+                    .map(|group| group.operations.len())
+                    .sum::<usize>()
+        })
         .sum();
     let files = manifest
         .variants
@@ -158,6 +165,12 @@ fn file_page(manifest: &ModManifest, offset: usize) -> ModFilePage {
             variant
                 .operations
                 .iter()
+                .chain(
+                    variant
+                        .optional_groups
+                        .iter()
+                        .flat_map(|group| group.operations.iter()),
+                )
                 .map(move |operation| (variant, operation))
         })
         .skip(offset)
@@ -311,6 +324,7 @@ mod tests {
                 stores: vec![],
                 builds: vec![],
                 operations,
+                optional_groups: Vec::new(),
             }],
         };
         let first = file_page(&manifest, 0);

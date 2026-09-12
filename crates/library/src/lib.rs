@@ -62,6 +62,21 @@ pub struct PackageVariant {
     pub editions: Vec<EditionId>,
     /// Number of declarative operations in the variant.
     pub operation_count: usize,
+    /// User-selectable operation groups available in this variant.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<PackageOption>,
+}
+
+/// Searchable metadata for one user-selectable operation group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageOption {
+    /// Stable identifier local to the package variant.
+    pub id: String,
+    /// Concise user-facing label.
+    pub name: String,
+    /// Number of operations enabled together.
+    pub operation_count: usize,
 }
 
 /// Metadata for one locally available `.khmod` file.
@@ -97,6 +112,9 @@ pub struct ProfileMod {
     /// Display rank: lowest number is at the top and has highest requested precedence.
     /// The resolver translates ranks to application order while respecting dependencies.
     pub priority: i32,
+    /// Optional operation groups enabled only for this profile selection.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub enabled_options: BTreeSet<String>,
 }
 
 /// Direction used to change one mod's precedence inside a profile.
@@ -227,6 +245,9 @@ pub enum LibraryError {
     /// A profile does not contain the requested mod.
     #[error("mod '{0}' is not assigned to the profile")]
     ModNotAssigned(ModId),
+    /// A selected package variant does not declare the requested option.
+    #[error("option '{option}' does not exist in variant '{variant}'")]
+    UnknownOption { variant: String, option: String },
     /// A package cannot be removed while a profile references it.
     #[error("package '{0}@{1}' is still used by a profile")]
     PackageInUse(ModId, Version),
@@ -450,6 +471,7 @@ impl ModLibrary {
             variant_id,
             enabled: false,
             priority,
+            enabled_options: BTreeSet::new(),
         });
         sort_profile_mods(profile);
         Ok(())
@@ -499,6 +521,37 @@ impl ModLibrary {
     ) -> Result<(), LibraryError> {
         let selection = self.selection_mut(profile_id, mod_id)?;
         selection.enabled = enabled;
+        Ok(())
+    }
+
+    /// Enables or disables one optional operation group for an assigned mod.
+    pub fn set_mod_option_enabled(
+        &mut self,
+        profile_id: ProfileId,
+        mod_id: &ModId,
+        option_id: &str,
+        enabled: bool,
+    ) -> Result<(), LibraryError> {
+        let selection = self
+            .profile(profile_id)?
+            .mods
+            .iter()
+            .find(|selection| &selection.package.mod_id == mod_id)
+            .ok_or_else(|| LibraryError::ModNotAssigned(mod_id.clone()))?;
+        let package = self.package(&selection.package)?;
+        let variant = find_variant(package, &selection.variant_id)?;
+        if !variant.options.iter().any(|option| option.id == option_id) {
+            return Err(LibraryError::UnknownOption {
+                variant: variant.id.clone(),
+                option: option_id.to_owned(),
+            });
+        }
+        let selection = self.selection_mut(profile_id, mod_id)?;
+        if enabled {
+            selection.enabled_options.insert(option_id.to_owned());
+        } else {
+            selection.enabled_options.remove(option_id);
+        }
         Ok(())
     }
 
@@ -627,6 +680,17 @@ fn validate_package(package: &PackageRecord) -> Result<(), LibraryError> {
         if !variants.insert(&variant.id) {
             return Err(duplicate("variant", variant.id.clone()));
         }
+        let mut options = BTreeSet::new();
+        for option in &variant.options {
+            validate_variant_id(&option.id)?;
+            validate_text("package option name", &option.name)?;
+            if option.operation_count == 0 {
+                return Err(LibraryError::InvalidVariantId(option.id.clone()));
+            }
+            if !options.insert(&option.id) {
+                return Err(duplicate("package option", option.id.clone()));
+            }
+        }
     }
     validate_unique_relations(package, "dependency", &package.dependencies)?;
     let mut conflicts = BTreeSet::new();
@@ -671,7 +735,20 @@ fn validate_selection(
 ) -> Result<(), LibraryError> {
     let variant = find_variant(package, &selection.variant_id)?;
     validate_variant_edition(variant, &profile.edition)?;
-    validate_variant_game(variant, profile.game.as_ref())
+    validate_variant_game(variant, profile.game.as_ref())?;
+    for option in &selection.enabled_options {
+        if !variant
+            .options
+            .iter()
+            .any(|candidate| &candidate.id == option)
+        {
+            return Err(LibraryError::UnknownOption {
+                variant: variant.id.clone(),
+                option: option.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn validate_variant_game(
@@ -840,6 +917,7 @@ mod tests {
                 games: vec![GameId::new("kh.test").expect("valid game")],
                 editions: vec![edition(supported_edition)],
                 operation_count: 1,
+                options: Vec::new(),
             }],
         }
     }
@@ -919,6 +997,49 @@ mod tests {
         assert_eq!(library.profiles[0].mods[0].package.mod_id.as_str(), "a.mod");
         assert!(library.profiles[0].mods[0].enabled);
         library.validate().expect("valid library");
+    }
+
+    #[test]
+    fn optional_groups_are_selected_independently_per_profile() {
+        let target_edition = edition("kh.collection");
+        let mut record = package(
+            "options.mod",
+            Version::new(1, 0, 0),
+            target_edition.as_str(),
+        );
+        record.variants[0].options.push(PackageOption {
+            id: "extra-audio".to_owned(),
+            name: "Extra audio".to_owned(),
+            operation_count: 2,
+        });
+        record.variants[0].operation_count += 2;
+        let key = record.key.clone();
+        let mod_id = key.mod_id.clone();
+        let mut library = ModLibrary::default();
+        library.import_package(record).unwrap();
+        let first = library
+            .create_profile("First", target_edition.clone())
+            .unwrap();
+        let second = library.create_profile("Second", target_edition).unwrap();
+        library
+            .assign_mod(first, key.clone(), "default", 0)
+            .unwrap();
+        library.assign_mod(second, key, "default", 0).unwrap();
+
+        library
+            .set_mod_option_enabled(first, &mod_id, "extra-audio", true)
+            .unwrap();
+        assert!(
+            library.profiles[0].mods[0]
+                .enabled_options
+                .contains("extra-audio")
+        );
+        assert!(library.profiles[1].mods[0].enabled_options.is_empty());
+        assert!(matches!(
+            library.set_mod_option_enabled(first, &mod_id, "missing", true),
+            Err(LibraryError::UnknownOption { .. })
+        ));
+        library.validate().unwrap();
     }
 
     #[test]

@@ -402,4 +402,6 @@ export const german: Record<string, string> = {
   ,"Descargando dependencias…": "Abhängigkeiten werden heruntergeladen…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Wähle das Spiel der Sammlung aus, das importiert werden soll. Nur dessen Dateien werden einbezogen."
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Optionale Sammlungsressourcen bleiben standardmäßig deaktiviert ({count})."
+  ,"Componentes opcionales": "Optionale Komponenten"
+  ,"{count} cambios": "{count} Änderungen"
 };

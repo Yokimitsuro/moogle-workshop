@@ -3,7 +3,7 @@
 use sha2::{Digest as _, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use thiserror::Error;
 
@@ -310,6 +310,30 @@ pub fn rebuild_to_new_file(
             Err(error)
         }
     }
+}
+
+/// Creates a new BAR in caller-owned staging from exact named entries.
+///
+/// This is deliberately stricter than rebuilding an existing container: every
+/// replacement must explicitly permit insertion and use a named selector.
+/// The destination is created atomically with respect to preexisting files and
+/// removed if construction, verification, or cancellation fails.
+pub fn create_to_new_file(
+    output: &Path,
+    motionset: MotionsetType,
+    entries: &[Replacement],
+    cancelled: &impl Fn() -> bool,
+) -> Result<Directory, BarError> {
+    if entries
+        .iter()
+        .any(|entry| !entry.insert_if_missing || !matches!(entry.selector, Selector::Named { .. }))
+    {
+        return Err(BarError::Selector);
+    }
+    let mut empty = [0_u8; 16];
+    empty[..4].copy_from_slice(b"BAR\x01");
+    empty[12..16].copy_from_slice(&(motionset as u32).to_le_bytes());
+    rebuild_to_new_file(&mut Cursor::new(empty), 16, output, entries, cancelled)
 }
 
 fn write_and_verify(

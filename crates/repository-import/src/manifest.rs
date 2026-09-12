@@ -267,6 +267,7 @@ pub(super) enum NativeSelector {
 
 #[derive(Debug, Clone)]
 pub(super) struct ArchiveTree {
+    pub motionset_type: Option<LegacyMotionsetType>,
     pub entries: Vec<ArchiveTreeEntry>,
 }
 
@@ -1098,6 +1099,7 @@ impl LegacyManifest {
                 }
                 Some("bar" | "binarc") if !source.source.is_empty() => {
                     NativeAction::Archive(ArchiveTree {
+                        motionset_type: source.motionset_type,
                         entries: source.source.iter().map(entry).collect::<Result<_, _>>()?,
                     })
                 }
@@ -1144,6 +1146,7 @@ impl LegacyManifest {
                     NativeAction::Copy(leaf(&source.source[0])?)
                 }
                 Some("bbsarc") if !source.source.is_empty() => NativeAction::BbsArc(ArchiveTree {
+                    motionset_type: None,
                     entries: source
                         .source
                         .iter()
@@ -1195,10 +1198,12 @@ impl LegacyManifest {
                 "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
                 "bar" | "binarc" if !asset.source.is_empty() => {
                     NativeAction::Archive(ArchiveTree {
+                        motionset_type: asset.motionset_type,
                         entries: asset.source.iter().map(entry).collect::<Result<_, _>>()?,
                     })
                 }
                 "bbsarc" if !asset.source.is_empty() => NativeAction::BbsArc(ArchiveTree {
+                    motionset_type: None,
                     entries: asset
                         .source
                         .iter()
@@ -1346,8 +1351,26 @@ mod tests {
             );
             let manifest = parse(yaml.as_bytes()).unwrap();
             assert_eq!(manifest.assets[0].motionset_type, Some(expected));
-            assert!(manifest.native_assets().is_ok());
+            let assets = manifest.native_assets().unwrap();
+            let NativeAction::Archive(tree) = &assets[0].action else {
+                panic!("expected BAR recipe");
+            };
+            assert_eq!(tree.motionset_type, Some(expected));
         }
+
+        let nested = parse(
+            b"title: Synthetic\nassets:\n- name: outer.bar\n  method: binarc\n  source:\n  - name: nest\n    type: Binary\n    method: binarc\n    motionsetType: Raw\n    source:\n    - name: data\n      type: Binary\n      method: copy\n      source:\n      - name: source.bin\n",
+        )
+        .unwrap()
+        .native_assets()
+        .unwrap();
+        let NativeAction::Archive(outer) = &nested[0].action else {
+            panic!("expected outer BAR recipe");
+        };
+        let NativeAction::Archive(inner) = &outer.entries[0].action else {
+            panic!("expected nested BAR recipe");
+        };
+        assert_eq!(inner.motionset_type, Some(LegacyMotionsetType::Raw));
 
         for declaration in [
             "- name: example.bin\n  method: copy\n  motionsetType: Player\n  source:\n  - name: source.bin\n",

@@ -10,7 +10,8 @@ use moogle_domain::{
     MessagePatchKind, PatchAction, PatchPlan, TransactionId,
 };
 use moogle_formats_bar::{
-    Replacement as BarReplacement, Selector as BarSelector, read_entry_bounded,
+    BarError, MotionsetType, Replacement as BarReplacement, Selector as BarSelector,
+    create_to_new_file as create_bar_to_new_file, read_entry_bounded,
 };
 use moogle_formats_pc_package::{
     BaseReplacement, Bundle, Index, MAX_PAYLOAD, Replacement, rebuild_with_base,
@@ -160,8 +161,14 @@ enum RouteAction {
 
 fn merge_archive_recipes(lower: &mut ArchiveRecipe, higher: &ArchiveRecipe) {
     if lower.format != higher.format {
-        *lower = higher.clone();
-        return;
+        if is_bar_format(lower.format) && is_bar_format(higher.format) {
+            if lower.format == ArchiveFormat::BarV1 {
+                lower.format = higher.format;
+            }
+        } else {
+            *lower = higher.clone();
+            return;
+        }
     }
     for higher_entry in &higher.entries {
         if let Some(lower_entry) = lower
@@ -214,6 +221,41 @@ fn merge_archive_recipes(lower: &mut ArchiveRecipe, higher: &ArchiveRecipe) {
             lower.entries.push(higher_entry.clone());
         }
     }
+}
+
+fn is_bar_format(format: ArchiveFormat) -> bool {
+    matches!(
+        format,
+        ArchiveFormat::BarV1 | ArchiveFormat::BarV1Player | ArchiveFormat::BarV1Raw
+    )
+}
+
+fn bar_motionset(format: ArchiveFormat) -> Option<MotionsetType> {
+    match format {
+        ArchiveFormat::BarV1 => Some(MotionsetType::Default),
+        ArchiveFormat::BarV1Player => Some(MotionsetType::Player),
+        ArchiveFormat::BarV1Raw => Some(MotionsetType::Raw),
+        ArchiveFormat::Imgz | ArchiveFormat::BbsArc => None,
+    }
+}
+
+fn archive_action_can_create_missing(action: &ArchiveEntryAction) -> bool {
+    match action {
+        ArchiveEntryAction::Replace(_) | ArchiveEntryAction::SpawnPoint { .. } => true,
+        ArchiveEntryAction::Transform(recipe) => archive_recipe_can_create(recipe),
+        ArchiveEntryAction::ListPatch { .. }
+        | ArchiveEntryAction::MessagePatch { .. }
+        | ArchiveEntryAction::AreaDataScript { .. } => false,
+    }
+}
+
+fn archive_recipe_can_create(recipe: &ArchiveRecipe) -> bool {
+    is_bar_format(recipe.format)
+        && !recipe.entries.is_empty()
+        && recipe.entries.iter().all(|entry| {
+            matches!(entry.selector, ArchiveEntrySelector::Named { .. })
+                && archive_action_can_create_missing(&entry.action)
+        })
 }
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum RouteTarget {
@@ -1004,7 +1046,7 @@ impl Kh1PcAdapter {
                         )?;
                         input_file.sync_all()?;
                         drop(input_file);
-                        if recipe.format != ArchiveFormat::BarV1 {
+                        if !is_bar_format(recipe.format) {
                             let output_path = rebuild_archive_recipe_file(
                                 &input_path,
                                 recipe,
@@ -1627,10 +1669,8 @@ impl Kh1PcAdapter {
                                 edits.push(BarReplacement {
                                     selector,
                                     bytes,
-                                    insert_if_missing: matches!(
+                                    insert_if_missing: archive_action_can_create_missing(
                                         &entry.action,
-                                        ArchiveEntryAction::Replace(_)
-                                            | ArchiveEntryAction::SpawnPoint { .. }
                                     ),
                                 });
                                 check(
@@ -2029,12 +2069,28 @@ fn rebuild_nested_archive_entry(
         MAX_NESTED_ARCHIVE_BYTES,
         "reading-nested-archive",
         observer,
-    )?;
+    );
     let input_path = next_archive_path(temporary, sequence, "input")?;
-    let mut input = File::create_new(&input_path)?;
-    input.write_all(&bytes)?;
-    input.sync_all()?;
-    drop(input);
+    match bytes {
+        Ok(bytes) => {
+            let mut input = File::create_new(&input_path)?;
+            input.write_all(&bytes)?;
+            input.sync_all()?;
+        }
+        Err(Error::Archive(BarError::Selector)) if archive_recipe_can_create(recipe) => {
+            let motionset =
+                bar_motionset(recipe.format).ok_or(Error::Invalid("new BAR recipe format"))?;
+            let observer_cell = std::cell::RefCell::new(&mut *observer);
+            create_bar_to_new_file(&input_path, motionset, &[], &|| {
+                !(observer_cell.borrow_mut())(BuildEvent {
+                    phase: "creating-nested-archive",
+                    completed: 0,
+                    total: 1,
+                })
+            })?;
+        }
+        Err(error) => return Err(error),
+    }
 
     let output_path =
         rebuild_archive_recipe_file(&input_path, recipe, content, temporary, sequence, observer)?;
@@ -2082,10 +2138,7 @@ fn rebuild_archive_recipe_file(
         edits.push(BarReplacement {
             selector,
             bytes,
-            insert_if_missing: matches!(
-                &entry.action,
-                ArchiveEntryAction::Replace(_) | ArchiveEntryAction::SpawnPoint { .. }
-            ),
+            insert_if_missing: archive_action_can_create_missing(&entry.action),
         });
         check(
             observer,
@@ -2920,8 +2973,17 @@ fn validate_archive_recipe_at(
         }
         return Ok(());
     }
-    if recipe.format != ArchiveFormat::BarV1 {
+    if !is_bar_format(recipe.format) {
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
+    }
+    if matches!(
+        recipe.format,
+        ArchiveFormat::BarV1Player | ArchiveFormat::BarV1Raw
+    ) && game != KH2_GAME
+    {
+        return Err(Error::Unsupported(format!(
+            "motion-set BAR recipe: {target}"
+        )));
     }
     let mut total = 0_u64;
     for entry in &recipe.entries {

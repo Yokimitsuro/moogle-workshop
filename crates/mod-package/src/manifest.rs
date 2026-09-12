@@ -199,6 +199,10 @@ pub struct ArchiveRecipeSpec {
 pub enum ArchiveFormatSpec {
     /// Version-one BAR directory and payload layout.
     BarV1,
+    /// Version-one BAR created with the player motion-set header when absent.
+    BarV1Player,
+    /// Version-one BAR created with the raw motion-set header when absent.
+    BarV1Raw,
     /// KH2 indexed IMGD image container.
     Imgz,
     /// Birth by Sleep inner ARC directory and payload layout.
@@ -379,6 +383,8 @@ impl ArchiveRecipeSpec {
         ArchiveRecipe {
             format: match self.format {
                 ArchiveFormatSpec::BarV1 => ArchiveFormat::BarV1,
+                ArchiveFormatSpec::BarV1Player => ArchiveFormat::BarV1Player,
+                ArchiveFormatSpec::BarV1Raw => ArchiveFormat::BarV1Raw,
                 ArchiveFormatSpec::Imgz => ArchiveFormat::Imgz,
                 ArchiveFormatSpec::BbsArc => ArchiveFormat::BbsArc,
             },
@@ -1006,8 +1012,10 @@ fn validate_recipe(
         {
             return Err(ManifestError::InvalidImgzRecipe);
         }
-        if recipe.format == ArchiveFormatSpec::BarV1
-            && matches!(&entry.selector, ArchiveSelectorSpec::Name { .. })
+        if matches!(
+            recipe.format,
+            ArchiveFormatSpec::BarV1 | ArchiveFormatSpec::BarV1Player | ArchiveFormatSpec::BarV1Raw
+        ) && matches!(&entry.selector, ArchiveSelectorSpec::Name { .. })
         {
             return Err(ManifestError::InvalidBarRecipe);
         }

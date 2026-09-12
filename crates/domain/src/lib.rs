@@ -507,6 +507,10 @@ pub enum ArchiveEntrySelector {
 pub enum ArchiveFormat {
     /// Version-one BAR directory and payload layout.
     BarV1,
+    /// Version-one BAR initialized with the player motion-set header when absent.
+    BarV1Player,
+    /// Version-one BAR initialized with the raw motion-set header when absent.
+    BarV1Raw,
     /// KH2 indexed IMGD image container.
     Imgz,
     /// Birth by Sleep inner ARC directory and payload layout.

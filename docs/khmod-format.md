@@ -225,6 +225,13 @@ selector = { by = "position", position = 1 }
 action = { kind = "replace", source = "content/entry.bin", size = 7, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
 ```
 
+`bar_v1` represents the normal Default BAR header. `bar_v1_player` and
+`bar_v1_raw` retain the same directory format but declare the header used when a
+compatible adapter must create a missing nested BAR in staging. Existing BARs
+always preserve their parsed header. Creation accepts only exact named entries
+whose complete contents can be produced without reading a base payload;
+structured patches never create a missing base implicitly.
+
 An IMGZ image-container recipe uses `format = "imgz"`. It accepts only
 zero-based position selectors with verified `replace` payloads. Existing slots
 are replaced in place, an entry at the exact current image count is appended,

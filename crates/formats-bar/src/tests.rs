@@ -448,3 +448,110 @@ fn insertion_requires_an_exact_unique_named_selector() {
     );
     assert!(!output.exists());
 }
+
+#[test]
+fn creates_and_verifies_a_new_motion_set_bar() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("created.bar");
+    let directory = create_to_new_file(
+        &output,
+        MotionsetType::Player,
+        &[
+            Replacement {
+                selector: Selector::Named {
+                    kind: 9,
+                    name: *b"idle",
+                },
+                bytes: b"first".to_vec(),
+                insert_if_missing: true,
+            },
+            Replacement {
+                selector: Selector::Named {
+                    kind: 9,
+                    name: *b"walk",
+                },
+                bytes: b"second".to_vec(),
+                insert_if_missing: true,
+            },
+        ],
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(directory.motionset, MotionsetType::Player);
+    assert_eq!(directory.entries.len(), 2);
+    let bytes = fs::read(output).unwrap();
+    assert_eq!(read(bytes.clone()).unwrap(), directory);
+    for (selector, expected) in [
+        (
+            Selector::Named {
+                kind: 9,
+                name: *b"idle",
+            },
+            b"first".as_slice(),
+        ),
+        (
+            Selector::Named {
+                kind: 9,
+                name: *b"walk",
+            },
+            b"second".as_slice(),
+        ),
+    ] {
+        let entry = &directory.entries[directory.select(selector).unwrap()];
+        assert_eq!(
+            &bytes[entry.offset as usize..(entry.offset + entry.size) as usize],
+            expected
+        );
+    }
+}
+
+#[test]
+fn new_bar_rejects_implicit_or_positional_entries_without_creating_output() {
+    let temp = tempfile::tempdir().unwrap();
+    for replacement in [
+        Replacement {
+            selector: Selector::Named {
+                kind: 1,
+                name: *b"test",
+            },
+            bytes: vec![1],
+            insert_if_missing: false,
+        },
+        Replacement {
+            selector: Selector::Position(0),
+            bytes: vec![1],
+            insert_if_missing: true,
+        },
+    ] {
+        let output = temp.path().join("rejected.bar");
+        assert!(
+            create_to_new_file(&output, MotionsetType::Raw, &[replacement], &|| false).is_err()
+        );
+        assert!(!output.exists());
+    }
+}
+
+#[test]
+fn cancelling_new_bar_creation_cleans_the_staged_output() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("cancelled.bar");
+    let calls = std::cell::Cell::new(0);
+    let result = create_to_new_file(
+        &output,
+        MotionsetType::Raw,
+        &[Replacement {
+            selector: Selector::Named {
+                kind: 1,
+                name: *b"test",
+            },
+            bytes: vec![7; 1024 * 1024],
+            insert_if_missing: true,
+        }],
+        &|| {
+            calls.set(calls.get() + 1);
+            calls.get() > 3
+        },
+    );
+    assert!(matches!(result, Err(BarError::Cancelled)));
+    assert!(!output.exists());
+}

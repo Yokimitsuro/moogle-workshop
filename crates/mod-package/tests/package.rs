@@ -270,7 +270,7 @@ selector = { by = "position", position = 2 }
 kind = "transform"
 
 [variants.operations.recipe.entries.action.recipe]
-format = "bar_v1"
+format = "bar_v1_player"
 
 [[variants.operations.recipe.entries.action.recipe.entries]]
 selector = { by = "named", kind = 7, name = "tex" }
@@ -299,6 +299,7 @@ action = { kind = "replace", source = "content/second.bin", size = 6, sha256 = "
     let ArchiveEntryAction::Transform(nested) = &recipe.entries[1].action else {
         panic!("expected nested recipe");
     };
+    assert_eq!(nested.format, ArchiveFormat::BarV1Player);
     assert_eq!(
         nested.entries[0].selector,
         ArchiveEntrySelector::Named {

@@ -217,10 +217,12 @@ synthesis-table recipe subsets are
 wired for plaintext, encoded, and encoded-zlib
 base assets and existing remastered BAR sections. BAR recipes may be nested up to
 16 levels and are rebuilt from the innermost selected entry outward under recursive
-entry, payload, and materialized-archive limits. Exact named copy leaves and
-compiled spawnpoints may append a missing unlinked BAR entry. Positional,
-ambiguous, and structured edits still require an existing base entry and fail
-before installation when it is absent. Object-entry, selection-table,
+entry, payload, and materialized-archive limits. Exact named copy leaves,
+compiled spawnpoints, and recursively constructible BAR recipes may append a
+missing unlinked BAR entry. A missing nested BAR is initialized in staging with
+its declared Default, Player, or Raw motion-set header. Positional, ambiguous,
+and structured edits still require an existing base entry and fail before
+installation when it is absent. Object-entry, selection-table,
 item-table, shop-table, form-level, enemy level-parameter, character level-up,
 event bonus, prize-table, battle-level-table, magic-table, limit-table,
 voice-table, enemy-parameter-table, system-parameter-table, attack-parameter-table,

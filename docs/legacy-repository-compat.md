@@ -265,8 +265,10 @@ documented semantics: partial tables override only declared fields, while
 complete-record tables such as movement abilities replace the selected record.
 The archive is rebuilt in staging and then
 committed through the same journaled HED/PKG transaction as ordinary
-replacements. An immutable copy leaf or compiled spawnpoint with an exact named
-selector may append a missing unlinked BAR entry; indexed selectors and
+replacements. An immutable copy leaf, compiled spawnpoint, or recursively
+constructible BAR recipe with an exact named selector may append a missing
+unlinked BAR entry. A missing nested BAR is initialized in staging with the
+validated `motionsetType` declared by the legacy recipe. Indexed selectors and
 structured patches that require an existing base still fail when absent. Nested BAR entries are rebuilt from the innermost recipe outward,
 with a maximum depth of 16, a recursive 65,536-entry cap, a 64 MiB verified leaf
 payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables,
@@ -313,7 +315,7 @@ root or inside media/. Root takes precedence.
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. Declared paths cannot escape
 the checkout, no network image fetch occurs, and an explicit logo is not duplicated
-as a preview. Previously generated packages require reimport. The recipe47 cache
+as a preview. Previously generated packages require reimport. The recipe48 cache
 suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
@@ -324,7 +326,8 @@ party-parameter-table, player-parameter-table, attack-parameter-table,
 sound-info-table, weapon-entity-table, member-table, area-info-table, place-table,
 local-set, item-table, shop-table, libretto-table, synthesis-table, KH1 ARD resource,
 dependency,
-explicit package-routing, or BBS ARC recipes. Mod ID, version and profile membership are
+explicit package-routing, BBS ARC, or motion-set BAR creation recipes. Mod ID,
+version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.
 

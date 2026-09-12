@@ -1390,6 +1390,38 @@ fn nested_archive_operation(path: &str, bytes: &[u8]) -> PatchOperation {
     }
 }
 
+fn missing_nested_motion_set_operation(path: &str, bytes: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.new-motion-set").unwrap(),
+        path: VirtualPath::new("content/idle.anb").unwrap(),
+        size: bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(bytes).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+        action: PatchAction::Transform(ArchiveRecipe {
+            format: ArchiveFormat::BarV1,
+            entries: vec![ArchiveEntryRecipe {
+                selector: ArchiveEntrySelector::Named {
+                    kind: 20,
+                    name: *b"MSET",
+                },
+                action: ArchiveEntryAction::Transform(Box::new(ArchiveRecipe {
+                    format: ArchiveFormat::BarV1Player,
+                    entries: vec![ArchiveEntryRecipe {
+                        selector: ArchiveEntrySelector::Named {
+                            kind: 9,
+                            name: *b"idle",
+                        },
+                        action: ArchiveEntryAction::Replace(content),
+                    }],
+                })),
+            }],
+        }),
+    }
+}
+
 fn treasure_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
     treasure_patch_operation_from(path, "test.treasure-patch", "content/treasures.yml", yaml)
 }
@@ -2810,6 +2842,124 @@ fn nested_archive_recipe_is_installed_verified_and_rolled_back() {
     );
     assert_eq!(
         fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn missing_nested_motion_set_bar_is_created_installed_and_rolled_back() {
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![missing_nested_motion_set_operation(
+            "kh2_room0.ard",
+            b"new animation",
+        )],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(
+            &plan,
+            &Provider(b"new animation"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut outer = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut outer, &mut |_, _| true)
+        .unwrap();
+    let nested = read_entry_bounded(
+        &mut Cursor::new(&outer),
+        outer.len() as u64,
+        BarSelector::Named {
+            kind: 20,
+            name: *b"MSET",
+        },
+        MAX_NESTED_ARCHIVE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    let directory = read_directory(&mut Cursor::new(&nested), nested.len() as u64).unwrap();
+    assert_eq!(
+        directory.motionset,
+        moogle_formats_bar::MotionsetType::Player
+    );
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(&nested),
+            nested.len() as u64,
+            BarSelector::Named {
+                kind: 9,
+                name: *b"idle",
+            },
+            64,
+            &|| false,
+        )
+        .unwrap(),
+        b"new animation"
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn cancelling_missing_nested_bar_creation_does_not_modify_the_installation() {
+    let fixture = Kh2Fixture::new();
+    let original = plaintext_pair_with_bar("kh2_room0.ard", &bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![missing_nested_motion_set_operation(
+            "kh2_room0.ard",
+            b"new animation",
+        )],
+    )
+    .unwrap();
+    let result = fixture.adapter().prepare(
+        &plan,
+        &Provider(b"new animation"),
+        &fixture.stage,
+        &mut |event| event.phase != "creating-nested-archive",
+    );
+    assert!(matches!(result, Err(Error::Archive(BarError::Cancelled))));
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
         original.1
     );
 }

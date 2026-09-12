@@ -4571,6 +4571,58 @@ fn bbs_arc_is_staged_installed_verified_and_rolled_back() {
 }
 
 #[test]
+fn bbs_lua_and_arc_share_one_recoverable_transaction() {
+    let fixture = BbsFixture::new();
+    let prepared = fixture
+        .adapter()
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    let prepared = prepared
+        .with_lua_backend(
+            lua_backend::BackendFiles::synthetic_for(&fixture.game, BBS_GAME),
+            &lua_backend::inspect_installation(&fixture.game, &[], &mut |_| true).unwrap(),
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 5);
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(prepared);
+
+    let config: toml::Table =
+        toml::from_str(&fs::read_to_string(fixture.game.join("LuaBackend.toml")).unwrap()).unwrap();
+    assert!(!config["bbs"]["scripts"].as_array().unwrap().is_empty());
+    for game in ["kh1", "kh2", "recom", "kh3d"] {
+        assert!(config[game]["scripts"].as_array().unwrap().is_empty());
+    }
+
+    let mut installer = FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    for name in lua_backend::OWNED_FILES {
+        assert!(!fixture.game.join(name).exists());
+    }
+    assert!(!fixture.game.join(lua_backend::SCRIPT_DIR).exists());
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/bbs_first.hed")).unwrap(),
+        fixture.original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/bbs_first.pkg")).unwrap(),
+        fixture.original.1
+    );
+}
+
+#[test]
 fn kh2_complete_base_asset_is_staged_installed_and_rolled_back() {
     let fixture = Kh2Fixture::new();
     let plan = PatchPlan::new(

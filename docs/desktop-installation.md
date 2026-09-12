@@ -5,7 +5,7 @@ Install / restore button has been removed from profile cards. Recovery remains
 in Settings and does not require a surviving profile or source package.
 See [automatic preparation](profile-play-workflow.md) for the current flow.
 
-This remains experimental. It handles existing KH1 and KH2 complete base assets
+This remains experimental. It handles existing KH1, KH2 and BBS complete base assets
 and remastered assets in `Image/<language>`. A bounded native BAR recipe tree
 with direct copy, treasure-list, and international system-message leaves is
 executable when its base or existing remastered section uses plaintext, encoded,
@@ -14,7 +14,7 @@ BAR is decoded and reconstructed only in staging; cancellation, invalid selector
 unsupported storage, or verification failures remove the partial stage and leave
 the installation untouched. No real-game play cycle has been validated and this
 is not full legacy-recipe compatibility. Approved
-direct KH1 and KH2 Lua scripts can use the optional
+direct KH1, KH2 and BBS Lua scripts can use the optional
 [LuaBackend Hook](lua-backend-integration.md). Other native code, new/deleted
 assets, over-limit or invalid nested archives, and unimplemented structured methods block the whole
 profile. Store-restricted variants are rejected until store evidence is bound;

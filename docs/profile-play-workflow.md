@@ -13,7 +13,7 @@ and process creation. No separate renderer launch call can race that job.
    then build and install from originals through the existing transaction engine.
 6. Launch only after success and a final cancellation/process/store check.
 
-KH1 and KH2 profiles containing direct Lua operations have an explicit consent step
+KH1, KH2 and BBS profiles containing direct Lua operations have an explicit consent step
 before download/staging of optional [LuaBackend Hook](lua-backend-integration.md).
 The runtime, generated configuration and priority-ordered scripts participate in
 the same transaction as assets. They execute in the game only after launch, with

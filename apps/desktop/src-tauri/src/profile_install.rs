@@ -494,11 +494,6 @@ fn apply_with_runtime(
         packages.0.push(package);
     }
     let (asset_plan, scripts) = lua_backend::partition(&outcome.plan).map_err(|e| e.to_string())?;
-    if game == BBS_GAME && !scripts.is_empty() {
-        return Err(
-            "Lua scripts for BBS are not supported yet; the installation was not modified.".into(),
-        );
-    }
     let loader_state = if scripts.is_empty() {
         None
     } else {

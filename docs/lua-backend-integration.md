@@ -4,7 +4,7 @@
 
 The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
-`scripts/<name>.lua` operations in KH1 or KH2 FINAL MIX PC profiles to this
+`scripts/<name>.lua` operations in KH1, KH2 or BBS FINAL MIX PC profiles to this
 integration.
 Existing remastered replacements and Lua can share a profile; a script-only
 profile is also accepted. Other games, nested script resources, arbitrary native
@@ -36,7 +36,7 @@ The independent restricted worker remains separate and is not enabled by Play.
 5. Stage `DBGHELP.dll`, an independently generated `LuaBackend.toml` and
    `.moogle-lua-kh1/profile.lua` in the same transaction as affected HED/PKG pairs.
    The directory name is retained for compatibility with already journaled KH1
-   snapshots. The generated config points only the selected KH1 or KH2 executable
+   snapshots. The generated config points only the selected KH1, KH2 or BBS executable
    at that absolute owned directory and specifies empty script lists for every
    other game. It does not load unrelated scripts from Documents or consume
    another manager's configuration.
@@ -73,7 +73,7 @@ the topmost mod writes last. No script is evaluated during compilation/review.
 Bounds are 128 scripts, 256 KiB per UTF-8 source, 4 MiB in total.
 
 The selected game is part of the consent receipt and the generated configuration.
-A KH1 approval cannot be reused for KH2, and switching games restores the prior
+A game approval cannot be reused for another game, and switching games restores the prior
 snapshot before staging the newly selected game's configuration.
 
 A callback error stops subsequent profile callbacks and logs the offending script

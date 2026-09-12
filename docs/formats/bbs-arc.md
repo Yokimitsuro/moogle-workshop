@@ -35,9 +35,10 @@ budgets.
 The experimental BBS PC adapter searches only the selected
 `bbs_{first..fourth}` partition. It decodes the existing asset through the bounded
 PC HED/PKG reader, rebuilds the ARC outside the game directory, verifies the
-staged package and commits it with the journaled installer. Any unsupported Lua
-target, malformed base archive, unknown partition or failed digest blocks the
-complete profile before game files are changed.
+staged package and commits it with the journaled installer. Approved direct Lua
+scripts use the separately consented runtime and the same transaction. Any
+unsupported native target, malformed base archive, unknown partition or failed
+digest blocks the complete profile before game files are changed.
 
 Synthetic tests cover reading, replacement, append, nested recipes, preserved
 links and payloads, duplicate and malformed input rejection, cancellation cleanup,

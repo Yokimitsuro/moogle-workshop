@@ -3,7 +3,7 @@
 ## Current status — 2026-08-31
 
 Desktop Play now uses a user-approved optional [standalone LuaBackend Hook
-integration](lua-backend-integration.md) for KH1. The worker described below
+integration](lua-backend-integration.md) for KH1, KH2 and BBS. The worker described below
 remains disabled in Play; its limitations are not bypassed by impersonating a
 different backend. Real-game validation remains pending for both approaches.
 

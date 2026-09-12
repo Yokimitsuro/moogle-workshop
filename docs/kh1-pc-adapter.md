@@ -118,7 +118,8 @@ The same independently implemented PC HED/PKG engine now exposes
 `Image/<language>/kh2_{first..sixth}.hed/.pkg` pairs. It accepts complete existing
 base-asset and `remastered/<base path>/<section name>` replacements, resolves the whole
 profile before restoration, stages outside the game, and commits through the
-same journaled transaction engine. KH1 LuaBackend files are rejected for KH2.
+same journaled transaction engine. An approved LuaBackend profile enables only
+the selected game's owned script directory.
 
 The CLI offers the corresponding read-only command:
 
@@ -168,6 +169,7 @@ use the same journaled installation and rollback engine as KH1 and KH2.
 Synthetic fixtures cover four-pair discovery, ARC replacement and append,
 untouched-entry preservation, transactional installation, installed-output
 verification and byte-exact rollback. Desktop Play dispatches BBS profiles to
-this adapter. BBS Lua targets remain blocked before staging, and no retail game
-launch or rollback has been claimed. See
+this adapter. Approved BBS Lua scripts and ARC changes share one recoverable
+transaction, while every other game section in the generated runtime
+configuration remains empty. No retail game launch or rollback has been claimed. See
 [BBS ARC containers](formats/bbs-arc.md).

@@ -36,7 +36,7 @@ repository URLs before they can be installed. Synthetic tests cover ROM bounds,
 process gating, asset-tree bounds, and transactional replacement/restoration.
 No ROM or retail game was launched, so the integration remains experimental.
 
-Desktop KH1 and KH2 Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
+Desktop KH1, KH2 and BBS Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
 after explicit native-runtime consent. Pinned downloading, profile-owned script
 dispatch and transactional runtime/configuration recovery are implemented.
 This has synthetic test evidence, not a real-game run. Existing DBGHELP/configuration
@@ -150,7 +150,8 @@ The experimental BBS PC adapter opens the four explicit HED/PKG partitions,
 rebuilds affected ARC containers only in staging, verifies the result and commits
 through the journaled installer. Synthetic tests cover replacement, append,
 untouched-entry preservation, malformed/link rejection, cancellation, install,
-verification and exact rollback. BBS Lua remains blocked before staging. This is
+verification and exact rollback. BBS Lua profiles use the same explicit consent,
+game-isolated configuration and recoverable transaction as ARC changes. This is
 format and transactional evidence only and does not promote the PSP or PC retail
 rows. See [BBS ARC containers](formats/bbs-arc.md).
 

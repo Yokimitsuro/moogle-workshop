@@ -239,8 +239,8 @@ portions before any game write.
 
 The experimental BBS PC adapter opens the four `bbs_{first..fourth}` HED/PKG
 pairs and executes `bbsarc` recipes through the same staging, verification,
-journaling and rollback boundary. Lua targets for BBS remain blocked before
-staging until their runtime contract is implemented independently.
+journaling and rollback boundary. Direct BBS Lua targets use the separately
+consented standalone runtime and participate in the same recoverable transaction.
 
 Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`,
 `kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. Metadata mapping

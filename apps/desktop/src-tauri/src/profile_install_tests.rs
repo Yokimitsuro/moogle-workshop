@@ -127,6 +127,15 @@ impl Fixture {
         )
     }
 
+    fn new_bbs() -> Self {
+        Self::new_for(
+            BBS_GAME,
+            "KINGDOM HEARTS Birth by Sleep FINAL MIX.exe",
+            "bbs",
+            &["first", "second", "third", "fourth"],
+        )
+    }
+
     fn new_for(
         game: &'static str,
         executable: &str,
@@ -403,6 +412,30 @@ fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
     .unwrap();
     let Preparation::LuaConsent { scripts, .. } = result else {
         panic!("KH2 Lua profile did not request explicit consent")
+    };
+    assert_eq!(scripts.len(), 1);
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+
+#[test]
+fn bbs_lua_profile_reaches_explicit_consent_without_partial_installation() {
+    let mut f = Fixture::new_bbs();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let result = apply_with_runtime(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || panic!("consent review must not reach a write boundary"),
+        None,
+    )
+    .unwrap();
+    let Preparation::LuaConsent { scripts, .. } = result else {
+        panic!("BBS Lua profile did not request explicit consent")
     };
     assert_eq!(scripts.len(), 1);
     f.original();

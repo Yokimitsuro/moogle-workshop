@@ -265,6 +265,7 @@ fn supported_game(game: &str) -> Result<&'static str> {
     match game {
         GAME => Ok(GAME),
         KH2_GAME => Ok(KH2_GAME),
+        BBS_GAME => Ok(BBS_GAME),
         _ => Err(Error::Unsupported(format!(
             "LuaBackend is not configured for {game}"
         ))),
@@ -275,6 +276,7 @@ fn configuration(root: &Path, game: &str) -> Result<String> {
     let selected = match supported_game(game)? {
         GAME => "kh1",
         KH2_GAME => "kh2",
+        BBS_GAME => "bbs",
         _ => unreachable!("supported_game returns only known games"),
     };
     let root = io::root(root)?;
@@ -377,7 +379,7 @@ impl PreparedPcHdBuild {
         reviewed: &LoaderState,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        if !matches!(self.game, GAME | KH2_GAME) || files.game != self.game {
+        if !matches!(self.game, GAME | KH2_GAME | BBS_GAME) || files.game != self.game {
             return Err(Error::Unsupported(
                 "LuaBackend configuration does not match the prepared game".into(),
             ));
@@ -504,7 +506,7 @@ mod tests {
     #[test]
     fn configuration_is_owned_and_loads_only_the_selected_game() {
         let dir = TempDir::new().unwrap();
-        for (game, selected) in [(GAME, "kh1"), (KH2_GAME, "kh2")] {
+        for (game, selected) in [(GAME, "kh1"), (KH2_GAME, "kh2"), (BBS_GAME, "bbs")] {
             let parsed: toml::Table =
                 toml::from_str(&configuration(dir.path(), game).unwrap()).unwrap();
             assert_eq!(

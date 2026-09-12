@@ -1163,6 +1163,31 @@ fn partitioned_operation(partition: &str, path: &str, bytes: &[u8]) -> PatchOper
 }
 
 #[test]
+fn optional_missing_target_is_skipped_without_weakening_other_validation() {
+    let fixture = Fixture::new();
+    let plan = PatchPlan::new_with_optional_targets(
+        fixture.id,
+        vec![operation("missing/optional.bin", b"unused")],
+        vec![0],
+    )
+    .unwrap();
+    fixture
+        .adapter()
+        .validate_plan(&plan, &mut |_| true)
+        .unwrap();
+
+    let required = PatchPlan::new(
+        fixture.id,
+        vec![operation("missing/required.bin", b"unused")],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture.adapter().validate_plan(&required, &mut |_| true),
+        Err(Error::Missing(_))
+    ));
+}
+
+#[test]
 fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
     let fixture = Fixture::new();
     let first = fixture_pair("shared.bin");
@@ -1179,6 +1204,18 @@ fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
     .unwrap();
     assert!(matches!(
         fixture.adapter().validate_plan(&ambiguous, &mut |_| true),
+        Err(Error::Missing(_))
+    ));
+    let optional_ambiguous = PatchPlan::new_with_optional_targets(
+        fixture.id,
+        vec![operation("shared.bin", b"partition replacement")],
+        vec![0],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture
+            .adapter()
+            .validate_plan(&optional_ambiguous, &mut |_| true),
         Err(Error::Missing(_))
     ));
 

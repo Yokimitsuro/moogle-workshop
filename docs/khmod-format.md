@@ -132,6 +132,11 @@ literal operating-system path:
 target = { path = "image/en/menu/example.bin" }
 ```
 
+Any operation may declare `if_target_exists = true`. This condition permits the
+selected adapter to skip only that operation when the logical target is absent
+from the verified installation. It does not permit malformed, ambiguous or
+unsupported targets, and omitted fields retain the strict default of `false`.
+
 A partitioned path remains the same logical asset but restricts lookup to one
 adapter-owned storage partition:
 

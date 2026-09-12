@@ -132,6 +132,7 @@ pub fn prepare_profile_plan_with_progress(
             .map(|operation| ModOperationIntent {
                 target: operation.target(),
                 action: operation.action(&record.key.mod_id),
+                target_is_optional: operation.target_is_optional(),
             })
             .collect();
         intents.push(ModIntent {

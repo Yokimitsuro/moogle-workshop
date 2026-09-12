@@ -27,6 +27,8 @@ pub struct ModOperationIntent {
     pub target: AssetTarget,
     /// Declarative action.
     pub action: PatchAction,
+    /// Skip this operation only when the selected installation has no such target.
+    pub target_is_optional: bool,
 }
 
 /// Multiple enabled mods targeting the same asset.
@@ -97,6 +99,7 @@ impl PatchPlanner {
         });
 
         let mut operations = Vec::with_capacity(operation_count);
+        let mut optional_target_operations = Vec::new();
         let mut target_mods: BTreeMap<AssetTarget, Vec<ModId>> = BTreeMap::new();
 
         for mod_intent in mods {
@@ -114,6 +117,9 @@ impl PatchPlanner {
                 if target_sources.last() != Some(&mod_intent.mod_id) {
                     target_sources.push(mod_intent.mod_id.clone());
                 }
+                if operation.target_is_optional {
+                    optional_target_operations.push(operations.len());
+                }
                 operations.push(PatchOperation {
                     source_mod: mod_intent.mod_id.clone(),
                     target: operation.target,
@@ -128,7 +134,11 @@ impl PatchPlanner {
             .collect();
 
         Ok(PlanOutcome {
-            plan: PatchPlan::new(installation, operations)?,
+            plan: PatchPlan::new_with_optional_targets(
+                installation,
+                operations,
+                optional_target_operations,
+            )?,
             conflicts,
         })
     }
@@ -148,6 +158,7 @@ mod tests {
                 size,
                 digest: Digest::new([0; 32]),
             }),
+            target_is_optional: false,
         }
     }
 
@@ -175,6 +186,23 @@ mod tests {
         assert_eq!(outcome.plan.operations()[0].source_mod, low);
         assert_eq!(outcome.plan.operations()[1].source_mod, high);
         assert_eq!(outcome.plan.required_staging_bytes(), 5);
+    }
+
+    #[test]
+    fn preserves_optional_target_markers_in_plan_order() {
+        let mod_id = ModId::new("test.optional").unwrap();
+        let mut operation = replacement(&mod_id, "optional.bin", 1);
+        operation.target_is_optional = true;
+        let outcome = PatchPlanner::plan(
+            InstallationId::new(),
+            vec![ModIntent {
+                mod_id,
+                priority: 0,
+                operations: vec![operation],
+            }],
+        )
+        .unwrap();
+        assert!(outcome.plan.target_is_optional(0));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 42.
+Status: independent compatibility subset, recipe revision 44.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
@@ -188,6 +188,13 @@ Supported fields:
   and out-of-range slots. See [KH1 ARD resources](formats/kh1-ard-resource.md);
 - `multi: [{name: ...}]` expands into separate logical replacements with a shared
   verified payload; exact repeated target/source pairs are deduplicated;
+- top-level `required: true` is preserved for the primary target and every
+  `multi` destination. The selected adapter skips only a target that is absent
+  from that verified installation; malformed or ambiguous existing targets
+  still reject the complete plan before staging;
+- a normalized `source.highdef` path is accepted as legacy image metadata. It
+  is not treated as a second replacement because the current portable recipe
+  contract does not define an independent high-definition target;
 - `package` is preserved as an explicit storage partition. The PC adapter accepts
   only the package names belonging to the selected game, searches only that
   HED/PKG pair, and rejects an unknown partition or a missing asset before staging;
@@ -265,7 +272,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe43 cache suffix prevents reimport from silently reusing a package that
+The recipe44 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,

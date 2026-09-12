@@ -771,6 +771,9 @@ pub struct PatchPlan {
     installation: InstallationId,
     /// Ordered operations, from lowest to highest precedence.
     operations: Vec<PatchOperation>,
+    /// Operation indexes that may be skipped only when their target is absent.
+    #[serde(default)]
+    optional_target_operations: Vec<usize>,
     /// Conservative staging-space requirement.
     required_staging_bytes: u64,
 }
@@ -781,6 +784,9 @@ pub enum PlanError {
     /// Content sizes exceeded the supported range.
     #[error("patch plan staging size overflowed u64")]
     StagingSizeOverflow,
+    /// An optional-target marker did not identify an operation in the plan.
+    #[error("optional target operation index {0} is outside the patch plan")]
+    InvalidOptionalTargetIndex(usize),
 }
 
 impl PatchPlan {
@@ -789,6 +795,24 @@ impl PatchPlan {
         installation: InstallationId,
         operations: Vec<PatchOperation>,
     ) -> Result<Self, PlanError> {
+        Self::new_with_optional_targets(installation, operations, Vec::new())
+    }
+
+    /// Creates a plan while retaining operations whose legacy targets are conditional.
+    pub fn new_with_optional_targets(
+        installation: InstallationId,
+        operations: Vec<PatchOperation>,
+        mut optional_target_operations: Vec<usize>,
+    ) -> Result<Self, PlanError> {
+        if let Some(index) = optional_target_operations
+            .iter()
+            .copied()
+            .find(|index| *index >= operations.len())
+        {
+            return Err(PlanError::InvalidOptionalTargetIndex(index));
+        }
+        optional_target_operations.sort_unstable();
+        optional_target_operations.dedup();
         let required_staging_bytes = operations.iter().try_fold(0_u64, |total, operation| {
             let size = match &operation.action {
                 PatchAction::Replace(content) | PatchAction::Add(content) => content.size,
@@ -811,6 +835,7 @@ impl PatchPlan {
             id: PlanId::new(),
             installation,
             operations,
+            optional_target_operations,
             required_staging_bytes,
         })
     }
@@ -831,6 +856,14 @@ impl PatchPlan {
     #[must_use]
     pub fn operations(&self) -> &[PatchOperation] {
         &self.operations
+    }
+
+    /// Returns whether an operation may be skipped when, and only when, its target is absent.
+    #[must_use]
+    pub fn target_is_optional(&self, operation_index: usize) -> bool {
+        self.optional_target_operations
+            .binary_search(&operation_index)
+            .is_ok()
     }
 
     /// Returns the conservative staging-space requirement.

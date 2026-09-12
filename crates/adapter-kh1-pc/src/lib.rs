@@ -486,6 +486,9 @@ impl Kh1PcAdapter {
                 .filter_map(|(i, p)| p.index.find(base).map(|b| (i, b)))
                 .collect();
             let [(pair, bundle)] = found.as_slice() else {
+                if found.is_empty() && plan.target_is_optional(i) {
+                    continue;
+                }
                 return Err(Error::Missing(path.to_string()));
             };
             if let std::collections::btree_map::Entry::Vacant(entry) =
@@ -506,6 +509,9 @@ impl Kh1PcAdapter {
                     .iter()
                     .any(|section| section.name == *name)
             {
+                if plan.target_is_optional(i) {
+                    continue;
+                }
                 return Err(Error::Missing(path.to_string()));
             }
             // PatchPlan order is low -> high precedence. Independent archive

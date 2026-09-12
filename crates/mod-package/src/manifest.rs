@@ -101,6 +101,9 @@ pub enum OperationSpec {
         size: u64,
         /// Expected SHA-256 digest.
         sha256: Digest,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
     },
     /// Add an asset to a container that explicitly supports extension.
     Add {
@@ -112,11 +115,17 @@ pub enum OperationSpec {
         size: u64,
         /// Expected SHA-256 digest.
         sha256: Digest,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
     },
     /// Remove an asset when the selected adapter supports it.
     Remove {
         /// Game asset to remove.
         target: TargetSpec,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
     },
     /// Patch an existing root list table using a verified declarative source.
     ListPatch {
@@ -130,6 +139,9 @@ pub enum OperationSpec {
         size: u64,
         /// Expected SHA-256 patch digest.
         sha256: Digest,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
     },
     /// Apply ordered declarative patches to one root list table.
     ListPatchSet {
@@ -139,6 +151,9 @@ pub enum OperationSpec {
         table: ListPatchKindSpec,
         /// Verified sources in low-to-high precedence order.
         sources: Vec<ArchiveContentSpec>,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
     },
     /// Rebuild an existing archive using a bounded native recipe.
     Transform {
@@ -146,6 +161,9 @@ pub enum OperationSpec {
         target: TargetSpec,
         /// Recursive recipe interpreted by the selected adapter.
         recipe: ArchiveRecipeSpec,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
     },
 }
 
@@ -561,7 +579,7 @@ impl OperationSpec {
         match self {
             Self::Replace { target, .. }
             | Self::Add { target, .. }
-            | Self::Remove { target }
+            | Self::Remove { target, .. }
             | Self::ListPatch { target, .. }
             | Self::ListPatchSet { target, .. }
             | Self::Transform { target, .. } => target.to_domain(),
@@ -687,6 +705,31 @@ impl OperationSpec {
                     .collect(),
             },
             Self::Transform { recipe, .. } => PatchAction::Transform(recipe.to_domain(package)),
+        }
+    }
+
+    /// Returns whether an absent installation target skips this operation.
+    #[must_use]
+    pub const fn target_is_optional(&self) -> bool {
+        match self {
+            Self::Replace {
+                if_target_exists, ..
+            }
+            | Self::Add {
+                if_target_exists, ..
+            }
+            | Self::Remove {
+                if_target_exists, ..
+            }
+            | Self::ListPatch {
+                if_target_exists, ..
+            }
+            | Self::ListPatchSet {
+                if_target_exists, ..
+            }
+            | Self::Transform {
+                if_target_exists, ..
+            } => *if_target_exists,
         }
     }
 

@@ -36,6 +36,8 @@ pub(super) struct Asset {
     pub platform: Option<String>,
     #[serde(default)]
     pub package: Option<String>,
+    #[serde(default)]
+    pub required: bool,
     // Type is metadata on top-level copy operations, not a transformation.
     #[serde(default, rename = "type")]
     pub _kind: Option<String>,
@@ -68,6 +70,8 @@ pub(super) struct Source {
     pub language: Option<String>,
     #[serde(default, rename = "isSwizzled")]
     pub is_swizzled: bool,
+    #[serde(default)]
+    pub highdef: Option<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -77,6 +81,7 @@ pub(super) struct NativeAsset {
     pub target: String,
     pub package: Option<String>,
     pub action: NativeAction,
+    pub target_is_optional: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -322,6 +327,9 @@ fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
     }
     if !source.name.is_empty() {
         source.name = normalize_path(&source.name)?;
+    }
+    if let Some(highdef) = &mut source.highdef {
+        *highdef = normalize_path(highdef)?;
     }
     for child in &mut source.source {
         normalize_source(child)?;
@@ -1120,6 +1128,7 @@ impl LegacyManifest {
                     target: target.clone(),
                     package: asset.package.clone(),
                     action: action.clone(),
+                    target_is_optional: asset.required,
                 });
             }
         }
@@ -1163,6 +1172,22 @@ mod tests {
             &copies[1].action,
             NativeAction::Copy(source) if source == "files/data.bin"
         ));
+    }
+
+    #[test]
+    fn accepts_required_targets_and_safe_legacy_highdef_paths() {
+        let manifest = parse(b"title: Synthetic\nassets:\n- name: remastered/example.bin\n  method: copy\n  required: true\n  source:\n  - name: files/data.bin\n    highdef: files/data-hd.bin\n").unwrap();
+        assert_eq!(
+            manifest.assets[0].source[0].highdef.as_deref(),
+            Some("files/data-hd.bin")
+        );
+        let assets = manifest.native_assets().unwrap();
+        assert!(assets[0].target_is_optional);
+    }
+
+    #[test]
+    fn rejects_unsafe_legacy_highdef_paths() {
+        assert!(parse(b"title: Synthetic\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: files/data.bin\n    highdef: ../outside.bin\n").is_err());
     }
 
     #[test]

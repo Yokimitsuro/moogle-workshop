@@ -270,18 +270,21 @@ mod tests {
                 source: VirtualPath::new("content/000.bin").unwrap(),
                 size: 0,
                 sha256: Digest::new([0; 32]),
+                if_target_exists: false,
             },
             OperationSpec::Add {
                 target: target(),
                 source: VirtualPath::new("content/001.bin").unwrap(),
                 size: 0,
                 sha256: Digest::new([0; 32]),
+                if_target_exists: false,
             },
             OperationSpec::Remove {
                 target: TargetSpec::Opaque(OpaqueTarget {
                     namespace: AssetNamespace::new("table").unwrap(),
                     key: AssetKey::new("entry-42").unwrap(),
                 }),
+                if_target_exists: false,
             },
         ];
         operations.extend((3..205).map(|index| OperationSpec::Remove {
@@ -289,6 +292,7 @@ mod tests {
                 path: VirtualPath::new(format!("game/{index}.bin")).unwrap(),
                 partition: None,
             }),
+            if_target_exists: false,
         }));
         let mut manifest = ModManifest {
             format_version: 2,

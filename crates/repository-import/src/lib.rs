@@ -280,6 +280,8 @@ enum PackageOperation {
         source: String,
         size: u64,
         sha256: String,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        if_target_exists: bool,
     },
     ListPatch {
         target: PackageTarget,
@@ -287,15 +289,21 @@ enum PackageOperation {
         source: String,
         size: u64,
         sha256: String,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        if_target_exists: bool,
     },
     ListPatchSet {
         target: PackageTarget,
         table: &'static str,
         sources: Vec<PackageArchiveContent>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        if_target_exists: bool,
     },
     Transform {
         target: PackageTarget,
         recipe: PackageArchiveRecipe,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        if_target_exists: bool,
     },
 }
 
@@ -1121,6 +1129,7 @@ fn translate_manifest_observed(
                     source: source.package_path.clone(),
                     size: source.size,
                     sha256: source.sha256.clone(),
+                    if_target_exists: asset.target_is_optional,
                 }
             }
             NativeAction::Archive(_) | NativeAction::BbsArc(_) | NativeAction::Imgz(_) => {
@@ -1130,6 +1139,7 @@ fn translate_manifest_observed(
                         partition: asset.package.clone(),
                     },
                     recipe: archive_recipe(&asset.action, &sources),
+                    if_target_exists: asset.target_is_optional,
                 }
             }
             NativeAction::ListPatch { kind, source } => {
@@ -1174,6 +1184,7 @@ fn translate_manifest_observed(
                     source: source.package_path.clone(),
                     size: source.size,
                     sha256: source.sha256.clone(),
+                    if_target_exists: asset.target_is_optional,
                 }
             }
             NativeAction::BdScript(_) => {
@@ -1201,6 +1212,7 @@ fn translate_manifest_observed(
                         }
                     })
                     .collect(),
+                if_target_exists: asset.target_is_optional,
             },
             NativeAction::MessagePatch { .. }
             | NativeAction::SpawnPoint { .. }
@@ -1254,7 +1266,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or newer
     // typed structured patches. Do not reuse them; identity/version stays
     // stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe43.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe44.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1692,7 +1704,7 @@ mod tests {
         let output = tempfile::tempdir().unwrap();
         fs::create_dir(checkout.path().join("files")).unwrap();
         fs::write(checkout.path().join("files/data.bin"), b"synthetic").unwrap();
-        fs::write(checkout.path().join("mod.yml"), "title: Multi\ngame: kh2\nassets:\n- name: msg/us/data.bin\n  method: copy\n  platform: pc\n  multi:\n  - name: msg/fr/data.bin\n  - name: msg\\sp\\data.bin\n  source:\n  - name: files\\data.bin\n").unwrap();
+        fs::write(checkout.path().join("mod.yml"), "title: Multi\ngame: kh2\nassets:\n- name: msg/us/data.bin\n  method: copy\n  platform: pc\n  required: true\n  multi:\n  - name: msg/fr/data.bin\n  - name: msg\\sp\\data.bin\n  source:\n  - name: files\\data.bin\n").unwrap();
         let imported = translate_checkout(
             checkout.path(),
             &Url::parse("https://example.org/team/mod").unwrap(),
@@ -1708,6 +1720,12 @@ mod tests {
         .unwrap();
         package.verify_all().unwrap();
         assert_eq!(package.manifest().variants[0].operations.len(), 3);
+        assert!(
+            package.manifest().variants[0]
+                .operations
+                .iter()
+                .all(moogle_mod_package::OperationSpec::target_is_optional)
+        );
         let archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
         assert_eq!(archive.len(), 2); // manifest plus one shared source
     }
@@ -1737,7 +1755,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1823,7 +1841,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2071,7 +2089,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2129,7 +2147,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2187,7 +2205,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2245,7 +2263,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2303,7 +2321,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2361,7 +2379,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2569,7 +2587,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2627,7 +2645,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2685,7 +2703,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2743,7 +2761,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2801,7 +2819,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2859,7 +2877,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3072,7 +3090,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3132,7 +3150,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3179,7 +3197,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe43.khmod")
+                .ends_with("-recipe44.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,

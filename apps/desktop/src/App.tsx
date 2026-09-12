@@ -67,6 +67,7 @@ import {
   discoverInstallations,
   downloadExternalSource,
   importModPackage,
+  inspectLegacyArchiveSource,
   inspectRepositorySource,
   importReviewedRepository,
   loadModLibrary,
@@ -374,7 +375,7 @@ function App() {
         setSourceGame(reviewed.detectedGame ?? "");
         return;
       }
-      const downloaded = await importOperation.run((operation) => sourceReview.kind === "git-repository" && repositoryReview
+      const downloaded = await importOperation.run((operation) => repositoryReview
         ? importReviewedRepository(repositoryReview.token, sourceGame || null, riskAccepted, operation)
         : downloadExternalSource(sourceReview.normalizedUrl, riskAccepted, operation));
       setSourceDownload(downloaded);
@@ -553,6 +554,25 @@ function App() {
     try {
       const path = await chooseModPackage();
       if (!path) {
+        return;
+      }
+      if (path.toLowerCase().endsWith(".zip")) {
+        const reviewed = await importOperation.run((operation) =>
+          inspectLegacyArchiveSource(path, operation));
+        setSourceUrl(path);
+        setSourceReview({
+          normalizedUrl: path,
+          kind: "legacy-archive",
+          label: "Archivo ZIP de mod tradicional",
+          readiness: "translator-required",
+        });
+        setRepositoryReview(reviewed);
+        setSourceGame(reviewed.detectedGame ?? "");
+        setRiskAccepted(false);
+        setSourceDownload(null);
+        setSourceError(null);
+        setLuaChecks(null);
+        openView("source");
         return;
       }
       const summary = await importOperation.run((operation) => importModPackage(path, operation));
@@ -1002,7 +1022,7 @@ function App() {
                   <div className="source-game-panel" aria-live="polite">
                     {repositoryReview && <RepositoryModSummary key={repositoryReview.token} review={repositoryReview} />}
                     <span className="source-step">{t("Juego de destino")}</span>
-                    {sourceReview.kind === "git-repository" ? (
+                    {sourceReview.kind === "git-repository" || sourceReview.kind === "legacy-archive" ? (
                       repositoryReview ? (
                         <>
                           {repositoryReview.detectedGame ? (
@@ -1079,7 +1099,9 @@ function App() {
                           ? sourceDownloading
                             ? repositoryReview ? t("Importando…") : t("Leyendo repositorio…")
                             : repositoryReview ? t("Confirmar importación") : t("Leer mod.yml")
-                          : sourceReview.kind === "khmod"
+                          : sourceReview.kind === "legacy-archive"
+                            ? sourceDownloading ? t("Importando…") : t("Confirmar importación")
+                            : sourceReview.kind === "khmod"
                             ? t("Descargar y verificar")
                             : t("Descargar a cuarentena")}
                       </button>
@@ -1211,7 +1233,7 @@ function App() {
                 ) : (
                   <PackagePlus size={16} />
                 )}
-                {t("Importar .khmod")}
+                {t("Importar paquete")}
               </button>
             </div>
 
@@ -1246,7 +1268,7 @@ function App() {
                   <span>
                     {isKhMelonMixGame(selectedGame)
                       ? t("Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.")
-                      : t("Abre un paquete .khmod para revisar su autor, versión, juegos y operaciones.")}
+                      : t("Abre un paquete .khmod o un ZIP tradicional para revisar su autor, juego y operaciones.")}
                   </span>
                 </div>
                 <button

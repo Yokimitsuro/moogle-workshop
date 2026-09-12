@@ -107,6 +107,7 @@ export interface ModSummary {
 export interface ExternalDownloadResponse {
   kind:
     | "git-repository"
+    | "legacy-archive"
     | "khmod"
     | "kh3-pak"
     | "kh1pcpatch"

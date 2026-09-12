@@ -19,6 +19,8 @@ describe("source import availability", () => {
   });
   it("enables compatible repositories after consent and game selection", () => {
     expect(sourceImportState(ready)).toEqual({ disabled: false, unsupported: false, busy: false });
+    expect(sourceImportState({ ...ready, kind: "legacy-archive" }))
+      .toEqual({ disabled: false, unsupported: false, busy: false });
   });
   it("only marks an actual source import or review as busy", () => {
     expect(sourceImportState({ ...ready, downloading: true, operationActive: true }).busy).toBe(true);
@@ -42,6 +44,8 @@ describe("source import availability", () => {
     expect(appSource).toContain("aria-busy={sourceImport.busy}");
     expect(appSource).toContain("if (!sourceReview || sourceImport.disabled) return;");
     expect(appSource).toContain('aria-describedby={sourceImport.unsupported ? "source-import-blocked" : undefined}');
+    expect(appSource).toContain('inspectLegacyArchiveSource(path, operation)');
+    expect(appSource).toContain('kind: "legacy-archive"');
   });
   it("translates the blocked label and explanation in every supported language", () => {
     for (const locale of availableLocales.filter((locale) => locale !== "es")) {

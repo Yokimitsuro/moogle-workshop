@@ -1,4 +1,11 @@
 export const italian: Record<string, string> = {
+  "Importa un paquete o archivo de mod": "Importa un pacchetto o archivio mod",
+  "La revisión de archivos ZIP requiere la aplicación de escritorio.": "La verifica degli archivi ZIP richiede l’app desktop.",
+  "Archivo ZIP de mod tradicional": "Archivio ZIP mod tradizionale",
+  "Importar paquete": "Importa pacchetto",
+  "Abre un paquete .khmod o un ZIP tradicional para revisar su autor, juego y operaciones.": "Apri un pacchetto .khmod o un archivio ZIP tradizionale per verificarne autore, gioco e operazioni.",
+  "Leyendo archivo…": "Lettura archivio…",
+  "Extrayendo archivo…": "Estrazione archivio…",
   "Este perfil ejecuta código externo": "Questo profilo esegue codice esterno",
   "Se reutilizará el runtime compatible ya instalado. No se sustituirá ni descargará ninguna DLL del cargador.": "Verrà riutilizzato il runtime compatibile già installato. Nessuna DLL del loader verrà sostituita o scaricata.",
   "Los scripts Lua y plugins DLL se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios externos. Usa solo mods de confianza y conserva una copia de tus partidas.": "Gli script Lua e i plugin DLL vengono eseguiti nel gioco senza isolamento. Possono modificare la memoria, accedere ai file e connettersi a servizi esterni. Usa solo mod affidabili e salva una copia dei salvataggi.",

@@ -1,10 +1,29 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 44.
+Status: independent compatibility subset, recipe revision 46.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
-only reads a public `mod.yml` at the root of an HTTPS Git repository and maps a
-small documented data subset into the native `.khmod` format.
+reads the public declarative `mod.yml` contract from either an HTTPS Git repository or a
+user-selected legacy ZIP archive and maps supported data into the native `.khmod` format.
+
+## Local legacy ZIP archives
+
+The desktop package picker accepts `.zip` in addition to native `.khmod` packages. A legacy
+archive is reviewed before consent and conversion, using the same game selection, dependency,
+script inventory, artwork, and recipe review shown for a Git repository. It is never extracted
+beside the selected file or into a game installation.
+
+Extraction happens in a per-operation application-owned temporary directory. The importer
+accepts exactly one `mod.yml`, either at the archive root or inside one top-level wrapper folder.
+Every other entry must share that root. Absolute paths, parent traversal, backslashes, encrypted
+entries, links, special files, unsupported compression, duplicate paths, Windows case collisions,
+oversized entries, excessive aggregate size, and suspicious compression ratios are rejected
+before conversion. Only Stored and Deflate entries are supported. Cancellation or any error
+removes the temporary checkout and publishes nothing.
+
+The archive SHA-256 is its stable local source revision. Required repository dependencies remain
+HTTPS-only and are independently downloaded, reviewed, translated, and verified as a complete
+graph before the root package is published.
 
 Supported fields:
 

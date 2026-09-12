@@ -10,9 +10,9 @@ use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use tempfile::{Builder as TempBuilder, NamedTempFile, TempDir};
 use thiserror::Error;
 use url::Url;
@@ -33,6 +33,10 @@ const MAX_ASSETS: usize = 50_000;
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const MAX_SOURCE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES: usize = 100_000;
+const MAX_COMPRESSION_RATIO: u64 = 200;
+const COMPRESSION_RATIO_GRACE: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryImport {
@@ -248,6 +252,18 @@ pub enum ImportError {
     Io(#[from] io::Error),
     #[error("No se pudo crear el paquete ZIP: {0}")]
     Zip(#[from] zip::result::ZipError),
+    #[error("The legacy ZIP archive is not a regular file")]
+    InvalidArchiveFile,
+    #[error("The legacy ZIP archive exceeds the 4 GiB safety limit")]
+    ArchiveTooLarge,
+    #[error("The legacy ZIP archive contains an unsafe entry: {0}")]
+    UnsafeArchiveEntry(String),
+    #[error(
+        "The legacy ZIP archive must contain exactly one mod.yml at its root or inside one top-level folder"
+    )]
+    InvalidArchiveLayout,
+    #[error("The legacy ZIP archive contains duplicate or case-colliding paths: {0}")]
+    ArchivePathCollision(String),
     #[error("No se pudo serializar el paquete: {0}")]
     Toml(#[from] toml::ser::Error),
     #[error("BDX script compilation failed: {0}")]
@@ -480,6 +496,48 @@ pub fn inspect_repository_with_progress(
     if checkout.path().join(".gitmodules").exists() {
         return Err(ImportError::Submodules);
     }
+    prepare_checkout(checkout, url, commit, progress)
+}
+
+/// Safely extracts a local legacy ZIP into app-owned temporary storage and
+/// reviews its declarative `mod.yml`. The archive is never extracted beside
+/// the source file or into a game installation.
+pub fn inspect_legacy_archive_with_progress(
+    input: &Path,
+    staging_dir: &Path,
+    progress: ImportProgress<'_>,
+) -> Result<PreparedRepository, ImportError> {
+    progress("reading-archive", 0, None);
+    let path_metadata = fs::symlink_metadata(input)?;
+    if path_metadata.file_type().is_symlink() {
+        return Err(ImportError::InvalidArchiveFile);
+    }
+    let mut source = File::open(input)?;
+    let metadata = source.metadata()?;
+    if !metadata.is_file() {
+        return Err(ImportError::InvalidArchiveFile);
+    }
+    if metadata.len() > MAX_ARCHIVE_BYTES {
+        return Err(ImportError::ArchiveTooLarge);
+    }
+    let digest = hash_archive(&mut source)?;
+    source.seek(SeekFrom::Start(0))?;
+    fs::create_dir_all(staging_dir)?;
+    let checkout = TempBuilder::new()
+        .prefix("legacy-archive-")
+        .tempdir_in(staging_dir)?;
+    extract_legacy_archive(source, checkout.path(), progress)?;
+    let url = Url::parse(&format!("https://archive.moogle.invalid/{digest}"))
+        .map_err(|error| ImportError::InvalidUrl(error.to_string()))?;
+    prepare_checkout(checkout, url, digest, progress)
+}
+
+fn prepare_checkout(
+    checkout: TempDir,
+    url: Url,
+    commit: String,
+    progress: ImportProgress<'_>,
+) -> Result<PreparedRepository, ImportError> {
     progress("reviewing", 0, None);
     let manifest = read_manifest(checkout.path())?;
     let collection_games = validate_collection_scope(&manifest)?;
@@ -593,6 +651,203 @@ pub fn inspect_repository_with_progress(
         commit,
         review,
     })
+}
+
+fn hash_archive(file: &mut File) -> Result<String, ImportError> {
+    let mut hasher = Sha256::new();
+    let mut total = 0_u64;
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        total = total
+            .checked_add(read as u64)
+            .ok_or(ImportError::ArchiveTooLarge)?;
+        if total > MAX_ARCHIVE_BYTES {
+            return Err(ImportError::ArchiveTooLarge);
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn normalized_archive_name(name: &str) -> Result<String, ImportError> {
+    if name.is_empty() || name.contains(['\\', '\0']) {
+        return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
+    }
+    let name_without_directory_marker = name.strip_suffix('/').unwrap_or(name);
+    if name_without_directory_marker.is_empty()
+        || name_without_directory_marker.starts_with('/')
+        || name_without_directory_marker.contains("//")
+    {
+        return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
+    }
+    let mut parts = Vec::new();
+    for component in Path::new(name_without_directory_marker).components() {
+        match component {
+            Component::Normal(part) => {
+                let part = part
+                    .to_str()
+                    .ok_or_else(|| ImportError::UnsafeArchiveEntry(name.to_owned()))?;
+                if unsafe_windows_archive_component(part) {
+                    return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
+                }
+                parts.push(part);
+            }
+            _ => return Err(ImportError::UnsafeArchiveEntry(name.to_owned())),
+        }
+    }
+    if parts.is_empty() {
+        return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
+    }
+    Ok(parts.join("/"))
+}
+
+fn unsafe_windows_archive_component(part: &str) -> bool {
+    if part.is_empty()
+        || part == "."
+        || part == ".."
+        || part.ends_with(['.', ' '])
+        || part.chars().any(|character| {
+            character < ' ' || matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
+        })
+    {
+        return true;
+    }
+    let stem = part.split('.').next().unwrap_or(part).to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || stem.strip_prefix("COM").is_some_and(|suffix| {
+            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+        })
+        || stem.strip_prefix("LPT").is_some_and(|suffix| {
+            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+        })
+}
+
+fn supported_archive_mode(mode: Option<u32>, directory: bool) -> bool {
+    let Some(kind) = mode.map(|value| value & 0o170000) else {
+        return true;
+    };
+    kind == 0 || (directory && kind == 0o040000) || (!directory && kind == 0o100000)
+}
+
+fn extract_legacy_archive(
+    input: File,
+    destination: &Path,
+    progress: ImportProgress<'_>,
+) -> Result<(), ImportError> {
+    let mut archive = zip::ZipArchive::new(input)?;
+    if archive.is_empty() || archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(ImportError::TooLarge);
+    }
+
+    let mut names = Vec::with_capacity(archive.len());
+    let mut unique = BTreeSet::new();
+    let mut manifests = Vec::new();
+    let mut total_size = 0_u64;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index)?;
+        let name = normalized_archive_name(entry.name())?;
+        let folded = name.to_lowercase();
+        if !unique.insert(folded.clone()) {
+            return Err(ImportError::ArchivePathCollision(name));
+        }
+        if entry.encrypted()
+            || !matches!(
+                entry.compression(),
+                zip::CompressionMethod::Stored | zip::CompressionMethod::Deflated
+            )
+            || !supported_archive_mode(entry.unix_mode(), entry.is_dir())
+        {
+            return Err(ImportError::UnsafeArchiveEntry(name));
+        }
+        if entry.size() > MAX_SOURCE_BYTES
+            || entry.size()
+                > entry
+                    .compressed_size()
+                    .saturating_mul(MAX_COMPRESSION_RATIO)
+                    .saturating_add(COMPRESSION_RATIO_GRACE)
+        {
+            return Err(ImportError::TooLarge);
+        }
+        total_size = total_size
+            .checked_add(entry.size())
+            .ok_or(ImportError::TooLarge)?;
+        if total_size > MAX_TOTAL_BYTES {
+            return Err(ImportError::TooLarge);
+        }
+        if !entry.is_dir()
+            && name
+                .rsplit('/')
+                .next()
+                .is_some_and(|part| part.eq_ignore_ascii_case("mod.yml"))
+        {
+            manifests.push(name.clone());
+        }
+        names.push((name, entry.is_dir()));
+    }
+
+    if manifests.len() != 1 {
+        return Err(ImportError::InvalidArchiveLayout);
+    }
+    let manifest = &manifests[0];
+    let (prefix, manifest_name) = manifest.rsplit_once('/').unwrap_or(("", manifest));
+    if (!prefix.is_empty() && prefix.contains('/'))
+        || (!prefix.is_empty()
+            && !names
+                .iter()
+                .all(|(name, _)| name == prefix || name.starts_with(&format!("{prefix}/"))))
+        || !manifest_name.eq_ignore_ascii_case("mod.yml")
+    {
+        return Err(ImportError::InvalidArchiveLayout);
+    }
+
+    progress("extracting", 0, Some(archive.len() as u64));
+    for (index, (name, directory)) in names.into_iter().enumerate() {
+        let relative = if prefix.is_empty() {
+            name.as_str()
+        } else if name == prefix {
+            ""
+        } else {
+            name.strip_prefix(&format!("{prefix}/"))
+                .ok_or(ImportError::InvalidArchiveLayout)?
+        };
+        if relative.is_empty() {
+            progress("extracting", index as u64 + 1, Some(archive.len() as u64));
+            continue;
+        }
+        let relative = if relative.eq_ignore_ascii_case("mod.yml") {
+            "mod.yml"
+        } else {
+            relative
+        };
+        let output = destination.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if directory {
+            fs::create_dir_all(&output)?;
+        } else {
+            if let Some(parent) = output.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut entry = archive.by_index(index)?;
+            let expected = entry.size();
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&output)?;
+            let written = io::copy(
+                &mut entry.by_ref().take(expected.saturating_add(1)),
+                &mut file,
+            )?;
+            if written != expected {
+                return Err(ImportError::UnsafeArchiveEntry(name));
+            }
+            file.sync_all()?;
+        }
+        progress("extracting", index as u64 + 1, Some(archive.len() as u64));
+    }
+    Ok(())
 }
 
 fn review_dependencies(dependencies: &[LegacyDependency]) -> Vec<RepositoryDependencyReview> {
@@ -1731,6 +1986,19 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 mod tests {
     use super::*;
 
+    fn write_legacy_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = File::create(path).unwrap();
+        let mut archive = zip::ZipWriter::new(file);
+        let options = SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .unix_permissions(0o644);
+        for (name, bytes) in entries {
+            archive.start_file(*name, options).unwrap();
+            archive.write_all(bytes).unwrap();
+        }
+        archive.finish().unwrap();
+    }
+
     fn synthetic_rgba_png() -> Vec<u8> {
         let mut output = Vec::new();
         {
@@ -1741,6 +2009,113 @@ mod tests {
             writer.write_image_data(&[10, 20, 30, 255]).unwrap();
         }
         output
+    }
+
+    #[test]
+    fn reviews_and_translates_a_wrapped_legacy_zip() {
+        let source = tempfile::tempdir().unwrap();
+        let staging = tempfile::tempdir().unwrap();
+        let packages = tempfile::tempdir().unwrap();
+        let archive = source.path().join("legacy.zip");
+        write_legacy_zip(
+            &archive,
+            &[
+                (
+                    "portable-mod/mod.yml",
+                    b"title: Portable fixture\ngame: kh2\nassets:\n- name: remastered/a.bin\n  method: copy\n  source:\n  - name: files/a.bin\n",
+                ),
+                ("portable-mod/files/a.bin", b"synthetic payload"),
+            ],
+        );
+
+        let prepared =
+            inspect_legacy_archive_with_progress(&archive, staging.path(), &|_, _, _| {}).unwrap();
+        assert_eq!(prepared.review().title, "Portable fixture");
+        assert_eq!(
+            prepared.review().detected_game.as_deref(),
+            Some("kh2-final-mix")
+        );
+        assert_eq!(prepared.review().files, ["remastered/a.bin"]);
+        let imported = prepared.finish(packages.path(), None).unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+    }
+
+    #[test]
+    fn rejects_unsafe_or_ambiguous_legacy_zip_layouts_without_leaving_a_checkout() {
+        let source = tempfile::tempdir().unwrap();
+        for (name, entries) in [
+            (
+                "traversal.zip",
+                vec![
+                    ("mod.yml", b"title: Invalid\nassets: []".as_slice()),
+                    ("../escape.bin", b"escape".as_slice()),
+                ],
+            ),
+            (
+                "outside-wrapper.zip",
+                vec![
+                    ("wrapper/mod.yml", b"title: Invalid\nassets: []".as_slice()),
+                    ("outside.bin", b"outside".as_slice()),
+                ],
+            ),
+            (
+                "collision.zip",
+                vec![
+                    ("mod.yml", b"title: Invalid\nassets: []".as_slice()),
+                    ("Data.bin", b"first".as_slice()),
+                    ("data.bin", b"second".as_slice()),
+                ],
+            ),
+            (
+                "windows-alternate-stream.zip",
+                vec![
+                    ("mod.yml", b"title: Invalid\nassets: []".as_slice()),
+                    ("files/payload.bin:stream", b"hidden".as_slice()),
+                ],
+            ),
+            (
+                "ambiguous-separator.zip",
+                vec![
+                    ("mod.yml", b"title: Invalid\nassets: []".as_slice()),
+                    ("files//payload.bin", b"ambiguous".as_slice()),
+                ],
+            ),
+        ] {
+            let archive = source.path().join(name);
+            write_legacy_zip(&archive, &entries);
+            let staging = tempfile::tempdir().unwrap();
+            assert!(
+                inspect_legacy_archive_with_progress(&archive, staging.path(), &|_, _, _| {},)
+                    .is_err(),
+                "accepted {name}"
+            );
+            assert_eq!(fs::read_dir(staging.path()).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
+    fn rejects_a_high_ratio_legacy_zip_before_extraction() {
+        let source = tempfile::tempdir().unwrap();
+        let staging = tempfile::tempdir().unwrap();
+        let archive = source.path().join("ratio.zip");
+        let payload = vec![b'A'; 2 * 1024 * 1024];
+        write_legacy_zip(
+            &archive,
+            &[
+                ("mod.yml", b"title: Invalid\nassets: []"),
+                ("payload.bin", &payload),
+            ],
+        );
+        assert!(matches!(
+            inspect_legacy_archive_with_progress(&archive, staging.path(), &|_, _, _| {}),
+            Err(ImportError::TooLarge)
+        ));
+        assert_eq!(fs::read_dir(staging.path()).unwrap().count(), 0);
     }
 
     #[test]

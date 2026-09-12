@@ -3,8 +3,9 @@
 The first desktop milestone is a local-first, game-read-only Tauri 2 application
 for Windows, Linux, and macOS. It presents exactly three product cards, runs
 Steam/Epic autodetection through Rust, and lets the user select an installation
-directory through the native folder dialog. It can also verify a local .khmod
-package by bounded streaming, persist its metadata in the application data
+directory through the native folder dialog. It can verify a local `.khmod`
+package by bounded streaming or safely review and convert a local legacy ZIP
+containing `mod.yml`, persist verified metadata in the application data
 directory, and display it across sessions.
 
 ## Security boundary

@@ -1,6 +1,8 @@
 //! Killable, hidden helper processes. Helpers never write the library or game.
 use super::*;
-use moogle_repository_import::{DetachedRepository, inspect_repository_with_progress};
+use moogle_repository_import::{
+    DetachedRepository, inspect_legacy_archive_with_progress, inspect_repository_with_progress,
+};
 use moogle_source_download::download_with_progress;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -54,6 +56,7 @@ struct Job {
 pub struct PendingReview {
     _directory: TempDir,
     repository: DetachedRepository,
+    kind: String,
 }
 pub type Pending = Mutex<Option<PendingReview>>;
 
@@ -73,10 +76,15 @@ enum Request {
         url: String,
         directory: PathBuf,
     },
+    InspectArchive {
+        path: PathBuf,
+        directory: PathBuf,
+    },
     Import {
         repository: DetachedRepository,
         directory: PathBuf,
         game: Option<String>,
+        kind: String,
     },
     Download {
         url: String,
@@ -301,19 +309,13 @@ fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
         .map_err(|error| error.to_string())
 }
 
-pub fn inspect(app: tauri::AppHandle, id: String, url: String) -> Result<RepositoryReview, String> {
-    let job = Job::start(&app, id)?;
-    let directory = session(&app)?;
-    let Output::Review(repository) = worker(
-        &job,
-        Request::Inspect {
-            url,
-            directory: directory.path().to_owned(),
-        },
-    )?
-    else {
-        return Err("Unexpected worker result".into());
-    };
+fn retain_review(
+    app: &tauri::AppHandle,
+    job: &Job,
+    directory: TempDir,
+    repository: DetachedRepository,
+    kind: &str,
+) -> Result<RepositoryReview, String> {
     if !repository
         .checkout
         .canonicalize()
@@ -336,9 +338,55 @@ pub fn inspect(app: tauri::AppHandle, id: String, url: String) -> Result<Reposit
         .replace(PendingReview {
             _directory: directory,
             repository,
+            kind: kind.to_owned(),
         });
     drop(old);
     Ok(review)
+}
+
+pub fn inspect(app: tauri::AppHandle, id: String, url: String) -> Result<RepositoryReview, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Review(repository) = worker(
+        &job,
+        Request::Inspect {
+            url,
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    retain_review(&app, &job, directory, repository, "git-repository")
+}
+
+pub fn inspect_archive(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+) -> Result<RepositoryReview, String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+    {
+        return Err("Select an absolute .zip archive path.".into());
+    }
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Review(repository) = worker(
+        &job,
+        Request::InspectArchive {
+            path,
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    retain_review(&app, &job, directory, repository, "legacy-archive")
 }
 
 pub fn import(
@@ -356,6 +404,14 @@ pub fn import(
         .filter(|pending| pending.repository.review.token == token)
         .map(|pending| pending.repository.clone())
         .ok_or("Esta revisión ya no está disponible. Vuelve a leer el mod.yml.")?;
+    let kind = app
+        .state::<Pending>()
+        .lock()
+        .map_err(|error| error.to_string())?
+        .as_ref()
+        .filter(|pending| pending.repository.review.token == token)
+        .map(|pending| pending.kind.clone())
+        .ok_or("This review is no longer available. Review the source again.")?;
     // The worker rereads mod.yml; do not send the potentially large UI inventory.
     repository.review.files.clear();
     repository.review.icon = None;
@@ -369,6 +425,7 @@ pub fn import(
             repository,
             directory: directory.path().to_owned(),
             game,
+            kind,
         },
     )?
     else {
@@ -462,6 +519,7 @@ struct DependencyGraph<'a> {
     completed: BTreeMap<String, String>,
     dependency_count: usize,
     output: Vec<Artifact>,
+    root_kind: &'a str,
 }
 
 impl DependencyGraph<'_> {
@@ -566,7 +624,11 @@ impl DependencyGraph<'_> {
         self.completed.insert(key, actual_id);
         self.output.push(Artifact {
             path: imported.package_path,
-            kind: "git-repository".into(),
+            kind: if is_root {
+                self.root_kind.to_owned()
+            } else {
+                "git-repository".into()
+            },
             sha256: imported.package_sha256,
             size: imported.package_size,
             record: Some(record),
@@ -581,6 +643,7 @@ fn import_repository_graph(
     selected_game: Option<String>,
     progress: &dyn Fn(&str, u64, Option<u64>),
     verify: &dyn Fn(String) -> Result<PackageRecord, String>,
+    kind: &str,
 ) -> Result<Vec<Artifact>, String> {
     let load = |url: &str, directory: &Path| -> Result<DetachedRepository, String> {
         inspect_repository_with_progress(url, directory, progress)
@@ -594,6 +657,7 @@ fn import_repository_graph(
         progress,
         verify,
         &load,
+        kind,
     )
 }
 
@@ -604,6 +668,7 @@ fn import_repository_graph_with(
     progress: &dyn Fn(&str, u64, Option<u64>),
     verify: &dyn Fn(String) -> Result<PackageRecord, String>,
     load: &RepositoryLoader<'_>,
+    root_kind: &str,
 ) -> Result<Vec<Artifact>, String> {
     let game = selected_game
         .or_else(|| repository.review.detected_game.clone())
@@ -623,6 +688,7 @@ fn import_repository_graph_with(
         completed: BTreeMap::new(),
         dependency_count: 0,
         output: Vec::new(),
+        root_kind,
     };
     graph.visit(repository, None, 0, true)?;
     Ok(graph.output)
@@ -883,12 +949,18 @@ pub fn run_worker_if_requested() -> bool {
                     .map_err(|error| error.to_string())?;
                 Ok(Output::Review(repository.detach()))
             }
+            Request::InspectArchive { path, directory } => {
+                let repository = inspect_legacy_archive_with_progress(&path, &directory, &progress)
+                    .map_err(|error| error.to_string())?;
+                Ok(Output::Review(repository.detach()))
+            }
             Request::Import {
                 repository,
                 directory,
                 game,
+                kind,
             } => Ok(Output::Artifacts(import_repository_graph(
-                repository, &directory, game, &progress, &verify,
+                repository, &directory, game, &progress, &verify, &kind,
             )?)),
             Request::Download { url, directory } => {
                 progress("connecting", 0, None);
@@ -1063,9 +1135,12 @@ mod tests {
             &|_, _, _| {},
             &verify_fixture,
             &load,
+            "legacy-archive",
         )
         .unwrap();
         assert_eq!(artifacts.len(), 2);
+        assert_eq!(artifacts[0].kind, "git-repository");
+        assert_eq!(artifacts[1].kind, "legacy-archive");
         assert_eq!(
             artifacts[0].record.as_ref().unwrap().key.mod_id.as_str(),
             "external.github.com.owner.child.kh2-final-mix"
@@ -1100,6 +1175,7 @@ mod tests {
             &|_, _, _| {},
             &verify_fixture,
             &load,
+            "git-repository",
         );
         let error = match result {
             Err(error) => error,

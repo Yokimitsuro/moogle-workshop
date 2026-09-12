@@ -1,5 +1,6 @@
 export type ExternalSourceKind =
   | "git-repository"
+  | "legacy-archive"
   | "khmod"
   | "kh3-pak"
   | "kh1pcpatch"

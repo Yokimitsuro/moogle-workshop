@@ -1,4 +1,11 @@
 export const japanese: Record<string, string> = {
+  "Importa un paquete o archivo de mod": "Modパッケージまたはアーカイブを取り込む",
+  "La revisión de archivos ZIP requiere la aplicación de escritorio.": "ZIPアーカイブの確認にはデスクトップアプリが必要です。",
+  "Archivo ZIP de mod tradicional": "従来形式のMod ZIPアーカイブ",
+  "Importar paquete": "パッケージを取り込む",
+  "Abre un paquete .khmod o un ZIP tradicional para revisar su autor, juego y operaciones.": ".khmodパッケージまたは従来形式のZIPを開き、作者、対象ゲーム、操作を確認します。",
+  "Leyendo archivo…": "アーカイブを読み込み中…",
+  "Extrayendo archivo…": "アーカイブを展開中…",
   "Este perfil ejecuta código externo": "このプロファイルは外部コードを実行します",
   "Se reutilizará el runtime compatible ya instalado. No se sustituirá ni descargará ninguna DLL del cargador.": "インストール済みの互換ランタイムを再利用します。ローダーDLLの置換やダウンロードは行いません。",
   "Los scripts Lua y plugins DLL se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios externos. Usa solo mods de confianza y conserva una copia de tus partidas.": "LuaスクリプトとDLLプラグインは分離されずにゲーム内で実行されます。メモリやファイルを変更し、外部サービスへ接続できます。信頼できるMODだけを使用し、セーブデータをバックアップしてください。",

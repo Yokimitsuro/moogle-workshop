@@ -325,6 +325,19 @@ async fn inspect_repository_source(
 }
 
 #[tauri::command]
+async fn inspect_legacy_archive_source(
+    app: tauri::AppHandle,
+    path: String,
+    operation_id: String,
+) -> Result<RepositoryReview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        import_jobs::inspect_archive(app, operation_id, path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn import_reviewed_repository(
     app: tauri::AppHandle,
     token: String,
@@ -1131,6 +1144,7 @@ pub fn run() {
             import_jobs::validate_repository_lua,
             download_external_source,
             inspect_repository_source,
+            inspect_legacy_archive_source,
             import_reviewed_repository,
             remove_mod_package,
             load_profile_state,

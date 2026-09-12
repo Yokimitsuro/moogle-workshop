@@ -98,6 +98,8 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     downloading: t("Descargando…"),
     dependencies: t("Descargando dependencias…"),
     checkout: t("Preparando archivos…"),
+    "reading-archive": t("Leyendo archivo…"),
+    extracting: t("Extrayendo archivo…"),
     reviewing: t("Leyendo el mod…"),
     hashing: t("Comprobando archivos…"),
     packing: t("Creando paquete…"),

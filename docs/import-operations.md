@@ -21,6 +21,9 @@ subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
   helper before cleaning temporary files on cancellation, errors or completion.
 - A successfully reviewed checkout is retained for confirmation. Cancelling
   packaging leaves that review available for retry, with no repeated clone.
+- A selected legacy ZIP is hashed, structurally validated, and extracted only
+  inside the parent-owned operation directory. Its reviewed checkout follows
+  the same confirmation and publication boundary as a Git checkout.
 - Helpers never save library metadata or modify games.
 - The parent streams a verified output into a temporary file at its destination,
   rechecks SHA-256, and only then enters the final publication boundary.
@@ -31,6 +34,8 @@ subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
 - A library-save failure removes only the new artifact, never earlier packages.
   Library/profile mutations share a short write mutex to avoid lost updates.
 - Local packages are verified in the worker; their original files are not deleted.
+- A rejected or cancelled legacy ZIP leaves neither an extracted checkout nor a
+  partially converted package in the library.
 
 External formats without an adapter still go to quarantine, not the game.
 All package entries are now verified with one ZIP archive directory, avoiding

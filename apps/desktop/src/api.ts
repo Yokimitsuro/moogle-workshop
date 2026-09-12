@@ -210,9 +210,9 @@ export async function chooseModPackage(): Promise<string | null> {
   const selected = await open({
     directory: false,
     multiple: false,
-    title: t("Importa un paquete de Moogle Workshop"),
+    title: t("Importa un paquete o archivo de mod"),
     filters: [
-      { name: "Moogle Workshop mod package", extensions: ["khmod"] },
+      { name: "Mod package or legacy archive", extensions: ["khmod", "zip"] },
     ],
   });
   return typeof selected === "string" ? selected : null;
@@ -274,6 +274,15 @@ export async function inspectRepositorySource(
     throw new Error(t("Leer el mod.yml remoto requiere abrir la aplicación de escritorio."));
   }
   return invokeImport<RepositoryReview>("inspect_repository_source", { url, riskAccepted }, operation);
+}
+
+export async function inspectLegacyArchiveSource(
+  path: string, operation: ImportOperation,
+): Promise<RepositoryReview> {
+  if (!isDesktopRuntime()) {
+    throw new Error(t("La revisión de archivos ZIP requiere la aplicación de escritorio."));
+  }
+  return invokeImport<RepositoryReview>("inspect_legacy_archive_source", { path }, operation);
 }
 
 export async function importReviewedRepository(

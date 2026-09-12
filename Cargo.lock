@@ -2553,6 +2553,7 @@ dependencies = [
  "mlua",
  "moogle-adapter-api",
  "moogle-domain",
+ "moogle-external-tools",
  "moogle-formats-bar",
  "moogle-formats-bbs-arc",
  "moogle-formats-kh1-ard",

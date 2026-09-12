@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LuaConsentReview } from "./ProfilePlay";
 import { setLocalePreference } from "./i18n";
 
-const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook", scripts: ["example — scripts/example.lua"], plugins: [] as string[], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"], existingRuntime: false };
+const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook",
+  panaceaVersion: null, installPanacea: false, scripts: ["example — scripts/example.lua"],
+  plugins: [] as string[], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"], existingRuntime: false };
 const render = (replacementFiles: string[], acknowledged = false) => renderToStaticMarkup(
   <LuaConsentReview luaConsent={{ ...review, replacementFiles }} acknowledged={acknowledged}
     setAcknowledged={() => { throw new Error("Rendering must not grant consent"); }} />,
@@ -47,6 +49,15 @@ describe("Lua replacement review", () => {
     expect(html).toContain("DLL plugins that will load (1)");
     expect(html).toContain("dlls/example.dll");
     expect(html).toContain("external code");
+    expect(html).not.toContain('checked=""');
+  });
+  it("explains the pinned Panacea installation and transaction before consent", () => {
+    const html = renderToStaticMarkup(<LuaConsentReview
+      luaConsent={{ ...review, panaceaVersion: "release2-1691", installPanacea: true,
+        scripts: [], plugins: [], replacementFiles: [] }}
+      acknowledged={false} setAcknowledged={() => undefined} />);
+    expect(html).toContain("Panacea release2-1691 will be downloaded");
+    expect(html).toContain("single recoverable transaction");
     expect(html).not.toContain('checked=""');
   });
 });

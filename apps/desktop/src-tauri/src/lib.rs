@@ -27,6 +27,7 @@ mod import_jobs;
 mod khmelonmix;
 mod lua_backend_download;
 mod mod_presentation;
+mod panacea_download;
 mod pinned_download;
 mod plan_preview;
 mod profile_install;

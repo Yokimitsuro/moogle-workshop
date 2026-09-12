@@ -5,7 +5,9 @@ import type { InstallProgress } from "./ProfileInstallation";
 import type { ProfileSummary } from "./types";
 import "./installation.css";
 
-type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; version: string; scripts: string[]; plugins: string[]; replacementFiles: string[]; existingRuntime: boolean };
+type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; version: string;
+  panaceaVersion: string | null; installPanacea: boolean; scripts: string[]; plugins: string[];
+  replacementFiles: string[]; existingRuntime: boolean };
 
 /** One Play request, including under React Strict Mode. Native code owns preparation and launch. */
 export function ProfilePlay({ root, productId, gameId, gameName, profile, onClose }: {
@@ -104,9 +106,13 @@ export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: 
 }) {
   return <section className="lua-runtime-consent">
       <h3>{t("Este perfil ejecuta código externo")}</h3>
-      <p>{luaConsent.existingRuntime
-        ? t("Se reutilizará el runtime compatible ya instalado. No se sustituirá ni descargará ninguna DLL del cargador.")
-        : t("Se descargará LuaBackend Hook {version} de su repositorio oficial y se verificará su hash.", { version: luaConsent.version })}</p>
+      <p>{luaConsent.installPanacea
+        ? (luaConsent.scripts.length > 0
+          ? t("Se descargarán Panacea {panaceaVersion} y LuaBackend Hook {version} de sus repositorios oficiales. Ambos paquetes se verificarán antes de modificar el juego.", { panaceaVersion: luaConsent.panaceaVersion ?? "", version: luaConsent.version })
+          : t("Se descargará Panacea {version} de su repositorio oficial y se verificará antes de modificar el juego.", { version: luaConsent.panaceaVersion ?? "" }))
+        : luaConsent.existingRuntime
+          ? t("Se reutilizará el runtime compatible ya instalado. No se sustituirá ni descargará ninguna DLL del cargador.")
+          : t("Se descargará LuaBackend Hook {version} de su repositorio oficial y se verificará su hash.", { version: luaConsent.version })}</p>
       <p>{t("Los scripts Lua y plugins DLL se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios externos. Usa solo mods de confianza y conserva una copia de tus partidas.")}</p>
       {luaConsent.scripts.length > 0 && <details><summary>{t("Scripts que se ejecutarán ({count})", { count: luaConsent.scripts.length })}</summary>
         <ul className="lua-script-list">{luaConsent.scripts.map((script) => <li key={script}>{script}</li>)}</ul>
@@ -115,6 +121,7 @@ export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: 
         <ul className="lua-script-list">{luaConsent.plugins.map((plugin) => <li key={plugin}>{plugin}</li>)}</ul>
       </details>}
       <p>{t("Solo se cargará el código externo de este perfil. Al desactivar los mods y jugar se restaurará exactamente la configuración anterior.")}</p>
+      {luaConsent.installPanacea && <p>{t("El cargador, sus dependencias, la configuración y los archivos del perfil se instalarán en una sola transacción recuperable. Al jugar sin este perfil se restaurará el estado anterior.")}</p>}
       {luaConsent.replacementFiles.length > 0 && <div role="note">
         <h4>{t(luaConsent.existingRuntime ? "Configuración existente detectada" : "Cargador existente detectado")}</h4>
         <p>{luaConsent.existingRuntime

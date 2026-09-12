@@ -50,8 +50,13 @@ Required direct copy/add targets absent from the HED/PKG indexes are now streame
 to bounded, manager-owned Panacea data overlays and committed in that same
 transaction; conditional absent targets are skipped. Independently constructible
 missing root BAR recipes can be fully materialized and verified through the same
-overlay path. Lua additionally requires LuaBackend. Recipes needing unavailable
-base entries and automatic Panacea installation remain unsupported.
+overlay path. When Panacea is absent, Play can request explicit approval, download
+the pinned official `release2-1691` archive, verify the full archive and every
+selected runtime file, and install the allowlisted loader/dependency set in the
+same recoverable transaction. Scripts add the separately pinned LuaBackend DLL
+under Panacea. Incomplete or conflicting loader installations fail before
+restoration. Lua additionally requires LuaBackend. Recipes needing unavailable
+base entries remain unsupported.
 The generated configuration enables only the selected game's owned profile
 directory, and the selected game is bound into the consent receipt.
 See [verification results](verification-2026-09-05.md). No game/build

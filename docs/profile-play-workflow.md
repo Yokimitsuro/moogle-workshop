@@ -20,10 +20,11 @@ the same transaction as assets. They execute in the game only after launch, with
 the external runtime's permissions rather than the independent worker's limits.
 
 Required direct copy/add targets missing from native HED/PKG indexes can be
-streamed to manager-owned Panacea data overlays when a structurally valid Panacea
-installation already exists. Data-only overlays require no script/plugin consent,
-but their runtime identity, settings and content remain bound to the selection
-receipt and are restored transactionally when the profile changes. Independently
+streamed to manager-owned Panacea data overlays. A structurally valid existing
+runtime is reused. If Panacea is absent, Play presents a native-runtime review and,
+only after explicit approval, downloads and verifies a pinned official release.
+Its allowlisted loader, dependencies, settings and profile content are committed
+and restored transactionally. Independently
 constructible missing root BAR recipes are materialized and verified before the
 previous profile is restored, then committed through that same overlay transaction.
 

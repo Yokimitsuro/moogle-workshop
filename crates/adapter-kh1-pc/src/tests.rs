@@ -4538,6 +4538,109 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
 }
 
 #[test]
+fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
+    let fixture = Fixture::new();
+    let bytes = b"new virtual asset";
+    let plan = PatchPlan::new(fixture.id, vec![operation("new/virtual/asset.bin", bytes)]).unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, &mut |_| true)
+        .unwrap();
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    assert!(reviewed.requires_panacea_install());
+    assert!(reviewed.replacement_files().is_empty());
+
+    let provider = Provider(bytes);
+    let runtime = lua_backend::BackendFiles::synthetic_managed_panacea(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = fixture
+        .adapter()
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let destination = fixture
+        .game
+        .join(".moogle-panacea/kh1/new/virtual/asset.bin");
+    assert_eq!(fs::read(&destination).unwrap(), bytes);
+    assert!(fixture.game.join("DBGHELP.dll").is_file());
+    assert!(fixture.game.join("dependencies/bass.dll").is_file());
+    assert!(
+        fs::read_to_string(fixture.game.join("panacea_settings.txt"))
+            .unwrap()
+            .contains(".moogle-panacea")
+    );
+
+    let mut installer = FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap();
+    installer
+        .verify_committed(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let journal = installer
+        .transactions()
+        .unwrap()
+        .into_iter()
+        .find(|journal| journal.id == transaction)
+        .unwrap();
+    let managed = journal
+        .entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.destination.as_path().to_string_lossy().into_owned(),
+                entry.original_digest,
+            )
+        })
+        .collect::<Vec<_>>();
+    let managed_review = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &managed,
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    assert!(managed_review.requires_panacea_install());
+    assert!(!managed_review.reuses_existing_runtime());
+    assert_eq!(managed_review.originals(), reviewed.originals());
+    assert_eq!(
+        managed_review.runtime_identity(),
+        reviewed.runtime_identity()
+    );
+
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(installer);
+    assert!(!destination.exists());
+    assert!(!fixture.game.join("DBGHELP.dll").exists());
+    assert!(!fixture.game.join("dependencies/bass.dll").exists());
+    assert!(!fixture.game.join("panacea_settings.txt").exists());
+    fixture.assert_original();
+}
+
+#[test]
 fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overlay() {
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);

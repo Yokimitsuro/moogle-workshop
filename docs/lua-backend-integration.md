@@ -6,10 +6,11 @@ The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, KH2 or BBS FINAL MIX PC profiles to this
 integration. Direct `dlls/<name>.dll` and `dll/<name>.dll` targets are also
-supported as explicitly consented native plugins when a structurally valid
-Panacea installation already exists. Direct copy/add targets that are absent
-from the selected game's HED/PKG indexes can use the same existing Panacea
-installation as bounded manager-owned data overlays.
+supported as explicitly consented native plugins. Direct copy/add targets that
+are absent from the selected game's HED/PKG indexes can use Panacea as bounded
+manager-owned data overlays. A compatible existing installation is reused;
+otherwise Play offers to install a pinned official Panacea payload as part of
+the profile transaction.
 Existing remastered replacements and Lua can share a profile; a script-only,
 plugin-only or data-overlay-only profile is also accepted. Other games, nested
 script/plugin
@@ -35,9 +36,9 @@ The independent restricted worker remains separate and is not enabled by Play.
    runtime version/hash. Changed selections require another review. A committed
    identical selection is rehashed and reused without rebuilding; its successful
    receipt records that approval.
-4. If no compatible existing runtime is present, download the pinned standalone
-   release directly from the author's public repository, with bounded HTTPS
-   redirects, 10-second connect and 30-second total timeouts, cancellation
+4. If no compatible existing runtime is present, download the required pinned
+   releases directly from their public repositories, with bounded HTTPS
+   redirects, 10-second connect and 120-second total timeouts, cancellation
    checkpoints, size limits and mandatory SHA-256 checking.
    A stalled network read can delay cancellation until the timeout. Only a
    verified complete archive enters the application cache; partial downloads do
@@ -56,9 +57,21 @@ The independent restricted worker remains separate and is not enabled by Play.
    `LuaBackend.dll`.
    Present runtime DLLs must be bounded AMD64 PE32+ library images. Their exact
    hashes and the original settings hash are bound into consent and rechecked
-   before commit. Runtime DLLs are never copied, replaced, downloaded or executed
-   by the manager.
-7. Approved plugin payloads are copied into
+   before commit. Existing runtime DLLs are never replaced or executed by the
+   manager.
+7. If a profile needs Panacea and none is present, Play requires a separate,
+   unchecked native-runtime acknowledgement. After approval it downloads the
+   immutable official `release2-1691` archive, verifies its 80,524,149-byte size
+   and SHA-256, and extracts only an exact allowlist: the AMD64 Panacea DLL plus
+   thirteen pinned runtime dependencies. Every selected file has an independent
+   size and SHA-256 check; the loader also receives bounded PE validation.
+   Scripts additionally download the pinned LuaBackend archive and install its
+   verified DLL under the Panacea plugin name. Loader, dependencies, generated
+   settings, Lua configuration, plugins, overlays and game containers enter one
+   transaction. A changed or incomplete loader state fails before restoration.
+   Playing without the profile restores the prior files and removes manager-added
+   files. The full upstream archive is cached but not bundled or redistributed.
+8. Approved plugin payloads are copied into
    `.moogle-panacea/<game>/dll/<name>.dll`; both legacy `dlls/` and runtime `dll/`
    manifest prefixes normalize to that single owned destination. Names cannot be
    nested. The manager verifies the reviewed size/hash and AMD64 PE32+ DLL header
@@ -67,9 +80,9 @@ The independent restricted worker remains separate and is not enabled by Play.
    the other lines, so Panacea reads the selected game's owned plugin set. Settings,
    plugins and HED/PKG changes commit or roll back together. Returning to vanilla
    restores the exact previous settings bytes and removes only manager-owned
-   plugin files. A plugin profile never installs Panacea or silently falls back to
-   standalone LuaBackend.
-8. Required direct copy/add targets missing from the native HED/PKG indexes are
+   plugin files. A plugin profile never silently falls back to standalone
+   LuaBackend.
+9. Required direct copy/add targets missing from the native HED/PKG indexes are
    streamed into `.moogle-panacea/<game>/<virtual-path>`. A missing root BAR may
    use the same destination when its final recipe is independently constructible
    from exact named copy leaves, compiled spawnpoints, or further constructible
@@ -80,12 +93,11 @@ The independent restricted worker remains separate and is not enabled by Play.
    Same-path conflicts preserve profile precedence. A missing conditional target
    is skipped instead. Partitioned targets, remastered sections, and root recipes
    that need an unavailable entry retain strict adapter validation. Data-only
-   overlays do not request script/plugin
-   authorization because the manager does not add native code, but they still
-   require a structurally valid user-installed Panacea runtime. Settings, overlays
+   overlays request runtime authorization only when Panacea must be installed.
+   Settings, overlays
    and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
    files in the reserved manager tree fail closed before restoration or staging.
-9. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
+10. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
    replacement review with an unchecked acknowledgement and **Back up and play**.
    Their exact bytes are backed up by the same recoverable transaction before
    replacement. Configuration is opaque: it is not parsed, executed or adopted.
@@ -95,7 +107,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    The notice explains that the loader/configuration is shared by the collection.
    `DINPUT8.dll`, `lua54.dll`, links and unknown owned-directory entries still
    block replacement; these require their original installer's removal workflow.
-10. Turning mods off, choosing no profile and pressing Play restores owned files,
+11. Turning mods off, choosing no profile and pressing Play restores owned files,
    including any previous loader/configuration and its previous script behavior.
    Cancellation during commit also restores them; interrupted journals are
    recoverable without profiles or packages. Empty created directories are removed
@@ -107,6 +119,11 @@ Pinned release: **v1.9.1-hook**, `DBGHELP.zip`, 440,843 bytes, SHA-256
 The expected archive has two entries; the native DLL is 935,424 bytes. The
 release's sample configuration is not installed. The archive was inspected in
 memory during research, without installation or execution.
+
+Pinned Panacea release: **release2-1691**, `openkh.zip`, 80,524,149 bytes,
+SHA-256 `6e88976744a0fba13f605357238e88285e86ce8c092d2434b935d3feb4ac6eb2`.
+Only the fixed loader/dependency allowlist is retained after full-archive
+verification.
 
 ## Script behavior and limitations
 
@@ -132,8 +149,8 @@ for the user's build and does not guarantee correctness of any individual mod.
 Panacea data overlays are deliberately limited to bounded immutable payloads and
 fully materializable root BAR recipes whose native target is absent. They do not
 guess native HED/PKG entries, delete arbitrary files, import arbitrary loader
-files, or install/repair Panacea. Structured recipes without a complete base fail
-before restoration.
+files, or repair incomplete/foreign loader installations. Structured recipes
+without a complete base fail before restoration.
 Archipelago
 requires per-game seed formats/recipes, dependency ordering, client integration
 and real check/item exchange testing. Neither Archipelago nor complex KH2 overhaul
@@ -145,7 +162,9 @@ mods are advertised as working by adding Lua alone.
 - [Author's installation contract](https://github.com/Sirius902/LuaBackend/blob/hook/INSTALL.md)
 - [Author's API documentation](https://github.com/Sirius902/LuaBackend/blob/hook/DOCUMENT.md)
 - [Pinned release and original source](https://github.com/Sirius902/LuaBackend/releases/tag/v1.9.1-hook)
+- [Pinned Panacea release](https://github.com/OpenKH/OpenKh/releases/tag/release2-1691)
 
-The upstream project identifies its license as GPL-3.0. It is fetched separately
-from the author's release, not embedded into or copied into this repository. No
-third-party manager source, assembly, extracted game data or executable was used.
+LuaBackend identifies its license as GPL-3.0 and OpenKH identifies its license as
+Apache-2.0. The binaries are fetched separately from their official releases,
+not embedded into or copied into this repository. No third-party manager source,
+assembly, extracted game data or executable was used.

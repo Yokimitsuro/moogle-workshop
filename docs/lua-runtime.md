@@ -4,8 +4,9 @@ Desktop KH1, KH2 and BBS Play now have an experimental, explicitly consented
 [LuaBackend Hook integration](lua-backend-integration.md). It can install the
 pinned standalone runtime or reuse a structurally validated existing Panacea and
 LuaBackend pair without replacing its DLLs. The same explicitly consented native
-boundary can activate bounded direct DLL plugins through an existing Panacea
-installation; it does not install Panacea.
+boundary can activate bounded direct DLL plugins and data overlays through
+Panacea. If it is absent, Play can download a pinned official release and install
+its allowlisted runtime files in the same recoverable transaction as the profile.
 It uses the external runtime's actual APIs, outside our restricted worker.
 It has not been validated in a real game. The independent interpreter/worker and
 Windows memory host remain separate experimental infrastructure; retail-build

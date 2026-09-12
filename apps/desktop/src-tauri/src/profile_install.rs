@@ -30,6 +30,10 @@ pub enum Preparation {
     LuaConsent {
         key: String,
         version: String,
+        #[serde(rename = "panaceaVersion")]
+        panacea_version: Option<String>,
+        #[serde(rename = "installPanacea")]
+        install_panacea: bool,
         scripts: Vec<String>,
         plugins: Vec<String>,
         #[serde(rename = "existingRuntime")]
@@ -408,7 +412,7 @@ fn apply(
 ) -> Result<()> {
     match apply_with_runtime(library, profile_id, root, language, stage, job, before_commit, None)? {
         Preparation::Ready => Ok(()),
-        Preparation::LuaConsent { .. } => Err("Native scripts and plugins require explicit runtime consent. Use Play to review and approve this profile.".into()),
+        Preparation::LuaConsent { .. } => Err("Native runtime installation or external code requires explicit consent. Use Play to review and approve this profile.".into()),
     }
 }
 
@@ -553,6 +557,7 @@ fn apply_with_runtime(
             serde_json::to_vec(&(
                 "pc-hd-selection-v8",
                 lua_backend::ARCHIVE_SHA256,
+                moogle_external_tools::panacea::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
                 loader_state.as_ref().map(|state| state.runtime_identity()),
                 root.canonicalize().map_err(|e| e.to_string())?,
@@ -594,11 +599,17 @@ fn apply_with_runtime(
     let backend_files = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
-        let needs_native_consent = !scripts.is_empty() || !plugins.is_empty();
+        let install_panacea = loader_state
+            .as_ref()
+            .is_some_and(|state| state.requires_panacea_install());
+        let needs_native_consent = !scripts.is_empty() || !plugins.is_empty() || install_panacea;
         if needs_native_consent && lua_consent_key != Some(key.to_string().as_str()) {
             return Ok(Preparation::LuaConsent {
                 key: key.to_string(),
                 version: lua_backend::VERSION.into(),
+                panacea_version: install_panacea
+                    .then(|| moogle_external_tools::panacea::VERSION.into()),
+                install_panacea,
                 existing_runtime: loader_state
                     .as_ref()
                     .is_some_and(|state| state.reuses_existing_runtime()),
@@ -617,7 +628,31 @@ fn apply_with_runtime(
             });
         }
         let state = loader_state.as_ref().ok_or("Lua review missing")?;
-        let files = if state.reuses_existing_runtime() {
+        let files = if state.requires_panacea_install() {
+            let archive =
+                crate::panacea_download::load(&stage.join("runtime-cache"), &mut |done, total| {
+                    job.report("downloading-panacea", done, total)
+                })?;
+            let payload = moogle_external_tools::panacea::decode_windows_x86_64(&archive)
+                .map_err(|error| error.to_string())?;
+            let lua_archive = if scripts.is_empty() {
+                None
+            } else {
+                Some(crate::lua_backend_download::load(
+                    &stage.join("runtime-cache"),
+                    &mut |done, total| job.report("downloading-lua", done, total),
+                )?)
+            };
+            lua_backend::BackendFiles::prepare_managed_panacea(
+                payload,
+                lua_archive.as_deref(),
+                root,
+                game,
+                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
+                &packages,
+                &mut |e| job.report(e.phase, e.completed, e.total),
+            )
+        } else if state.reuses_existing_runtime() {
             lua_backend::BackendFiles::prepare_existing_with_overlays(
                 root,
                 game,

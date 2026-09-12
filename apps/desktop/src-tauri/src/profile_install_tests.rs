@@ -435,7 +435,7 @@ fn unapproved_lua_never_partially_installs_the_compatible_mod() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.add("script.mod", "scripts/runtime.lua", "");
-    assert!(f.apply().unwrap_err().contains("explicit runtime consent"));
+    assert!(f.apply().unwrap_err().contains("requires explicit consent"));
     f.original();
     assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
     assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
@@ -652,15 +652,38 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
 }
 
 #[test]
-fn data_overlay_pipeline_needs_no_native_consent_and_restores_panacea_configuration() {
+fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configuration() {
     let mut fixture = Fixture::new();
     fixture.add("overlay.mod", "new/virtual/asset.bin", "");
-    assert!(
-        fixture
-            .apply()
-            .unwrap_err()
-            .contains("require an existing Panacea installation")
+    let Preparation::LuaConsent {
+        install_panacea,
+        panacea_version,
+        scripts,
+        plugins,
+        replacement_files,
+        ..
+    } = apply_with_runtime(
+        &fixture.library,
+        fixture.profile,
+        &fixture.root,
+        "dt",
+        &fixture.stage,
+        &fixture.job,
+        &mut || panic!("consent review must not write"),
+        None,
+    )
+    .unwrap()
+    else {
+        panic!("missing Panacea review was not returned")
+    };
+    assert!(install_panacea);
+    assert_eq!(
+        panacea_version.as_deref(),
+        Some(moogle_external_tools::panacea::VERSION)
     );
+    assert!(scripts.is_empty());
+    assert!(plugins.is_empty());
+    assert!(replacement_files.is_empty());
     assert!(
         FileInstaller::open_existing(&fixture.root)
             .unwrap()

@@ -498,6 +498,8 @@ pub enum ArchiveEntrySelector {
         /// Raw four-byte name, including zero padding.
         name: [u8; 4],
     },
+    /// Exact portable file name in a BBS ARC directory.
+    Name(String),
 }
 
 /// Independently implemented container formats understood by game adapters.
@@ -507,6 +509,8 @@ pub enum ArchiveFormat {
     BarV1,
     /// KH2 indexed IMGD image container.
     Imgz,
+    /// Birth by Sleep inner ARC directory and payload layout.
+    BbsArc,
 }
 
 /// Independently implemented structured list-table patch formats.

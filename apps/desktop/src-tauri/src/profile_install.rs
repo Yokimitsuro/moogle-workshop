@@ -3,7 +3,7 @@ use super::{LibraryWrite, app_library_store};
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::lua_backend;
 use moogle_adapter_kh1_pc::{
-    EDITION, GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PreparedPcHdBuild,
+    BBS_GAME, BbsPcAdapter, EDITION, GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PreparedPcHdBuild,
 };
 use moogle_domain::{ContentRef, Digest, InstallationId, PatchPlan, ProfileId, TransactionId};
 use moogle_mod_package::{ModPackage, PackageLimits};
@@ -311,6 +311,7 @@ impl ContentProvider for Packages {
 enum PcAdapter {
     Kh1(Kh1PcAdapter),
     Kh2(Kh2PcAdapter),
+    Bbs(BbsPcAdapter),
 }
 
 impl PcAdapter {
@@ -328,6 +329,9 @@ impl PcAdapter {
             KH2_GAME => Kh2PcAdapter::open(root, language, id, observer)
                 .map(Self::Kh2)
                 .map_err(|error| error.to_string()),
+            BBS_GAME => BbsPcAdapter::open(root, language, id, observer)
+                .map(Self::Bbs)
+                .map_err(|error| error.to_string()),
             _ => Err("Installing mods for this game is not supported yet.".into()),
         }
     }
@@ -336,6 +340,7 @@ impl PcAdapter {
         match self {
             Self::Kh1(adapter) => adapter.fingerprint(),
             Self::Kh2(adapter) => adapter.fingerprint(),
+            Self::Bbs(adapter) => adapter.fingerprint(),
         }
     }
 
@@ -343,6 +348,7 @@ impl PcAdapter {
         match self {
             Self::Kh1(adapter) => adapter.executable_digest(),
             Self::Kh2(adapter) => adapter.executable_digest(),
+            Self::Bbs(adapter) => adapter.executable_digest(),
         }
     }
 
@@ -354,6 +360,7 @@ impl PcAdapter {
         match self {
             Self::Kh1(adapter) => adapter.validate_plan(plan, observer),
             Self::Kh2(adapter) => adapter.validate_plan(plan, observer),
+            Self::Bbs(adapter) => adapter.validate_plan(plan, observer),
         }
         .map_err(|error| error.to_string())
     }
@@ -368,6 +375,7 @@ impl PcAdapter {
         match self {
             Self::Kh1(adapter) => adapter.prepare(plan, content, parent, observer),
             Self::Kh2(adapter) => adapter.prepare(plan, content, parent, observer),
+            Self::Bbs(adapter) => adapter.prepare(plan, content, parent, observer),
         }
         .map_err(|error| error.to_string())
     }
@@ -409,9 +417,9 @@ fn apply_with_runtime(
         .as_ref()
         .map(|game| game.as_str())
         .ok_or("Profile has no target game.")?;
-    if !matches!(game, GAME | KH2_GAME) || profile.edition.as_str() != EDITION {
+    if !matches!(game, GAME | KH2_GAME | BBS_GAME) || profile.edition.as_str() != EDITION {
         return Err(
-            "Installation currently supports direct PC remastered replacements for KH1 and KH2 FINAL MIX only.".into(),
+            "Installation currently supports direct PC remastered replacements for KH1, KH2 and BBS FINAL MIX only.".into(),
         );
     }
     if !job.report("checking", 0, 0) {
@@ -486,6 +494,11 @@ fn apply_with_runtime(
         packages.0.push(package);
     }
     let (asset_plan, scripts) = lua_backend::partition(&outcome.plan).map_err(|e| e.to_string())?;
+    if game == BBS_GAME && !scripts.is_empty() {
+        return Err(
+            "Lua scripts for BBS are not supported yet; the installation was not modified.".into(),
+        );
+    }
     let loader_state = if scripts.is_empty() {
         None
     } else {

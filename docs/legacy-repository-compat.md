@@ -167,6 +167,12 @@ Supported fields:
   They preserve untouched images, accept existing index replacements and exact
   end appends, and reject duplicate or sparse indices. See
   [KH2 IMGD, IMGZ and FAC images](formats/kh2-imgd-fac.md);
+- `method: bbsarc` at the root or nested inside another `bbsarc`. Entries use an
+  exact printable ASCII name of 1 to 16 bytes. Copy leaves replace an existing
+  entry or append a missing one; nested recipes rebuild from the inside out.
+  Existing order, links and untouched payloads are preserved. Duplicate names,
+  malformed archives and attempts to replace linked entries fail closed. See
+  [BBS ARC containers](formats/bbs-arc.md);
 - `method: synthpatch` for the exact `type: Synthesis` entries `reci`, `cond`,
   and `leve` of `mixdata.bar`. One or more plain YAML sources must declare the
   matching `recipe`, `condition`, or `level` type. Sources retain author order;
@@ -231,9 +237,15 @@ unverified area-script commands and native binary recipes remain blocked.
 Adapter validation rejects unsupported
 portions before any game write.
 
+The experimental BBS PC adapter opens the four `bbs_{first..fourth}` HED/PKG
+pairs and executes `bbsarc` recipes through the same staging, verification,
+journaling and rollback boundary. Lua targets for BBS remain blocked before
+staging until their runtime contract is implemented independently.
+
 Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`,
-`kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. This is metadata
-mapping, not a claim that all installation adapters exist.
+`kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. Metadata mapping
+does not imply a supported retail-build claim; adapter status is recorded in the
+compatibility matrix.
 
 The desktop first downloads and reviews a repository, displays its declared game,
 then asks for confirmation. One app-owned checkout is retained until import,
@@ -251,7 +263,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe42 cache suffix prevents reimport from silently reusing a package that
+The recipe43 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -261,7 +273,7 @@ party-parameter-table, player-parameter-table, attack-parameter-table,
 sound-info-table, weapon-entity-table, member-table, area-info-table, place-table,
 local-set, item-table, shop-table, libretto-table, synthesis-table, KH1 ARD resource,
 dependency,
-or explicit package-routing recipes. Mod ID, version and profile membership are
+explicit package-routing, or BBS ARC recipes. Mod ID, version and profile membership are
 unchanged; old archives are retained. Gallery previews are never substituted
 for missing icons.
 

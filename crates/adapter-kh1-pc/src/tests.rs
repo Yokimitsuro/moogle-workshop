@@ -51,6 +51,30 @@ fn bar_fixture() -> Vec<u8> {
     bytes
 }
 
+fn bbs_arc_fixture(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"ARC\0");
+    bytes.extend_from_slice(&1_u16.to_le_bytes());
+    bytes.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    bytes.extend_from_slice(&[0; 8]);
+    let mut offset = 16 + entries.len() * 32;
+    for (name, payload) in entries {
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&(offset as u32).to_le_bytes());
+        bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&[0; 4]);
+        let mut raw = [0_u8; 16];
+        raw[..name.len()].copy_from_slice(name.as_bytes());
+        bytes.extend_from_slice(&raw);
+        offset = (offset + payload.len() + 15) & !15;
+    }
+    for (_, payload) in entries {
+        bytes.extend_from_slice(payload);
+        bytes.resize((bytes.len() + 15) & !15, 0);
+    }
+    bytes
+}
+
 fn nested_bar_fixture() -> Vec<u8> {
     let nested = bar_fixture();
     let mut bytes = vec![0; 128 + nested.len()];
@@ -4400,6 +4424,150 @@ fn kh2_reads_six_pairs_installs_one_pair_and_restores_exact_originals() {
         .rollback(transaction, &mut |_| InstallControl::Continue)
         .unwrap();
     fixture.assert_original();
+}
+
+struct BbsFixture {
+    _temp: TempDir,
+    game: PathBuf,
+    stage: PathBuf,
+    id: InstallationId,
+    original: (Vec<u8>, Vec<u8>),
+}
+
+impl BbsFixture {
+    fn new() -> Self {
+        let temp = TempDir::new().unwrap();
+        let game = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(game.join("Image/dt")).unwrap();
+        fs::create_dir(&stage).unwrap();
+        for name in [
+            "KINGDOM HEARTS Birth by Sleep FINAL MIX.exe",
+            "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe",
+        ] {
+            fs::write(game.join(name), fake_pe()).unwrap();
+        }
+        let arc = bbs_arc_fixture(&[("first.bin", b"old"), ("keep.dat", b"keep")]);
+        let original = plaintext_pair_with_bar("bbs_room0.arc", &arc);
+        for (index, name) in BBS_PACKAGES.iter().enumerate() {
+            let pair = if index == 0 {
+                original.clone()
+            } else {
+                fixture_pair(&format!("bbs_room{index}.arc"))
+            };
+            fs::write(game.join(format!("Image/dt/{name}.hed")), pair.0).unwrap();
+            fs::write(game.join(format!("Image/dt/{name}.pkg")), pair.1).unwrap();
+        }
+        Self {
+            _temp: temp,
+            game,
+            stage,
+            id: InstallationId::new(),
+            original,
+        }
+    }
+
+    fn adapter(&self) -> BbsPcAdapter {
+        BbsPcAdapter::open(&self.game, "dt", self.id, &mut |_| true).unwrap()
+    }
+
+    fn plan(&self) -> PatchPlan {
+        let replacement = b"replacement";
+        let content = ContentRef {
+            package: ModId::new("test.bbs-arc").unwrap(),
+            path: VirtualPath::new("content/replacement.bin").unwrap(),
+            size: replacement.len() as u64,
+            digest: Digest::new(Sha256::digest(replacement).into()),
+        };
+        PatchPlan::new(
+            self.id,
+            vec![PatchOperation {
+                source_mod: content.package.clone(),
+                target: AssetTarget::PartitionedPath {
+                    partition: AssetPartition::new("bbs_first").unwrap(),
+                    path: VirtualPath::new("bbs_room0.arc").unwrap(),
+                },
+                action: PatchAction::Transform(ArchiveRecipe {
+                    format: ArchiveFormat::BbsArc,
+                    entries: vec![ArchiveEntryRecipe {
+                        selector: ArchiveEntrySelector::Name("first.bin".into()),
+                        action: ArchiveEntryAction::Replace(content),
+                    }],
+                }),
+            }],
+        )
+        .unwrap()
+    }
+}
+
+#[test]
+fn bbs_arc_is_staged_installed_verified_and_rolled_back() {
+    let fixture = BbsFixture::new();
+    let adapter = fixture.adapter();
+    assert_eq!(adapter.packages().len(), 4);
+    assert!(
+        adapter
+            .fingerprint()
+            .starts_with("kh-birth-by-sleep-final-mix-pc-observed-")
+    );
+    let prepared = adapter
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 2);
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(prepared);
+
+    let hed = fs::read(fixture.game.join("Image/dt/bbs_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/bbs_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_decoded_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(
+        moogle_formats_bbs_arc::read_entry_bounded(
+            &mut Cursor::new(&rebuilt),
+            rebuilt.len() as u64,
+            "first.bin",
+            64,
+            &|| false,
+        )
+        .unwrap(),
+        b"replacement"
+    );
+    assert_eq!(
+        moogle_formats_bbs_arc::read_entry_bounded(
+            &mut Cursor::new(&rebuilt),
+            rebuilt.len() as u64,
+            "keep.dat",
+            64,
+            &|| false,
+        )
+        .unwrap(),
+        b"keep"
+    );
+    drop(pkg);
+
+    let mut installer = FileInstaller::open(&fixture.game, fixture.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/bbs_first.hed")).unwrap(),
+        fixture.original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/bbs_first.pkg")).unwrap(),
+        fixture.original.1
+    );
 }
 
 #[test]

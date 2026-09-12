@@ -372,6 +372,80 @@ action = {{ kind = "replace", source = "content/image.imd", size = {}, sha256 = 
 }
 
 #[test]
+fn bbs_arc_recipe_accepts_only_names_and_nested_bbs_arc_actions() {
+    let directory = TempDir::new().unwrap();
+    let payload = b"synthetic BBS ARC entry";
+    let text = format!(
+        r#"format_version = 2
+id = "example.bbs-arc"
+name = "BBS ARC fixture"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "bbs-pc"
+games = ["kh-birth-by-sleep-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "arc/example.arc", partition = "bbs_first" }}
+
+[variants.operations.recipe]
+format = "bbs_arc"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "name", name = "entry.bin" }}
+action = {{ kind = "replace", source = "content/entry.bin", size = {}, sha256 = "{}" }}
+"#,
+        payload.len(),
+        digest(payload)
+    );
+    let path = write_package(
+        &directory,
+        &text,
+        &[("content/entry.bin", payload.as_slice())],
+    );
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected BBS ARC recipe");
+    };
+    assert_eq!(recipe.format, ArchiveFormat::BbsArc);
+    assert_eq!(
+        recipe.entries[0].selector,
+        ArchiveEntrySelector::Name("entry.bin".into())
+    );
+
+    let invalid = text.replace(
+        "selector = { by = \"name\", name = \"entry.bin\" }",
+        "selector = { by = \"position\", position = 0 }",
+    );
+    let path = write_package(
+        &directory,
+        &invalid,
+        &[("content/entry.bin", payload.as_slice())],
+    );
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(ManifestError::InvalidBbsArcRecipe))
+    ));
+
+    let invalid = text.replace("format = \"bbs_arc\"", "format = \"bar_v1\"");
+    let path = write_package(
+        &directory,
+        &invalid,
+        &[("content/entry.bin", payload.as_slice())],
+    );
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(ManifestError::InvalidBarRecipe))
+    ));
+}
+
+#[test]
 fn recipes_require_v2_and_reject_duplicate_or_invalid_selectors() {
     let directory = TempDir::new().unwrap();
     let v1 = write_package(

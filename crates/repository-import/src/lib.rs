@@ -306,6 +306,7 @@ struct PackageArchiveEntry {
 enum PackageArchiveSelector {
     Position { position: u32 },
     Named { kind: u16, name: String },
+    Name { name: String },
 }
 
 #[derive(Debug, Serialize)]
@@ -755,7 +756,7 @@ fn translate_manifest_observed(
                     indexed.image.swizzled = false;
                 }
             }
-            NativeAction::Archive(tree) => {
+            NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => {
                 for entry in &mut tree.entries {
                     compile_generated_sources(&mut entry.action, root, generated, next_id)?;
                 }
@@ -813,7 +814,7 @@ fn translate_manifest_observed(
             NativeAction::Kh1ArdResource { sources } => {
                 output.extend(sources.iter().cloned());
             }
-            NativeAction::Archive(tree) => {
+            NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => {
                 for entry in &tree.entries {
                     collect_sources(&entry.action, output);
                 }
@@ -919,11 +920,13 @@ fn translate_manifest_observed(
                     .collect(),
             };
         }
-        let NativeAction::Archive(tree) = action else {
-            unreachable!("archive_recipe receives only archive or IMGZ actions");
+        let (format, tree) = match action {
+            NativeAction::Archive(tree) => ("bar_v1", tree),
+            NativeAction::BbsArc(tree) => ("bbs_arc", tree),
+            _ => unreachable!("archive_recipe receives only archive or IMGZ actions"),
         };
         PackageArchiveRecipe {
-            format: "bar_v1",
+            format,
             entries: tree
                 .entries
                 .iter()
@@ -936,6 +939,9 @@ fn translate_manifest_observed(
                             kind: *kind,
                             name: name.clone(),
                         },
+                        NativeSelector::Name(name) => {
+                            PackageArchiveSelector::Name { name: name.clone() }
+                        }
                     },
                     action: match &entry.action {
                         NativeAction::Copy(path) => {
@@ -1047,11 +1053,11 @@ fn translate_manifest_observed(
                                 })
                                 .collect(),
                         },
-                        NativeAction::Archive(_) | NativeAction::Imgz(_) => {
-                            PackageArchiveAction::Transform {
-                                recipe: Box::new(archive_recipe(&entry.action, sources)),
-                            }
-                        }
+                        NativeAction::Archive(_)
+                        | NativeAction::BbsArc(_)
+                        | NativeAction::Imgz(_) => PackageArchiveAction::Transform {
+                            recipe: Box::new(archive_recipe(&entry.action, sources)),
+                        },
                         NativeAction::Kh1ArdResource { .. } => {
                             unreachable!("KH1 ARD resource patches are valid only at the root")
                         }
@@ -1071,6 +1077,7 @@ fn translate_manifest_observed(
             || matches!(
                 asset.action,
                 NativeAction::Archive(_)
+                    | NativeAction::BbsArc(_)
                     | NativeAction::Imgz(_)
                     | NativeAction::ListPatch { .. }
                     | NativeAction::MessagePatch { .. }
@@ -1098,13 +1105,15 @@ fn translate_manifest_observed(
                     sha256: source.sha256.clone(),
                 }
             }
-            NativeAction::Archive(_) | NativeAction::Imgz(_) => PackageOperation::Transform {
-                target: PackageTarget {
-                    path: asset.target.clone(),
-                    partition: asset.package.clone(),
-                },
-                recipe: archive_recipe(&asset.action, &sources),
-            },
+            NativeAction::Archive(_) | NativeAction::BbsArc(_) | NativeAction::Imgz(_) => {
+                PackageOperation::Transform {
+                    target: PackageTarget {
+                        path: asset.target.clone(),
+                        partition: asset.package.clone(),
+                    },
+                    recipe: archive_recipe(&asset.action, &sources),
+                }
+            }
             NativeAction::ListPatch { kind, source } => {
                 let source = &sources[source];
                 PackageOperation::ListPatch {
@@ -1227,7 +1236,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or newer
     // typed structured patches. Do not reuse them; identity/version stays
     // stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe42.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe43.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1710,7 +1719,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1781,7 +1790,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1890,6 +1899,67 @@ mod tests {
     }
 
     #[test]
+    fn bbs_arc_recipes_become_name_selected_native_transforms() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("files")).unwrap();
+        fs::write(checkout.path().join("files/first.bin"), b"first").unwrap();
+        fs::write(checkout.path().join("files/nested.bin"), b"nested").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: BBS ARC fixture\ngame: bbs\nassets:\n- name: arc/example.arc\n  package: bbs_first\n  method: bbsarc\n  source:\n  - name: first.bin\n    method: copy\n    source:\n    - name: files/first.bin\n  - name: nested.arc\n    method: bbsarc\n    source:\n    - name: child.bin\n      method: copy\n      source:\n      - name: files/nested.bin\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/bbs-arc-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let variant = &package.manifest().variants[0];
+        assert_eq!(
+            variant
+                .games
+                .iter()
+                .map(|game| game.as_str())
+                .collect::<Vec<_>>(),
+            ["kh-birth-by-sleep-final-mix"]
+        );
+        let operation = &variant.operations[0];
+        assert!(matches!(
+            operation.target(),
+            moogle_domain::AssetTarget::PartitionedPath { partition, path }
+                if partition.as_str() == "bbs_first" && path.as_str() == "arc/example.arc"
+        ));
+        let moogle_domain::PatchAction::Transform(recipe) =
+            operation.action(&package.manifest().id)
+        else {
+            panic!("expected BBS ARC transform");
+        };
+        assert_eq!(recipe.format, moogle_domain::ArchiveFormat::BbsArc);
+        assert_eq!(
+            recipe.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Name("first.bin".into())
+        );
+        let moogle_domain::ArchiveEntryAction::Transform(nested) = &recipe.entries[1].action else {
+            panic!("expected nested BBS ARC transform");
+        };
+        assert_eq!(nested.format, moogle_domain::ArchiveFormat::BbsArc);
+        assert_eq!(
+            nested.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Name("child.bin".into())
+        );
+    }
+
+    #[test]
     fn treasure_list_patch_becomes_a_verified_named_v2_recipe() {
         let checkout = tempfile::tempdir().unwrap();
         let output = tempfile::tempdir().unwrap();
@@ -1968,7 +2038,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2026,7 +2096,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2084,7 +2154,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2142,7 +2212,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2200,7 +2270,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2258,7 +2328,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2466,7 +2536,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2524,7 +2594,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2582,7 +2652,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2640,7 +2710,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2698,7 +2768,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2756,7 +2826,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2969,7 +3039,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3029,7 +3099,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3076,7 +3146,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe42.khmod")
+                .ends_with("-recipe43.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,

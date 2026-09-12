@@ -143,8 +143,16 @@ optional PS2 page swizzle and `0x800` FAC alignment have synthetic coverage, and
 the generated payloads pass complete package verification. IMGZ replacement
 preserves unselected entries, rejects malformed directories, duplicate selectors
 and sparse appends, and rebuilds only in cancellable transaction staging.
-`bbsarc` remains blocked, so this does not promote a game/build row. See
 [KH2 IMGD, IMGZ and FAC images](formats/kh2-imgd-fac.md).
+
+Root and nested `bbsarc` recipes now become name-selected native transforms.
+The experimental BBS PC adapter opens the four explicit HED/PKG partitions,
+rebuilds affected ARC containers only in staging, verifies the result and commits
+through the journaled installer. Synthetic tests cover replacement, append,
+untouched-entry preservation, malformed/link rejection, cancellation, install,
+verification and exact rollback. BBS Lua remains blocked before staging. This is
+format and transactional evidence only and does not promote the PSP or PC retail
+rows. See [BBS ARC containers](formats/bbs-arc.md).
 
 Legacy GitHub dependency declarations in the documented `owner/repository`
 form are retained as required, game-scoped native package constraints. Missing,

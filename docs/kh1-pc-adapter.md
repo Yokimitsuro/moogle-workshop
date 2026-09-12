@@ -154,3 +154,20 @@ other structured methods,
 new/deleted assets, privileged runtimes and randomizer integration remain
 blocked. They require independently documented operation contracts and
 synthetic format fixtures before connection.
+
+## Experimental BBS ARC replacements
+
+The crate also exposes `BbsPcAdapter` for
+`kh-birth-by-sleep-final-mix`. It validates the collection and individual game
+executables, then requires the four explicit
+`Image/<language>/bbs_{first..fourth}.hed/.pkg` pairs. The adapter accepts bounded
+root and nested `bbs_arc` recipes selected by exact entry name. Rebuilt containers
+remain in external staging until their digests and package output validate, then
+use the same journaled installation and rollback engine as KH1 and KH2.
+
+Synthetic fixtures cover four-pair discovery, ARC replacement and append,
+untouched-entry preservation, transactional installation, installed-output
+verification and byte-exact rollback. Desktop Play dispatches BBS profiles to
+this adapter. BBS Lua targets remain blocked before staging, and no retail game
+launch or rollback has been claimed. See
+[BBS ARC containers](formats/bbs-arc.md).

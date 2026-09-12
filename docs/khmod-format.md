@@ -202,6 +202,27 @@ are replaced in place, an entry at the exact current image count is appended,
 and sparse indexes are rejected. Untouched IMGD entries are preserved
 byte-for-byte. See [KH2 IMGD, FAC, and IMGZ](formats/kh2-imgd-fac.md).
 
+A BBS ARC recipe uses an exact entry name:
+
+```toml
+[[variants.operations]]
+kind = "transform"
+target = { path = "arc/example.arc", partition = "bbs_first" }
+
+[variants.operations.recipe]
+format = "bbs_arc"
+
+[[variants.operations.recipe.entries]]
+selector = { by = "name", name = "example.bin" }
+action = { kind = "replace", source = "content/example.bin", size = 7, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+```
+
+Names are 1 to 16 printable ASCII bytes and cannot contain path separators.
+Actions are verified replacements or another `bbs_arc` transform. Missing names
+append at the end; existing order and untouched entries remain stable. Duplicate
+selectors, malformed containers and linked-entry replacements are rejected. See
+[BBS ARC containers](formats/bbs-arc.md).
+
 The first executable structured list action is a KH2 treasure-table patch:
 
 ```toml

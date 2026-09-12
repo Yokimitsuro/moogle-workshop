@@ -87,6 +87,7 @@ pub(super) enum NativeAction {
     Fac(Vec<NativeImageSource>),
     Imgz(Vec<NativeIndexedImageSource>),
     Archive(ArchiveTree),
+    BbsArc(ArchiveTree),
     ListPatch {
         kind: NativeListPatchKind,
         source: String,
@@ -177,6 +178,7 @@ pub(super) enum NativeMessageLanguage {
 pub(super) enum NativeSelector {
     Position(u32),
     Named { kind: u16, name: String },
+    Name(String),
 }
 
 #[derive(Debug, Clone)]
@@ -357,6 +359,7 @@ impl LegacyManifest {
                         | "fac"
                         | "imz"
                         | "imgz"
+                        | "bbsarc"
                 )
             {
                 result.insert(method.clone());
@@ -380,6 +383,7 @@ impl LegacyManifest {
                     | "fac"
                     | "imz"
                     | "imgz"
+                    | "bbsarc"
             ) {
                 result.insert(asset.method.clone());
             }
@@ -1004,6 +1008,52 @@ impl LegacyManifest {
             };
             Ok(ArchiveTreeEntry { selector, action })
         }
+        fn bbs_arc_entry(source: &Source) -> Result<ArchiveTreeEntry, ImportError> {
+            if source.index.is_some()
+                || !moogle_formats_bbs_arc::valid_name(&source.name)
+                || source.kind.is_some()
+                || source.language.is_some()
+                || !source.extra.is_empty()
+                || source.is_swizzled
+            {
+                return Err(ImportError::Manifest(
+                    "A BBS ARC selector requires a plain printable ASCII file name of at most 16 bytes."
+                        .into(),
+                ));
+            }
+            let action = match source.method.as_deref() {
+                Some("copy") if source.source.len() == 1 => {
+                    NativeAction::Copy(leaf(&source.source[0])?)
+                }
+                Some("bbsarc") if !source.source.is_empty() => NativeAction::BbsArc(ArchiveTree {
+                    entries: source
+                        .source
+                        .iter()
+                        .map(bbs_arc_entry)
+                        .collect::<Result<_, _>>()?,
+                }),
+                Some("copy") => {
+                    return Err(ImportError::Manifest(
+                        "A BBS ARC copy entry requires exactly one source file.".into(),
+                    ));
+                }
+                Some("bbsarc") => {
+                    return Err(ImportError::Manifest("A BBS ARC recipe is empty.".into()));
+                }
+                Some(method) => {
+                    return Err(ImportError::UnsupportedMethod(format!("bbsarc/{method}")));
+                }
+                None => {
+                    return Err(ImportError::Manifest(
+                        "A BBS ARC entry requires a method.".into(),
+                    ));
+                }
+            };
+            Ok(ArchiveTreeEntry {
+                selector: NativeSelector::Name(source.name.clone()),
+                action,
+            })
+        }
         fn unique(tree: &ArchiveTree) -> Result<(), ImportError> {
             let mut selectors = BTreeSet::new();
             for entry in &tree.entries {
@@ -1012,7 +1062,8 @@ impl LegacyManifest {
                         "An archive recipe selects the same entry more than once.".into(),
                     ));
                 }
-                if let NativeAction::Archive(nested) = &entry.action {
+                if let NativeAction::Archive(nested) | NativeAction::BbsArc(nested) = &entry.action
+                {
                     unique(nested)?;
                 }
             }
@@ -1029,6 +1080,13 @@ impl LegacyManifest {
                         entries: asset.source.iter().map(entry).collect::<Result<_, _>>()?,
                     })
                 }
+                "bbsarc" if !asset.source.is_empty() => NativeAction::BbsArc(ArchiveTree {
+                    entries: asset
+                        .source
+                        .iter()
+                        .map(bbs_arc_entry)
+                        .collect::<Result<_, _>>()?,
+                }),
                 "listpatch" => root_list_patch(asset)?,
                 "kh1ardresource" => kh1_ard_resource(asset)?,
                 "bdscript" => NativeAction::BdScript(root_bd_script(asset)?),
@@ -1038,9 +1096,12 @@ impl LegacyManifest {
                 "bar" | "binarc" => {
                     return Err(ImportError::Manifest("An archive recipe is empty.".into()));
                 }
+                "bbsarc" => {
+                    return Err(ImportError::Manifest("A BBS ARC recipe is empty.".into()));
+                }
                 method => return Err(ImportError::UnsupportedMethod(method.to_owned())),
             };
-            if let NativeAction::Archive(tree) = &action {
+            if let NativeAction::Archive(tree) | NativeAction::BbsArc(tree) = &action {
                 unique(tree)?;
             }
             for target in

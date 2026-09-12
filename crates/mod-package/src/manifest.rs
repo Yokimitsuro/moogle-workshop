@@ -167,6 +167,8 @@ pub enum ArchiveFormatSpec {
     BarV1,
     /// KH2 indexed IMGD image container.
     Imgz,
+    /// Birth by Sleep inner ARC directory and payload layout.
+    BbsArc,
 }
 
 /// Structured list-table formats available to native recipes.
@@ -292,6 +294,8 @@ pub enum ArchiveSelectorSpec {
     Position { position: u32 },
     /// Exact numeric kind and one-to-four-byte ASCII name.
     Named { kind: u16, name: String },
+    /// Exact portable file name in a BBS ARC directory.
+    Name { name: String },
 }
 
 /// Strict actions inside an archive recipe.
@@ -342,6 +346,7 @@ impl ArchiveRecipeSpec {
             format: match self.format {
                 ArchiveFormatSpec::BarV1 => ArchiveFormat::BarV1,
                 ArchiveFormatSpec::Imgz => ArchiveFormat::Imgz,
+                ArchiveFormatSpec::BbsArc => ArchiveFormat::BbsArc,
             },
             entries: self
                 .entries
@@ -413,6 +418,7 @@ impl ArchiveSelectorSpec {
                     name: bytes,
                 }
             }
+            Self::Name { name } => ArchiveEntrySelector::Name(name.clone()),
         }
     }
 }
@@ -913,6 +919,28 @@ fn validate_recipe(
                 || !matches!(&entry.action, ArchiveEntryActionSpec::Replace { .. }))
         {
             return Err(ManifestError::InvalidImgzRecipe);
+        }
+        if recipe.format == ArchiveFormatSpec::BarV1
+            && matches!(&entry.selector, ArchiveSelectorSpec::Name { .. })
+        {
+            return Err(ManifestError::InvalidBarRecipe);
+        }
+        if recipe.format == ArchiveFormatSpec::BbsArc {
+            let valid_selector = matches!(
+                &entry.selector,
+                ArchiveSelectorSpec::Name { name }
+                    if moogle_formats_bbs_arc::valid_name(name)
+            );
+            let valid_action = match &entry.action {
+                ArchiveEntryActionSpec::Replace { .. } => true,
+                ArchiveEntryActionSpec::Transform { recipe } => {
+                    recipe.format == ArchiveFormatSpec::BbsArc
+                }
+                _ => false,
+            };
+            if !valid_selector || !valid_action {
+                return Err(ManifestError::InvalidBbsArcRecipe);
+            }
         }
         if let ArchiveEntryActionSpec::Transform { recipe } = &entry.action {
             validate_recipe(recipe, depth + 1, entry_count)?;

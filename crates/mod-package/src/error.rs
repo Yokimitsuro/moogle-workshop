@@ -106,6 +106,12 @@ pub enum ManifestError {
     /// An IMGZ recipe used a named selector or a non-replacement action.
     #[error("IMGZ recipes only support position-selected image replacements")]
     InvalidImgzRecipe,
+    /// A BAR recipe used a selector belonging to another archive format.
+    #[error("BAR recipes only support position or numeric-kind-and-name selectors")]
+    InvalidBarRecipe,
+    /// A BBS ARC recipe used an incompatible selector or entry action.
+    #[error("BBS ARC recipes only support name-selected replacements or nested BBS ARC transforms")]
+    InvalidBbsArcRecipe,
 }
 
 /// Structural, resource-limit, manifest, or content-integrity failure.

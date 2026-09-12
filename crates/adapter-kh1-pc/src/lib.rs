@@ -28,6 +28,7 @@ use thiserror::Error;
 
 pub const GAME: &str = "kh1-final-mix";
 pub const KH2_GAME: &str = "kh2-final-mix";
+pub const BBS_GAME: &str = "kh-birth-by-sleep-final-mix";
 pub const EDITION: &str = "pc-hd-1.5-2.5";
 const KH1_PACKAGES: [&str; 5] = [
     "kh1_first",
@@ -44,6 +45,7 @@ const KH2_PACKAGES: [&str; 6] = [
     "kh2_fifth",
     "kh2_sixth",
 ];
+const BBS_PACKAGES: [&str; 4] = ["bbs_first", "bbs_second", "bbs_third", "bbs_fourth"];
 // Explicit data directory, not the UI language. Never guess one from the host locale.
 const LANGUAGES: [&str; 7] = ["dt", "en", "fr", "gr", "it", "jp", "sp"];
 const MAX_ARCHIVE_RECIPE_PAYLOAD: u64 = 64 * 1024 * 1024;
@@ -59,6 +61,8 @@ pub enum Error {
     Format(#[from] moogle_formats_pc_package::PackageError),
     #[error(transparent)]
     Archive(#[from] moogle_formats_bar::BarError),
+    #[error(transparent)]
+    BbsArc(#[from] moogle_formats_bbs_arc::ArcError),
     #[error(transparent)]
     ArdResource(#[from] moogle_formats_kh1_ard::ArdResourceError),
     #[error(transparent)]
@@ -122,6 +126,7 @@ pub struct Kh1PcAdapter {
 }
 
 pub struct Kh2PcAdapter(Kh1PcAdapter);
+pub struct BbsPcAdapter(Kh1PcAdapter);
 
 #[derive(Debug, Clone)]
 pub struct PairSummary {
@@ -881,7 +886,7 @@ impl Kh1PcAdapter {
                         )?;
                         input_file.sync_all()?;
                         drop(input_file);
-                        if recipe.format == ArchiveFormat::Imgz {
+                        if recipe.format != ArchiveFormat::BarV1 {
                             let output_path = rebuild_archive_recipe_file(
                                 &input_path,
                                 recipe,
@@ -1703,6 +1708,68 @@ impl Kh2PcAdapter {
     }
 }
 
+impl BbsPcAdapter {
+    /// Checks BBS's individual executable and the four explicit-language HEDs.
+    /// The supplied identity must be persisted by the calling application.
+    pub fn open(
+        root: &Path,
+        language: &str,
+        id: InstallationId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Ok(Self(Kh1PcAdapter::open_spec(
+            root,
+            language,
+            id,
+            BBS_GAME,
+            &BBS_PACKAGES,
+            observer,
+        )?))
+    }
+
+    pub fn installation_id(&self) -> InstallationId {
+        self.0.installation_id()
+    }
+
+    pub fn fingerprint(&self) -> &str {
+        self.0.fingerprint()
+    }
+
+    pub fn packages(&self) -> Vec<PairSummary> {
+        self.0.packages()
+    }
+
+    pub fn inspect_asset(&self, base_path: &str) -> Result<Bundle> {
+        self.0.inspect_asset(base_path)
+    }
+
+    pub fn inspect_decoded_asset(
+        &self,
+        base_path: &str,
+        observer: &mut Observer<'_>,
+    ) -> Result<DecodedAssetSummary> {
+        self.0.inspect_decoded_asset(base_path, observer)
+    }
+
+    pub fn executable_digest(&self) -> Digest {
+        self.0.executable_digest()
+    }
+
+    pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
+        self.0.validate_plan(plan, observer)
+    }
+
+    pub fn prepare(
+        &self,
+        plan: &PatchPlan,
+        content: &dyn ContentProvider,
+        parent: &Path,
+        observer: &mut Observer<'_>,
+    ) -> Result<PreparedPcHdBuild> {
+        self.0.prepare(plan, content, parent, observer)
+    }
+}
+
 impl PreparedPcHdBuild {
     pub fn build(&self) -> &StagedBuild {
         &self.build
@@ -1853,6 +1920,11 @@ fn rebuild_archive_recipe_file(
             input_path, recipe, content, temporary, sequence, observer,
         );
     }
+    if recipe.format == ArchiveFormat::BbsArc {
+        return rebuild_bbs_arc_recipe_file(
+            input_path, recipe, content, temporary, sequence, observer,
+        );
+    }
     let mut edits = Vec::with_capacity(recipe.entries.len());
     for (entry_index, entry) in recipe.entries.iter().enumerate() {
         let selector = bar_selector(&entry.selector);
@@ -1886,6 +1958,103 @@ fn rebuild_archive_recipe_file(
             &|| {
                 !(observer_cell.borrow_mut())(BuildEvent {
                     phase: "building-nested-archive",
+                    completed: 0,
+                    total: 1,
+                })
+            },
+        )?;
+    }
+    Ok(output_path)
+}
+
+fn rebuild_bbs_arc_recipe_file(
+    input_path: &Path,
+    recipe: &ArchiveRecipe,
+    content: &dyn ContentProvider,
+    temporary: &Path,
+    sequence: &mut u64,
+    observer: &mut Observer<'_>,
+) -> Result<PathBuf> {
+    let mut replacements = Vec::with_capacity(recipe.entries.len());
+    for (entry_index, entry) in recipe.entries.iter().enumerate() {
+        let ArchiveEntrySelector::Name(name) = &entry.selector else {
+            return Err(Error::Invalid("BBS ARC selector"));
+        };
+        let bytes = match &entry.action {
+            ArchiveEntryAction::Replace(source) => {
+                let mut bytes = Vec::with_capacity(
+                    usize::try_from(source.size)
+                        .map_err(|_| Error::Invalid("BBS ARC payload size"))?,
+                );
+                copy_verified_content(content, source, &mut bytes, observer)?;
+                bytes
+            }
+            ArchiveEntryAction::Transform(nested) if nested.format == ArchiveFormat::BbsArc => {
+                let mut input = File::open(input_path)?;
+                let input_length = input.metadata()?.len();
+                let observer_cell = std::cell::RefCell::new(&mut *observer);
+                let bytes = moogle_formats_bbs_arc::read_entry_bounded(
+                    &mut input,
+                    input_length,
+                    name,
+                    MAX_NESTED_ARCHIVE_BYTES,
+                    &|| {
+                        !(observer_cell.borrow_mut())(BuildEvent {
+                            phase: "reading-nested-bbs-arc",
+                            completed: 0,
+                            total: 1,
+                        })
+                    },
+                )?;
+                let nested_input = next_archive_path(temporary, sequence, "bbs-arc-input")?;
+                let mut nested_file = File::create_new(&nested_input)?;
+                nested_file.write_all(&bytes)?;
+                nested_file.sync_all()?;
+                drop(nested_file);
+                let nested_output = rebuild_archive_recipe_file(
+                    &nested_input,
+                    nested,
+                    content,
+                    temporary,
+                    sequence,
+                    observer,
+                )?;
+                let result = read_file_bounded(
+                    &nested_output,
+                    MAX_NESTED_ARCHIVE_BYTES,
+                    "reading-rebuilt-bbs-arc",
+                    observer,
+                );
+                std::fs::remove_file(&nested_output)?;
+                std::fs::remove_file(&nested_input)?;
+                result?
+            }
+            _ => return Err(Error::Invalid("BBS ARC action")),
+        };
+        replacements.push(moogle_formats_bbs_arc::Replacement {
+            name: name.clone(),
+            bytes,
+        });
+        check(
+            observer,
+            "preparing-bbs-arc-recipe",
+            entry_index as u64 + 1,
+            recipe.entries.len() as u64,
+        )?;
+    }
+    let output_path = next_archive_path(temporary, sequence, "bbs-arc-output")?;
+    let mut input = File::open(input_path)?;
+    let input_length = input.metadata()?.len();
+    {
+        let observer_cell = std::cell::RefCell::new(&mut *observer);
+        moogle_formats_bbs_arc::rebuild_to_new_file(
+            &mut input,
+            input_length,
+            &output_path,
+            &replacements,
+            &|| {
+                !(observer_cell.borrow_mut())(BuildEvent {
+                    phase: "building-bbs-arc",
                     completed: 0,
                     total: 1,
                 })
@@ -2552,6 +2721,56 @@ fn validate_archive_recipe_at(
         }
         return Ok(());
     }
+    if recipe.format == ArchiveFormat::BbsArc {
+        if game != BBS_GAME {
+            return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+        }
+        let mut total = 0_u64;
+        for entry in &recipe.entries {
+            *entry_count = entry_count
+                .checked_add(1)
+                .ok_or(Error::Invalid("archive recipe entry count"))?;
+            if *entry_count > MAX_ARCHIVE_RECIPE_ENTRIES {
+                return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+            }
+            let ArchiveEntrySelector::Name(name) = &entry.selector else {
+                return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+            };
+            if !moogle_formats_bbs_arc::valid_name(name) {
+                return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+            }
+            match &entry.action {
+                ArchiveEntryAction::Replace(content) => {
+                    if content.size > MAX_PAYLOAD {
+                        return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+                    }
+                    total = total
+                        .checked_add(content.size)
+                        .ok_or(Error::Invalid("recipe payload size"))?;
+                }
+                ArchiveEntryAction::Transform(nested) if nested.format == ArchiveFormat::BbsArc => {
+                    ancestors.push(entry.selector.clone());
+                    let result = validate_archive_recipe_at(
+                        nested,
+                        target,
+                        game,
+                        depth + 1,
+                        entry_count,
+                        ancestors,
+                    );
+                    ancestors.pop();
+                    result?;
+                }
+                _ => {
+                    return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+                }
+            }
+            if total > MAX_ARCHIVE_RECIPE_PAYLOAD {
+                return Err(Error::Unsupported(format!("BBS ARC recipe: {target}")));
+            }
+        }
+        return Ok(());
+    }
     if recipe.format != ArchiveFormat::BarV1 {
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
     }
@@ -2957,9 +3176,13 @@ fn validate_archive_recipe_at(
 }
 
 fn bar_selector(selector: &ArchiveEntrySelector) -> BarSelector {
-    match *selector {
-        ArchiveEntrySelector::Position(position) => BarSelector::Position(position as usize),
-        ArchiveEntrySelector::Named { kind, name } => BarSelector::Named { kind, name },
+    match selector {
+        ArchiveEntrySelector::Position(position) => BarSelector::Position(*position as usize),
+        ArchiveEntrySelector::Named { kind, name } => BarSelector::Named {
+            kind: *kind,
+            name: *name,
+        },
+        ArchiveEntrySelector::Name(_) => unreachable!("validated BAR selector"),
     }
 }
 

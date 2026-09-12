@@ -1,7 +1,7 @@
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::{
     DecodedAssetSummary, EDITION, GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PairSummary,
-    PreparedPcHdBuild,
+    PreparedPcHdBuild, RECOM_GAME, RecomPcAdapter,
 };
 use moogle_domain::{ContentRef, InstallationId, PatchOperation, PatchPlan};
 use moogle_mod_package::{ModPackage, PackageLimits};
@@ -13,6 +13,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 enum Adapter {
     Kh1(Kh1PcAdapter),
+    Recom(RecomPcAdapter),
     Kh2(Kh2PcAdapter),
 }
 
@@ -20,6 +21,12 @@ impl Adapter {
     fn open(game: &str, root: &Path, language: &str) -> Result<Self> {
         match game {
             GAME => Ok(Self::Kh1(Kh1PcAdapter::open(
+                root,
+                language,
+                InstallationId::new(),
+                &mut |_| true,
+            )?)),
+            RECOM_GAME => Ok(Self::Recom(RecomPcAdapter::open(
                 root,
                 language,
                 InstallationId::new(),
@@ -38,6 +45,7 @@ impl Adapter {
     fn fingerprint(&self) -> &str {
         match self {
             Self::Kh1(adapter) => adapter.fingerprint(),
+            Self::Recom(adapter) => adapter.fingerprint(),
             Self::Kh2(adapter) => adapter.fingerprint(),
         }
     }
@@ -45,6 +53,7 @@ impl Adapter {
     fn installation_id(&self) -> InstallationId {
         match self {
             Self::Kh1(adapter) => adapter.installation_id(),
+            Self::Recom(adapter) => adapter.installation_id(),
             Self::Kh2(adapter) => adapter.installation_id(),
         }
     }
@@ -52,6 +61,7 @@ impl Adapter {
     fn packages(&self) -> Vec<PairSummary> {
         match self {
             Self::Kh1(adapter) => adapter.packages(),
+            Self::Recom(adapter) => adapter.packages(),
             Self::Kh2(adapter) => adapter.packages(),
         }
     }
@@ -59,6 +69,7 @@ impl Adapter {
     fn inspect_asset(&self, base: &str) -> Result<moogle_formats_pc_package::Bundle> {
         match self {
             Self::Kh1(adapter) => Ok(adapter.inspect_asset(base)?),
+            Self::Recom(adapter) => Ok(adapter.inspect_asset(base)?),
             Self::Kh2(adapter) => Ok(adapter.inspect_asset(base)?),
         }
     }
@@ -67,6 +78,7 @@ impl Adapter {
         let mut observer = |_| true;
         match self {
             Self::Kh1(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
+            Self::Recom(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
             Self::Kh2(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
         }
     }
@@ -80,6 +92,7 @@ impl Adapter {
     ) -> Result<PreparedPcHdBuild> {
         match self {
             Self::Kh1(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
+            Self::Recom(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
             Self::Kh2(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
         }
     }
@@ -97,6 +110,10 @@ pub fn inspect_kh2(root: &Path, language: &str, asset: Option<&str>) -> Result<(
         language,
         asset,
     )
+}
+
+pub fn inspect_recom(root: &Path, language: &str, asset: Option<&str>) -> Result<()> {
+    inspect_game(RECOM_GAME, "Re:Chain of Memories", root, language, asset)
 }
 
 fn inspect_game(
@@ -177,6 +194,24 @@ pub fn check_kh2_mod(
     check_game_mod(
         KH2_GAME,
         "KH2 PC 1.5+2.5",
+        package,
+        root,
+        language,
+        variant,
+        parent,
+    )
+}
+
+pub fn check_recom_mod(
+    package: &Path,
+    root: &Path,
+    language: &str,
+    variant: &str,
+    parent: &Path,
+) -> Result<()> {
+    check_game_mod(
+        RECOM_GAME,
+        "Re:Chain of Memories PC 1.5+2.5",
         package,
         root,
         language,

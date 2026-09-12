@@ -5453,6 +5453,99 @@ fn highest_precedence_operation_is_the_only_payload_requested() {
     );
 }
 
+struct RecomFixture {
+    _temp: TempDir,
+    game: PathBuf,
+    stage: PathBuf,
+    id: InstallationId,
+    original: (Vec<u8>, Vec<u8>),
+}
+
+impl RecomFixture {
+    fn new() -> Self {
+        let temp = TempDir::new().unwrap();
+        let game = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(game.join("Image/dt")).unwrap();
+        fs::create_dir(&stage).unwrap();
+        for name in [
+            "KINGDOM HEARTS Re_Chain of Memories.exe",
+            "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe",
+        ] {
+            fs::write(game.join(name), fake_pe()).unwrap();
+        }
+        let original = fixture_pair("recom_room0.ard");
+        fs::write(game.join("Image/dt/Recom.hed"), &original.0).unwrap();
+        fs::write(game.join("Image/dt/Recom.pkg"), &original.1).unwrap();
+        Self {
+            _temp: temp,
+            game,
+            stage,
+            id: InstallationId::new(),
+            original,
+        }
+    }
+
+    fn adapter(&self) -> RecomPcAdapter {
+        RecomPcAdapter::open(&self.game, "dt", self.id, &mut |_| true).unwrap()
+    }
+
+    fn plan(&self) -> PatchPlan {
+        PatchPlan::new(
+            self.id,
+            vec![operation(
+                "remastered/recom_room0.ard/voice.bin",
+                b"replacement voice",
+            )],
+        )
+        .unwrap()
+    }
+}
+
+#[test]
+fn recom_single_pair_is_staged_installed_and_rolled_back_exactly() {
+    let fixture = RecomFixture::new();
+    let adapter = fixture.adapter();
+    assert_eq!(adapter.packages().len(), 1);
+    assert!(
+        adapter
+            .fingerprint()
+            .starts_with("kh-re-chain-of-memories-pc-observed-")
+    );
+    let prepared = adapter
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement voice"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 2);
+    assert!(prepared.build().changes.iter().all(|change| {
+        change
+            .destination
+            .as_path()
+            .to_string_lossy()
+            .contains("Recom")
+    }));
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(prepared);
+    let mut installer = FileInstaller::open(&fixture.game, fixture.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/Recom.hed")).unwrap(),
+        fixture.original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/Recom.pkg")).unwrap(),
+        fixture.original.1
+    );
+}
+
 struct Kh2Fixture {
     _temp: TempDir,
     game: PathBuf,

@@ -28,6 +28,7 @@ use tempfile::TempDir;
 use thiserror::Error;
 
 pub const GAME: &str = "kh1-final-mix";
+pub const RECOM_GAME: &str = "kh-re-chain-of-memories";
 pub const KH2_GAME: &str = "kh2-final-mix";
 pub const BBS_GAME: &str = "kh-birth-by-sleep-final-mix";
 pub const EDITION: &str = "pc-hd-1.5-2.5";
@@ -38,6 +39,7 @@ const KH1_PACKAGES: [&str; 5] = [
     "kh1_fourth",
     "kh1_fifth",
 ];
+const RECOM_PACKAGES: [&str; 1] = ["Recom"];
 const KH2_PACKAGES: [&str; 6] = [
     "kh2_first",
     "kh2_second",
@@ -126,6 +128,7 @@ pub struct Kh1PcAdapter {
     fingerprint: String,
 }
 
+pub struct RecomPcAdapter(Kh1PcAdapter);
 pub struct Kh2PcAdapter(Kh1PcAdapter);
 pub struct BbsPcAdapter(Kh1PcAdapter);
 
@@ -1999,6 +2002,76 @@ impl Kh1PcAdapter {
             }
         }
         Ok(())
+    }
+}
+
+impl RecomPcAdapter {
+    /// Checks Re:CoM's individual executable and explicit-language HED.
+    /// The supplied identity must be persisted by the calling application.
+    pub fn open(
+        root: &Path,
+        language: &str,
+        id: InstallationId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Ok(Self(Kh1PcAdapter::open_spec(
+            root,
+            language,
+            id,
+            RECOM_GAME,
+            &RECOM_PACKAGES,
+            observer,
+        )?))
+    }
+
+    pub fn installation_id(&self) -> InstallationId {
+        self.0.installation_id()
+    }
+
+    pub fn fingerprint(&self) -> &str {
+        self.0.fingerprint()
+    }
+
+    pub fn packages(&self) -> Vec<PairSummary> {
+        self.0.packages()
+    }
+
+    pub fn inspect_asset(&self, base_path: &str) -> Result<Bundle> {
+        self.0.inspect_asset(base_path)
+    }
+
+    pub fn inspect_decoded_asset(
+        &self,
+        base_path: &str,
+        observer: &mut Observer<'_>,
+    ) -> Result<DecodedAssetSummary> {
+        self.0.inspect_decoded_asset(base_path, observer)
+    }
+
+    pub fn executable_digest(&self) -> Digest {
+        self.0.executable_digest()
+    }
+
+    pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
+        self.0.validate_plan(plan, observer)
+    }
+
+    pub fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        observer: &mut Observer<'_>,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        self.0.partition_panacea_overlays(plan, observer)
+    }
+
+    pub fn prepare(
+        &self,
+        plan: &PatchPlan,
+        content: &dyn ContentProvider,
+        parent: &Path,
+        observer: &mut Observer<'_>,
+    ) -> Result<PreparedPcHdBuild> {
+        self.0.prepare(plan, content, parent, observer)
     }
 }
 

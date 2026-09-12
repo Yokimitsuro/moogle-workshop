@@ -4,6 +4,7 @@ use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::lua_backend;
 use moogle_adapter_kh1_pc::{
     BBS_GAME, BbsPcAdapter, EDITION, GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PreparedPcHdBuild,
+    RECOM_GAME, RecomPcAdapter,
 };
 use moogle_domain::{ContentRef, Digest, InstallationId, PatchPlan, ProfileId, TransactionId};
 use moogle_mod_package::{ModPackage, PackageLimits};
@@ -317,6 +318,7 @@ impl ContentProvider for Packages {
 
 enum PcAdapter {
     Kh1(Kh1PcAdapter),
+    Recom(RecomPcAdapter),
     Kh2(Kh2PcAdapter),
     Bbs(BbsPcAdapter),
 }
@@ -333,6 +335,9 @@ impl PcAdapter {
             GAME => Kh1PcAdapter::open(root, language, id, observer)
                 .map(Self::Kh1)
                 .map_err(|error| error.to_string()),
+            RECOM_GAME => RecomPcAdapter::open(root, language, id, observer)
+                .map(Self::Recom)
+                .map_err(|error| error.to_string()),
             KH2_GAME => Kh2PcAdapter::open(root, language, id, observer)
                 .map(Self::Kh2)
                 .map_err(|error| error.to_string()),
@@ -346,6 +351,7 @@ impl PcAdapter {
     fn fingerprint(&self) -> &str {
         match self {
             Self::Kh1(adapter) => adapter.fingerprint(),
+            Self::Recom(adapter) => adapter.fingerprint(),
             Self::Kh2(adapter) => adapter.fingerprint(),
             Self::Bbs(adapter) => adapter.fingerprint(),
         }
@@ -354,6 +360,7 @@ impl PcAdapter {
     fn executable_digest(&self) -> Digest {
         match self {
             Self::Kh1(adapter) => adapter.executable_digest(),
+            Self::Recom(adapter) => adapter.executable_digest(),
             Self::Kh2(adapter) => adapter.executable_digest(),
             Self::Bbs(adapter) => adapter.executable_digest(),
         }
@@ -366,6 +373,7 @@ impl PcAdapter {
     ) -> Result<()> {
         match self {
             Self::Kh1(adapter) => adapter.validate_plan(plan, observer),
+            Self::Recom(adapter) => adapter.validate_plan(plan, observer),
             Self::Kh2(adapter) => adapter.validate_plan(plan, observer),
             Self::Bbs(adapter) => adapter.validate_plan(plan, observer),
         }
@@ -379,6 +387,7 @@ impl PcAdapter {
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
         match self {
             Self::Kh1(adapter) => adapter.partition_panacea_overlays(plan, observer),
+            Self::Recom(adapter) => adapter.partition_panacea_overlays(plan, observer),
             Self::Kh2(adapter) => adapter.partition_panacea_overlays(plan, observer),
             Self::Bbs(adapter) => adapter.partition_panacea_overlays(plan, observer),
         }
@@ -394,6 +403,7 @@ impl PcAdapter {
     ) -> Result<PreparedPcHdBuild> {
         match self {
             Self::Kh1(adapter) => adapter.prepare(plan, content, parent, observer),
+            Self::Recom(adapter) => adapter.prepare(plan, content, parent, observer),
             Self::Kh2(adapter) => adapter.prepare(plan, content, parent, observer),
             Self::Bbs(adapter) => adapter.prepare(plan, content, parent, observer),
         }
@@ -437,9 +447,11 @@ fn apply_with_runtime(
         .as_ref()
         .map(|game| game.as_str())
         .ok_or("Profile has no target game.")?;
-    if !matches!(game, GAME | KH2_GAME | BBS_GAME) || profile.edition.as_str() != EDITION {
+    if !matches!(game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME)
+        || profile.edition.as_str() != EDITION
+    {
         return Err(
-            "Installation currently supports direct PC remastered replacements for KH1, KH2 and BBS FINAL MIX only.".into(),
+            "Installation currently supports direct PC remastered replacements for KH1, Re:Chain of Memories, KH2 and BBS FINAL MIX only.".into(),
         );
     }
     if !job.report("checking", 0, 0) {

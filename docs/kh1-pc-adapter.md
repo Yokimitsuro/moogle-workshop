@@ -110,6 +110,29 @@ builds still require their own validation. Basic permissions are preserved by
 the installer; exact ACL/timestamp/ADS and Windows power-loss guarantees are not
 claimed. Retained transaction backups follow the engine's documented policy.
 
+## Experimental Re:Chain of Memories direct replacements
+
+The crate exposes `RecomPcAdapter` for `kh-re-chain-of-memories`. It validates
+the individual `KINGDOM HEARTS Re_Chain of Memories.exe` executable and the
+single explicit-language `Image/<language>/Recom.hed/.pkg` pair. Existing
+complete base assets and remastered sections use the common bounded HED/PKG
+reconstructor, external staging and journaled transaction engine. Direct Lua
+and DLL targets use the same explicit native-runtime consent and game-isolated
+configuration as the other enabled PC titles.
+
+The CLI offers read-only inspection:
+
+```powershell
+.\target\debug\moogle-workshop.exe inspect-recom --root '<1.5+2.5 installation>' --language dt
+```
+
+On 2026-09-13 this command read an owned Steam `dt` index containing 12,689
+bundles and a 3,952,770,624-byte package. It did not extract or modify the
+package. Synthetic tests cover staging, installation, Play reconciliation,
+Lua consent and exact rollback. Game-specific structured recipes that have not
+been independently implemented remain blocked before any write. This is
+experimental evidence, not retail gameplay validation.
+
 ## Experimental KH2 direct replacements
 
 The same independently implemented PC HED/PKG engine now exposes

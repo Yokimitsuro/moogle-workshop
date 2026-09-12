@@ -297,7 +297,7 @@ and native binary recipes remain blocked.
 Adapter validation rejects unsupported
 portions before any game write.
 
-For KH1, KH2 and BBS, a required direct copy/add target that is absent from every
+For KH1, Re:Chain of Memories, KH2 and BBS, a required direct copy/add target that is absent from every
 native HED/PKG index can be routed to a bounded manager-owned Panacea data overlay
 when the user already has a structurally valid Panacea installation. A missing
 root BAR can use the same route when its final named recipe tree is independently

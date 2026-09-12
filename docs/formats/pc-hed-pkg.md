@@ -95,6 +95,10 @@ one observed `-2` entry held a recognizable plaintext `EvMsgFM` signature and
 zero-span record in `kh1_fifth` is not a readable bundle. Unsupported bundles fail closed when targeted;
 untouched bundles remain opaque copies. Do not normalize or repair them silently.
 
+Read-only observation of the Re:Chain of Memories `dt` pair found 12,689
+indexed bundles in `Recom.hed` and a 3,952,770,624-byte `Recom.pkg`. The
+bounded index reader accepted the pair without extracting or rewriting it.
+
 ## Rebuild contract
 
 Existing complete base assets and existing

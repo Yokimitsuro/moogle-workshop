@@ -153,7 +153,7 @@ struct Fixture {
     profile: ProfileId,
     job: Job,
     game: &'static str,
-    package_prefix: &'static str,
+    first_package: String,
     original_first: (Vec<u8>, Vec<u8>),
 }
 impl Fixture {
@@ -161,8 +161,21 @@ impl Fixture {
         Self::new_for(
             GAME,
             "KINGDOM HEARTS FINAL MIX.exe",
-            "kh1",
-            &["first", "second", "third", "fourth", "fifth"],
+            &[
+                "kh1_first",
+                "kh1_second",
+                "kh1_third",
+                "kh1_fourth",
+                "kh1_fifth",
+            ],
+        )
+    }
+
+    fn new_recom() -> Self {
+        Self::new_for(
+            RECOM_GAME,
+            "KINGDOM HEARTS Re_Chain of Memories.exe",
+            &["Recom"],
         )
     }
 
@@ -170,8 +183,14 @@ impl Fixture {
         Self::new_for(
             KH2_GAME,
             "KINGDOM HEARTS II FINAL MIX.exe",
-            "kh2",
-            &["first", "second", "third", "fourth", "fifth", "sixth"],
+            &[
+                "kh2_first",
+                "kh2_second",
+                "kh2_third",
+                "kh2_fourth",
+                "kh2_fifth",
+                "kh2_sixth",
+            ],
         )
     }
 
@@ -179,17 +198,11 @@ impl Fixture {
         Self::new_for(
             BBS_GAME,
             "KINGDOM HEARTS Birth by Sleep FINAL MIX.exe",
-            "bbs",
-            &["first", "second", "third", "fourth"],
+            &["bbs_first", "bbs_second", "bbs_third", "bbs_fourth"],
         )
     }
 
-    fn new_for(
-        game: &'static str,
-        executable: &str,
-        package_prefix: &'static str,
-        packages: &[&str],
-    ) -> Self {
+    fn new_for(game: &'static str, executable: &str, packages: &[&str]) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("game");
         let stage = temp.path().join("stage");
@@ -208,16 +221,8 @@ impl Fixture {
             if i == 0 {
                 original_first = Some(pair.clone());
             }
-            fs::write(
-                root.join(format!("Image/dt/{package_prefix}_{name}.hed")),
-                pair.0,
-            )
-            .unwrap();
-            fs::write(
-                root.join(format!("Image/dt/{package_prefix}_{name}.pkg")),
-                pair.1,
-            )
-            .unwrap();
+            fs::write(root.join(format!("Image/dt/{name}.hed")), pair.0).unwrap();
+            fs::write(root.join(format!("Image/dt/{name}.pkg")), pair.1).unwrap();
         }
         let mut library = ModLibrary::default();
         let profile = library
@@ -244,7 +249,7 @@ impl Fixture {
                 }),
             },
             game,
-            package_prefix,
+            first_package: packages[0].to_owned(),
             original_first: original_first.unwrap(),
         }
     }
@@ -362,7 +367,7 @@ action = {{ kind = "replace", source = "content/file.bin", size = {size}, sha256
         assert_eq!(
             fs::read(
                 self.root
-                    .join(format!("Image/dt/{}_first.hed", self.package_prefix)),
+                    .join(format!("Image/dt/{}.hed", self.first_package)),
             )
             .unwrap(),
             self.original_first.0
@@ -370,7 +375,7 @@ action = {{ kind = "replace", source = "content/file.bin", size = {size}, sha256
         assert_eq!(
             fs::read(
                 self.root
-                    .join(format!("Image/dt/{}_first.pkg", self.package_prefix)),
+                    .join(format!("Image/dt/{}.pkg", self.first_package)),
             )
             .unwrap(),
             self.original_first.1
@@ -746,6 +751,30 @@ fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
 }
 
 #[test]
+fn recom_lua_profile_reaches_explicit_consent_without_partial_installation() {
+    let mut f = Fixture::new_recom();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let result = apply_with_runtime(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || panic!("consent review must not reach a write boundary"),
+        None,
+    )
+    .unwrap();
+    let Preparation::LuaConsent { scripts, .. } = result else {
+        panic!("Re:Chain of Memories Lua profile did not request explicit consent")
+    };
+    assert_eq!(scripts.len(), 1);
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+
+#[test]
 fn bbs_lua_profile_reaches_explicit_consent_without_partial_installation() {
     let mut f = Fixture::new_bbs();
     f.add("script.mod", "scripts/runtime.lua", "");
@@ -933,6 +962,40 @@ fn bbs_play_routes_empty_and_lua_profiles_through_the_bbs_adapter() {
     assert_eq!(error, "Lua runtime consent required");
     f.original();
     assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+}
+
+#[test]
+fn recom_play_applies_a_direct_profile_and_no_profile_restores_it() {
+    let mut f = Fixture::new_recom();
+    f.add("recom.voice.mod", "remastered/room0.ard/voice.bin", "");
+    play::prepare_for_play(
+        &f.library,
+        Some(f.profile),
+        RECOM_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    let installed = status(&f.root).unwrap();
+    assert_eq!(installed.transactions.len(), 1);
+    assert!(installed.transactions[0].files.iter().all(|path| {
+        let path = path.replace('\\', "/").to_ascii_lowercase();
+        path == "image/dt/recom.hed" || path == "image/dt/recom.pkg"
+    }));
+    play::prepare_for_play(
+        &f.library,
+        None,
+        RECOM_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
 }
 
 #[test]

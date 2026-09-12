@@ -1,11 +1,11 @@
 # Desktop profile installation
 
-Play now prepares the selected KH1 profile automatically. The routine
+Play now prepares the selected supported PC profile automatically. The routine
 Install / restore button has been removed from profile cards. Recovery remains
 in Settings and does not require a surviving profile or source package.
 See [automatic preparation](profile-play-workflow.md) for the current flow.
 
-This remains experimental. It handles existing KH1, KH2 and BBS complete base assets
+This remains experimental. It handles existing KH1, Re:Chain of Memories, KH2 and BBS complete base assets
 and remastered assets in `Image/<language>`. A bounded native BAR recipe tree
 with direct copy, treasure-list, and international system-message leaves is
 executable when its base or existing remastered section uses plaintext, encoded,
@@ -14,7 +14,7 @@ BAR is decoded and reconstructed only in staging; cancellation, invalid selector
 unsupported storage, or verification failures remove the partial stage and leave
 the installation untouched. No real-game play cycle has been validated and this
 is not full legacy-recipe compatibility. Approved
-direct KH1, KH2 and BBS Lua scripts can use the optional
+direct KH1, Re:Chain of Memories, KH2 and BBS Lua scripts can use the optional
 [native runtime integration](lua-backend-integration.md). Direct one-level DLL
 plugins can reuse an existing validated Panacea installation with separate
 consent and transactional settings restoration. Required direct copy/add targets
@@ -36,8 +36,8 @@ build-restricted variants must match the observed adapter fingerprint.
    current file/stage, not a fabricated whole-job percentage.
 5. The game starts only after preparation succeeds. An unchanged snapshot is
    verified without rebuilding. Errors/cancellation do not launch the game.
-6. No profile or all mods disabled restores owned KH1 changes before playing.
-   Changing another game's profile never removes the KH1 snapshot.
+6. No profile or all mods disabled restores owned changes for that installation
+   before playing. Changing another game's profile never removes the current snapshot.
 
 Normal cancellation is cooperative, including inside package verification and
 container streams. Cancellation during replacement invokes rollback. Rollback

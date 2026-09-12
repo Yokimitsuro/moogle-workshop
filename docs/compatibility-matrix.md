@@ -36,7 +36,7 @@ repository URLs before they can be installed. Synthetic tests cover ROM bounds,
 process gating, asset-tree bounds, and transactional replacement/restoration.
 No ROM or retail game was launched, so the integration remains experimental.
 
-Desktop KH1, KH2 and BBS Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
+Desktop KH1, Re:Chain of Memories, KH2 and BBS Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
 after explicit native-runtime consent. Pinned downloading, profile-owned script
 dispatch and transactional runtime/configuration recovery are implemented.
 This has synthetic test evidence, not a real-game run. Existing DBGHELP/configuration
@@ -174,6 +174,17 @@ verification and exact rollback. BBS Lua profiles use the same explicit consent,
 game-isolated configuration and recoverable transaction as ARC changes. This is
 format and transactional evidence only and does not promote the PSP or PC retail
 rows. See [BBS ARC containers](formats/bbs-arc.md).
+
+The same bounded PC package engine now opens the exact
+`Image/<language>/Recom.hed/.pkg` pair for Re:Chain of Memories. Desktop Play
+supports complete existing base-asset and remastered-section replacements,
+explicitly consented Lua/DLL profiles, transactional commit, automatic
+restoration and restart recovery. A read-only inspection of an owned Steam
+`dt` pair recognized 12,689 indexed bundles and 3,952,770,624 stored bytes.
+Synthetic tests cover package detection, staging, Play reconciliation and
+byte-exact rollback. KH2-specific structured recipes remain rejected before
+staging, and no retail package was modified or game launched; no row is
+promoted to supported.
 
 Legacy GitHub dependency declarations in the documented `owner/repository`
 form are retained as required, game-scoped native package constraints. Missing,

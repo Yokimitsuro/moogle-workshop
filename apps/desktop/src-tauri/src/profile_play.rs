@@ -147,7 +147,7 @@ fn prepare_for_play_with_runtime(
     if selected.is_some_and(|p| p.game.as_ref().map(|g| g.as_str()) != Some(game)) {
         return Err("The selected profile belongs to a different game.".into());
     }
-    if !matches!(game, GAME | KH2_GAME | BBS_GAME) {
+    if !matches!(game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME) {
         if selected.is_some_and(|p| p.mods.iter().any(|m| m.enabled)) {
             return Err("Installing mods for this game is not supported yet. The game was not started with a partial profile.".into());
         }
@@ -204,6 +204,7 @@ fn supported_snapshot_path(path: &str) -> bool {
                 | "kh1_third"
                 | "kh1_fourth"
                 | "kh1_fifth"
+                | "recom"
                 | "kh2_first"
                 | "kh2_second"
                 | "kh2_third"
@@ -251,6 +252,7 @@ mod tests {
     fn snapshot_scope_accepts_only_canonical_pairs_and_owned_runtime_files() {
         for path in [
             "Image/dt/kh1_first.hed",
+            "Image/dt/Recom.pkg",
             "image/dt/kh2_sixth.pkg",
             "IMAGE\\DT\\BBS_FOURTH.HED",
             "DBGHELP.dll",

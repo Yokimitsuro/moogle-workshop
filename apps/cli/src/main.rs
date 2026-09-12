@@ -33,6 +33,17 @@ enum Command {
         #[arg(long)]
         asset: Option<String>,
     },
+    /// Inspect Re:Chain of Memories HED directories; never extracts or changes installed files.
+    InspectRecom {
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+        /// Optional base asset path whose remastered entries should be listed.
+        #[arg(long)]
+        asset: Option<String>,
+    },
     /// Inspect KH2 HED directories; never extracts or changes installed files.
     InspectKh2 {
         #[arg(long)]
@@ -46,6 +57,20 @@ enum Command {
     },
     /// Build/validate a KH1 .khmod in temporary staging, then discard it. No installation.
     CheckKh1Mod {
+        package: PathBuf,
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        language: String,
+        /// Exact variant ID from the package manifest.
+        #[arg(long)]
+        variant: String,
+        /// Existing directory outside the game for temporary files.
+        #[arg(long)]
+        staging_parent: PathBuf,
+    },
+    /// Build/validate a Re:Chain of Memories .khmod in temporary staging, then discard it.
+    CheckRecomMod {
         package: PathBuf,
         #[arg(long)]
         root: PathBuf,
@@ -124,6 +149,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             language,
             asset,
         } => kh1::inspect(&root, &language, asset.as_deref())?,
+        Command::InspectRecom {
+            root,
+            language,
+            asset,
+        } => kh1::inspect_recom(&root, &language, asset.as_deref())?,
         Command::InspectKh2 {
             root,
             language,
@@ -137,6 +167,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             staging_parent,
         } => {
             kh1::check_mod(&package, &root, &language, &variant, &staging_parent)?;
+        }
+        Command::CheckRecomMod {
+            package,
+            root,
+            language,
+            variant,
+            staging_parent,
+        } => {
+            kh1::check_recom_mod(&package, &root, &language, &variant, &staging_parent)?;
         }
         Command::CheckKh2Mod {
             package,
@@ -152,6 +191,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             println!("Store discovery: Steam and Epic");
             println!("Installation validation: read-only PC collection markers");
             println!("KH1 adapter: experimental remastered-asset staging and transactional core");
+            println!(
+                "Re:Chain of Memories adapter: experimental remastered-asset staging and transactional core"
+            );
             println!(
                 "KH2 adapter: experimental direct remastered-asset staging and transactional core"
             );

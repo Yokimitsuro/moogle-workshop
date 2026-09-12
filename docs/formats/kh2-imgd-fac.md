@@ -28,7 +28,9 @@ only on an image source.
 `method: imz` and `method: imgz` patch an existing IMGZ container. Each source
 may declare `index`; following sources without an index continue sequentially.
 Recipes work at the manifest root and inside a supported BAR recipe. Every PNG
-is compiled to immutable IMGD package content before installation.
+is compiled to immutable IMGD package content before installation. A nested
+legacy recipe uses the published `type: Imgz` selector identity (29); it is not
+mislabelled as a generic binary entry.
 
 PNG input is limited to non-interlaced indexed 4-bit, indexed 8-bit, RGB8 and
 RGBA8 layouts. RGB8 is made opaque. Indexed palettes are padded to their native

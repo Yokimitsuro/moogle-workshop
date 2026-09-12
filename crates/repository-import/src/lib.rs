@@ -2301,7 +2301,7 @@ mod tests {
         fs::write(checkout.path().join("images/second.png"), &png).unwrap();
         fs::write(
             checkout.path().join("mod.yml"),
-            "title: IMGZ fixture\ngame: kh2\nassets:\n- name: image/example.imz\n  method: imz\n  source:\n  - name: images/first.png\n    index: 1\n  - name: images/second.png\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: pics\n    type: binary\n    method: imgz\n    source:\n    - name: images/first.png\n      index: 0\n",
+            "title: IMGZ fixture\ngame: kh2\nassets:\n- name: image/example.imz\n  method: imz\n  source:\n  - name: images/first.png\n    index: 1\n  - name: images/second.png\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: pics\n    type: imgz\n    method: imgz\n    source:\n    - name: images/first.png\n      index: 0\n",
         )
         .unwrap();
 
@@ -2345,6 +2345,13 @@ mod tests {
         let moogle_domain::ArchiveEntryAction::Transform(nested) = &outer.entries[0].action else {
             panic!("expected nested IMGZ transform");
         };
+        assert_eq!(
+            outer.entries[0].selector,
+            moogle_domain::ArchiveEntrySelector::Named {
+                kind: 29,
+                name: *b"pics"
+            }
+        );
         assert_eq!(nested.format, moogle_domain::ArchiveFormat::Imgz);
     }
 

@@ -41,11 +41,13 @@ Supported fields:
 - `method: binarc` or its `method: bar` alias containing bounded positional `index` selectors or exact
   symbolic `(type, name)` selectors and `copy` leaves. These become native
   version-2 archive recipes rather than flattened whole-file replacements.
-  Verified symbolic selector mappings currently include `Binary`, `List`,
-  `Bdx`, `Model`, `ModelTexture`, `AreaDataSpawn`, `AreaDataScript`,
-  `Event`, `imgd`, `seqd`, `Unknown41`, and `Synthesis`. Inert `type`
-  metadata on a direct-copy source leaf is accepted without changing the copied
-  bytes;
+  Every named value in the published BAR type table has a verified numeric
+  selector mapping; the unassigned values 26, 27, and 35 are not guessed. See
+  [KH2 BAR](formats/kh2-bar.md) for the complete list. These identities permit
+  exact opaque copy replacement and route structured recipes such as
+  `type: Imgz`; they do not imply a parser for every payload type. Inert
+  `type` metadata on a direct-copy source leaf is accepted without changing
+  the copied bytes;
 - top-level `specifications` values 0 and 1 are accepted explicitly. A newer
   value fails during review instead of being treated as a compatible recipe;
 - `motionsetType` values `Default`, `Player`, and `Raw` (or 0, 1, and 2)

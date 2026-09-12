@@ -39,11 +39,25 @@ entries, 512 MiB per payload and 2 GiB minus one per container. Unknown content
 types remain opaque; parsing their payload formats is a separate responsibility.
 
 Legacy symbolic selectors are translated only after their numeric identity is
-documented or independently observed. Publicly documented `Model` and
-`ModelTexture` selectors map to types 4 and 7. Event payloads embedded in
-observed ARD containers use type 22, while `imgd`, `seqd`, and the literal
-`Unknown41` map to 24, 25, and 41 respectively. These mappings select opaque
-payloads; they do not claim to parse those payload formats.
+documented or independently observed. Every named value in the cited public BAR
+type table is mapped to its published integer:
+
+- 0–11: `Dummy`, `Binary`, `List`, `Bdx`, `Model`, `DrawOctalTree`,
+  `CollisionOctalTree`, `ModelTexture`, `Dpx`, `Motion`, `Tim2`, and
+  `CameraOctalTree`;
+- 12–25: `AreaDataSpawn`, `AreaDataScript`, `FogColor`,
+  `ColorOctalTree`, `MotionTriggers`, `Anb`, `Pax`, `MapCollision2`,
+  `Motionset`, `BgObjPlacement`, `Event`, `ModelCollision`, `Imgd`, and
+  `Seqd`;
+- 28–34: `Layout`, `Imgz`, `AnimationMap`, `Seb`, `Wd`, `Unknown33`,
+  and `IopVoice`;
+- 36–48: `RawBitmap`, `MemoryCard`, `WrappedCollisionData`, `Unknown39`,
+  `Unknown40`, `Unknown41`, `Minigame`, `JimiData`, `Progress`,
+  `Synthesis`, `BarUnknown`, `Vibration`, and `Vag`.
+
+The unassigned values 26, 27, and 35 have no invented symbolic names. These
+mappings select opaque payloads; they do not claim to parse those payload
+formats. Tests assert every symbolic identity independently of payload handling.
 
 The replacement API selects one directory position or an exact `(type, name)`
 pair. Callers may explicitly allow a missing exact named selector to append one

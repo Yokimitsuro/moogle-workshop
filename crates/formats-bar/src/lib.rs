@@ -38,8 +38,32 @@ pub struct Entry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Directory {
+    /// Motion-set interpretation stored in the final header word.
+    pub motionset: MotionsetType,
     pub entries: Vec<Entry>,
     pub length: u64,
+}
+
+/// Publicly documented interpretation of a BAR motion-set header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum MotionsetType {
+    Default = 0,
+    Player = 1,
+    Raw = 2,
+}
+
+impl TryFrom<u32> for MotionsetType {
+    type Error = BarError;
+
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Default),
+            1 => Ok(Self::Player),
+            2 => Ok(Self::Raw),
+            _ => Err(BarError::Invalid("motion-set type")),
+        }
+    }
 }
 
 /// Selection by directory position, or exact opaque type and four name bytes.
@@ -77,9 +101,12 @@ pub fn read_directory(input: &mut (impl Read + Seek), length: u64) -> Result<Dir
     if header[..4] != *b"BAR\x01" {
         return Err(BarError::Invalid("signature"));
     }
-    if header[8..] != [0; 8] {
+    if header[8..12] != [0; 4] {
         return Err(BarError::Invalid("reserved header fields"));
     }
+    let motionset = MotionsetType::try_from(u32::from_le_bytes(
+        header[12..16].try_into().expect("fixed field"),
+    ))?;
     let count = u32_at(&header, 4);
     if count > MAX_ENTRIES {
         return Err(BarError::Limit);
@@ -118,7 +145,11 @@ pub fn read_directory(input: &mut (impl Read + Seek), length: u64) -> Result<Dir
     if ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
         return Err(BarError::Invalid("overlapping entries"));
     }
-    Ok(Directory { entries, length })
+    Ok(Directory {
+        motionset,
+        entries,
+        length,
+    })
 }
 
 impl Directory {
@@ -265,6 +296,7 @@ pub fn rebuild_to_new_file(
         .write(true)
         .open(output)?;
     let planned = Directory {
+        motionset: original.motionset,
         entries,
         length: next_offset,
     };
@@ -290,7 +322,8 @@ fn write_and_verify(
 ) -> Result<(), BarError> {
     output.write_all(b"BAR\x01")?;
     output.write_all(&(planned.entries.len() as u32).to_le_bytes())?;
-    output.write_all(&[0; 8])?;
+    output.write_all(&[0; 4])?;
+    output.write_all(&(planned.motionset as u32).to_le_bytes())?;
     for entry in &planned.entries {
         output.write_all(&entry.kind.to_le_bytes())?;
         output.write_all(&[0; 2])?;

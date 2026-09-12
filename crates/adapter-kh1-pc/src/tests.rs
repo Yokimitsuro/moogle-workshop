@@ -2676,7 +2676,9 @@ fn imgz_recipe_is_kh2_only_and_cancellation_leaves_no_output() {
 #[test]
 fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
     let f = Fixture::new();
-    let original = plaintext_bar_pair("room0.ard");
+    let mut input_bar = bar_fixture();
+    put(&mut input_bar, 12, 1);
+    let original = plaintext_pair_with_bar("room0.ard", &input_bar);
     fs::write(f.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
     fs::write(f.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
     let plan = PatchPlan::new(
@@ -2709,6 +2711,10 @@ fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
         .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
         .unwrap();
     let directory = read_directory(&mut Cursor::new(&rebuilt), rebuilt.len() as u64).unwrap();
+    assert_eq!(
+        directory.motionset,
+        moogle_formats_bar::MotionsetType::Player
+    );
     for (selector, expected) in [
         (BarSelector::Position(0), b"old1".as_slice()),
         (BarSelector::Position(1), b"new-two".as_slice()),

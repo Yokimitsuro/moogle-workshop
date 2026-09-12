@@ -1,13 +1,17 @@
 //! Declarative recipe inspection. Parsing a recipe does not imply we can build it.
 use super::{ImportError, MAX_ASSETS, MAX_MANIFEST_BYTES, safe_virtual_path, validate_text};
-use serde::Deserialize;
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_yaml_ng::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct LegacyManifest {
     pub title: String,
+    #[serde(default)]
+    pub specifications: Option<u32>,
     #[serde(default)]
     pub original_author: Option<String>,
     #[serde(default)]
@@ -46,6 +50,8 @@ pub(super) struct Asset {
     pub required: bool,
     #[serde(default)]
     pub game: Option<String>,
+    #[serde(default, rename = "motionsetType")]
+    pub motionset_type: Option<LegacyMotionsetType>,
     #[serde(default, rename = "collectionOptional")]
     pub collection_optional: bool,
     // Type is metadata on top-level copy operations, not a transformation.
@@ -82,8 +88,69 @@ pub(super) struct Source {
     pub is_swizzled: bool,
     #[serde(default)]
     pub highdef: Option<String>,
+    #[serde(default, rename = "motionsetType")]
+    pub motionset_type: Option<LegacyMotionsetType>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LegacyMotionsetType {
+    Default,
+    Player,
+    Raw,
+}
+
+impl<'de> Deserialize<'de> for LegacyMotionsetType {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct MotionsetVisitor;
+
+        impl Visitor<'_> for MotionsetVisitor {
+            type Value = LegacyMotionsetType;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("Default, Player, Raw, or their numeric value 0, 1, or 2")
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                match value.to_ascii_lowercase().as_str() {
+                    "default" => Ok(LegacyMotionsetType::Default),
+                    "player" => Ok(LegacyMotionsetType::Player),
+                    "raw" => Ok(LegacyMotionsetType::Raw),
+                    _ => Err(E::invalid_value(de::Unexpected::Str(value), &self)),
+                }
+            }
+
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                match value {
+                    0 => Ok(LegacyMotionsetType::Default),
+                    1 => Ok(LegacyMotionsetType::Player),
+                    2 => Ok(LegacyMotionsetType::Raw),
+                    _ => Err(E::invalid_value(de::Unexpected::Unsigned(value), &self)),
+                }
+            }
+
+            fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                u64::try_from(value)
+                    .map_err(|_| E::invalid_value(de::Unexpected::Signed(value), &self))
+                    .and_then(|value| self.visit_u64(value))
+            }
+        }
+
+        deserializer.deserialize_any(MotionsetVisitor)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -245,6 +312,11 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     let mut manifest: LegacyManifest = serde_yaml_ng::from_value(value)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
     validate_text("title", &manifest.title)?;
+    if manifest.specifications.is_some_and(|version| version > 1) {
+        return Err(ImportError::Manifest(
+            "This mod.yml uses a newer unsupported specification version.".into(),
+        ));
+    }
     if let Some(logo) = &mut manifest.logo {
         *logo = normalize_path(logo)?;
     }
@@ -276,6 +348,11 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     for asset in &mut manifest.assets {
         asset.name = normalize_path(&asset.name)?;
         validate_text("method", &asset.method)?;
+        if asset.motionset_type.is_some() && !matches!(asset.method.as_str(), "bar" | "binarc") {
+            return Err(ImportError::Manifest(
+                "motionsetType is valid only on a BAR or binarc recipe.".into(),
+            ));
+        }
         targets += 1 + asset.multi.len();
         if targets > MAX_ASSETS {
             return Err(ImportError::TooLarge);
@@ -349,6 +426,13 @@ fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
         return Err(ImportError::Manifest(
             "a source file requires a name and cannot contain nested sources without a method"
                 .into(),
+        ));
+    }
+    if source.motionset_type.is_some()
+        && !matches!(source.method.as_deref(), Some("bar" | "binarc"))
+    {
+        return Err(ImportError::Manifest(
+            "motionsetType is valid only on a BAR or binarc recipe.".into(),
         ));
     }
     if !source.name.is_empty() {
@@ -1231,6 +1315,47 @@ mod tests {
                 "title: Synthetic\nlogo: '{logo}'\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n"
             );
             assert!(parse(yaml.as_bytes()).is_err(), "accepted {logo}");
+        }
+    }
+
+    #[test]
+    fn accepts_known_specifications_and_rejects_future_versions() {
+        for version in [0, 1] {
+            let yaml = format!(
+                "title: Synthetic\nspecifications: {version}\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n"
+            );
+            assert_eq!(
+                parse(yaml.as_bytes()).unwrap().specifications,
+                Some(version)
+            );
+        }
+        assert!(
+            parse(b"title: Synthetic\nspecifications: 2\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n").is_err()
+        );
+    }
+
+    #[test]
+    fn accepts_motion_set_metadata_only_on_bar_recipes() {
+        for (value, expected) in [
+            ("Player", LegacyMotionsetType::Player),
+            ("raw", LegacyMotionsetType::Raw),
+            ("0", LegacyMotionsetType::Default),
+        ] {
+            let yaml = format!(
+                "title: Synthetic\nassets:\n- name: object.bar\n  method: binarc\n  motionsetType: {value}\n  source:\n  - name: data\n    type: Binary\n    method: copy\n    source:\n    - name: source.bin\n"
+            );
+            let manifest = parse(yaml.as_bytes()).unwrap();
+            assert_eq!(manifest.assets[0].motionset_type, Some(expected));
+            assert!(manifest.native_assets().is_ok());
+        }
+
+        for declaration in [
+            "- name: example.bin\n  method: copy\n  motionsetType: Player\n  source:\n  - name: source.bin\n",
+            "- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n    motionsetType: Player\n",
+            "- name: object.bar\n  method: binarc\n  motionsetType: 3\n  source:\n  - name: data\n    type: Binary\n    method: copy\n    source:\n    - name: source.bin\n",
+        ] {
+            let yaml = format!("title: Synthetic\nassets:\n{declaration}");
+            assert!(parse(yaml.as_bytes()).is_err(), "accepted {declaration}");
         }
     }
 

@@ -22,6 +22,7 @@ fn read(bytes: Vec<u8>) -> Result<Directory, BarError> {
 #[test]
 fn reads_golden_fields_and_exact_selectors() {
     let directory = read(golden()).unwrap();
+    assert_eq!(directory.motionset, MotionsetType::Default);
     assert_eq!(
         directory.entries,
         vec![
@@ -60,6 +61,35 @@ fn reads_golden_fields_and_exact_selectors() {
 }
 
 #[test]
+fn reads_and_preserves_supported_motion_set_headers() {
+    for (raw, expected) in [(1_u32, MotionsetType::Player), (2_u32, MotionsetType::Raw)] {
+        let mut source = golden();
+        source[12..16].copy_from_slice(&raw.to_le_bytes());
+        assert_eq!(read(source.clone()).unwrap().motionset, expected);
+
+        let temp = tempfile::tempdir().unwrap();
+        let output = temp.path().join(format!("motionset-{raw}.bar"));
+        let directory = rebuild_to_new_file(
+            &mut Cursor::new(&source),
+            source.len() as u64,
+            &output,
+            &[Replacement {
+                selector: Selector::Position(0),
+                bytes: b"changed".to_vec(),
+                insert_if_missing: false,
+            }],
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(directory.motionset, expected);
+        assert_eq!(
+            u32::from_le_bytes(fs::read(output).unwrap()[12..16].try_into().unwrap()),
+            raw
+        );
+    }
+}
+
+#[test]
 fn rejects_every_truncation_of_the_golden_file() {
     let bytes = golden();
     for length in 0..bytes.len() {
@@ -72,6 +102,7 @@ fn rejects_flags_counts_offsets_sizes_and_overlaps() {
     for (offset, value) in [
         (4, u32::MAX),
         (8, 1),
+        (12, 3),
         (18, 1),
         (24, 32),
         (24, u32::MAX),

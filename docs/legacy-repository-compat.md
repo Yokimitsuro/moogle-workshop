@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 46.
+Status: independent compatibility subset, recipe revision 47.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from either an HTTPS Git repository or a
@@ -45,6 +45,13 @@ Supported fields:
   `Bdx`, `AreaDataSpawn`, `AreaDataScript`, `Event`, `imgd`, `seqd`, and
   `Unknown41`, and `Synthesis`. Inert `type` metadata on a direct-copy source leaf is accepted
   without changing the copied bytes;
+- top-level `specifications` values 0 and 1 are accepted explicitly. A newer
+  value fails during review instead of being treated as a compatible recipe;
+- `motionsetType` values `Default`, `Player`, and `Raw` (or 0, 1, and 2)
+  are accepted only on BAR/binarc recipes. Existing motion-set BAR headers are
+  validated and preserved during every staged rebuild; unknown values fail
+  before the installation transaction begins. Creating an absent BAR remains
+  unsupported, so the declaration is never used to invent a missing base;
 - `method: listpatch` for the KH2 `trsr` table, nested under an exact
   `type: List`, `name: trsr` archive selector and containing exactly one plain
   YAML source. It becomes a typed native treasure-table patch rather than an

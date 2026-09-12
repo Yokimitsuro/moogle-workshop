@@ -17,7 +17,8 @@ length. Only standalone, zero-reserved, non-linked entries are currently rebuilt
 |---|---|---|
 | 0 | 4 | Signature: 42 41 52 01 |
 | 4 | 4 | Nonnegative signed entry count |
-| 8 | 8 | Reserved; must be zero for this subset |
+| 8 | 4 | Reserved; must be zero |
+| 12 | 4 | Motion-set type: Default (0), Player (1), or Raw (2) |
 
 The header is followed by `count` directory records, each 16 bytes:
 
@@ -31,7 +32,8 @@ The header is followed by `count` directory records, each 16 bytes:
 
 The reader validates the whole directory before opening payloads: directory and
 payloads must fit the declared stream, payloads cannot overlap each other or the
-directory, and signed fields cannot exceed i32::MAX. Zero-size entries may point
+directory, and signed fields cannot exceed i32::MAX. The three documented
+motion-set values are accepted; unknown values fail before staging. Zero-size entries may point
 to zero or anywhere between the directory end and stream end. Limits are 65,536
 entries, 512 MiB per payload and 2 GiB minus one per container. Unknown content
 types remain opaque; parsing their payload formats is a separate responsibility.
@@ -59,7 +61,8 @@ Output always uses a newly created file (`create_new`). Existing files are never
 overwritten. Input is only read. Cancellation is checked during each copy block;
 failure removes only that newly created output. The completed directory is read
 again and compared with the planned layout. Replacement and preserved payloads
-are SHA-256 checked against output. No full-game extraction is needed.
+are SHA-256 checked against output. The input motion-set type is preserved exactly
+in the rebuilt header. No full-game extraction is needed.
 
 This is an internal staged builder, not the transaction committer. The PC adapter
 combines it with verified package lookup and the transaction engine for supported
@@ -73,6 +76,7 @@ work.
 
 Synthetic tests cover golden fields, replacement and explicit append by
 type+name, unchanged payload preservation, cancellation/cleanup, destination protection, truncation,
-bad counts/ranges/overlaps, reserved/link flags, ambiguous names, bounded entry
+bad counts/ranges/overlaps, reserved/link flags, valid and unknown motion-set
+types, ambiguous names, bounded entry
 reading, recursive reconstruction, nested cancellation/cleanup and limits. They
 contain no game or third-party mod payloads.

@@ -135,6 +135,10 @@ export interface RepositoryReview {
   previews: string[];
   declaredGame: string | null;
   detectedGame: string | null;
+  isCollection: boolean;
+  supportedGames: string[];
+  importableGames: string[];
+  disabledOptionalAssets: number;
   commit: string;
   warnings: string[];
   dependencies: { name: string; url: string }[];

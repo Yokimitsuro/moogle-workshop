@@ -400,4 +400,6 @@ export const japanese: Record<string, string> = {
   ,"Se revisarán e importarán junto con este mod.": "この Mod と一緒に確認してインポートします。"
   ,"{count} dependencias importadas junto con este mod.": "この Mod と一緒に {count} 件の依存関係をインポートしました。"
   ,"Descargando dependencias…": "依存関係をダウンロードしています…"
+  ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "コレクションから取り込むゲームを選択してください。そのゲームのファイルだけが含まれます。"
+  ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "コレクションのオプションリソースは既定で無効のままです（{count}）。"
 };

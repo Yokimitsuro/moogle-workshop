@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_yaml_ng::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct LegacyManifest {
     pub title: String,
@@ -14,6 +14,10 @@ pub(super) struct LegacyManifest {
     pub description: Option<String>,
     #[serde(default)]
     pub game: Option<String>,
+    #[serde(default)]
+    pub is_collection: bool,
+    #[serde(default)]
+    pub collection_games: Vec<String>,
     #[serde(default)]
     pub dependencies: Option<Vec<LegacyDependency>>,
     pub assets: Vec<Asset>,
@@ -25,7 +29,7 @@ pub(super) struct LegacyDependency {
     pub name: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(super) struct Asset {
     pub name: String,
     pub method: String,
@@ -38,6 +42,10 @@ pub(super) struct Asset {
     pub package: Option<String>,
     #[serde(default)]
     pub required: bool,
+    #[serde(default)]
+    pub game: Option<String>,
+    #[serde(default, rename = "collectionOptional")]
+    pub collection_optional: bool,
     // Type is metadata on top-level copy operations, not a transformation.
     #[serde(default, rename = "type")]
     pub _kind: Option<String>,
@@ -45,14 +53,14 @@ pub(super) struct Asset {
     pub extra: BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(super) struct Destination {
     pub name: String,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(super) struct Source {
     // A container child may be selected by index instead of name. A source file
     // still requires its name; validation depends on its position in the tree.
@@ -251,6 +259,13 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         return Err(ImportError::TooLarge);
     }
     let mut targets = 0;
+    if manifest.collection_games.len() > 32 {
+        return Err(ImportError::TooLarge);
+    }
+    for game in &mut manifest.collection_games {
+        *game = game.trim().to_owned();
+        validate_text("collectionGames", game)?;
+    }
     for asset in &mut manifest.assets {
         asset.name = normalize_path(&asset.name)?;
         validate_text("method", &asset.method)?;
@@ -276,6 +291,10 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
                 ));
             }
             package.make_ascii_lowercase();
+        }
+        if let Some(game) = &mut asset.game {
+            *game = game.trim().to_owned();
+            validate_text("asset.game", game)?;
         }
     }
     Ok(manifest)
@@ -1183,6 +1202,16 @@ mod tests {
         );
         let assets = manifest.native_assets().unwrap();
         assert!(assets[0].target_is_optional);
+    }
+
+    #[test]
+    fn parses_collection_scope_as_typed_metadata() {
+        let manifest = parse(b"title: Synthetic\nisCollection: true\ncollectionGames: [kh1, kh2]\nassets:\n- name: scripts/test.lua\n  method: copy\n  game: kh1\n  collectionOptional: true\n  source:\n  - name: files/test.lua\n").unwrap();
+        assert!(manifest.is_collection);
+        assert_eq!(manifest.collection_games, ["kh1", "kh2"]);
+        assert_eq!(manifest.assets[0].game.as_deref(), Some("kh1"));
+        assert!(manifest.assets[0].collection_optional);
+        assert!(manifest.assets[0].extra.is_empty());
     }
 
     #[test]

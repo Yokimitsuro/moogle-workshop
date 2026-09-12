@@ -59,6 +59,14 @@ pub struct RepositoryReview {
     pub previews: Vec<String>,
     pub declared_game: Option<String>,
     pub detected_game: Option<String>,
+    #[serde(default)]
+    pub is_collection: bool,
+    #[serde(default)]
+    pub supported_games: Vec<String>,
+    #[serde(default)]
+    pub importable_games: Vec<String>,
+    #[serde(default)]
+    pub disabled_optional_assets: usize,
     pub commit: String,
     pub warnings: Vec<String>,
     #[serde(default)]
@@ -196,6 +204,10 @@ pub enum ImportError {
         "El mod.yml declara '{declared}', pero se seleccionó '{selected}'. No se cambiará el juego declarado."
     )]
     GameMismatch { declared: String, selected: String },
+    #[error("The collection does not include the selected game '{selected}'.")]
+    CollectionGameMismatch { selected: String },
+    #[error("The selected collection game has no enabled, compatible assets.")]
+    EmptyCollectionGame,
     #[error("La URL del repositorio no es válida: {0}")]
     InvalidUrl(String),
     #[error("Por seguridad solo se admiten repositorios Git HTTPS públicos")]
@@ -461,29 +473,61 @@ pub fn inspect_repository_with_progress(
     }
     progress("reviewing", 0, None);
     let manifest = read_manifest(checkout.path())?;
-    let detected = manifest
-        .game
-        .as_deref()
-        .and_then(|game| map_game(game).ok());
+    let collection_games = validate_collection_scope(&manifest)?;
+    let detected = if collection_games.is_none() {
+        manifest
+            .game
+            .as_deref()
+            .and_then(|game| map_game(game).ok())
+    } else {
+        None
+    };
     let mut warnings = Vec::new();
-    let methods = manifest.unsupported_methods();
     let dependencies = review_dependencies(manifest.dependencies.as_deref().unwrap_or_default());
-    if !methods.is_empty() {
-        warnings.push(format!(
-            "Operaciones todavía no compatibles: {}",
-            methods.iter().cloned().collect::<Vec<_>>().join(", ")
-        ));
-    }
     if !dependencies.is_empty() {
         warnings.push(
             "This mod declares dependencies. They will be reviewed and imported together after confirmation."
                 .to_owned(),
         );
     }
-    warnings.extend(manifest.copy_blockers());
-    let recipe_error = manifest.native_assets().err();
+    let (supported_games, importable_games, recipe_error) =
+        if let Some(games) = collection_games.as_ref() {
+            let mut importable = Vec::new();
+            for game in games {
+                match select_collection_game(manifest.clone(), game)
+                    .and_then(|selected| selected.native_assets())
+                {
+                    Ok(_) => importable.push(game.clone()),
+                    Err(error) => warnings.push(format!(
+                        "Collection game {game} is not importable yet: {error}"
+                    )),
+                }
+            }
+            (games.clone(), importable, None)
+        } else {
+            let methods = manifest.unsupported_methods();
+            if !methods.is_empty() {
+                warnings.push(format!(
+                    "Unsupported operations: {}",
+                    methods.iter().cloned().collect::<Vec<_>>().join(", ")
+                ));
+            }
+            warnings.extend(manifest.copy_blockers());
+            let error = manifest.native_assets().err();
+            (Vec::new(), Vec::new(), error)
+        };
     if let Some(error) = &recipe_error {
         warnings.push(format!("This recipe is not importable yet: {error}"));
+    }
+    let disabled_optional_assets = manifest
+        .assets
+        .iter()
+        .filter(|asset| asset.collection_optional)
+        .count();
+    if disabled_optional_assets > 0 {
+        warnings.push(format!(
+            "{disabled_optional_assets} optional collection asset(s) remain disabled by default."
+        ));
     }
     if manifest
         .target_paths()
@@ -503,7 +547,11 @@ pub fn inspect_repository_with_progress(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let can_import = recipe_error.is_none();
+    let can_import = if collection_games.is_some() {
+        !importable_games.is_empty()
+    } else {
+        recipe_error.is_none()
+    };
     let (icon, previews) = presentation::review_artwork(checkout.path());
     let review = RepositoryReview {
         token,
@@ -518,6 +566,10 @@ pub fn inspect_repository_with_progress(
         previews,
         declared_game: manifest.game,
         detected_game: detected.map(|(game, _)| game.to_owned()),
+        is_collection: collection_games.is_some(),
+        supported_games,
+        importable_games,
+        disabled_optional_assets,
         commit: commit.clone(),
         warnings,
         dependencies,
@@ -610,7 +662,8 @@ fn translate_checkout_observed(
     progress: ImportProgress<'_>,
 ) -> Result<RepositoryImport, ImportError> {
     let manifest = read_manifest(root)?;
-    let (game, edition) = resolve_game(manifest.game.as_deref(), selected_game)?;
+    let (game, edition) = resolve_manifest_game(&manifest, selected_game)?;
+    let manifest = select_collection_game(manifest, game)?;
     let root = root.canonicalize()?;
     translate_manifest_observed(
         &root,
@@ -1266,7 +1319,7 @@ fn translate_manifest_observed(
     // Recipe revision: older archives omitted multi destinations or newer
     // typed structured patches. Do not reuse them; identity/version stays
     // stable so profile selections are preserved.
-    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe44.khmod"));
+    let output = packages_dir.join(format!("{repository_id}-{short_commit}-recipe45.khmod"));
     let reused = if output.exists() {
         true
     } else {
@@ -1391,11 +1444,115 @@ fn map_game(game: &str) -> Result<(&'static str, &'static str), ImportError> {
         "bbs" | "kh-birth-by-sleep-final-mix" => {
             Ok(("kh-birth-by-sleep-final-mix", "pc-hd-1.5-2.5"))
         }
-        "ddd" | "kh-dream-drop-distance-hd" => Ok(("kh-dream-drop-distance-hd", "pc-hd-2.8")),
+        "ddd" | "kh3d" | "kh-dream-drop-distance-hd" => {
+            Ok(("kh-dream-drop-distance-hd", "pc-hd-2.8"))
+        }
         "kh0.2" | "kh02" | "kh-0.2-birth-by-sleep" => Ok(("kh-0.2-birth-by-sleep", "pc-hd-2.8")),
         "kh3" | "kh3-remind" => Ok(("kh3-remind", "pc-kh3-remind")),
         other => Err(ImportError::UnsupportedGame(other.to_owned())),
     }
+}
+
+fn validate_collection_scope(
+    manifest: &LegacyManifest,
+) -> Result<Option<Vec<String>>, ImportError> {
+    if !manifest.is_collection {
+        if !manifest.collection_games.is_empty()
+            || manifest
+                .assets
+                .iter()
+                .any(|asset| asset.game.is_some() || asset.collection_optional)
+        {
+            return Err(ImportError::Manifest(
+                "Collection-only fields require isCollection: true.".into(),
+            ));
+        }
+        return Ok(None);
+    }
+    if manifest.game.is_some() {
+        return Err(ImportError::Manifest(
+            "A collection manifest cannot also declare one top-level game.".into(),
+        ));
+    }
+    if manifest.collection_games.is_empty() {
+        return Err(ImportError::Manifest(
+            "A collection manifest must declare collectionGames.".into(),
+        ));
+    }
+    let mut games = Vec::new();
+    let mut unique = BTreeSet::new();
+    for declared in &manifest.collection_games {
+        let (game, _) = map_game(declared)?;
+        if !unique.insert(game) {
+            return Err(ImportError::Manifest(
+                "A collection game may only be declared once.".into(),
+            ));
+        }
+        games.push(game.to_owned());
+    }
+    for asset in &manifest.assets {
+        let Some(declared) = asset.game.as_deref() else {
+            continue;
+        };
+        let (game, _) = map_game(declared)?;
+        if !unique.contains(game) {
+            return Err(ImportError::Manifest(format!(
+                "Asset '{}' targets a game not listed in collectionGames.",
+                asset.name
+            )));
+        }
+    }
+    Ok(Some(games))
+}
+
+fn resolve_manifest_game(
+    manifest: &LegacyManifest,
+    selected: Option<&str>,
+) -> Result<(&'static str, &'static str), ImportError> {
+    let Some(collection_games) = validate_collection_scope(manifest)? else {
+        return resolve_game(manifest.game.as_deref(), selected);
+    };
+    let selected = selected.ok_or(ImportError::GameSelectionRequired)?;
+    let selected = map_game(selected)?;
+    if !collection_games.iter().any(|game| game == selected.0) {
+        return Err(ImportError::CollectionGameMismatch {
+            selected: selected.0.to_owned(),
+        });
+    }
+    Ok(selected)
+}
+
+fn select_collection_game(
+    mut manifest: LegacyManifest,
+    selected: &str,
+) -> Result<LegacyManifest, ImportError> {
+    let Some(collection_games) = validate_collection_scope(&manifest)? else {
+        return Ok(manifest);
+    };
+    if !collection_games.iter().any(|game| game == selected) {
+        return Err(ImportError::CollectionGameMismatch {
+            selected: selected.to_owned(),
+        });
+    }
+    for asset in &mut manifest.assets {
+        if let Some(game) = &mut asset.game {
+            *game = map_game(game)?.0.to_owned();
+        }
+    }
+    manifest.assets.retain(|asset| {
+        asset.game.as_deref().is_none_or(|game| game == selected) && !asset.collection_optional
+    });
+    if manifest.assets.is_empty() {
+        return Err(ImportError::EmptyCollectionGame);
+    }
+    manifest.game = Some(selected.to_owned());
+    manifest.is_collection = false;
+    manifest.collection_games.clear();
+    for asset in &mut manifest.assets {
+        asset.game = None;
+        asset.collection_optional = false;
+    }
+    Ok(manifest)
 }
 
 fn resolve_game(
@@ -1755,7 +1912,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -1841,7 +1998,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2089,7 +2246,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2147,7 +2304,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2205,7 +2362,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2263,7 +2420,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2321,7 +2478,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2379,7 +2536,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2587,7 +2744,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2645,7 +2802,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2703,7 +2860,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2761,7 +2918,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2819,7 +2976,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -2877,7 +3034,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3090,7 +3247,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3150,7 +3307,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3197,7 +3354,7 @@ mod tests {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .ends_with("-recipe44.khmod")
+                .ends_with("-recipe45.khmod")
         );
         let package = moogle_mod_package::ModPackage::open(
             imported.package_path,
@@ -3913,6 +4070,100 @@ mod tests {
         let manifest: LegacyManifest = serde_yaml_ng::from_slice(yaml).unwrap();
         assert!(manifest.game.is_none());
         assert!(resolve_game(manifest.game.as_deref(), None).is_err());
+    }
+
+    #[test]
+    fn collection_scope_requires_a_declared_member_and_keeps_optional_assets_disabled() {
+        let manifest = manifest::parse(
+            b"title: Collection fixture\nisCollection: true\ncollectionGames: [kh1, kh2]\nassets:\n- name: global.bin\n  method: copy\n  source:\n  - name: global-source.bin\n- name: kh1.bin\n  method: copy\n  game: kh1\n  source:\n  - name: kh1-source.bin\n- name: kh2.bin\n  method: copy\n  game: kh2\n  source:\n  - name: kh2-source.bin\n- name: optional.bin\n  method: copy\n  game: kh1\n  collectionOptional: true\n  source:\n  - name: optional-source.bin\n",
+        )
+        .unwrap();
+        assert_eq!(
+            validate_collection_scope(&manifest).unwrap().unwrap(),
+            ["kh1-final-mix", "kh2-final-mix"]
+        );
+        assert!(matches!(
+            resolve_manifest_game(&manifest, None),
+            Err(ImportError::GameSelectionRequired)
+        ));
+        assert!(matches!(
+            resolve_manifest_game(&manifest, Some("bbs")),
+            Err(ImportError::CollectionGameMismatch { .. })
+        ));
+        let selected = select_collection_game(manifest, "kh1-final-mix").unwrap();
+        assert_eq!(
+            selected.target_paths(),
+            ["global.bin".to_owned(), "kh1.bin".to_owned()]
+        );
+        assert!(selected.native_assets().is_ok());
+    }
+
+    #[test]
+    fn collection_imports_are_verified_game_specific_packages() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Collection fixture\nisCollection: true\ncollectionGames: [kh1, kh2]\nassets:\n- name: global.bin\n  method: copy\n  source:\n  - name: global-source.bin\n- name: kh1.bin\n  method: copy\n  game: kh1\n  source:\n  - name: kh1-source.bin\n- name: kh2.bin\n  method: copy\n  game: kh2\n  source:\n  - name: kh2-source.bin\n- name: optional.bin\n  method: copy\n  game: kh1\n  collectionOptional: true\n  source:\n  - name: optional-source.bin\n",
+        )
+        .unwrap();
+        for source in [
+            "global-source.bin",
+            "kh1-source.bin",
+            "kh2-source.bin",
+            "optional-source.bin",
+        ] {
+            fs::write(checkout.path().join(source), source.as_bytes()).unwrap();
+        }
+        let url = Url::parse("https://example.org/author/collection-fixture").unwrap();
+        let mut package_paths = BTreeSet::new();
+        let mut package_ids = BTreeSet::new();
+        for (selected, expected_specific, excluded_specific) in
+            [("kh1", "kh1.bin", "kh2.bin"), ("kh2", "kh2.bin", "kh1.bin")]
+        {
+            let imported = translate_checkout(
+                checkout.path(),
+                &url,
+                "0123456789abcdef",
+                output.path(),
+                Some(selected),
+            )
+            .unwrap();
+            assert!(package_paths.insert(imported.package_path.clone()));
+            let package = moogle_mod_package::ModPackage::open(
+                imported.package_path,
+                &moogle_mod_package::PackageLimits::default(),
+            )
+            .unwrap();
+            package.verify_all().unwrap();
+            assert!(package_ids.insert(package.manifest().id.to_string()));
+            let variant = &package.manifest().variants[0];
+            let targets = variant
+                .operations
+                .iter()
+                .map(|operation| match operation.target() {
+                    moogle_domain::AssetTarget::Path(path) => path.as_str().to_owned(),
+                    other => panic!("unexpected collection target {other:?}"),
+                })
+                .collect::<BTreeSet<_>>();
+            assert_eq!(targets.len(), 2);
+            assert!(targets.contains("global.bin"));
+            assert!(targets.contains(expected_specific));
+            assert!(!targets.contains(excluded_specific));
+            assert!(!targets.contains("optional.bin"));
+        }
+    }
+
+    #[test]
+    fn collection_only_fields_are_rejected_without_collection_semantics() {
+        for yaml in [
+            "title: Invalid\ncollectionGames: [kh1]\nassets:\n- name: a.bin\n  method: copy\n  source: [{ name: source.bin }]\n",
+            "title: Invalid\nassets:\n- name: a.bin\n  method: copy\n  game: kh1\n  source: [{ name: source.bin }]\n",
+            "title: Invalid\nassets:\n- name: a.bin\n  method: copy\n  collectionOptional: true\n  source: [{ name: source.bin }]\n",
+        ] {
+            let manifest = manifest::parse(yaml.as_bytes()).unwrap();
+            assert!(validate_collection_scope(&manifest).is_err());
+        }
     }
 
     #[test]

@@ -1010,15 +1010,23 @@ function App() {
                             </strong>
                           ) : (
                             <>
-                              <p>{t("Elige el juego de este mod.")}</p>
+                              <p>{repositoryReview.isCollection
+                                ? t("Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.")
+                                : t("Elige el juego de este mod.")}</p>
                               <GameFilter
                                 products={data?.products ?? []}
+                                gameIds={repositoryReview.isCollection ? repositoryReview.importableGames : undefined}
                                 selected={sourceGame}
                                 onChange={setSourceGame}
                                 allowAll={false}
                                 disabled={sourceDownloading}
                               />
                               {sourceGame && <p>{t("Elegido por ti:")} {gameLabels[sourceGame] ?? sourceGame}</p>}
+                              {repositoryReview.disabledOptionalAssets > 0 && <p className="source-game-warning">
+                                {t("Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).", {
+                                  count: repositoryReview.disabledOptionalAssets,
+                                })}
+                              </p>}
                             </>
                           )}
                           {!repositoryReview.canImport && <p id="source-import-blocked" className="source-game-warning">{t("Importación bloqueada: este mod requiere funciones todavía no disponibles. No hay ninguna importación en curso. Consulta los detalles de los archivos.")}</p>}
@@ -1919,10 +1927,11 @@ function RepositoryFiles({ review, luaChecks, onCheckLua, busy }: {
 }
 
 function GameFilter({
-  products, extraGames = [], selected, onChange, allowAll = true, disabled = false,
+  products, extraGames = [], gameIds, selected, onChange, allowAll = true, disabled = false,
 }: {
   products: ProductSlot[];
   extraGames?: string[];
+  gameIds?: string[];
   selected: string;
   onChange: (gameId: string) => void;
   allowAll?: boolean;
@@ -1933,7 +1942,9 @@ function GameFilter({
       {allowAll && <button type="button" disabled={disabled} aria-pressed={selected === "all"} onClick={() => onChange("all")}>
         {t("Todos los juegos")}
       </button>}
-      {products.flatMap((product) => product.games.map((gameId) => (
+      {products.flatMap((product) => product.games
+        .filter((gameId) => !gameIds || gameIds.includes(gameId))
+        .map((gameId) => (
         <button
           type="button"
           key={gameId}
@@ -1946,7 +1957,7 @@ function GameFilter({
           {shortGameLabels[gameId] ?? gameId}
         </button>
       )))}
-      {extraGames.map((gameId) => (
+      {extraGames.filter((gameId) => !gameIds || gameIds.includes(gameId)).map((gameId) => (
         <button type="button" key={gameId} disabled={disabled}
           aria-pressed={selected === gameId} title={gameLabels[gameId] ?? gameId}
           aria-label={gameLabels[gameId] ?? gameId} onClick={() => onChange(gameId)}>

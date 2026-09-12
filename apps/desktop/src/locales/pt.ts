@@ -400,4 +400,6 @@ export const portuguese: Record<string, string> = {
   ,"Se revisarán e importarán junto con este mod.": "Serão verificadas e importadas juntamente com este mod."
   ,"{count} dependencias importadas junto con este mod.": "{count} dependências importadas juntamente com este mod."
   ,"Descargando dependencias…": "A descarregar dependências…"
+  ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Escolha o jogo da coleção que pretende importar. Apenas os ficheiros desse jogo serão incluídos."
+  ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Os recursos opcionais da coleção permanecem desativados por predefinição ({count})."
 };

@@ -987,6 +987,10 @@ mod tests {
                 previews: Vec::new(),
                 declared_game: Some("kh2".into()),
                 detected_game: Some("kh2-final-mix".into()),
+                is_collection: false,
+                supported_games: Vec::new(),
+                importable_games: Vec::new(),
+                disabled_optional_assets: 0,
                 commit: "0123456789abcdef0123456789abcdef01234567".into(),
                 warnings: Vec::new(),
                 dependencies: dependencies

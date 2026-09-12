@@ -251,7 +251,7 @@ pairs and executes `bbsarc` recipes through the same staging, verification,
 journaling and rollback boundary. Direct BBS Lua targets use the separately
 consented standalone runtime and participate in the same recoverable transaction.
 
-Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`,
+Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`/`kh3d`,
 `kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. Metadata mapping
 does not imply a supported retail-build claim; adapter status is recorded in the
 compatibility matrix.
@@ -272,7 +272,7 @@ package. Conventions: icon, preview, preview-1, preview-2 and preview-3, each wi
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. No network image fetch occurs.
 Previously generated packages did not retain these files and require reimport.
-The recipe44 cache suffix prevents reimport from silently reusing a package that
+The recipe45 cache suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -293,6 +293,14 @@ Missing or unrecognized `game` values require explicit selection. Neither the
 title nor the URL name is evidence of the game. Known declarations cannot be
 overridden with a different title. Game selection is included in package identity
 and cache filenames, preventing reuse of an archive for the wrong game.
+
+Collection manifests declare `isCollection`, `collectionGames`, and optional
+per-asset `game` scopes. Review exposes only game slices whose complete enabled
+recipe can be translated. Confirmation creates one independently identified
+package for the selected game, retaining global assets and excluding assets for
+other games. `collectionOptional` assets remain disabled by default; they are
+never silently enabled or included until user-controlled collection options are
+represented by the native package and profile model.
 
 Clone HTTP 401/403/404 errors explain that the public repository may be missing,
 private or inaccessible. They are not reported as unsupported mod formats.

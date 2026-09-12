@@ -36,6 +36,10 @@ Supported fields:
   package is published. Dependencies are assigned before the requested mod
   when it is added to a profile;
 - `assets` entries with `name`, `method: copy`, and exactly one leaf `source.name`;
+- PC import accepts an absent or empty `platform`, `platform: both`, and
+  `platform: pc`. Assets marked `platform: ps2` are ignored consistently during
+  review, script inspection, target listing, and package translation. Unknown
+  platform values fail review, and a manifest with no PC assets is not imported;
   existing complete PC base assets and remastered sections are routed to the
   game adapter without changing the repository data;
 - `method: binarc` or its `method: bar` alias containing bounded positional `index` selectors or exact

@@ -27,7 +27,7 @@ pub(super) fn inspect(
 ) -> Result<(Vec<ScriptReview>, bool), ImportError> {
     let mut scripts = Vec::new();
     let mut total = 0;
-    for asset in &manifest.assets {
+    for asset in manifest.assets.iter().filter(|asset| asset.applies_to_pc()) {
         if !asset.name.to_ascii_lowercase().ends_with(".lua")
             && !asset
                 .source
@@ -171,5 +171,17 @@ mod tests {
         let (review, _) = inspect(temp.path(), &manifest).unwrap();
         assert!(review[0].analysis_incomplete);
         assert!(review[0].sha256.is_none());
+    }
+
+    #[test]
+    fn ignores_ps2_only_scripts_during_pc_review() {
+        let temp = tempfile::tempdir().unwrap();
+        let manifest = crate::manifest::parse(
+            b"title: Test\nassets:\n- name: scripts/ignored.lua\n  method: copy\n  platform: ps2\n  source:\n  - name: absent.lua\n",
+        )
+        .unwrap();
+        let (review, truncated) = inspect(temp.path(), &manifest).unwrap();
+        assert!(review.is_empty());
+        assert!(!truncated);
     }
 }

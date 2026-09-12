@@ -589,7 +589,7 @@ fn prepare_checkout(
     let disabled_optional_assets = manifest
         .assets
         .iter()
-        .filter(|asset| asset.collection_optional)
+        .filter(|asset| asset.applies_to_pc() && asset.collection_optional)
         .count();
     if disabled_optional_assets > 0 {
         warnings.push(format!(
@@ -1729,7 +1729,7 @@ fn hash_file(path: &Path, display: &str) -> Result<String, ImportError> {
 fn validate_text(field: &str, value: &str) -> Result<(), ImportError> {
     if value.trim().is_empty() || value.len() > 256 {
         return Err(ImportError::Manifest(format!(
-            "el campo {field} no es válido"
+            "the {field} field is invalid"
         )));
     }
     Ok(())
@@ -2063,6 +2063,37 @@ mod tests {
     }
 
     #[test]
+    fn pc_review_excludes_ps2_only_targets_scripts_and_recipe_warnings() {
+        let source = tempfile::tempdir().unwrap();
+        let staging = tempfile::tempdir().unwrap();
+        let archive = source.path().join("platforms.zip");
+        write_legacy_zip(
+            &archive,
+            &[
+                (
+                    "mod.yml",
+                    b"title: Platform review fixture\ngame: kh2\nassets:\n- name: remastered/pc.bin\n  method: copy\n  platform: both\n  source:\n  - name: files/pc.bin\n- name: scripts/ignored.lua\n  method: unsupported-ps2-recipe\n  platform: ps2\n  source:\n  - name: absent.lua\n",
+                ),
+                ("files/pc.bin", b"synthetic payload"),
+            ],
+        );
+
+        let prepared =
+            inspect_legacy_archive_with_progress(&archive, staging.path(), &|_, _, _| {}).unwrap();
+        let review = prepared.review();
+        assert!(review.can_import);
+        assert_eq!(review.files, ["remastered/pc.bin"]);
+        assert!(review.scripts.is_empty());
+        assert_eq!(review.disabled_optional_assets, 0);
+        assert!(
+            review
+                .warnings
+                .iter()
+                .all(|warning| !warning.contains("unsupported-ps2-recipe"))
+        );
+    }
+
+    #[test]
     fn declared_legacy_logo_is_reviewed_and_preserved_as_package_icon() {
         let source = tempfile::tempdir().unwrap();
         let staging = tempfile::tempdir().unwrap();
@@ -2385,6 +2416,41 @@ mod tests {
         );
         let archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
         assert_eq!(archive.len(), 2); // manifest plus one shared source
+    }
+
+    #[test]
+    fn pc_import_accepts_both_and_ignores_ps2_only_recipes() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("pc.bin"), b"pc payload").unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Platform fixture\ngame: kh2\nassets:\n- name: remastered/pc.bin\n  method: copy\n  platform: both\n  source:\n  - name: pc.bin\n- name: ignored.bin\n  method: unsupported-ps2-recipe\n  platform: ps2\n  source:\n  - name: absent.bin\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/platform-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let operations = &package.manifest().variants[0].operations;
+        assert_eq!(operations.len(), 1);
+        assert_eq!(
+            operations[0].target(),
+            moogle_domain::AssetTarget::Path(
+                moogle_domain::VirtualPath::new("remastered/pc.bin").unwrap()
+            )
+        );
     }
 
     #[test]

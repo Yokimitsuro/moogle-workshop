@@ -97,8 +97,12 @@ now available through the separate experimental workflow described above.
 
 The independent `moogle-formats-bar` core provides bounded directory reading and
 staged, copy-on-write payload replacement. Version-2 package recipes and the
-legacy repository translator can now represent recursive archive trees. The PC
-adapters execute a deliberately bounded subset: recursive decoded BAR levels
+legacy repository translator can now represent recursive archive trees. Its PC
+path also follows the public per-asset platform selection: absent, empty,
+`both`, and `pc` assets participate in PC review and translation, while `ps2`
+assets are omitted consistently. Unknown platform values and manifests without
+any applicable PC assets fail before package publication. The PC adapters
+execute a deliberately bounded subset: recursive decoded BAR levels
 with positional or exact native selectors, direct copy leaves, KH2 treasure,
 command, skeleton, form-level, enemy level-parameter, character level-up,
 event bonus, prize, battle-level, magic, limit, voice, enemy-parameter,

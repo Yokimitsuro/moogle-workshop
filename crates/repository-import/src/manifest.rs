@@ -61,6 +61,12 @@ pub(super) struct Asset {
     pub extra: BTreeMap<String, Value>,
 }
 
+impl Asset {
+    pub(super) fn applies_to_pc(&self) -> bool {
+        self.platform.as_deref() != Some("ps2")
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub(super) struct Destination {
     pub name: String,
@@ -303,7 +309,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
                 }
             }
             Value::Tagged(_) => {
-                return Err(ImportError::Manifest("etiquetas YAML no admitidas".into()));
+                return Err(ImportError::Manifest("YAML tags are not supported".into()));
             }
             _ => (),
         }
@@ -349,6 +355,21 @@ pub(super) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     for asset in &mut manifest.assets {
         asset.name = normalize_path(&asset.name)?;
         validate_text("method", &asset.method)?;
+        asset.platform = match asset.platform.take() {
+            None => None,
+            Some(value) => {
+                let value = value.trim().to_ascii_lowercase();
+                match value.as_str() {
+                    "" | "both" => None,
+                    "pc" | "ps2" => Some(value),
+                    _ => {
+                        return Err(ImportError::Manifest(
+                            "An asset platform must be pc, ps2, both, or empty.".into(),
+                        ));
+                    }
+                }
+            }
+        };
         if asset.motionset_type.is_some() && !matches!(asset.method.as_str(), "bar" | "binarc") {
             return Err(ImportError::Manifest(
                 "motionsetType is valid only on a BAR or binarc recipe.".into(),
@@ -417,7 +438,7 @@ fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
         validate_text("method", method)?;
         if source.name.is_empty() && source.index.is_none() {
             return Err(ImportError::Manifest(
-                "una entrada de contenedor requiere name o index".into(),
+                "a container entry requires name or index".into(),
             ));
         }
         if source.source.is_empty() {
@@ -452,6 +473,7 @@ impl LegacyManifest {
     pub fn target_paths(&self) -> Vec<String> {
         self.assets
             .iter()
+            .filter(|asset| asset.applies_to_pc())
             .flat_map(|asset| {
                 std::iter::once(asset.name.clone())
                     .chain(asset.multi.iter().map(|target| target.name.clone()))
@@ -488,7 +510,7 @@ impl LegacyManifest {
             }
         }
         let mut result = BTreeSet::new();
-        for asset in &self.assets {
+        for asset in self.assets.iter().filter(|asset| asset.applies_to_pc()) {
             if !matches!(
                 asset.method.as_str(),
                 "copy"
@@ -515,18 +537,11 @@ impl LegacyManifest {
 
     pub fn copy_blockers(&self) -> Vec<String> {
         let mut issues = BTreeSet::new();
-        for asset in &self.assets {
-            if asset
-                .platform
-                .as_ref()
-                .is_some_and(|value| !value.eq_ignore_ascii_case("pc"))
-            {
-                issues.insert("Este mod declara plataformas que el importador PC todavía no puede seleccionar.".to_owned());
-            }
+        for asset in self.assets.iter().filter(|asset| asset.applies_to_pc()) {
             if !asset.extra.is_empty() || asset.multi.iter().any(|target| !target.extra.is_empty())
             {
                 issues.insert(
-                    "El mod declara opciones de recursos todavía no compatibles.".to_owned(),
+                    "The mod declares asset options that are not supported yet.".to_owned(),
                 );
             }
             if asset.method == "copy"
@@ -541,7 +556,7 @@ impl LegacyManifest {
                     }))
             {
                 issues.insert(
-                    "Una copia requiere un único archivo source, sin transformaciones anidadas."
+                    "A copy requires exactly one source file without nested transformations."
                         .to_owned(),
                 );
             }
@@ -1229,7 +1244,12 @@ impl LegacyManifest {
 
         let mut result = Vec::new();
         let mut targets = BTreeMap::<(Option<String>, String), String>::new();
-        for (asset_index, asset) in self.assets.iter().enumerate() {
+        for (asset_index, asset) in self
+            .assets
+            .iter()
+            .enumerate()
+            .filter(|(_, asset)| asset.applies_to_pc())
+        {
             let action = match asset.method.as_str() {
                 "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
                 "bar" | "binarc" if !asset.source.is_empty() => {
@@ -1292,6 +1312,11 @@ impl LegacyManifest {
                     }),
                 });
             }
+        }
+        if result.is_empty() {
+            return Err(ImportError::Manifest(
+                "This mod.yml does not contain any assets for PC.".into(),
+            ));
         }
         Ok(result)
     }
@@ -1451,14 +1476,40 @@ mod tests {
 
     #[test]
     fn never_treats_nested_copy_as_a_file_or_ignores_unsupported_options() {
-        for options in ["  platform: ps2\n", "  unknownBehavior: true\n"] {
-            let yaml = format!(
-                "title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n{options}  source:\n  - name: source.bin\n"
-            );
-            assert!(parse(yaml.as_bytes()).unwrap().native_assets().is_err());
-        }
+        let yaml = "title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n  unknownBehavior: true\n  source:\n  - name: source.bin\n";
+        assert!(parse(yaml.as_bytes()).unwrap().native_assets().is_err());
         let manifest = parse(b"title: Synthetic\nassets:\n- name: data.bin\n  method: copy\n  source:\n  - name: sub\n    method: copy\n    source:\n    - name: input.bin\n").unwrap();
         assert!(manifest.native_assets().is_err());
+    }
+
+    #[test]
+    fn selects_only_pc_assets_and_normalizes_the_public_platform_values() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: default.bin\n  method: copy\n  source:\n  - name: default-source.bin\n- name: both.bin\n  method: copy\n  platform: both\n  source:\n  - name: both-source.bin\n- name: empty.bin\n  method: copy\n  platform: \"\"\n  source:\n  - name: empty-source.bin\n- name: pc.bin\n  method: copy\n  platform: PC\n  source:\n  - name: pc-source.bin\n- name: ignored.bin\n  method: future-ps2-recipe\n  platform: ps2\n  source:\n  - name: absent-source.bin\n",
+        )
+        .unwrap();
+        assert_eq!(
+            manifest.target_paths(),
+            ["default.bin", "both.bin", "empty.bin", "pc.bin"]
+        );
+        assert!(manifest.unsupported_methods().is_empty());
+        assert!(manifest.copy_blockers().is_empty());
+        assert_eq!(manifest.native_assets().unwrap().len(), 4);
+
+        let ps2_only = parse(
+            b"title: Synthetic\nassets:\n- name: ignored.bin\n  method: copy\n  platform: ps2\n  source:\n  - name: ignored-source.bin\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            ps2_only.native_assets(),
+            Err(ImportError::Manifest(message))
+                if message == "This mod.yml does not contain any assets for PC."
+        ));
+
+        assert!(parse(
+            b"title: Synthetic\nassets:\n- name: invalid.bin\n  method: copy\n  platform: console\n  source:\n  - name: source.bin\n"
+        )
+        .is_err());
     }
 
     #[test]

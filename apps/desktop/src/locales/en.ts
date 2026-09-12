@@ -1,5 +1,13 @@
 /** Spanish source strings are stable message keys; user content is never translated. */
 export const english: Record<string, string> = {
+  "Este perfil ejecuta código externo": "This profile runs external code",
+  "Se reutilizará el runtime compatible ya instalado. No se sustituirá ni descargará ninguna DLL del cargador.": "The compatible runtime already installed will be reused. No loader DLL will be replaced or downloaded.",
+  "Los scripts Lua y plugins DLL se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios externos. Usa solo mods de confianza y conserva una copia de tus partidas.": "Lua scripts and DLL plugins run inside the game without isolation. They can modify memory, access files and connect to external services. Use only trusted mods and back up your saves.",
+  "Plugins DLL que se cargarán ({count})": "DLL plugins that will load ({count})",
+  "Solo se cargará el código externo de este perfil. Al desactivar los mods y jugar se restaurará exactamente la configuración anterior.": "Only this profile's external code will load. Disable the mods and play to restore the previous configuration exactly.",
+  "Se guardará una copia de la configuración indicada antes de activar este perfil. Las DLL del runtime permanecerán intactas y la configuración anterior se restaurará al volver a jugar sin perfil.": "The listed configuration will be backed up before this profile is activated. The runtime DLLs will remain unchanged, and the previous configuration will be restored when playing without a profile again.",
+  "Confío en este código externo y autorizo sustituir temporalmente los archivos indicados conservando una copia recuperable.": "I trust this external code and authorize temporarily replacing the listed files while keeping a recoverable backup.",
+  "Confío en este código externo y autorizo instalar el runtime para este perfil.": "I trust this external code and authorize installing the runtime for this profile.",
   "Se reutilizarán Panacea y LuaBackend ya instalados. No se sustituirá ni descargará ningún cargador.": "Panacea and LuaBackend already installed will be reused. No loader will be replaced or downloaded.",
   "Configuración existente detectada": "Existing configuration detected",
   "Se guardará una copia de la configuración indicada antes de activar este perfil. Panacea y LuaBackend permanecerán intactos; la configuración anterior se restaurará al volver a jugar sin perfil.": "The listed configuration will be backed up before this profile is activated. Panacea and LuaBackend will remain unchanged; the previous configuration will be restored when playing without a profile again.",

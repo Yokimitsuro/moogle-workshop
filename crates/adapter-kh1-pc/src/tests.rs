@@ -2487,6 +2487,23 @@ impl ContentProvider for OwnedProvider {
     }
 }
 
+struct MapProvider(Vec<(String, Vec<u8>)>);
+impl ContentProvider for MapProvider {
+    fn copy_to(
+        &self,
+        content: &ContentRef,
+        writer: &mut dyn Write,
+    ) -> std::result::Result<(), AdapterError> {
+        let bytes = self
+            .0
+            .iter()
+            .find_map(|(path, bytes)| (content.path.as_str() == path).then_some(bytes))
+            .expect("test content must be registered");
+        writer.write_all(bytes)?;
+        Ok(())
+    }
+}
+
 fn synthetic_imgd(pixel: [u8; 4]) -> Vec<u8> {
     let mut image = vec![0_u8; 0x40 + pixel.len()];
     image[..4].copy_from_slice(b"IMGD");
@@ -3865,7 +3882,8 @@ fn lua_and_assets_share_one_recoverable_snapshot_including_a_new_script_director
             .unwrap()
             .with_lua_backend(
                 lua_backend::BackendFiles::synthetic(&f.game),
-                &lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap(),
+                &lua_backend::inspect_installation(&f.game, &[], GAME, true, &[], &mut |_| true)
+                    .unwrap(),
                 &mut |_| true,
             )
             .unwrap();
@@ -3964,7 +3982,7 @@ fn existing_loader(f: &Fixture) -> lua_backend::LoaderState {
         b"do not run or change",
     )
     .unwrap();
-    lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap()
+    lua_backend::inspect_installation(&f.game, &[], GAME, true, &[], &mut |_| true).unwrap()
 }
 
 fn synthetic_amd64_dll(marker: u8) -> Vec<u8> {
@@ -3993,7 +4011,8 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
     fs::write(f.game.join("LuaBackend.dll"), &backend).unwrap();
     fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
     fs::write(f.game.join("LuaBackend.toml"), original_config).unwrap();
-    let reviewed = lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap();
+    let reviewed =
+        lua_backend::inspect_installation(&f.game, &[], GAME, true, &[], &mut |_| true).unwrap();
     assert!(reviewed.reuses_existing_runtime());
     assert_eq!(reviewed.replacement_files(), ["LuaBackend.toml"]);
 
@@ -4072,6 +4091,109 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
     assert!(!f.game.join(lua_backend::SCRIPT_DIR).exists());
 }
 
+#[test]
+fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
+    let f = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    let plugin_bytes = synthetic_amd64_dll(0x72);
+    let settings = b"mod_path=C:\\user-mods\r\n\r\nenable_cache=True\r\n";
+    fs::write(f.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
+
+    let plugin_content = ContentRef {
+        package: ModId::new("test.native-plugin").unwrap(),
+        path: VirtualPath::new("content/plugin.dll").unwrap(),
+        size: plugin_bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(&plugin_bytes).into()),
+    };
+    let mut operations = f.plan(None).operations().to_vec();
+    operations.push(PatchOperation {
+        source_mod: plugin_content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new("dlls/Example.DLL").unwrap()),
+        action: PatchAction::Replace(plugin_content),
+    });
+    let plan = PatchPlan::new(f.id, operations).unwrap();
+    let (asset_plan, scripts, plugins) = lua_backend::partition(&plan, GAME).unwrap();
+    assert!(scripts.is_empty());
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(
+        plugins[0].destination,
+        ".moogle-panacea/kh1/dll/example.dll"
+    );
+
+    let reviewed =
+        lua_backend::inspect_installation(&f.game, &[], GAME, false, &plugins, &mut |_| true)
+            .unwrap();
+    assert!(reviewed.reuses_existing_runtime());
+    assert_eq!(reviewed.replacement_files(), ["panacea_settings.txt"]);
+    let provider = MapProvider(vec![
+        ("content/voice".into(), b"replacement voice".to_vec()),
+        ("content/plugin.dll".into(), plugin_bytes.clone()),
+    ]);
+    let runtime = lua_backend::BackendFiles::prepare_existing(
+        &f.game,
+        GAME,
+        &[],
+        &plugins,
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = f
+        .adapter()
+        .prepare(&asset_plan, &provider, &f.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
+        .unwrap();
+    let id = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let plugin_path = f.game.join(".moogle-panacea/kh1/dll/example.dll");
+    assert_eq!(fs::read(&plugin_path).unwrap(), plugin_bytes);
+    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    let active_settings = fs::read_to_string(f.game.join("panacea_settings.txt")).unwrap();
+    assert!(active_settings.contains(".moogle-panacea"));
+    assert!(active_settings.contains("enable_cache=True\r\n"));
+    assert!(!f.game.join("LuaBackend.toml").exists());
+
+    let mut installer = FileInstaller::open_existing(&f.game).unwrap().unwrap();
+    installer
+        .verify_committed(id, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let journal = installer
+        .transactions()
+        .unwrap()
+        .into_iter()
+        .find(|journal| journal.id == id)
+        .unwrap();
+    let managed = journal
+        .entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.destination.as_path().to_string_lossy().into_owned(),
+                entry.original_digest,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        lua_backend::inspect_installation(&f.game, &managed, GAME, false, &plugins, &mut |_| true,)
+            .unwrap(),
+        reviewed
+    );
+    installer
+        .rollback(id, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(installer);
+    f.assert_original();
+    assert_eq!(
+        fs::read(f.game.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert!(!plugin_path.exists());
+    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+}
+
 fn assert_loader_restored(f: &Fixture) {
     f.assert_original();
     assert_eq!(
@@ -4124,7 +4246,8 @@ fn loader_backups_survive_reopen_and_profile_switches_without_adopting_our_runti
             })
             .collect();
         assert_eq!(
-            lua_backend::inspect_installation(&f.game, &managed, &mut |_| true).unwrap(),
+            lua_backend::inspect_installation(&f.game, &managed, GAME, true, &[], &mut |_| true,)
+                .unwrap(),
             reviewed
         );
         installer
@@ -4234,7 +4357,10 @@ fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
         let f = Fixture::new();
         fs::create_dir_all(f.game.join(".moogle-lua-kh1")).unwrap();
         fs::write(f.game.join(name), b"existing content").unwrap();
-        assert!(lua_backend::inspect_installation(&f.game, &[], &mut |_| true).is_err());
+        assert!(
+            lua_backend::inspect_installation(&f.game, &[], GAME, true, &[], &mut |_| true)
+                .is_err()
+        );
         assert_eq!(fs::read(f.game.join(name)).unwrap(), b"existing content");
     }
 }
@@ -4727,7 +4853,15 @@ fn bbs_lua_and_arc_share_one_recoverable_transaction() {
     let prepared = prepared
         .with_lua_backend(
             lua_backend::BackendFiles::synthetic_for(&fixture.game, BBS_GAME),
-            &lua_backend::inspect_installation(&fixture.game, &[], &mut |_| true).unwrap(),
+            &lua_backend::inspect_installation(
+                &fixture.game,
+                &[],
+                BBS_GAME,
+                true,
+                &[],
+                &mut |_| true,
+            )
+            .unwrap(),
             &mut |_| true,
         )
         .unwrap();
@@ -8936,7 +9070,15 @@ fn kh2_lua_and_assets_share_a_recoverable_snapshot_and_cancellation_restores_ori
     let prepared = prepared
         .with_lua_backend(
             lua_backend::BackendFiles::synthetic_for(&fixture.game, KH2_GAME),
-            &lua_backend::inspect_installation(&fixture.game, &[], &mut |_| true).unwrap(),
+            &lua_backend::inspect_installation(
+                &fixture.game,
+                &[],
+                KH2_GAME,
+                true,
+                &[],
+                &mut |_| true,
+            )
+            .unwrap(),
             &mut |_| true,
         )
         .unwrap();

@@ -249,12 +249,14 @@ impl Fixture {
         }
     }
     fn add(&mut self, id: &str, target: &str, restriction: &str) {
-        let bytes: &[u8] = if target.to_ascii_lowercase().ends_with(".lua") {
-            b"function _OnFrame() end"
+        let bytes = if target.to_ascii_lowercase().ends_with(".lua") {
+            b"function _OnFrame() end".to_vec()
+        } else if target.to_ascii_lowercase().ends_with(".dll") {
+            pe_dll(0x71)
         } else {
-            b"synthetic replacement"
+            b"synthetic replacement".to_vec()
         };
-        let hash = Digest::new(Sha256::digest(bytes).into());
+        let hash = Digest::new(Sha256::digest(&bytes).into());
         let manifest = format!(
             r#"format_version = 1
 id = "{id}"
@@ -286,7 +288,7 @@ sha256 = "{hash}"
         zip.write_all(manifest.as_bytes()).unwrap();
         zip.start_file("content/file.bin", SimpleFileOptions::default())
             .unwrap();
-        zip.write_all(bytes).unwrap();
+        zip.write_all(&bytes).unwrap();
         zip.finish().unwrap();
         let record = package_record(&ModPackage::open(path, &PackageLimits::default()).unwrap());
         let key = record.key.clone();
@@ -433,7 +435,7 @@ fn unapproved_lua_never_partially_installs_the_compatible_mod() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.add("script.mod", "scripts/runtime.lua", "");
-    assert!(f.apply().unwrap_err().contains("not supported"));
+    assert!(f.apply().unwrap_err().contains("explicit runtime consent"));
     f.original();
     assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
     assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
@@ -573,6 +575,80 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         original_config
     );
     assert!(!f.root.join(lua_backend::SCRIPT_DIR).exists());
+}
+
+#[test]
+fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() {
+    let mut f = Fixture::new();
+    f.add("plugin.mod", "dlls/example.dll", "");
+    let panacea = pe_dll(0x31);
+    let settings = b"mod_path=C:\\user-mods\r\n\r\nenable_cache=True\r\n";
+    fs::write(f.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.root.join("panacea_settings.txt"), settings).unwrap();
+
+    let Preparation::LuaConsent {
+        key,
+        scripts,
+        plugins,
+        existing_runtime,
+        replacement_files,
+        ..
+    } = apply_with_runtime(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || panic!("consent review must not write"),
+        None,
+    )
+    .unwrap()
+    else {
+        panic!("native plugin review missing")
+    };
+    assert!(scripts.is_empty());
+    assert_eq!(plugins, ["plugin.mod — dlls/example.dll"]);
+    assert!(existing_runtime);
+    assert_eq!(replacement_files, ["panacea_settings.txt"]);
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(
+        fs::read(f.root.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+
+    assert!(matches!(
+        apply_with_runtime(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || Ok(()),
+            Some(&key),
+        )
+        .unwrap(),
+        Preparation::Ready
+    ));
+    let plugin = f.root.join(".moogle-panacea/kh1/dll/example.dll");
+    assert!(plugin.is_file());
+    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert!(
+        fs::read_to_string(f.root.join("panacea_settings.txt"))
+            .unwrap()
+            .contains(".moogle-panacea")
+    );
+    assert!(!f.root.join("LuaBackend.dll").exists());
+    assert!(!f.root.join("LuaBackend.toml").exists());
+
+    restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
+    assert_eq!(
+        fs::read(f.root.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert!(!plugin.exists());
 }
 
 #[test]

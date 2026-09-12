@@ -31,6 +31,7 @@ pub enum Preparation {
         key: String,
         version: String,
         scripts: Vec<String>,
+        plugins: Vec<String>,
         #[serde(rename = "existingRuntime")]
         existing_runtime: bool,
         #[serde(rename = "replacementFiles")]
@@ -394,7 +395,7 @@ fn apply(
 ) -> Result<()> {
     match apply_with_runtime(library, profile_id, root, language, stage, job, before_commit, None)? {
         Preparation::Ready => Ok(()),
-        Preparation::LuaConsent { .. } => Err("Lua scripts are not supported without explicit runtime consent. Use Play to review and approve this profile.".into()),
+        Preparation::LuaConsent { .. } => Err("Native scripts and plugins require explicit runtime consent. Use Play to review and approve this profile.".into()),
     }
 }
 
@@ -495,8 +496,9 @@ fn apply_with_runtime(
         }
         packages.0.push(package);
     }
-    let (asset_plan, scripts) = lua_backend::partition(&outcome.plan).map_err(|e| e.to_string())?;
-    let loader_state = if scripts.is_empty() {
+    let (asset_plan, scripts, plugins) =
+        lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
+    let loader_state = if scripts.is_empty() && plugins.is_empty() {
         None
     } else {
         let mut managed = Vec::new();
@@ -516,9 +518,14 @@ fn apply_with_runtime(
             }
         }
         Some(
-            lua_backend::inspect_installation(root, &managed, &mut |e| {
-                job.report(e.phase, e.completed, e.total)
-            })
+            lua_backend::inspect_installation(
+                root,
+                &managed,
+                game,
+                !scripts.is_empty(),
+                &plugins,
+                &mut |e| job.report(e.phase, e.completed, e.total),
+            )
             .map_err(|e| e.to_string())?,
         )
     };
@@ -527,7 +534,7 @@ fn apply_with_runtime(
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v6",
+                "pc-hd-selection-v7",
                 lua_backend::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
                 loader_state.as_ref().map(|state| state.runtime_identity()),
@@ -551,7 +558,7 @@ fn apply_with_runtime(
             .filter(|j| j.state() == TransactionState::Committed)
             .collect::<Vec<_>>();
         if installed.len() == 1 && installed[0].selection_key == Some(key) {
-            // Lua ownership inspection above already verified the committed snapshot.
+            // Native runtime ownership inspection above already verified the committed snapshot.
             if loader_state.is_none() {
                 installer
                     .verify_committed(installed[0].id, &mut |e| job.event(e))
@@ -567,7 +574,7 @@ fn apply_with_runtime(
             job.report(e.phase, e.completed, e.total)
         })
         .map_err(|e| e.to_string())?;
-    let backend_files = if scripts.is_empty() {
+    let backend_files = if scripts.is_empty() && plugins.is_empty() {
         None
     } else {
         if lua_consent_key != Some(key.to_string().as_str()) {
@@ -585,13 +592,22 @@ fn apply_with_runtime(
                     .iter()
                     .map(|s| format!("{} — {}", s.content.package, s.target))
                     .collect(),
+                plugins: plugins
+                    .iter()
+                    .map(|plugin| format!("{} — {}", plugin.content.package, plugin.target))
+                    .collect(),
             });
         }
         let state = loader_state.as_ref().ok_or("Lua review missing")?;
         let files = if state.reuses_existing_runtime() {
-            lua_backend::BackendFiles::prepare_existing(root, game, &scripts, &packages, &mut |e| {
-                job.report(e.phase, e.completed, e.total)
-            })
+            lua_backend::BackendFiles::prepare_existing(
+                root,
+                game,
+                &scripts,
+                &plugins,
+                &packages,
+                &mut |e| job.report(e.phase, e.completed, e.total),
+            )
         } else {
             let archive = crate::lua_backend_download::load(
                 &stage.join("runtime-cache"),
@@ -602,6 +618,7 @@ fn apply_with_runtime(
                 root,
                 game,
                 &scripts,
+                &plugins,
                 &packages,
                 &mut |e| job.report(e.phase, e.completed, e.total),
             )

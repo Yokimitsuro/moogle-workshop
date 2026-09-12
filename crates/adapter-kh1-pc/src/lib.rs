@@ -1789,7 +1789,7 @@ impl PreparedPcHdBuild {
         install_observer: &mut dyn FnMut(InstallEvent) -> InstallControl,
     ) -> Result<TransactionId> {
         if let Some(reviewed) = &self.lua_review
-            && lua_backend::inspect_installation(&self.root, &[], build_observer)? != *reviewed
+            && !reviewed.revalidate(&self.root, build_observer)?
         {
             return Err(Error::Changed);
         }

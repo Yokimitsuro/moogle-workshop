@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LuaConsentReview } from "./ProfilePlay";
 import { setLocalePreference } from "./i18n";
 
-const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook", scripts: ["example — scripts/example.lua"], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"], existingRuntime: false };
+const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook", scripts: ["example — scripts/example.lua"], plugins: [] as string[], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"], existingRuntime: false };
 const render = (replacementFiles: string[], acknowledged = false) => renderToStaticMarkup(
   <LuaConsentReview luaConsent={{ ...review, replacementFiles }} acknowledged={acknowledged}
     setAcknowledged={() => { throw new Error("Rendering must not grant consent"); }} />,
@@ -26,18 +26,27 @@ describe("Lua replacement review", () => {
     const html = renderToStaticMarkup(<LuaConsentReview
       luaConsent={{ ...review, existingRuntime: true, replacementFiles: ["LuaBackend.toml"] }}
       acknowledged={false} setAcknowledged={() => undefined} />);
-    expect(html).toContain("Panacea and LuaBackend already installed");
-    expect(html).toContain("remain unchanged");
+    expect(html).toContain("compatible runtime already installed");
+    expect(html).toContain("runtime DLLs will remain unchanged");
     expect(html).not.toContain("downloaded from its official repository");
     expect(html).not.toContain("DBGHELP.dll");
   });
   it("does not claim replacement when installing into a clean folder", () => {
     const html = render([]);
     expect(html).not.toContain("Existing loader detected");
-    expect(html).toContain("authorize installing the external runtime");
+    expect(html).toContain("authorize installing the runtime");
   });
   it("renders file labels as inert text", () => {
     expect(render(["<script>bad()</script>"])).toContain("&lt;script&gt;");
     expect(render(["<script>bad()</script>"])).not.toContain("<script>");
+  });
+  it("lists native plugins separately and requires the same explicit trust", () => {
+    const html = renderToStaticMarkup(<LuaConsentReview
+      luaConsent={{ ...review, scripts: [], plugins: ["example — dlls/example.dll"], existingRuntime: true, replacementFiles: ["panacea_settings.txt"] }}
+      acknowledged={false} setAcknowledged={() => undefined} />);
+    expect(html).toContain("DLL plugins that will load (1)");
+    expect(html).toContain("dlls/example.dll");
+    expect(html).toContain("external code");
+    expect(html).not.toContain('checked=""');
   });
 });

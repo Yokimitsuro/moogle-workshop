@@ -1,6 +1,6 @@
-//! Optional LuaBackend Hook integration. Native scripts are explicitly trusted
-//! and are not executed in our restricted worker. A structurally validated existing
-//! Panacea/LuaBackend pair can be reused without replacing its runtime binaries.
+//! Optional Panacea/LuaBackend integration. Native code is explicitly trusted
+//! and is never executed in our restricted worker. Structurally validated existing
+//! runtimes can be reused without replacing their binaries.
 use super::*;
 use moogle_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeKind, inspect_pe};
 use std::io::{Cursor, Read};
@@ -11,6 +11,7 @@ pub const DOWNLOAD: &str =
 pub const ARCHIVE_SHA256: &str = "61889ff6f7af080d9f65db8c5ded8e3521311999aaa23e2b62d9cf172d818fd0";
 pub const ARCHIVE_SIZE: usize = 440843;
 pub const SCRIPT_DIR: &str = ".moogle-lua-kh1";
+pub const PANACEA_MOD_DIR: &str = ".moogle-panacea";
 pub const OWNED_FILES: [&str; 3] = [
     "DBGHELP.dll",
     "LuaBackend.toml",
@@ -21,6 +22,9 @@ const PANACEA_RUNTIME: &str = "DBGHELP.dll";
 const PANACEA_LUA_BACKEND: &str = "LuaBackend.dll";
 const MAX_SCRIPTS: usize = 128;
 const MAX_TOTAL_SOURCE: u64 = 4 * 1024 * 1024;
+const MAX_PLUGINS: usize = 64;
+const MAX_PLUGIN_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_TOTAL_PLUGIN_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct Script {
@@ -28,25 +32,61 @@ pub struct Script {
     pub content: ContentRef,
 }
 
+#[derive(Debug, Clone)]
+pub struct Plugin {
+    pub target: String,
+    pub destination: String,
+    pub content: ContentRef,
+}
+
 /// Every operation has exactly one destination: container adapter or Lua host.
 /// Same-path conflicts keep the last winner, preserving low-to-high precedence.
-pub fn partition(plan: &PatchPlan) -> Result<(PatchPlan, Vec<Script>)> {
+pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>, Vec<Plugin>)> {
+    let runtime_game = runtime_game(game)?;
     let mut assets = Vec::new();
     let mut scripts = BTreeMap::new();
+    let mut plugins = BTreeMap::new();
     for (order, operation) in plan.operations().iter().enumerate() {
         let AssetTarget::Path(path) = &operation.target else {
             assets.push(operation.clone());
             continue;
         };
         let lower = path.as_str().to_ascii_lowercase();
-        if !lower.starts_with("scripts/") {
+        let plugin_name = lower
+            .strip_prefix("dlls/")
+            .or_else(|| lower.strip_prefix("dll/"));
+        if !lower.starts_with("scripts/") && plugin_name.is_none() {
             assets.push(operation.clone());
             continue;
         }
-        let filename = &lower[8..];
         let (PatchAction::Replace(content) | PatchAction::Add(content)) = &operation.action else {
             return Err(Error::Unsupported(path.to_string()));
         };
+        if let Some(filename) = plugin_name {
+            if filename.is_empty()
+                || filename.contains('/')
+                || !filename.ends_with(".dll")
+                || filename.strip_suffix(".dll").is_none_or(str::is_empty)
+                || filename.len() > 255
+                || content.size == 0
+                || content.size > MAX_PLUGIN_BYTES
+            {
+                return Err(Error::Unsupported(path.to_string()));
+            }
+            plugins.insert(
+                filename.to_owned(),
+                (
+                    order,
+                    Plugin {
+                        target: path.to_string(),
+                        destination: format!("{PANACEA_MOD_DIR}/{runtime_game}/dll/{filename}"),
+                        content: content.clone(),
+                    },
+                ),
+            );
+            continue;
+        }
+        let filename = &lower[8..];
         if filename.is_empty()
             || filename.contains('/')
             || !filename.ends_with(".lua")
@@ -74,10 +114,19 @@ pub fn partition(plan: &PatchPlan) -> Result<(PatchPlan, Vec<Script>)> {
     {
         return Err(Error::Invalid("Lua profile exceeds script limits"));
     }
+    let mut ordered: Vec<_> = plugins.into_values().collect();
+    ordered.sort_by_key(|(order, _)| *order);
+    let plugins: Vec<_> = ordered.into_iter().map(|(_, plugin)| plugin).collect();
+    if plugins.len() > MAX_PLUGINS
+        || plugins.iter().map(|p| p.content.size).sum::<u64>() > MAX_TOTAL_PLUGIN_BYTES
+    {
+        return Err(Error::Invalid("native plugin profile exceeds limits"));
+    }
     Ok((
         PatchPlan::new(plan.installation(), assets)
             .map_err(|_| Error::Invalid("asset plan size"))?,
         scripts,
+        plugins,
     ))
 }
 
@@ -87,12 +136,18 @@ pub fn partition(plan: &PatchPlan) -> Result<(PatchPlan, Vec<Script>)> {
 pub struct LoaderState {
     originals: Vec<(String, Option<Digest>)>,
     runtime: RuntimeState,
+    game: &'static str,
+    needs_lua: bool,
+    plugins: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum RuntimeState {
     Standalone,
-    ExistingPanacea(Vec<(String, Digest)>),
+    ExistingPanacea {
+        identity: Vec<(String, Digest)>,
+        has_lua_backend: bool,
+    },
 }
 impl LoaderState {
     pub fn originals(&self) -> &[(String, Option<Digest>)] {
@@ -107,14 +162,39 @@ impl LoaderState {
     }
 
     pub fn reuses_existing_runtime(&self) -> bool {
-        matches!(self.runtime, RuntimeState::ExistingPanacea(_))
+        matches!(self.runtime, RuntimeState::ExistingPanacea { .. })
     }
 
     pub fn runtime_identity(&self) -> &[(String, Digest)] {
         match &self.runtime {
             RuntimeState::Standalone => &[],
-            RuntimeState::ExistingPanacea(identity) => identity,
+            RuntimeState::ExistingPanacea { identity, .. } => identity,
         }
+    }
+
+    fn needs_plugins(&self) -> bool {
+        !self.plugins.is_empty()
+    }
+
+    fn has_lua_backend(&self) -> bool {
+        matches!(
+            self.runtime,
+            RuntimeState::ExistingPanacea {
+                has_lua_backend: true,
+                ..
+            }
+        )
+    }
+
+    pub(crate) fn revalidate(&self, root: &Path, observer: &mut Observer<'_>) -> Result<bool> {
+        Ok(inspect_requirements(
+            root,
+            &[],
+            self.game,
+            self.needs_lua,
+            &self.plugins,
+            observer,
+        )? == *self)
     }
 }
 
@@ -141,15 +221,36 @@ fn validated_amd64_dll(root: &Path, name: &str, observer: &mut Observer<'_>) -> 
     io::hash(&path, observer)
 }
 
-fn runtime_state(root: &Path, observer: &mut Observer<'_>) -> Result<RuntimeState> {
+fn runtime_state(
+    root: &Path,
+    needs_lua: bool,
+    needs_plugins: bool,
+    settings_identity: Option<Digest>,
+    observer: &mut Observer<'_>,
+) -> Result<RuntimeState> {
     let settings = present(root, PANACEA_SETTINGS)?;
+    let panacea = present(root, PANACEA_RUNTIME)?;
     let lua_backend = present(root, PANACEA_LUA_BACKEND)?;
     if !settings && !lua_backend {
+        if needs_plugins {
+            return Err(Error::Runtime(
+                "Native plugins require an existing Panacea installation. Install Panacea with its official installer, then retry."
+                    .into(),
+            ));
+        }
+        // An opaque DBGHELP.dll alone remains eligible for the existing
+        // explicit backup-and-replace Lua flow; it is not proof of Panacea.
         return Ok(RuntimeState::Standalone);
     }
-    if !settings || !lua_backend || !present(root, PANACEA_RUNTIME)? {
+    if !settings || !panacea {
         return Err(Error::Runtime(
-            "An incomplete Panacea/LuaBackend installation is present. Repair or remove it with its original installer before playing."
+            "An incomplete Panacea installation is present. Repair or remove it with its original installer before playing."
+                .into(),
+        ));
+    }
+    if needs_lua && !lua_backend {
+        return Err(Error::Runtime(
+            "This profile contains Lua scripts, but the existing Panacea installation has no LuaBackend.dll. Install LuaBackend with its official installer, then retry."
                 .into(),
         ));
     }
@@ -160,38 +261,119 @@ fn runtime_state(root: &Path, observer: &mut Observer<'_>) -> Result<RuntimeStat
     }
     let settings_text = std::fs::read_to_string(&settings_path)
         .map_err(|_| Error::Invalid("Panacea settings must be UTF-8 text"))?;
-    if !settings_text.lines().any(|line| {
-        line.split_once('=')
-            .is_some_and(|(key, value)| key.trim() == "mod_path" && !value.trim().is_empty())
-    }) {
+    let mod_paths = settings_text
+        .lines()
+        .filter_map(|line| {
+            line.split_once('=')
+                .filter(|(key, _)| key.trim() == "mod_path")
+                .map(|(_, value)| value.trim())
+        })
+        .collect::<Vec<_>>();
+    if mod_paths.is_empty() || mod_paths.iter().any(|value| value.is_empty()) {
         return Err(Error::Runtime(
             "Panacea settings do not declare a mod_path. Repair the existing installation before playing."
                 .into(),
         ));
     }
-    let identity = vec![
+    if needs_plugins && mod_paths.len() != 1 {
+        return Err(Error::Runtime(
+            "Panacea settings must contain exactly one mod_path entry before native plugins can be activated."
+                .into(),
+        ));
+    }
+    let mut identity = vec![
         (
             PANACEA_RUNTIME.into(),
             validated_amd64_dll(root, PANACEA_RUNTIME, observer)?,
         ),
         (
+            PANACEA_SETTINGS.into(),
+            settings_identity.unwrap_or(io::hash(&settings_path, observer)?),
+        ),
+    ];
+    if lua_backend {
+        identity.push((
             PANACEA_LUA_BACKEND.into(),
             validated_amd64_dll(root, PANACEA_LUA_BACKEND, observer)?,
-        ),
-        (PANACEA_SETTINGS.into(), io::hash(&settings_path, observer)?),
-    ];
-    Ok(RuntimeState::ExistingPanacea(identity))
+        ));
+    }
+    Ok(RuntimeState::ExistingPanacea {
+        identity,
+        has_lua_backend: lua_backend,
+    })
+}
+
+fn inspect_managed_plugin_tree(root: &Path, managed: &[(String, Option<Digest>)]) -> Result<()> {
+    let directory = root.join(PANACEA_MOD_DIR);
+    match std::fs::symlink_metadata(&directory) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+        Ok(_) => (),
+    }
+    io::root(&directory)?;
+    let mut pending = vec![directory];
+    let mut entries = 0_usize;
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            entries += 1;
+            if entries > MAX_PLUGINS.saturating_mul(8) {
+                return Err(Error::Invalid("managed plugin tree exceeds entry limit"));
+            }
+            let metadata = std::fs::symlink_metadata(entry.path())?;
+            if metadata.file_type().is_dir() {
+                io::root(&entry.path())?;
+                pending.push(entry.path());
+                continue;
+            }
+            let relative = entry
+                .path()
+                .strip_prefix(root)
+                .map_err(|_| Error::Invalid("plugin path escaped installation"))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            io::file(root, Path::new(&relative))?;
+            if !managed
+                .iter()
+                .any(|(path, _)| path.replace('\\', "/").eq_ignore_ascii_case(&relative))
+            {
+                return Err(Error::Runtime(format!(
+                    "An unmanaged file exists in {PANACEA_MOD_DIR}: {relative}. Move it outside the manager-owned directory before playing."
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Inspection only: existing runtime/configuration can be backed up after
-/// explicit consent. Other loader types and unmanaged script files still block.
+/// explicit consent. Other loader types and unmanaged native files still block.
 /// `managed` must come from a verified committed transaction, never the renderer.
 pub fn inspect_installation(
     root: &Path,
     managed: &[(String, Option<Digest>)],
+    game: &str,
+    needs_lua: bool,
+    plugins: &[Plugin],
+    observer: &mut Observer<'_>,
+) -> Result<LoaderState> {
+    let destinations = plugins
+        .iter()
+        .map(|plugin| plugin.destination.clone())
+        .collect::<Vec<_>>();
+    inspect_requirements(root, managed, game, needs_lua, &destinations, observer)
+}
+
+fn inspect_requirements(
+    root: &Path,
+    managed: &[(String, Option<Digest>)],
+    game: &str,
+    needs_lua: bool,
+    plugin_destinations: &[String],
     observer: &mut Observer<'_>,
 ) -> Result<LoaderState> {
     let root = io::root(root)?;
+    let game = supported_game(game)?;
     let owned = |name: &str| {
         managed
             .iter()
@@ -209,7 +391,20 @@ pub fn inspect_installation(
             }
         }
     }
-    let runtime = runtime_state(&root, observer)?;
+    inspect_managed_plugin_tree(&root, managed)?;
+    let managed_settings = owned(PANACEA_SETTINGS).map(|(_, digest)| {
+        digest.ok_or(Error::Invalid(
+            "managed Panacea settings have no recoverable original",
+        ))
+    });
+    let settings_identity = managed_settings.transpose()?;
+    let runtime = runtime_state(
+        &root,
+        needs_lua,
+        !plugin_destinations.is_empty(),
+        settings_identity,
+        observer,
+    )?;
     let directory = root.join(SCRIPT_DIR);
     match std::fs::symlink_metadata(&directory) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
@@ -229,11 +424,17 @@ pub fn inspect_installation(
         }
     }
     let mut originals = Vec::new();
-    let owned_runtime_files: &[&str] = if matches!(&runtime, RuntimeState::ExistingPanacea(_)) {
-        &["LuaBackend.toml"]
-    } else {
-        &["DBGHELP.dll", "LuaBackend.toml"]
-    };
+    let mut owned_runtime_files = Vec::new();
+    if needs_lua {
+        if matches!(&runtime, RuntimeState::ExistingPanacea { .. }) {
+            owned_runtime_files.push("LuaBackend.toml");
+        } else {
+            owned_runtime_files.extend(["DBGHELP.dll", "LuaBackend.toml"]);
+        }
+    }
+    if !plugin_destinations.is_empty() {
+        owned_runtime_files.push(PANACEA_SETTINGS);
+    }
     for name in owned_runtime_files {
         let digest = if let Some((_, original)) = owned(name) {
             *original
@@ -249,9 +450,34 @@ pub fn inspect_installation(
                 }
             }
         };
-        originals.push(((*name).to_owned(), digest));
+        originals.push((name.to_owned(), digest));
     }
-    Ok(LoaderState { originals, runtime })
+    let mut selected_plugins = Vec::new();
+    for destination in plugin_destinations {
+        let destination = destination.clone();
+        let digest = if let Some((_, original)) = owned(&destination) {
+            *original
+        } else {
+            match std::fs::symlink_metadata(root.join(&destination)) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error.into()),
+                Ok(_) => {
+                    return Err(Error::Runtime(format!(
+                        "An unmanaged native plugin already exists: {destination}. Move it outside the manager-owned directory before playing."
+                    )));
+                }
+            }
+        };
+        originals.push((destination.clone(), digest));
+        selected_plugins.push(destination);
+    }
+    Ok(LoaderState {
+        originals,
+        runtime,
+        game,
+        needs_lua,
+        plugins: selected_plugins,
+    })
 }
 
 /// Private fields prevent callers from staging arbitrary native files.
@@ -260,6 +486,7 @@ pub struct BackendFiles {
     dll: Option<Vec<u8>>,
     config: Vec<u8>,
     dispatcher: Vec<u8>,
+    plugins: Vec<(String, Vec<u8>)>,
 }
 impl BackendFiles {
     #[cfg(test)]
@@ -276,6 +503,7 @@ impl BackendFiles {
             config: configuration(root, game).unwrap().into_bytes(),
             dispatcher: dispatcher(&[("fixture.lua".into(), "function _OnFrame() end".into())])
                 .into_bytes(),
+            plugins: Vec::new(),
         }
     }
 
@@ -291,21 +519,29 @@ impl BackendFiles {
         root: &Path,
         game: &str,
         scripts: &[Script],
+        plugins: &[Plugin],
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         let dll = decode_archive(archive)?;
-        Self::prepare_sources(Some(dll), root, game, scripts, content, observer)
+        if !plugins.is_empty() {
+            return Err(Error::Runtime(
+                "Native plugins require an existing Panacea installation; the standalone LuaBackend runtime cannot load them."
+                    .into(),
+            ));
+        }
+        Self::prepare_sources(Some(dll), root, game, scripts, plugins, content, observer)
     }
 
     pub fn prepare_existing(
         root: &Path,
         game: &str,
         scripts: &[Script],
+        plugins: &[Plugin],
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        Self::prepare_sources(None, root, game, scripts, content, observer)
+        Self::prepare_sources(None, root, game, scripts, plugins, content, observer)
     }
 
     fn prepare_sources(
@@ -313,12 +549,16 @@ impl BackendFiles {
         root: &Path,
         game: &str,
         scripts: &[Script],
+        plugins: &[Plugin],
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         let game = supported_game(game)?;
-        if scripts.is_empty() || scripts.len() > MAX_SCRIPTS {
-            return Err(Error::Invalid("empty or oversized Lua profile"));
+        if (scripts.is_empty() && plugins.is_empty())
+            || scripts.len() > MAX_SCRIPTS
+            || plugins.len() > MAX_PLUGINS
+        {
+            return Err(Error::Invalid("empty or oversized native profile"));
         }
         let mut sources = Vec::new();
         let mut total = 0;
@@ -351,11 +591,61 @@ impl BackendFiles {
                 .map_err(|_| Error::Invalid("Lua must be UTF-8 source"))?;
             sources.push((script.target.clone(), source));
         }
+        let mut prepared_plugins = Vec::new();
+        let mut plugin_total = 0_u64;
+        for (index, plugin) in plugins.iter().enumerate() {
+            check(
+                observer,
+                "preparing-native-plugins",
+                index as u64,
+                plugins.len() as u64,
+            )?;
+            plugin_total = plugin_total.saturating_add(plugin.content.size);
+            if plugin.content.size == 0
+                || plugin.content.size > MAX_PLUGIN_BYTES
+                || plugin_total > MAX_TOTAL_PLUGIN_BYTES
+            {
+                return Err(Error::Invalid("native plugin size limit"));
+            }
+            let mut bytes = SourceBytes {
+                bytes: Vec::new(),
+                limit: plugin.content.size as usize,
+            };
+            content.copy_to(&plugin.content, &mut bytes)?;
+            if bytes.bytes.len() != bytes.limit
+                || Digest::new(Sha256::digest(&bytes.bytes).into()) != plugin.content.digest
+            {
+                return Err(Error::Changed);
+            }
+            let header = inspect_pe(&mut Cursor::new(&bytes.bytes), DEFAULT_MAX_PE_OFFSET)
+                .map_err(|error| {
+                    Error::Executable(format!("{} is not a valid PE file: {error}", plugin.target))
+                })?;
+            if header.machine != Machine::Amd64
+                || header.kind != PeKind::Pe32Plus
+                || !header.is_dll()
+            {
+                return Err(Error::Executable(format!(
+                    "{} is not an AMD64 Windows DLL",
+                    plugin.target
+                )));
+            }
+            prepared_plugins.push((plugin.destination.clone(), bytes.bytes));
+        }
         Ok(Self {
             game,
             dll,
-            config: configuration(root, game)?.into_bytes(),
-            dispatcher: dispatcher(&sources).into_bytes(),
+            config: if scripts.is_empty() {
+                Vec::new()
+            } else {
+                configuration(root, game)?.into_bytes()
+            },
+            dispatcher: if scripts.is_empty() {
+                Vec::new()
+            } else {
+                dispatcher(&sources).into_bytes()
+            },
+            plugins: prepared_plugins,
         })
     }
 }
@@ -394,13 +684,66 @@ fn supported_game(game: &str) -> Result<&'static str> {
     }
 }
 
-fn configuration(root: &Path, game: &str) -> Result<String> {
-    let selected = match supported_game(game)? {
-        GAME => "kh1",
-        KH2_GAME => "kh2",
-        BBS_GAME => "bbs",
+fn runtime_game(game: &str) -> Result<&'static str> {
+    match supported_game(game)? {
+        GAME => Ok("kh1"),
+        KH2_GAME => Ok("kh2"),
+        BBS_GAME => Ok("bbs"),
         _ => unreachable!("supported_game returns only known games"),
-    };
+    }
+}
+
+fn panacea_configuration(root: &Path) -> Result<Vec<u8>> {
+    let root = io::root(root)?;
+    let settings = io::file(&root, Path::new(PANACEA_SETTINGS))?;
+    let metadata = std::fs::metadata(&settings)?;
+    if metadata.len() == 0 || metadata.len() > 64 * 1024 {
+        return Err(Error::Invalid("Panacea settings size limit"));
+    }
+    let text = std::fs::read_to_string(settings)
+        .map_err(|_| Error::Invalid("Panacea settings must be UTF-8 text"))?;
+    let path = root.join(PANACEA_MOD_DIR);
+    let path = path
+        .to_str()
+        .ok_or(Error::Invalid("non-Unicode Panacea mod path"))?;
+    let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
+    if path.contains(['\r', '\n']) {
+        return Err(Error::Invalid("invalid Panacea mod path"));
+    }
+    let mut replacements = 0_usize;
+    let mut output = String::with_capacity(text.len().saturating_add(path.len()));
+    for line in text.split_inclusive('\n') {
+        let ending = if line.ends_with("\r\n") {
+            "\r\n"
+        } else if line.ends_with('\n') {
+            "\n"
+        } else {
+            ""
+        };
+        let body = line.strip_suffix(ending).unwrap_or(line);
+        if body
+            .split_once('=')
+            .is_some_and(|(key, _)| key.trim() == "mod_path")
+        {
+            replacements += 1;
+            output.push_str("mod_path=");
+            output.push_str(path);
+            output.push_str(ending);
+        } else {
+            output.push_str(line);
+        }
+    }
+    if replacements != 1 {
+        return Err(Error::Runtime(
+            "Panacea settings must contain exactly one mod_path entry before native plugins can be activated."
+                .into(),
+        ));
+    }
+    Ok(output.into_bytes())
+}
+
+fn configuration(root: &Path, game: &str) -> Result<String> {
+    let selected = runtime_game(game)?;
     let root = io::root(root)?;
     let path = root.join(SCRIPT_DIR);
     let path = path
@@ -493,8 +836,8 @@ impl Write for SourceBytes {
 }
 
 impl PreparedPcHdBuild {
-    /// Adds the approved runtime, config and complete script profile to the SAME
-    /// transaction as asset containers. Called only after restoring owned files.
+    /// Adds the approved runtime content to the SAME transaction as asset
+    /// containers. Called only after restoring previously owned files.
     pub fn with_lua_backend(
         mut self,
         files: BackendFiles,
@@ -506,19 +849,47 @@ impl PreparedPcHdBuild {
                 "LuaBackend configuration does not match the prepared game".into(),
             ));
         }
-        if inspect_installation(&self.root, &[], observer)? != *reviewed {
+        if inspect_requirements(
+            &self.root,
+            &[],
+            reviewed.game,
+            reviewed.needs_lua,
+            &reviewed.plugins,
+            observer,
+        )? != *reviewed
+        {
             return Err(Error::Changed);
         }
         self.lua_review = Some(reviewed.clone());
+        if reviewed.game != files.game
+            || reviewed.needs_lua != !files.dispatcher.is_empty()
+            || reviewed.plugins
+                != files
+                    .plugins
+                    .iter()
+                    .map(|(destination, _)| destination.clone())
+                    .collect::<Vec<_>>()
+            || (reviewed.needs_lua
+                && reviewed.reuses_existing_runtime()
+                && !reviewed.has_lua_backend())
+        {
+            return Err(Error::Changed);
+        }
         if files.dll.is_some() == reviewed.reuses_existing_runtime() {
             return Err(Error::Changed);
         }
-        let mut staged = Vec::new();
+        let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
         if let Some(dll) = files.dll {
-            staged.push(("DBGHELP.dll", dll));
+            staged.push(("DBGHELP.dll".into(), dll));
         }
-        staged.push(("LuaBackend.toml", files.config));
-        staged.push((".moogle-lua-kh1/profile.lua", files.dispatcher));
+        if reviewed.needs_lua {
+            staged.push(("LuaBackend.toml".into(), files.config));
+            staged.push((".moogle-lua-kh1/profile.lua".into(), files.dispatcher));
+        }
+        if reviewed.needs_plugins() {
+            staged.push((PANACEA_SETTINGS.into(), panacea_configuration(&self.root)?));
+            staged.extend(files.plugins);
+        }
         let total = staged.len() as u64;
         for (index, (destination, bytes)) in staged.into_iter().enumerate() {
             check(observer, "staging-lua", index as u64, total)?;
@@ -527,13 +898,13 @@ impl PreparedPcHdBuild {
             file.write_all(&bytes)?;
             file.sync_all()?;
             self.build.changes.push(StagedChange {
-                destination: relative(destination),
+                destination: relative(&destination),
                 staged_path,
                 new_digest: Digest::new(Sha256::digest(bytes).into()),
                 original_digest: reviewed
                     .originals
                     .iter()
-                    .find(|(name, _)| name == destination)
+                    .find(|(name, _)| name.eq_ignore_ascii_case(&destination))
                     .and_then(|(_, digest)| *digest),
             });
         }
@@ -545,6 +916,7 @@ impl PreparedPcHdBuild {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moogle_adapter_api::AdapterError;
     use moogle_domain::{ModId, PatchOperation, VirtualPath};
 
     fn operation(path: &str, name: &str) -> PatchOperation {
@@ -558,6 +930,32 @@ mod tests {
                 size: 1,
                 digest: Digest::new([0; 32]),
             }),
+        }
+    }
+
+    fn plugin_operation(path: &str, name: &str, bytes: &[u8]) -> PatchOperation {
+        let package = ModId::new(name).unwrap();
+        PatchOperation {
+            source_mod: package.clone(),
+            target: AssetTarget::Path(VirtualPath::new(path).unwrap()),
+            action: PatchAction::Replace(ContentRef {
+                package,
+                path: VirtualPath::new(format!("content/{name}.dll")).unwrap(),
+                size: bytes.len() as u64,
+                digest: Digest::new(Sha256::digest(bytes).into()),
+            }),
+        }
+    }
+
+    struct Bytes(Vec<u8>);
+    impl ContentProvider for Bytes {
+        fn copy_to(
+            &self,
+            _: &ContentRef,
+            writer: &mut dyn Write,
+        ) -> std::result::Result<(), AdapterError> {
+            writer.write_all(&self.0)?;
+            Ok(())
         }
     }
 
@@ -586,6 +984,15 @@ mod tests {
         .unwrap();
     }
 
+    fn write_panacea(root: &Path) {
+        std::fs::write(root.join(PANACEA_RUNTIME), synthetic_dll(0x31)).unwrap();
+        std::fs::write(
+            root.join(PANACEA_SETTINGS),
+            "mod_path=C:\\mods\n\nenable_cache=True\n",
+        )
+        .unwrap();
+    }
+
     #[test]
     fn partition_keeps_highest_priority_duplicate_and_does_not_drop_assets() {
         let plan = PatchPlan::new(
@@ -598,8 +1005,9 @@ mod tests {
             ],
         )
         .unwrap();
-        let (assets, scripts) = partition(&plan).unwrap();
+        let (assets, scripts, plugins) = partition(&plan, GAME).unwrap();
         assert_eq!(assets.operations().len(), 1);
+        assert!(plugins.is_empty());
         assert_eq!(
             scripts
                 .iter()
@@ -609,8 +1017,165 @@ mod tests {
         );
         for path in ["scripts/data.bin", "scripts/nested/file.lua"] {
             let plan = PatchPlan::new(InstallationId::new(), vec![operation(path, "bad")]).unwrap();
-            assert!(partition(&plan).is_err());
+            assert!(partition(&plan, GAME).is_err());
         }
+    }
+
+    #[test]
+    fn partition_normalizes_native_plugin_aliases_and_keeps_the_highest_priority() {
+        let low = synthetic_dll(0x41);
+        let high = synthetic_dll(0x42);
+        let plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![
+                plugin_operation("dlls/Shared.DLL", "low-plugin", &low),
+                plugin_operation("dll/shared.dll", "high-plugin", &high),
+            ],
+        )
+        .unwrap();
+        let (assets, scripts, plugins) = partition(&plan, KH2_GAME).unwrap();
+        assert!(assets.operations().is_empty());
+        assert!(scripts.is_empty());
+        assert_eq!(plugins.len(), 1);
+        assert_eq!(plugins[0].content.package.as_str(), "high-plugin");
+        assert_eq!(plugins[0].destination, ".moogle-panacea/kh2/dll/shared.dll");
+        for target in ["dlls/nested/plugin.dll", "dll/plugin.bin", "dlls/.dll"] {
+            let plan = PatchPlan::new(
+                InstallationId::new(),
+                vec![plugin_operation(target, "bad-plugin", &low)],
+            )
+            .unwrap();
+            assert!(partition(&plan, GAME).is_err());
+        }
+    }
+
+    #[test]
+    fn native_plugins_require_panacea_but_not_lua_backend() {
+        let bytes = synthetic_dll(0x72);
+        let plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation("dlls/plugin.dll", "plugin", &bytes)],
+        )
+        .unwrap();
+        let (_, _, plugins) = partition(&plan, GAME).unwrap();
+        let clean = TempDir::new().unwrap();
+        assert!(
+            inspect_installation(clean.path(), &[], GAME, false, &plugins, &mut |_| true)
+                .unwrap_err()
+                .to_string()
+                .contains("require an existing Panacea")
+        );
+
+        let installed = TempDir::new().unwrap();
+        write_panacea(installed.path());
+        let reviewed =
+            inspect_installation(installed.path(), &[], GAME, false, &plugins, &mut |_| true)
+                .unwrap();
+        assert!(reviewed.reuses_existing_runtime());
+        assert_eq!(reviewed.replacement_files(), [PANACEA_SETTINGS]);
+        assert!(
+            inspect_installation(installed.path(), &[], GAME, true, &[], &mut |_| true)
+                .unwrap_err()
+                .to_string()
+                .contains("has no LuaBackend.dll")
+        );
+    }
+
+    #[test]
+    fn native_plugin_payload_must_be_the_reviewed_amd64_dll() {
+        let dir = TempDir::new().unwrap();
+        write_panacea(dir.path());
+        let valid = synthetic_dll(0x72);
+        let plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation("dlls/plugin.dll", "plugin", &valid)],
+        )
+        .unwrap();
+        let (_, _, plugins) = partition(&plan, GAME).unwrap();
+        assert!(
+            BackendFiles::prepare_existing(
+                dir.path(),
+                GAME,
+                &[],
+                &plugins,
+                &Bytes(b"not a DLL".to_vec()),
+                &mut |_| true,
+            )
+            .is_err()
+        );
+        let mut wrong_arch = valid.clone();
+        wrong_arch[0x84..0x86].copy_from_slice(&0x014c_u16.to_le_bytes());
+        let wrong_plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation("dlls/plugin.dll", "plugin", &wrong_arch)],
+        )
+        .unwrap();
+        let (_, _, wrong_plugins) = partition(&wrong_plan, GAME).unwrap();
+        assert!(
+            BackendFiles::prepare_existing(
+                dir.path(),
+                GAME,
+                &[],
+                &wrong_plugins,
+                &Bytes(wrong_arch),
+                &mut |_| true,
+            )
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("not an AMD64 Windows DLL")
+        );
+    }
+
+    #[test]
+    fn unmanaged_files_in_the_reserved_plugin_tree_fail_closed() {
+        let dir = TempDir::new().unwrap();
+        write_panacea(dir.path());
+        std::fs::create_dir_all(dir.path().join(".moogle-panacea/kh1/dll")).unwrap();
+        std::fs::write(
+            dir.path().join(".moogle-panacea/kh1/dll/foreign.dll"),
+            synthetic_dll(0x50),
+        )
+        .unwrap();
+        let bytes = synthetic_dll(0x72);
+        let plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation("dlls/plugin.dll", "plugin", &bytes)],
+        )
+        .unwrap();
+        let (_, _, plugins) = partition(&plan, GAME).unwrap();
+        assert!(
+            inspect_installation(dir.path(), &[], GAME, false, &plugins, &mut |_| true).is_err()
+        );
+        assert!(
+            dir.path()
+                .join(".moogle-panacea/kh1/dll/foreign.dll")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn ambiguous_panacea_mod_path_is_rejected_before_plugin_consent() {
+        let dir = TempDir::new().unwrap();
+        write_panacea(dir.path());
+        std::fs::write(
+            dir.path().join(PANACEA_SETTINGS),
+            "mod_path=C:\\first\nmod_path=C:\\second\n",
+        )
+        .unwrap();
+        let bytes = synthetic_dll(0x72);
+        let plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation("dlls/plugin.dll", "plugin", &bytes)],
+        )
+        .unwrap();
+        let (_, _, plugins) = partition(&plan, GAME).unwrap();
+        assert!(
+            inspect_installation(dir.path(), &[], GAME, false, &plugins, &mut |_| true)
+                .unwrap_err()
+                .to_string()
+                .contains("exactly one mod_path")
+        );
     }
 
     #[test]
@@ -678,7 +1243,8 @@ mod tests {
     fn unmanaged_loader_is_reviewed_without_modifying_it() {
         let dir = TempDir::new().unwrap();
         std::fs::write(dir.path().join("DBGHELP.dll"), b"another loader").unwrap();
-        let reviewed = inspect_installation(dir.path(), &[], &mut |_| true).unwrap();
+        let reviewed =
+            inspect_installation(dir.path(), &[], GAME, true, &[], &mut |_| true).unwrap();
         assert_eq!(reviewed.replacement_files(), vec!["DBGHELP.dll"]);
         assert_eq!(
             std::fs::read(dir.path().join("DBGHELP.dll")).unwrap(),
@@ -691,7 +1257,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         write_existing_runtime(dir.path());
         std::fs::write(dir.path().join("LuaBackend.toml"), b"previous config").unwrap();
-        let first = inspect_installation(dir.path(), &[], &mut |_| true).unwrap();
+        let first = inspect_installation(dir.path(), &[], GAME, true, &[], &mut |_| true).unwrap();
         assert!(first.reuses_existing_runtime());
         assert_eq!(first.runtime_identity().len(), 3);
         assert_eq!(first.replacement_files(), ["LuaBackend.toml"]);
@@ -700,7 +1266,7 @@ mod tests {
             "mod_path=C:\\different-mods\n",
         )
         .unwrap();
-        let second = inspect_installation(dir.path(), &[], &mut |_| true).unwrap();
+        let second = inspect_installation(dir.path(), &[], GAME, true, &[], &mut |_| true).unwrap();
         assert_ne!(first, second);
     }
 
@@ -709,11 +1275,11 @@ mod tests {
         for name in [PANACEA_SETTINGS, PANACEA_LUA_BACKEND] {
             let dir = TempDir::new().unwrap();
             std::fs::write(dir.path().join(name), b"present").unwrap();
-            assert!(inspect_installation(dir.path(), &[], &mut |_| true).is_err());
+            assert!(inspect_installation(dir.path(), &[], GAME, true, &[], &mut |_| true).is_err());
         }
         let dir = TempDir::new().unwrap();
         write_existing_runtime(dir.path());
         std::fs::write(dir.path().join(PANACEA_SETTINGS), b"enable_cache=True\n").unwrap();
-        assert!(inspect_installation(dir.path(), &[], &mut |_| true).is_err());
+        assert!(inspect_installation(dir.path(), &[], GAME, true, &[], &mut |_| true).is_err());
     }
 }

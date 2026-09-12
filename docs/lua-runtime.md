@@ -3,7 +3,9 @@
 Desktop KH1, KH2 and BBS Play now have an experimental, explicitly consented
 [LuaBackend Hook integration](lua-backend-integration.md). It can install the
 pinned standalone runtime or reuse a structurally validated existing Panacea and
-LuaBackend pair without replacing its DLLs.
+LuaBackend pair without replacing its DLLs. The same explicitly consented native
+boundary can activate bounded direct DLL plugins through an existing Panacea
+installation; it does not install Panacea.
 It uses the external runtime's actual APIs, outside our restricted worker.
 It has not been validated in a real game. The independent interpreter/worker and
 Windows memory host remain separate experimental infrastructure; retail-build
@@ -87,8 +89,10 @@ authored but not executed, respecting the user's test policy.
 Reference: [mlua's Lua API](https://docs.rs/mlua/0.12.0/mlua/struct.Lua.html)
 documents library selection, memory limits and instruction hooks.
 
-The manager installs KH1, KH2 or BBS container changes and approved LuaBackend
-profile files transactionally. Exactly one selected game's generated
-configuration receives the profile script path; all other game script lists are
-empty. It never treats arbitrary native mods as ordinary assets.
+The manager installs KH1, KH2 or BBS container changes, approved LuaBackend
+profile files and approved Panacea plugin DLLs transactionally. Exactly one
+selected game's generated Lua configuration receives the profile script path;
+all other game script lists are empty. Plugins are bounded, PE-validated without
+loading and placed only in the manager-owned directory selected by a recoverable
+Panacea configuration change. Other native targets remain unsupported.
 See [game bridge](lua-game-bridge.md) for the independent worker's remaining gates.

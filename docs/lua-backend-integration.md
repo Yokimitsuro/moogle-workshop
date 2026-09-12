@@ -1,14 +1,17 @@
-# Optional LuaBackend Hook integration
+# Optional native runtime integration
 
 ## Scope and status — 2026-09-12
 
 The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, KH2 or BBS FINAL MIX PC profiles to this
-integration.
+integration. Direct `dlls/<name>.dll` and `dll/<name>.dll` targets are also
+supported as explicitly consented native plugins when a structurally valid
+Panacea installation already exists.
 Existing remastered replacements and Lua can share a profile; a script-only
-profile is also accepted. Other games, nested script resources, arbitrary native
-mods and recipe types outside the documented adapter subset remain unsupported.
+or plugin-only profile is also accepted. Other games, nested script/plugin
+resources, other native targets and recipe types outside the documented adapter
+subset remain unsupported.
 No partial profile is launched to hide an unsupported operation.
 
 This is experimental, not verified retail gameplay. No game was started, game
@@ -20,7 +23,8 @@ The independent restricted worker remains separate and is not enabled by Play.
 
 1. Play verifies the complete profile and existing installation before returning
    a Lua review. Review/import alone never downloads a runtime or runs scripts.
-2. A separate unchecked acknowledgement explains unsandboxed native execution,
+2. A separate unchecked acknowledgement lists Lua scripts and DLL plugins,
+   explains unsandboxed native execution,
    filesystem/memory access, possible Discord/network effects and save backups.
    Only an explicit Authorize and play click continues.
 3. Consent binds the ordered operations/content hashes, profile, game, edition,
@@ -43,16 +47,25 @@ The independent restricted worker remains separate and is not enabled by Play.
    executable at that absolute owned directory and specifies empty script lists
    for every other game. It does not load unrelated scripts from Documents or
    consume another manager's configuration.
-6. A structurally valid existing Panacea `DBGHELP.dll`, `LuaBackend.dll`, and
-   `panacea_settings.txt` with a non-empty `mod_path` can be reused. Both DLLs
-   must be bounded AMD64 PE32+ library images. Their exact hashes and the settings
-   hash are bound into consent and rechecked before commit. They are never copied,
-   replaced, downloaded, or executed by the manager. Only `LuaBackend.toml` and
-   the owned dispatcher are staged transactionally; the previous configuration is
-   restored when returning to vanilla. An incomplete or changed installation
-   fails closed. This interoperability does not enable Panacea's asset overlay or
-   arbitrary native plugin support.
-7. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
+6. A structurally valid existing Panacea `DBGHELP.dll` and
+   `panacea_settings.txt` with exactly one non-empty `mod_path` can be reused for
+   native plugins. Lua profiles additionally require a valid `LuaBackend.dll`.
+   Present runtime DLLs must be bounded AMD64 PE32+ library images. Their exact
+   hashes and the original settings hash are bound into consent and rechecked
+   before commit. Runtime DLLs are never copied, replaced, downloaded or executed
+   by the manager.
+7. Approved plugin payloads are copied into
+   `.moogle-panacea/<game>/dll/<name>.dll`; both legacy `dlls/` and runtime `dll/`
+   manifest prefixes normalize to that single owned destination. Names cannot be
+   nested. The manager verifies the reviewed size/hash and AMD64 PE32+ DLL header
+   without loading the file. Bounds are 64 plugins, 64 MiB each and 256 MiB total.
+   It transactionally changes only `mod_path` in `panacea_settings.txt`, preserving
+   the other lines, so Panacea reads the selected game's owned plugin set. Settings,
+   plugins and HED/PKG changes commit or roll back together. Returning to vanilla
+   restores the exact previous settings bytes and removes only manager-owned
+   plugin files. A plugin profile never installs Panacea or silently falls back to
+   standalone LuaBackend.
+8. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
    replacement review with an unchecked acknowledgement and **Back up and play**.
    Their exact bytes are backed up by the same recoverable transaction before
    replacement. Configuration is opaque: it is not parsed, executed or adopted.
@@ -62,7 +75,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    The notice explains that the loader/configuration is shared by the collection.
    `DINPUT8.dll`, `lua54.dll`, links and unknown owned-directory entries still
    block replacement; these require their original installer's removal workflow.
-8. Turning mods off, choosing no profile and pressing Play restores owned files,
+9. Turning mods off, choosing no profile and pressing Play restores owned files,
    including any previous loader/configuration and its previous script behavior.
    Cancellation during commit also restores them; interrupted journals are
    recoverable without profiles or packages. Empty created directories are removed
@@ -96,8 +109,9 @@ runtime and scripts run with the game's permissions, which is why consent and
 trusted mods are required. This integration does not validate every script offset
 for the user's build and does not guarantee correctness of any individual mod.
 
-Panacea asset-overlay and native-plugin capabilities are not added here. The reuse
-path above only preserves its runtime binary while routing the selected Lua profile.
+Panacea asset-overlay recipes are not added here. Native support is deliberately
+limited to direct, bounded plugin DLLs in the selected profile; it does not import
+arbitrary loader files or install/repair Panacea.
 Archipelago
 requires per-game seed formats/recipes, dependency ordering, client integration
 and real check/item exchange testing. Neither Archipelago nor complex KH2 overhaul

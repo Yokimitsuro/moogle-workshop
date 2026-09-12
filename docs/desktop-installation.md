@@ -15,9 +15,11 @@ unsupported storage, or verification failures remove the partial stage and leave
 the installation untouched. No real-game play cycle has been validated and this
 is not full legacy-recipe compatibility. Approved
 direct KH1, KH2 and BBS Lua scripts can use the optional
-[LuaBackend Hook](lua-backend-integration.md). Other native code, new/deleted
-assets, over-limit or invalid nested archives, and unimplemented structured methods block the whole
-profile. Store-restricted variants are rejected until store evidence is bound;
+[native runtime integration](lua-backend-integration.md). Direct one-level DLL
+plugins can reuse an existing validated Panacea installation with separate
+consent and transactional settings restoration. Other native code, new/deleted
+assets, over-limit or invalid nested archives, and unimplemented structured
+methods block the whole profile. Store-restricted variants are rejected until store evidence is bound;
 build-restricted variants must match the observed adapter fingerprint.
 
 ## Workflow

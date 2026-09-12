@@ -41,10 +41,13 @@ after explicit native-runtime consent. Pinned downloading, profile-owned script
 dispatch and transactional runtime/configuration recovery are implemented.
 This has synthetic test evidence, not a real-game run. Existing DBGHELP/configuration
 replacement now requires explicit backup consent and preserves recoverable originals.
-An existing structurally valid Panacea plus LuaBackend installation can instead be
-reused: its runtime DLLs remain untouched, their hashes bind consent and precommit
-validation, and only the recoverable configuration/dispatcher snapshot changes.
-This reuse path does not yet provide Panacea asset overlays or arbitrary plugin DLLs.
+An existing structurally valid Panacea installation can instead be reused: its
+runtime DLLs remain untouched and their hashes bind consent and precommit
+validation. Direct, one-level `dlls/` or `dll/` AMD64 plugins are now validated
+without loading, staged under the selected game's manager-owned Panacea tree, and
+committed with the settings and package changes in one recoverable transaction.
+Lua additionally requires LuaBackend. Panacea asset overlays and automatic Panacea
+installation remain unsupported.
 The generated configuration enables only the selected game's owned profile
 directory, and the selected game is bound into the consent receipt.
 See [verification results](verification-2026-09-05.md). No game/build

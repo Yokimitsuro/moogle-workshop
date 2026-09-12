@@ -158,8 +158,11 @@ rows. See [BBS ARC containers](formats/bbs-arc.md).
 Legacy GitHub dependency declarations in the documented `owner/repository`
 form are retained as required, game-scoped native package constraints. Missing,
 disabled, incompatible, and cyclic dependencies already block profile planning.
-Dependencies are not fetched implicitly; malformed, duplicate, or self-referential
-declarations fail before a package is created.
+After confirmation, the desktop importer recursively downloads, translates and
+verifies the required graph with bounded depth and repository count. It publishes
+all packages as one cancelable library change and assigns required dependencies
+before the requested mod. Malformed, duplicate, self-referential, mismatched and
+cyclic declarations fail without publishing a partial graph.
 
 The desktop library distinguishes seven playable games from the three installation
 roots. Profiles store both game and edition; variants must match both. Legacy

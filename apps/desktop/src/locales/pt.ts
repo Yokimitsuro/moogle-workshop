@@ -396,4 +396,8 @@ export const portuguese: Record<string, string> = {
   ,"Abrir descarga en Drive": "Abrir transferência no Drive"
   ,"Instalar automáticamente": "Instalar automaticamente"
   ,"Reinstalar automáticamente": "Reinstalar automaticamente"
+  ,"Dependencias incluidas": "Dependências incluídas"
+  ,"Se revisarán e importarán junto con este mod.": "Serão verificadas e importadas juntamente com este mod."
+  ,"{count} dependencias importadas junto con este mod.": "{count} dependências importadas juntamente com este mod."
+  ,"Descargando dependencias…": "A descarregar dependências…"
 };

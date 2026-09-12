@@ -396,4 +396,8 @@ export const french: Record<string, string> = {
   ,"Abrir descarga en Drive": "Ouvrir le téléchargement dans Drive"
   ,"Instalar automáticamente": "Installer automatiquement"
   ,"Reinstalar automáticamente": "Réinstaller automatiquement"
+  ,"Dependencias incluidas": "Dépendances incluses"
+  ,"Se revisarán e importarán junto con este mod.": "Elles seront vérifiées et importées avec ce mod."
+  ,"{count} dependencias importadas junto con este mod.": "{count} dépendances importées avec ce mod."
+  ,"Descargando dependencias…": "Téléchargement des dépendances…"
 };

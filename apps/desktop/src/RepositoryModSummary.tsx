@@ -32,6 +32,17 @@ export function RepositoryModSummary({ review }: { review: RepositoryReview }) {
       <div className="repository-mod-description" tabIndex={0}>
         <p>{review.description?.trim() || t("Este mod no incluye descripción.")}</p>
       </div>
+      {review.dependencies.length > 0 && <div className="repository-dependencies">
+        <strong>{t("Dependencias incluidas")}</strong>
+        <ul>
+          {review.dependencies.map((dependency) => <li key={dependency.url}>
+            <a href={dependency.url} target="_blank" rel="noopener noreferrer">
+              {dependency.name}
+            </a>
+          </li>)}
+        </ul>
+        <small>{t("Se revisarán e importarán junto con este mod.")}</small>
+      </div>}
     </div>
     {previews.length > 0 && <figure className="repository-mod-preview">
       <RasterImage source={previews[index]} alt={t("Vista previa de {name}", { name: review.title })} />

@@ -61,10 +61,20 @@ pub struct RepositoryReview {
     pub detected_game: Option<String>,
     pub commit: String,
     pub warnings: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Vec<RepositoryDependencyReview>,
     pub can_import: bool,
     pub scripts: Vec<ScriptReview>,
     pub scripts_truncated: bool,
     pub files: Vec<String>,
+}
+
+/// A normalized public repository dependency declared by `mod.yml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryDependencyReview {
+    pub name: String,
+    pub url: String,
 }
 
 /// App-owned checkout kept alive between review and explicit import.
@@ -449,19 +459,16 @@ pub fn inspect_repository_with_progress(
         .and_then(|game| map_game(game).ok());
     let mut warnings = Vec::new();
     let methods = manifest.unsupported_methods();
-    let dependencies = manifest
-        .dependencies
-        .as_ref()
-        .is_some_and(|dependencies| !dependencies.is_empty());
+    let dependencies = review_dependencies(manifest.dependencies.as_deref().unwrap_or_default());
     if !methods.is_empty() {
         warnings.push(format!(
             "Operaciones todavía no compatibles: {}",
             methods.iter().cloned().collect::<Vec<_>>().join(", ")
         ));
     }
-    if dependencies {
+    if !dependencies.is_empty() {
         warnings.push(
-            "This mod declares dependencies. They must also be imported and enabled in the profile."
+            "This mod declares dependencies. They will be reviewed and imported together after confirmation."
                 .to_owned(),
         );
     }
@@ -505,6 +512,7 @@ pub fn inspect_repository_with_progress(
         detected_game: detected.map(|(game, _)| game.to_owned()),
         commit: commit.clone(),
         warnings,
+        dependencies,
         can_import,
         scripts,
         scripts_truncated,
@@ -516,6 +524,16 @@ pub fn inspect_repository_with_progress(
         commit,
         review,
     })
+}
+
+fn review_dependencies(dependencies: &[LegacyDependency]) -> Vec<RepositoryDependencyReview> {
+    dependencies
+        .iter()
+        .map(|dependency| RepositoryDependencyReview {
+            name: dependency.name.clone(),
+            url: format!("https://github.com/{}", dependency.name),
+        })
+        .collect()
 }
 
 fn friendly_git_error(error: git2::Error) -> ImportError {
@@ -1734,6 +1752,21 @@ mod tests {
         );
         assert_eq!(dependency.requirement.to_string(), "*");
         assert!(!dependency.optional);
+    }
+
+    #[test]
+    fn dependency_review_uses_normalized_exact_github_urls() {
+        let manifest = manifest::parse(
+            b"title: Dependency review\ngame: kh2\ndependencies:\n- name: Owner/Shared.git\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n",
+        )
+        .unwrap();
+        assert_eq!(
+            review_dependencies(manifest.dependencies.as_deref().unwrap()),
+            vec![RepositoryDependencyReview {
+                name: "owner/shared".into(),
+                url: "https://github.com/owner/shared".into(),
+            }]
+        );
     }
 
     #[test]

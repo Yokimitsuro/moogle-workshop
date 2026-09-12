@@ -5,6 +5,7 @@ use moogle_source_download::download_with_progress;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
@@ -20,6 +21,10 @@ use tempfile::{NamedTempFile, TempDir};
 const CANCELLED: &str = "operation_cancelled";
 const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
 const WORKER_ARGUMENT: &str = "--moogle-import-worker";
+const MAX_DEPENDENCY_REPOSITORIES: usize = 64;
+const MAX_DEPENDENCY_DEPTH: usize = 16;
+
+type RepositoryLoader<'a> = dyn Fn(&str, &Path) -> Result<DetachedRepository, String> + 'a;
 
 fn request_cancellation(state: &AtomicU8) -> bool {
     state
@@ -89,6 +94,7 @@ enum Request {
 enum Output {
     Review(DetachedRepository),
     Artifact(Artifact),
+    Artifacts(Vec<Artifact>),
     Record(PackageRecord),
     Lua(Vec<LuaCheck>),
 }
@@ -357,7 +363,7 @@ pub fn import(
     repository.review.scripts.clear();
     repository.review.warnings.clear();
     let directory = session(&app)?;
-    let Output::Artifact(artifact) = worker(
+    let Output::Artifacts(artifacts) = worker(
         &job,
         Request::Import {
             repository,
@@ -368,7 +374,7 @@ pub fn import(
     else {
         return Err("Unexpected worker result".into());
     };
-    let result = publish(&app, &job, directory.path(), artifact)?;
+    let result = publish_many(&app, &job, directory.path(), artifacts)?;
     let old = app
         .state::<Pending>()
         .lock()
@@ -438,6 +444,190 @@ pub async fn validate_repository_lua(
     .map_err(|error| error.to_string())?
 }
 
+fn repository_key(url: &str) -> String {
+    url.trim()
+        .trim_end_matches('/')
+        .trim_end_matches(".git")
+        .to_ascii_lowercase()
+}
+
+struct DependencyGraph<'a> {
+    checkouts: &'a Path,
+    artifacts: &'a Path,
+    game: &'a str,
+    progress: &'a dyn Fn(&str, u64, Option<u64>),
+    verify: &'a dyn Fn(String) -> Result<PackageRecord, String>,
+    load: &'a RepositoryLoader<'a>,
+    visiting: BTreeSet<String>,
+    completed: BTreeMap<String, String>,
+    dependency_count: usize,
+    output: Vec<Artifact>,
+}
+
+impl DependencyGraph<'_> {
+    fn visit(
+        &mut self,
+        repository: DetachedRepository,
+        expected_id: Option<&str>,
+        depth: usize,
+        is_root: bool,
+    ) -> Result<(), String> {
+        if depth > MAX_DEPENDENCY_DEPTH {
+            return Err(format!(
+                "Repository dependency depth exceeds the safe limit of {MAX_DEPENDENCY_DEPTH}."
+            ));
+        }
+        let key = repository_key(&repository.url);
+        if let Some(actual) = self.completed.get(&key) {
+            if expected_id.is_some_and(|expected| expected != actual) {
+                return Err(
+                    "A dependency repository resolved to an unexpected mod identity.".into(),
+                );
+            }
+            return Ok(());
+        }
+        if !self.visiting.insert(key.clone()) {
+            return Err(format!(
+                "Repository dependency cycle detected at {}.",
+                repository.url
+            ));
+        }
+        if !is_root {
+            self.dependency_count += 1;
+            if self.dependency_count > MAX_DEPENDENCY_REPOSITORIES {
+                return Err(format!(
+                    "Repository dependency count exceeds the safe limit of {MAX_DEPENDENCY_REPOSITORIES}."
+                ));
+            }
+        }
+
+        let imported = repository
+            .finish(self.artifacts, Some(self.game), self.progress)
+            .map_err(|error| error.to_string())?;
+        let record = (self.verify)(display_path(&imported.package_path))?;
+        let actual_id = record.key.mod_id.to_string();
+        if expected_id.is_some_and(|expected| expected != actual_id) {
+            return Err(format!(
+                "Downloaded dependency identity mismatch: expected {}, received {}.",
+                expected_id.unwrap_or_default(),
+                actual_id
+            ));
+        }
+        if repository.review.dependencies.len() != record.dependencies.len() {
+            return Err(
+                "Dependency metadata changed while translating the reviewed repository.".into(),
+            );
+        }
+        let dependencies = repository
+            .review
+            .dependencies
+            .iter()
+            .cloned()
+            .zip(
+                record
+                    .dependencies
+                    .iter()
+                    .map(|dependency| dependency.mod_id.to_string()),
+            )
+            .collect::<Vec<_>>();
+        for (dependency, dependency_id) in dependencies {
+            let dependency_key = repository_key(&dependency.url);
+            if let Some(actual) = self.completed.get(&dependency_key) {
+                if actual != &dependency_id {
+                    return Err(
+                        "A shared dependency resolved to inconsistent mod identities.".into(),
+                    );
+                }
+                continue;
+            }
+            if self.visiting.contains(&dependency_key) {
+                return Err(format!(
+                    "Repository dependency cycle detected at {}.",
+                    dependency.url
+                ));
+            }
+            (self.progress)("dependencies", self.dependency_count as u64, None);
+            let dependency_repository =
+                (self.load)(&dependency.url, self.checkouts).map_err(|error| {
+                    format!(
+                        "Could not review dependency {} ({}): {error}",
+                        dependency.name, dependency.url
+                    )
+                })?;
+            self.visit(
+                dependency_repository,
+                Some(&dependency_id),
+                depth + 1,
+                false,
+            )?;
+        }
+
+        self.visiting.remove(&key);
+        self.completed.insert(key, actual_id);
+        self.output.push(Artifact {
+            path: imported.package_path,
+            kind: "git-repository".into(),
+            sha256: imported.package_sha256,
+            size: imported.package_size,
+            record: Some(record),
+        });
+        Ok(())
+    }
+}
+
+fn import_repository_graph(
+    repository: DetachedRepository,
+    directory: &Path,
+    selected_game: Option<String>,
+    progress: &dyn Fn(&str, u64, Option<u64>),
+    verify: &dyn Fn(String) -> Result<PackageRecord, String>,
+) -> Result<Vec<Artifact>, String> {
+    let load = |url: &str, directory: &Path| -> Result<DetachedRepository, String> {
+        inspect_repository_with_progress(url, directory, progress)
+            .map(|repository| repository.detach())
+            .map_err(|error| error.to_string())
+    };
+    import_repository_graph_with(
+        repository,
+        directory,
+        selected_game,
+        progress,
+        verify,
+        &load,
+    )
+}
+
+fn import_repository_graph_with(
+    repository: DetachedRepository,
+    directory: &Path,
+    selected_game: Option<String>,
+    progress: &dyn Fn(&str, u64, Option<u64>),
+    verify: &dyn Fn(String) -> Result<PackageRecord, String>,
+    load: &RepositoryLoader<'_>,
+) -> Result<Vec<Artifact>, String> {
+    let game = selected_game
+        .or_else(|| repository.review.detected_game.clone())
+        .ok_or("Select the target game before importing this repository.")?;
+    let checkouts = directory.join("dependencies");
+    let artifacts = directory.join("artifacts");
+    fs::create_dir_all(&checkouts).map_err(|error| error.to_string())?;
+    fs::create_dir_all(&artifacts).map_err(|error| error.to_string())?;
+    let mut graph = DependencyGraph {
+        checkouts: &checkouts,
+        artifacts: &artifacts,
+        game: &game,
+        progress,
+        verify,
+        load,
+        visiting: BTreeSet::new(),
+        completed: BTreeMap::new(),
+        dependency_count: 0,
+        output: Vec::new(),
+    };
+    graph.visit(repository, None, 0, true)?;
+    Ok(graph.output)
+}
+
 fn save_record(app: &tauri::AppHandle, record: PackageRecord) -> Result<ModSummary, String> {
     let mut summary = mod_summary_from_record(&record);
     let store = app_library_store(app)?;
@@ -457,91 +647,187 @@ fn publish(
     staging: &Path,
     artifact: Artifact,
 ) -> Result<ExternalDownloadResponse, String> {
-    let path = artifact
-        .path
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
-    if !path.starts_with(staging.canonicalize().map_err(|error| error.to_string())?) {
-        return Err("Artifact escaped staging directory".into());
+    publish_many(app, job, staging, vec![artifact])
+}
+
+struct StagedArtifact {
+    temporary: NamedTempFile,
+    target: PathBuf,
+    artifact: Artifact,
+}
+
+fn cleanup_published(paths: &[PathBuf]) -> Option<String> {
+    let failures = paths
+        .iter()
+        .filter_map(|path| {
+            fs::remove_file(path)
+                .err()
+                .map(|error| format!("{}: {error}", display_path(path)))
+        })
+        .collect::<Vec<_>>();
+    (!failures.is_empty()).then(|| failures.join("; "))
+}
+
+fn publish_many(
+    app: &tauri::AppHandle,
+    job: &Job,
+    staging: &Path,
+    artifacts: Vec<Artifact>,
+) -> Result<ExternalDownloadResponse, String> {
+    if artifacts.is_empty() {
+        return Err("Import worker returned an empty artifact set".into());
     }
-    let verified = artifact.record.is_some();
+    let verified = artifacts.iter().all(|artifact| artifact.record.is_some());
+    if artifacts
+        .iter()
+        .any(|artifact| artifact.record.is_some() != verified)
+    {
+        return Err("Import worker returned a mixed verified artifact set".into());
+    }
+    if !verified && artifacts.len() != 1 {
+        return Err("Only one unverified download may be published at a time".into());
+    }
+    let canonical_staging = staging.canonicalize().map_err(|error| error.to_string())?;
     let destination = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?
         .join(if verified { "packages" } else { "quarantine" });
     fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
-    let mut temporary = NamedTempFile::new_in(&destination).map_err(|error| error.to_string())?;
-    let mut input = File::open(&path).map_err(|error| error.to_string())?;
-    let mut buffer = [0; 256 * 1024];
+    let total = artifacts.iter().try_fold(0_u64, |total, artifact| {
+        total
+            .checked_add(artifact.size)
+            .ok_or("Artifact batch size overflow")
+    })?;
     let mut completed = 0;
-    let mut digest = Sha256::new();
     let mut last_report = Instant::now();
-    job.progress("copying", 0, Some(artifact.size));
-    loop {
-        job.check()?;
-        let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
-        if count == 0 {
-            break;
-        }
-        temporary
-            .write_all(&buffer[..count])
+    let mut staged = Vec::with_capacity(artifacts.len());
+    job.progress("copying", 0, Some(total));
+    for (index, artifact) in artifacts.into_iter().enumerate() {
+        let path = artifact
+            .path
+            .canonicalize()
             .map_err(|error| error.to_string())?;
-        digest.update(&buffer[..count]);
-        completed += count as u64;
-        if last_report.elapsed() > Duration::from_millis(100) {
-            job.progress("copying", completed, Some(artifact.size));
-            last_report = Instant::now();
+        if !path.starts_with(&canonical_staging) {
+            return Err("Artifact escaped staging directory".into());
         }
-    }
-    if completed != artifact.size {
-        return Err("Artifact size changed".into());
-    }
-    if format!("{:x}", digest.finalize()) != artifact.sha256 {
-        return Err("Artifact digest changed".into());
-    }
-    temporary
-        .as_file()
-        .sync_all()
-        .map_err(|error| error.to_string())?;
-    let extension = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .ok_or("Missing artifact extension")?;
-    // Unique operation ID: never overwrite an existing or user-owned package.
-    let target = destination.join(format!("{}-{}.{}", artifact.sha256, job.id, extension));
-    let lock = app.state::<LibraryWrite>();
-    let _guard = lock.lock().map_err(|error| error.to_string())?;
-    job.commit()?;
-    temporary
-        .persist_noclobber(&target)
-        .map_err(|error| error.to_string())?;
-    let imported_mod = if let Some(mut record) = artifact.record {
-        record.path = target.clone();
-        match save_record(app, record) {
-            Ok(summary) => Some(summary),
-            Err(error) => {
-                // Only the file created above; never delete prior library content.
-                return match fs::remove_file(&target) {
-                    Ok(()) => Err(error),
-                    Err(cleanup) => Err(format!(
-                        "{error}. Temporary package cleanup failed: {cleanup}"
-                    )),
-                };
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .ok_or("Missing artifact extension")?;
+        let target = destination.join(format!(
+            "{}-{}-{index}.{extension}",
+            artifact.sha256, job.id
+        ));
+        let mut temporary =
+            NamedTempFile::new_in(&destination).map_err(|error| error.to_string())?;
+        let mut input = File::open(&path).map_err(|error| error.to_string())?;
+        let mut buffer = [0; 256 * 1024];
+        let mut artifact_bytes = 0;
+        let mut digest = Sha256::new();
+        loop {
+            job.check()?;
+            let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
+            if count == 0 {
+                break;
+            }
+            temporary
+                .write_all(&buffer[..count])
+                .map_err(|error| error.to_string())?;
+            digest.update(&buffer[..count]);
+            artifact_bytes += count as u64;
+            completed += count as u64;
+            if last_report.elapsed() > Duration::from_millis(100) {
+                job.progress("copying", completed, Some(total));
+                last_report = Instant::now();
             }
         }
+        if artifact_bytes != artifact.size {
+            return Err("Artifact size changed".into());
+        }
+        if format!("{:x}", digest.finalize()) != artifact.sha256 {
+            return Err("Artifact digest changed".into());
+        }
+        temporary
+            .as_file()
+            .sync_all()
+            .map_err(|error| error.to_string())?;
+        staged.push(StagedArtifact {
+            temporary,
+            target,
+            artifact,
+        });
+    }
+    job.progress("copying", completed, Some(total));
+
+    let lock = app.state::<LibraryWrite>();
+    let _guard = lock.lock().map_err(|error| error.to_string())?;
+    let mut summaries = Vec::new();
+    let candidate = if verified {
+        let store = app_library_store(app)?;
+        let mut library = store.load().map_err(|error| error.to_string())?;
+        for item in &mut staged {
+            let record = item
+                .artifact
+                .record
+                .as_mut()
+                .expect("verified artifact has a record");
+            record.path = item.target.clone();
+            library
+                .import_package(record.clone())
+                .map_err(|error| error.to_string())?;
+            let mut summary = mod_summary_from_record(record);
+            summary.auto_profile_id =
+                default_profile::prepare(&mut library, record)?.map(|id| id.to_string());
+            summaries.push(summary);
+        }
+        Some(library)
     } else {
         None
     };
+
+    job.commit()?;
+    let primary = staged.last().expect("non-empty artifact set");
+    let response_kind = primary.artifact.kind.clone();
+    let response_path = display_path(&primary.target);
+    let response_sha256 = primary.artifact.sha256.clone();
+    let response_size = primary.artifact.size;
+    let mut published = Vec::with_capacity(staged.len());
+    for item in staged {
+        let target = item.target;
+        match item.temporary.persist_noclobber(&target) {
+            Ok(_) => published.push(target),
+            Err(error) => {
+                let cleanup = cleanup_published(&published);
+                return Err(match cleanup {
+                    Some(cleanup) => format!(
+                        "Could not publish the complete dependency set: {error}. Cleanup failed: {cleanup}"
+                    ),
+                    None => format!("Could not publish the complete dependency set: {error}"),
+                });
+            }
+        }
+    }
+    if let Some(library) = candidate
+        && let Err(error) = app_library_store(app)?.save(&library)
+    {
+        let cleanup = cleanup_published(&published);
+        return Err(match cleanup {
+            Some(cleanup) => format!("{error}. Imported package cleanup failed: {cleanup}"),
+            None => error.to_string(),
+        });
+    }
+    let imported_mod = summaries.pop();
     Ok(ExternalDownloadResponse {
-        kind: artifact.kind,
+        kind: response_kind,
         state: if verified { "imported" } else { "quarantined" }.into(),
-        path: display_path(&target),
-        sha256: artifact.sha256,
-        size: artifact.size,
+        path: response_path,
+        sha256: response_sha256,
+        size: response_size,
         reused: false,
         verified,
         imported_mod,
+        imported_dependencies: summaries,
     })
 }
 
@@ -601,19 +887,9 @@ pub fn run_worker_if_requested() -> bool {
                 repository,
                 directory,
                 game,
-            } => {
-                let imported = repository
-                    .finish(&directory, game.as_deref(), &progress)
-                    .map_err(|error| error.to_string())?;
-                let record = verify(display_path(&imported.package_path))?;
-                Ok(Output::Artifact(Artifact {
-                    path: imported.package_path,
-                    kind: "git-repository".into(),
-                    sha256: imported.package_sha256,
-                    size: imported.package_size,
-                    record: Some(record),
-                }))
-            }
+            } => Ok(Output::Artifacts(import_repository_graph(
+                repository, &directory, game, &progress, &verify,
+            )?)),
             Request::Download { url, directory } => {
                 progress("connecting", 0, None);
                 let downloaded = download_with_progress(&url, &directory, &|current, total| {
@@ -668,6 +944,71 @@ pub fn run_worker_if_requested() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moogle_repository_import::{RepositoryDependencyReview, RepositoryReview};
+
+    fn write_repository(root: &Path, dependencies: &[&str]) {
+        fs::create_dir_all(root).unwrap();
+        fs::write(root.join("source.bin"), b"fixture").unwrap();
+        let dependencies = if dependencies.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "dependencies:\n{}",
+                dependencies
+                    .iter()
+                    .map(|name| format!("- name: {name}\n"))
+                    .collect::<String>()
+            )
+        };
+        fs::write(
+            root.join("mod.yml"),
+            format!(
+                "title: Dependency fixture\ngame: kh2\n{dependencies}assets:\n- name: remastered/example.bin\n  method: copy\n  source:\n  - name: source.bin\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    fn detached_repository(
+        checkout: &Path,
+        name: &str,
+        dependencies: &[&str],
+    ) -> DetachedRepository {
+        DetachedRepository {
+            checkout: checkout.to_owned(),
+            url: format!("https://github.com/{name}"),
+            commit: "0123456789abcdef0123456789abcdef01234567".into(),
+            review: RepositoryReview {
+                token: name.replace('/', "-"),
+                title: "Dependency fixture".into(),
+                author: None,
+                description: None,
+                icon: None,
+                previews: Vec::new(),
+                declared_game: Some("kh2".into()),
+                detected_game: Some("kh2-final-mix".into()),
+                commit: "0123456789abcdef0123456789abcdef01234567".into(),
+                warnings: Vec::new(),
+                dependencies: dependencies
+                    .iter()
+                    .map(|dependency| RepositoryDependencyReview {
+                        name: (*dependency).into(),
+                        url: format!("https://github.com/{dependency}"),
+                    })
+                    .collect(),
+                can_import: true,
+                scripts: Vec::new(),
+                scripts_truncated: false,
+                files: vec!["remastered/example.bin".into()],
+            },
+        }
+    }
+
+    fn verify_fixture(path: String) -> Result<PackageRecord, String> {
+        let (_, package) = open_local_package(path)?;
+        package.verify_all().map_err(|error| error.to_string())?;
+        Ok(package_record(&package))
+    }
 
     #[test]
     fn accepted_cancellation_prevents_publication() {
@@ -695,5 +1036,71 @@ mod tests {
             let cancelled = cancel.join().unwrap();
             assert_ne!(committed, cancelled);
         }
+    }
+
+    #[test]
+    fn dependency_graph_is_verified_in_dependency_first_order_without_network() {
+        let temp = tempfile::tempdir().unwrap();
+        let root_checkout = temp.path().join("root");
+        let child_checkout = temp.path().join("child");
+        write_repository(&root_checkout, &["owner/child"]);
+        write_repository(&child_checkout, &[]);
+        let load = |url: &str, _: &Path| -> Result<DetachedRepository, String> {
+            if url == "https://github.com/owner/child" {
+                Ok(detached_repository(&child_checkout, "owner/child", &[]))
+            } else {
+                Err(format!("unexpected dependency URL: {url}"))
+            }
+        };
+        let artifacts = import_repository_graph_with(
+            detached_repository(&root_checkout, "owner/root", &["owner/child"]),
+            &temp.path().join("staging"),
+            None,
+            &|_, _, _| {},
+            &verify_fixture,
+            &load,
+        )
+        .unwrap();
+        assert_eq!(artifacts.len(), 2);
+        assert_eq!(
+            artifacts[0].record.as_ref().unwrap().key.mod_id.as_str(),
+            "external.github.com.owner.child.kh2-final-mix"
+        );
+        assert_eq!(
+            artifacts[1].record.as_ref().unwrap().key.mod_id.as_str(),
+            "external.github.com.owner.root.kh2-final-mix"
+        );
+    }
+
+    #[test]
+    fn dependency_cycle_fails_before_any_artifact_can_be_published() {
+        let temp = tempfile::tempdir().unwrap();
+        let root_checkout = temp.path().join("root");
+        let child_checkout = temp.path().join("child");
+        write_repository(&root_checkout, &["owner/child"]);
+        write_repository(&child_checkout, &["owner/root"]);
+        let load = |url: &str, _: &Path| -> Result<DetachedRepository, String> {
+            match url {
+                "https://github.com/owner/child" => Ok(detached_repository(
+                    &child_checkout,
+                    "owner/child",
+                    &["owner/root"],
+                )),
+                _ => Err(format!("unexpected dependency URL: {url}")),
+            }
+        };
+        let result = import_repository_graph_with(
+            detached_repository(&root_checkout, "owner/root", &["owner/child"]),
+            &temp.path().join("staging"),
+            None,
+            &|_, _, _| {},
+            &verify_fixture,
+            &load,
+        );
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("cyclic dependency graph was accepted"),
+        };
+        assert!(error.contains("dependency cycle"));
     }
 }

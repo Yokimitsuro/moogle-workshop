@@ -396,4 +396,8 @@ export const german: Record<string, string> = {
   ,"Abrir descarga en Drive": "Download in Drive öffnen"
   ,"Instalar automáticamente": "Automatisch installieren"
   ,"Reinstalar automáticamente": "Automatisch neu installieren"
+  ,"Dependencias incluidas": "Enthaltene Abhängigkeiten"
+  ,"Se revisarán e importarán junto con este mod.": "Sie werden zusammen mit diesem Mod geprüft und importiert."
+  ,"{count} dependencias importadas junto con este mod.": "{count} Abhängigkeiten wurden zusammen mit diesem Mod importiert."
+  ,"Descargando dependencias…": "Abhängigkeiten werden heruntergeladen…"
 };

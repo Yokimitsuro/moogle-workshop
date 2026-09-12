@@ -252,6 +252,7 @@ export async function downloadExternalSource(
       reused: false,
       verified: !isPak,
       importedMod: null,
+      importedDependencies: [],
     };
   }
   return invokeImport<ExternalDownloadResponse>("download_external_source", {

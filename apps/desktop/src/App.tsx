@@ -292,6 +292,7 @@ function App() {
       reused: false,
       verified: false,
       importedMod: null,
+      importedDependencies: [],
     });
   }, []);
 
@@ -378,7 +379,7 @@ function App() {
       setSourceDownload(downloaded);
       const imported = downloaded.importedMod;
       if (imported) {
-        await acceptImportedMod(imported);
+        await acceptImportedMod(imported, downloaded.importedDependencies);
       }
     } catch (reason) {
       if (!isImportCancelled(reason)) setSourceError(reason instanceof Error ? reason.message : String(reason));
@@ -522,8 +523,14 @@ function App() {
     }
   }
 
-  async function acceptImportedMod(summary: ModSummary) {
-    setMods((current) => [...current.filter((item) => item.id !== summary.id || item.version !== summary.version), summary]);
+  async function acceptImportedMod(summary: ModSummary, related: ModSummary[] = []) {
+    const imported = [...related, summary];
+    setMods((current) => [
+      ...current.filter((item) => !imported.some(
+        (candidate) => candidate.id === item.id && candidate.version === item.version,
+      )),
+      ...imported,
+    ]);
     try {
       const state = await loadProfileState();
       setProfileState(state);
@@ -1086,6 +1093,11 @@ function App() {
                               .map((game) => gameLabels[game] ?? game).join(", ")}
                           </span>
                         )}
+                        {sourceDownload.importedDependencies.length > 0 && <span>
+                          {t("{count} dependencias importadas junto con este mod.", {
+                            count: sourceDownload.importedDependencies.length,
+                          })}
+                        </span>}
                         <span>
                           {formatBytes(sourceDownload.size)} · SHA-256 {sourceDownload.sha256.slice(0, 12)}…
                         </span>

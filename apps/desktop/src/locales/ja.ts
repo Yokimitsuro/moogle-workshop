@@ -396,4 +396,8 @@ export const japanese: Record<string, string> = {
   ,"Abrir descarga en Drive": "Drive のダウンロードを開く"
   ,"Instalar automáticamente": "自動インストール"
   ,"Reinstalar automáticamente": "自動再インストール"
+  ,"Dependencias incluidas": "含まれる依存関係"
+  ,"Se revisarán e importarán junto con este mod.": "この Mod と一緒に確認してインポートします。"
+  ,"{count} dependencias importadas junto con este mod.": "この Mod と一緒に {count} 件の依存関係をインポートしました。"
+  ,"Descargando dependencias…": "依存関係をダウンロードしています…"
 };

@@ -8,7 +8,7 @@ const review: RepositoryReview = {
   token: "review-1", title: "Example mod", author: "Example author",
   description: "Changes the menu colours.", icon: null, previews: [preview],
   declaredGame: "kh1", detectedGame: "kh1-final-mix", commit: "a".repeat(40),
-  files: [], scripts: [], scriptsTruncated: false, warnings: [], canImport: true,
+  files: [], scripts: [], scriptsTruncated: false, warnings: [], dependencies: [], canImport: true,
 };
 describe("repository confirmation summary", () => {
   it("shows the name, author, description and separate preview before import", () => {
@@ -30,5 +30,16 @@ describe("repository confirmation summary", () => {
     const multiple = renderToStaticMarkup(<RepositoryModSummary review={{ ...review, previews: [preview, preview] }} />);
     expect(multiple).toContain("1 / 2");
     expect(multiple.match(/<button /g)).toHaveLength(2);
+  });
+  it("lists every dependency and its exact public repository before confirmation", () => {
+    const dependencies = [
+      { name: "owner/first", url: "https://github.com/owner/first" },
+      { name: "owner/second", url: "https://github.com/owner/second" },
+    ];
+    const html = renderToStaticMarkup(<RepositoryModSummary review={{ ...review, dependencies }} />);
+    expect(html).toContain("owner/first");
+    expect(html).toContain("https://github.com/owner/first");
+    expect(html).toContain("owner/second");
+    expect(html).toContain("https://github.com/owner/second");
   });
 });

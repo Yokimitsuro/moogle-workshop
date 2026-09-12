@@ -12,8 +12,10 @@ Supported fields:
 - an empty or null `dependencies` value, or a bounded list of required
   `{name: owner/repository}` GitHub dependencies. Each dependency is mapped to
   the same game-scoped package identity with an unrestricted version range.
-  Dependencies are never downloaded implicitly; the resolver requires the
-  user to import and enable them in the same profile;
+  Exact dependency repository URLs are shown during review. Confirmation
+  downloads, translates and verifies the complete required graph before any
+  package is published. Dependencies are assigned before the requested mod
+  when it is added to a profile;
 - `assets` entries with `name`, `method: copy`, and exactly one leaf `source.name`;
   existing complete PC base assets and remastered sections are routed to the
   game adapter without changing the repository data;
@@ -301,6 +303,8 @@ Safety boundaries:
 - shallow clone with 2 GiB received-data and 100,000-object limits;
 - at most 50,000 assets, 4 GiB per source, and 16 GiB total;
 - Git LFS pointer files are rejected instead of being mistaken for payloads;
+- dependency traversal is limited to 64 repositories and 16 levels, is
+  cycle-safe, and publishes the verified graph as one cancelable library change;
 - unsupported methods and malformed, duplicate, or self-referential
   dependencies fail explicitly.
 

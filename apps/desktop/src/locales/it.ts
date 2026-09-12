@@ -396,4 +396,8 @@ export const italian: Record<string, string> = {
   ,"Abrir descarga en Drive": "Apri il download in Drive"
   ,"Instalar automáticamente": "Installa automaticamente"
   ,"Reinstalar automáticamente": "Reinstalla automaticamente"
+  ,"Dependencias incluidas": "Dipendenze incluse"
+  ,"Se revisarán e importarán junto con este mod.": "Verranno verificate e importate insieme a questa mod."
+  ,"{count} dependencias importadas junto con este mod.": "{count} dipendenze importate insieme a questa mod."
+  ,"Descargando dependencias…": "Download delle dipendenze…"
 };

@@ -114,6 +114,7 @@ export interface ExternalDownloadResponse {
   reused: boolean;
   verified: boolean;
   importedMod: ModSummary | null;
+  importedDependencies: ModSummary[];
 }
 
 export interface RepositoryReview {
@@ -136,6 +137,7 @@ export interface RepositoryReview {
   detectedGame: string | null;
   commit: string;
   warnings: string[];
+  dependencies: { name: string; url: string }[];
   canImport: boolean;
 }
 

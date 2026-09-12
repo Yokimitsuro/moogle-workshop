@@ -120,6 +120,7 @@ struct ExternalDownloadResponse {
     reused: bool,
     verified: bool,
     imported_mod: Option<ModSummary>,
+    imported_dependencies: Vec<ModSummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -526,12 +527,7 @@ fn assign_profile_mod(
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     require_game_profile(&library, profile_id)?;
-    library
-        .append_mod(profile_id, key.clone(), variant_id)
-        .map_err(|error| error.to_string())?;
-    library
-        .set_mod_enabled(profile_id, &key.mod_id, true)
-        .map_err(|error| error.to_string())?;
+    default_profile::assign_with_dependencies(&mut library, profile_id, key, &variant_id)?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))
 }

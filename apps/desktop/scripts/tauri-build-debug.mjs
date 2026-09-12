@@ -3,6 +3,10 @@ import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  validateStandaloneConfig,
+  validateStandaloneExecutable,
+} from "./standalone-build-validation.mjs";
 
 const require = createRequire(import.meta.url);
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -16,18 +20,7 @@ const executableName =
     : "moogle-workshop-desktop";
 const tauriConfigPath = path.join(desktopRoot, "src-tauri", "tauri.conf.json");
 const tauriConfig = JSON.parse(await readFile(tauriConfigPath, "utf8"));
-
-if (tauriConfig.build?.devUrl !== undefined) {
-  throw new Error(
-    "The standalone Tauri configuration must not contain build.devUrl",
-  );
-}
-
-if (typeof tauriConfig.build?.frontendDist !== "string") {
-  throw new Error(
-    "The standalone Tauri configuration must define build.frontendDist",
-  );
-}
+validateStandaloneConfig(tauriConfig);
 
 const child = spawn(
   process.execPath,
@@ -61,6 +54,7 @@ child.on("exit", async (code, signal) => {
   const destinationDirectory = path.join(repositoryRoot, "target", "debug");
   const destination = path.join(destinationDirectory, executableName);
   try {
+    validateStandaloneExecutable(await readFile(source));
     await mkdir(destinationDirectory, { recursive: true });
     await copyFile(source, destination);
     console.log(`Standalone debug executable: ${destination}`);

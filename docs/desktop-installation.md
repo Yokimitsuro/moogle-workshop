@@ -66,6 +66,12 @@ multiple gigabytes; the adapter and installer check their separate disk budgets.
 The library is held against application metadata changes during installation.
 No full-game extraction or third-party manager dependency is introduced.
 
+The standalone debug command builds the frontend before Tauri and verifies that
+the resulting executable contains the embedded `index.html` and hashed Vite
+entry asset before publishing it under `target/debug`. Development mode uses an
+isolated Cargo target directory, so stopping its local Vite server cannot leave
+the published debug executable pointing at `localhost`.
+
 ## Verification
 
 Native synthetic integration cases exercise profile resolution, package

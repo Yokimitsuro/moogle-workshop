@@ -157,6 +157,14 @@ Supported fields:
   traversal, and are limited by depth, file count, aggregate input, statement,
   and output budgets. The compiled BDX is stored as an immutable verified
   package payload; no external assembler or executable is invoked;
+- `method: imd` and `method: imgd` with exactly one PNG or validated IMGD
+  source, and `method: fac` with one or more such sources in declared order.
+  These recipes are accepted at the root and inside supported BAR trees.
+  Optional `isSwizzled` metadata is restricted to the image source. PNG input,
+  indexed palettes, PS2 page swizzle, output sizes and existing IMGD structures
+  are bounded and validated before an immutable package payload is created.
+  See [KH2 IMGD and FAC images](formats/kh2-imgd-fac.md). Indexed `imz`/`imgz`
+  patching remains unsupported and fails closed;
 - `method: synthpatch` for the exact `type: Synthesis` entries `reci`, `cond`,
   and `leve` of `mixdata.bar`. One or more plain YAML sources must declare the
   matching `recipe`, `condition`, or `level` type. Sources retain author order;
@@ -197,10 +205,11 @@ attack-parameter, sound-info, and localized place table patches, the KH2
 weapon-entity, member, and area-info tables,
 typed KH2 system-message patches, typed KH2
 spawnpoint compilation, ordered KH2 area-script patches, and the three KH2
-synthesis-table patches. BDX text sources are compiled during import and then
-participate in ordinary transactional archive replacement
-against an existing base asset or remastered section stored as plaintext,
-encoded bytes, or encoded zlib. Multiple patches for the
+synthesis-table patches. BDX text sources and IMGD/FAC image recipes are
+compiled during import into verified replacement payloads and then participate
+in ordinary transactional archive replacement against an existing base asset
+or remastered section stored as plaintext, encoded bytes, or encoded zlib; no
+assembler or image converter runs against the installation. Multiple patches for the
 same object table, selection table, jigsaw table, treasure table, command table, skeleton
 table, form-level table, enemy level-parameter table, character level-up table,
 event bonus table, prize table, battle-level table, magic table, limit table,

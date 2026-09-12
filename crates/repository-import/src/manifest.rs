@@ -66,6 +66,8 @@ pub(super) struct Source {
     pub kind: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default, rename = "isSwizzled")]
+    pub is_swizzled: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -81,6 +83,8 @@ pub(super) struct NativeAsset {
 pub(super) enum NativeAction {
     Copy(String),
     BdScript(String),
+    Imgd(NativeImageSource),
+    Fac(Vec<NativeImageSource>),
     Archive(ArchiveTree),
     ListPatch {
         kind: NativeListPatchKind,
@@ -103,6 +107,12 @@ pub(super) enum NativeAction {
     Kh1ArdResource {
         sources: Vec<String>,
     },
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct NativeImageSource {
+    pub path: String,
+    pub swizzled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -336,6 +346,9 @@ impl LegacyManifest {
                         | "areadatascript"
                         | "synthpatch"
                         | "bdscript"
+                        | "imd"
+                        | "imgd"
+                        | "fac"
                 )
             {
                 result.insert(method.clone());
@@ -348,7 +361,15 @@ impl LegacyManifest {
         for asset in &self.assets {
             if !matches!(
                 asset.method.as_str(),
-                "copy" | "bar" | "binarc" | "listpatch" | "kh1ardresource" | "bdscript"
+                "copy"
+                    | "bar"
+                    | "binarc"
+                    | "listpatch"
+                    | "kh1ardresource"
+                    | "bdscript"
+                    | "imd"
+                    | "imgd"
+                    | "fac"
             ) {
                 result.insert(asset.method.clone());
             }
@@ -383,6 +404,7 @@ impl LegacyManifest {
                             || source.method.is_some()
                             || !source.source.is_empty()
                             || !source.extra.is_empty()
+                            || source.is_swizzled
                     }))
             {
                 issues.insert(
@@ -410,6 +432,7 @@ impl LegacyManifest {
                 || !source.source.is_empty()
                 || !source.extra.is_empty()
                 || source.language.is_some()
+                || source.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A copy leaf must contain exactly one plain source path.".into(),
@@ -437,6 +460,7 @@ impl LegacyManifest {
                 || script.kind.is_some()
                 || script.language.is_some()
                 || !script.extra.is_empty()
+                || script.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A bdscript source must be one plain script file.".into(),
@@ -458,12 +482,52 @@ impl LegacyManifest {
                 || script.kind.is_some()
                 || script.language.is_some()
                 || !script.extra.is_empty()
+                || script.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A root bdscript source must be one plain script file.".into(),
                 ));
             }
             Ok(script.name.clone())
+        }
+        fn image_source(source: &Source) -> Result<NativeImageSource, ImportError> {
+            if source.name.is_empty()
+                || source.index.is_some()
+                || source.method.is_some()
+                || !source.source.is_empty()
+                || source.kind.is_some()
+                || source.language.is_some()
+                || !source.extra.is_empty()
+            {
+                return Err(ImportError::Manifest(
+                    "An image input must contain one plain PNG or IMGD source path and optional isSwizzled metadata."
+                        .into(),
+                ));
+            }
+            Ok(NativeImageSource {
+                path: source.name.clone(),
+                swizzled: source.is_swizzled,
+            })
+        }
+        fn image_action(method: &str, sources: &[Source]) -> Result<NativeAction, ImportError> {
+            if sources.is_empty() || (!method.eq_ignore_ascii_case("fac") && sources.len() != 1) {
+                return Err(ImportError::Manifest(
+                    "IMGD requires one image source; FAC requires at least one image source."
+                        .into(),
+                ));
+            }
+            let images = sources
+                .iter()
+                .map(image_source)
+                .collect::<Result<Vec<_>, _>>()?;
+            if method.eq_ignore_ascii_case("fac") {
+                Ok(NativeAction::Fac(images))
+            } else {
+                let image = images.into_iter().next().ok_or_else(|| {
+                    ImportError::Manifest("IMGD requires one image source.".into())
+                })?;
+                Ok(NativeAction::Imgd(image))
+            }
         }
         fn selector(source: &Source) -> Result<NativeSelector, ImportError> {
             if let Some(position) = source.index {
@@ -529,6 +593,7 @@ impl LegacyManifest {
                 || !patch.source.is_empty()
                 || patch.language.is_some()
                 || !patch.extra.is_empty()
+                || patch.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A list patch source must be one plain YAML file.".into(),
@@ -594,6 +659,7 @@ impl LegacyManifest {
                 || !patch.source.is_empty()
                 || patch.language.is_some()
                 || !patch.extra.is_empty()
+                || patch.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A root list patch source must be one plain declarative file.".into(),
@@ -641,6 +707,7 @@ impl LegacyManifest {
                         || source.kind.is_some()
                         || source.language.is_some()
                         || !source.extra.is_empty()
+                        || source.is_swizzled
                     {
                         return Err(ImportError::Manifest(
                             "A KH1 ARD resource patch source must be one plain YAML file.".into(),
@@ -670,6 +737,7 @@ impl LegacyManifest {
                 || !patch.source.is_empty()
                 || patch.kind.is_some()
                 || !patch.extra.is_empty()
+                || patch.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A KH2 message patch source must be one plain YAML file with a language."
@@ -724,6 +792,7 @@ impl LegacyManifest {
                 || yaml.kind.is_some()
                 || yaml.language.is_some()
                 || !yaml.extra.is_empty()
+                || yaml.is_swizzled
             {
                 return Err(ImportError::Manifest(
                     "A spawnpoint source must be one plain YAML file.".into(),
@@ -756,6 +825,7 @@ impl LegacyManifest {
                         || script.kind.is_some()
                         || script.language.is_some()
                         || !script.extra.is_empty()
+                        || script.is_swizzled
                     {
                         return Err(ImportError::Manifest(
                             "An area-data script source must be one plain declarative file.".into(),
@@ -798,6 +868,7 @@ impl LegacyManifest {
                         || !patch.source.is_empty()
                         || patch.language.is_some()
                         || !patch.extra.is_empty()
+                        || patch.is_swizzled
                     {
                         return Err(ImportError::Manifest(
                             "A synthesis patch source must be one plain YAML file with a table type."
@@ -836,7 +907,7 @@ impl LegacyManifest {
         }
         fn entry(source: &Source) -> Result<ArchiveTreeEntry, ImportError> {
             let selector = selector(source)?;
-            if !source.extra.is_empty() {
+            if !source.extra.is_empty() || source.is_swizzled {
                 return Err(ImportError::Manifest(
                     "Archive entries cannot contain unknown options.".into(),
                 ));
@@ -856,6 +927,7 @@ impl LegacyManifest {
                 Some("areadatascript") => area_data_script(source)?,
                 Some("synthpatch") => synthesis_patch(source)?,
                 Some("bdscript") => NativeAction::BdScript(bd_script_source(source)?),
+                Some(method @ ("imd" | "imgd" | "fac")) => image_action(method, &source.source)?,
                 Some("copy") => {
                     return Err(ImportError::Manifest(
                         "An archive copy entry requires exactly one source file.".into(),
@@ -901,6 +973,7 @@ impl LegacyManifest {
                 "listpatch" => root_list_patch(asset)?,
                 "kh1ardresource" => kh1_ard_resource(asset)?,
                 "bdscript" => NativeAction::BdScript(root_bd_script(asset)?),
+                method @ ("imd" | "imgd" | "fac") => image_action(method, &asset.source)?,
                 "copy" => return Err(ImportError::InvalidSourceCount(asset.name.clone())),
                 "bar" | "binarc" => {
                     return Err(ImportError::Manifest("An archive recipe is empty.".into()));
@@ -1548,6 +1621,37 @@ mod tests {
         for invalid in [
             b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: test\n    type: Binary\n    method: bdscript\n    source:\n    - name: scripts/test.bdscript\n".as_slice(),
             b"title: Synthetic\nassets:\n- name: scripts/direct.bdx\n  method: bdscript\n  source: []\n",
+        ] {
+            assert!(parse(invalid)
+                .and_then(|manifest| manifest.native_assets())
+                .is_err());
+        }
+    }
+
+    #[test]
+    fn translates_imgd_and_fac_recipes_with_swizzle_metadata() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: image/example.imd\n  method: imgd\n  source:\n  - name: images/example.png\n    isSwizzled: true\n- name: image/group.fac\n  method: fac\n  source:\n  - name: images/first.png\n  - name: images/second.imd\n",
+        )
+        .unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        assert!(matches!(
+            &assets[0].action,
+            NativeAction::Imgd(NativeImageSource { path, swizzled })
+                if path == "images/example.png" && *swizzled
+        ));
+        assert!(matches!(
+            &assets[1].action,
+            NativeAction::Fac(images)
+                if images.len() == 2
+                    && images[0].path == "images/first.png"
+                    && images[1].path == "images/second.imd"
+        ));
+
+        for invalid in [
+            b"title: Synthetic\nassets:\n- name: image.imd\n  method: imgd\n  source: []\n".as_slice(),
+            b"title: Synthetic\nassets:\n- name: image.fac\n  method: fac\n  source:\n  - name: image.png\n    language: en\n",
         ] {
             assert!(parse(invalid)
                 .and_then(|manifest| manifest.native_assets())

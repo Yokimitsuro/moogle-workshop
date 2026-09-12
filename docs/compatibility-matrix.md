@@ -137,6 +137,13 @@ unverified area-script commands and other recipe
 methods remain blocked, so no title/build row
 is promoted.
 
+Direct KH2 `imd`/`imgd` and ordered `fac` recipes are now compiled during
+repository import from bounded PNG or validated IMGD sources. Indexed palettes,
+optional PS2 page swizzle and `0x800` FAC alignment have synthetic coverage, and
+the generated payloads pass complete package verification. Existing-installation
+`imz`/`imgz` patching and `bbsarc` remain blocked, so this does not promote a
+game/build row. See [KH2 IMGD and FAC images](formats/kh2-imgd-fac.md).
+
 Legacy GitHub dependency declarations in the documented `owner/repository`
 form are retained as required, game-scoped native package constraints. Missing,
 disabled, incompatible, and cyclic dependencies already block profile planning.

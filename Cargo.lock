@@ -2627,6 +2627,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-formats-kh2-image"
+version = "0.1.0"
+dependencies = [
+ "png 0.18.1",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "moogle-formats-kh2-list"
 version = "0.1.0"
 dependencies = [
@@ -2786,7 +2794,9 @@ dependencies = [
  "git2",
  "moogle-domain",
  "moogle-formats-kh2-bdscript",
+ "moogle-formats-kh2-image",
  "moogle-mod-package",
+ "png 0.18.1",
  "serde",
  "serde_yaml_ng",
  "sha2",

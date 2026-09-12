@@ -230,6 +230,8 @@ pub enum ImportError {
     Toml(#[from] toml::ser::Error),
     #[error("BDX script compilation failed: {0}")]
     BdScript(#[from] moogle_formats_kh2_bdscript::BdScriptError),
+    #[error("KH2 image compilation failed: {0}")]
+    Kh2Image(#[from] moogle_formats_kh2_image::ImageError),
 }
 
 #[derive(Debug, Serialize)]
@@ -671,7 +673,32 @@ fn translate_manifest_observed(
         Ok(bytes)
     }
 
-    fn compile_bdscripts(
+    fn read_image_source(root: &Path, source: &str) -> Result<Vec<u8>, ImportError> {
+        safe_virtual_path(source)?;
+        let canonical_root = root.canonicalize()?;
+        let mut path = canonical_root.clone();
+        for component in source.split('/') {
+            path.push(component);
+            let metadata = fs::symlink_metadata(&path)
+                .map_err(|_| ImportError::MissingSource(source.to_owned()))?;
+            if metadata.file_type().is_symlink() {
+                return Err(ImportError::UnsupportedFile(source.to_owned()));
+            }
+        }
+        let metadata = fs::metadata(&path)?;
+        if !metadata.is_file() || !path.canonicalize()?.starts_with(&canonical_root) {
+            return Err(ImportError::UnsafePath(source.to_owned()));
+        }
+        let limit = moogle_formats_kh2_image::MAX_SOURCE_BYTES as u64;
+        let mut bytes = Vec::new();
+        File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit {
+            return Err(ImportError::TooLarge);
+        }
+        Ok(bytes)
+    }
+
+    fn compile_generated_sources(
         action: &mut NativeAction,
         root: &Path,
         generated: &mut BTreeMap<String, Vec<u8>>,
@@ -693,9 +720,32 @@ fn translate_manifest_observed(
                 generated.insert(key.clone(), compiled);
                 *action = NativeAction::Copy(key);
             }
+            NativeAction::Imgd(source) => {
+                let input = read_image_source(root, &source.path)?;
+                let compiled = moogle_formats_kh2_image::compile_imgd(&input, source.swizzled)?;
+                let key = format!("\0imgd:{:08}", *next_id);
+                *next_id += 1;
+                generated.insert(key.clone(), compiled);
+                *action = NativeAction::Copy(key);
+            }
+            NativeAction::Fac(image_sources) => {
+                let images = image_sources
+                    .iter()
+                    .map(|source| {
+                        let input = read_image_source(root, &source.path)?;
+                        moogle_formats_kh2_image::compile_imgd(&input, source.swizzled)
+                            .map_err(ImportError::from)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let compiled = moogle_formats_kh2_image::compile_fac(&images)?;
+                let key = format!("\0fac:{:08}", *next_id);
+                *next_id += 1;
+                generated.insert(key.clone(), compiled);
+                *action = NativeAction::Copy(key);
+            }
             NativeAction::Archive(tree) => {
                 for entry in &mut tree.entries {
-                    compile_bdscripts(&mut entry.action, root, generated, next_id)?;
+                    compile_generated_sources(&mut entry.action, root, generated, next_id)?;
                 }
             }
             NativeAction::Copy(_)
@@ -712,7 +762,7 @@ fn translate_manifest_observed(
     let mut generated = BTreeMap::new();
     let mut next_generated_id = 0;
     for asset in &mut assets {
-        compile_bdscripts(
+        compile_generated_sources(
             &mut asset.action,
             root,
             &mut generated,
@@ -725,7 +775,10 @@ fn translate_manifest_observed(
                 output.insert(path.clone());
             }
             NativeAction::BdScript(_) => {
-                unreachable!("bdscript actions are compiled before source collection")
+                unreachable!("generated actions are compiled before source collection")
+            }
+            NativeAction::Imgd(_) | NativeAction::Fac(_) => {
+                unreachable!("image actions are compiled before source collection")
             }
             NativeAction::ListPatch { source, .. } => {
                 output.insert(source.clone());
@@ -965,7 +1018,10 @@ fn translate_manifest_observed(
                             unreachable!("KH1 ARD resource patches are valid only at the root")
                         }
                         NativeAction::BdScript(_) => {
-                            unreachable!("bdscript actions are compiled before recipe creation")
+                            unreachable!("generated actions are compiled before recipe creation")
+                        }
+                        NativeAction::Imgd(_) | NativeAction::Fac(_) => {
+                            unreachable!("image actions are compiled before recipe creation")
                         }
                     },
                 })
@@ -984,6 +1040,8 @@ fn translate_manifest_observed(
                     | NativeAction::SynthesisPatch { .. }
                     | NativeAction::Kh1ArdResource { .. }
                     | NativeAction::BdScript(_)
+                    | NativeAction::Imgd(_)
+                    | NativeAction::Fac(_)
             )
     });
     let operations = assets
@@ -1053,7 +1111,10 @@ fn translate_manifest_observed(
                 }
             }
             NativeAction::BdScript(_) => {
-                unreachable!("bdscript actions are compiled before operation creation")
+                unreachable!("generated actions are compiled before operation creation")
+            }
+            NativeAction::Imgd(_) | NativeAction::Fac(_) => {
+                unreachable!("image actions are compiled before operation creation")
             }
             NativeAction::Kh1ArdResource {
                 sources: patch_sources,
@@ -1391,6 +1452,18 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 mod tests {
     use super::*;
 
+    fn synthetic_rgba_png() -> Vec<u8> {
+        let mut output = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut output, 1, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&[10, 20, 30, 255]).unwrap();
+        }
+        output
+    }
+
     #[test]
     fn bdscript_is_compiled_into_a_verified_archive_payload() {
         let checkout = tempfile::tempdir().unwrap();
@@ -1440,6 +1513,54 @@ mod tests {
             .unwrap();
         assert_eq!(&payload[..7], b"fixture");
         assert_eq!(&payload[payload.len() - 2..], &0x0089_u16.to_le_bytes());
+    }
+
+    #[test]
+    fn image_recipes_become_verified_generated_payloads() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("images")).unwrap();
+        let png = synthetic_rgba_png();
+        fs::write(checkout.path().join("images/first.png"), &png).unwrap();
+        fs::write(checkout.path().join("images/second.png"), &png).unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Image fixture\ngame: kh2\nassets:\n- name: image/example.imd\n  method: imgd\n  source:\n  - name: images/first.png\n- name: image/example.fac\n  method: fac\n  source:\n  - name: images/first.png\n  - name: images/second.png\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/image-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            &imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().variants[0].operations.len(), 2);
+
+        let mut archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
+        let mut fac = Vec::new();
+        archive
+            .by_name("content/source/00000000.bin")
+            .unwrap()
+            .read_to_end(&mut fac)
+            .unwrap();
+        assert_eq!(&fac[..4], b"IMGD");
+        assert_eq!(&fac[0x800..0x804], b"IMGD");
+        let mut image = Vec::new();
+        archive
+            .by_name("content/source/00000001.bin")
+            .unwrap()
+            .read_to_end(&mut image)
+            .unwrap();
+        moogle_formats_kh2_image::validate_imgd(&image).unwrap();
     }
 
     #[test]

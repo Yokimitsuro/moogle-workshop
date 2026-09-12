@@ -258,7 +258,9 @@ documented semantics: partial tables override only declared fields, while
 complete-record tables such as movement abilities replace the selected record.
 The archive is rebuilt in staging and then
 committed through the same journaled HED/PKG transaction as ordinary
-replacements. Nested BAR entries are rebuilt from the innermost recipe outward,
+replacements. An immutable copy leaf or compiled spawnpoint with an exact named
+selector may append a missing unlinked BAR entry; indexed selectors and
+structured patches that require an existing base still fail when absent. Nested BAR entries are rebuilt from the innermost recipe outward,
 with a maximum depth of 16, a recursive 65,536-entry cap, a 64 MiB verified leaf
 payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables,
 unverified area-script commands and native binary recipes remain blocked.

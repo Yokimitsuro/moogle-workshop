@@ -43,9 +43,12 @@ observed ARD containers use type 22, while `imgd`, `seqd`, and the literal
 payloads; they do not claim to parse those payload formats.
 
 The replacement API selects one directory position or an exact `(type, name)`
-pair. It rejects missing, ambiguous or duplicate selections. Index means directory
-position in this API; importing foreign `index` selectors needs its own adapter
-mapping before they may be executed. A separate bounded entry reader provides an
+pair. Callers may explicitly allow a missing exact named selector to append one
+new unlinked entry; positional, ambiguous and duplicate selections always fail.
+The PC adapter enables insertion only for immutable copy leaves and independently
+compiled spawnpoints. Structured patches that need an existing base never create
+one implicitly. Index means directory position in this API; importing foreign
+`index` selectors needs its own adapter mapping before they may be executed. A separate bounded entry reader provides an
 exact selected payload to typed parsers such as the
 [KH2 treasure list patcher](kh2-treasure-list.md). Replacements are bounded to
 64 MiB in total; unchanged payloads stream in 64 KiB blocks. Output uses
@@ -68,8 +71,8 @@ their verified bytes have been attached to the parent recipe. Other structured
 tables, payload relocation rules and live game/build validation remain separate
 work.
 
-Synthetic tests cover golden fields, replacement by position/type+name, unchanged
-payload preservation, cancellation/cleanup, destination protection, truncation,
+Synthetic tests cover golden fields, replacement and explicit append by
+type+name, unchanged payload preservation, cancellation/cleanup, destination protection, truncation,
 bad counts/ranges/overlaps, reserved/link flags, ambiguous names, bounded entry
 reading, recursive reconstruction, nested cancellation/cleanup and limits. They
 contain no game or third-party mod payloads.

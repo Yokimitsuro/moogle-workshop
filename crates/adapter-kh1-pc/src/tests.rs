@@ -3832,6 +3832,68 @@ fn archive_recipes_for_distinct_entries_compose_in_plan_order() {
 }
 
 #[test]
+fn named_copy_leaf_appends_transactionally_and_restores_the_original_bar() {
+    let fixture = Fixture::new();
+    let original = plaintext_bar_pair("room0.ard");
+    fs::write(fixture.game.join("Image/dt/kh1_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh1_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![archive_operation(
+            "room0.ard",
+            ArchiveEntrySelector::Named {
+                kind: 22,
+                name: *b"EVT0",
+            },
+            b"new-event",
+        )],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(b"new-event"), &fixture.stage, &mut |_| {
+            true
+        })
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh1_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let directory = read_directory(&mut Cursor::new(&rebuilt), rebuilt.len() as u64).unwrap();
+    assert_eq!(directory.entries.len(), 3);
+    let appended = &directory.entries[directory
+        .select(BarSelector::Named {
+            kind: 22,
+            name: *b"EVT0",
+        })
+        .unwrap()];
+    assert_eq!(
+        &rebuilt[appended.offset as usize..(appended.offset + appended.size) as usize],
+        b"new-event"
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh1_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
 fn archive_recipe_fails_closed_for_opaque_base_and_invalid_selector() {
     let f = Fixture::new();
     let plan = PatchPlan::new(

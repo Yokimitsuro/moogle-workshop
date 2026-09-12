@@ -164,6 +164,7 @@ fn rebuilds_one_payload_and_preserves_the_other_and_original() {
             &[Replacement {
                 selector,
                 bytes: b"replacement content".to_vec(),
+                insert_if_missing: false,
             }],
             &|| false,
         )
@@ -233,6 +234,7 @@ fn missing_or_duplicate_replacement_selectors_create_no_output() {
             .map(|index| Replacement {
                 selector: Selector::Position(index),
                 bytes: vec![42],
+                insert_if_missing: false,
             })
             .collect::<Vec<_>>();
         assert!(
@@ -282,10 +284,136 @@ fn handles_empty_container_and_zero_sized_replacements() {
         &[Replacement {
             selector: Selector::Position(1),
             bytes: vec![],
+            insert_if_missing: false,
         }],
         &|| false,
     )
     .unwrap();
     assert_eq!(directory.entries[1].size, 0);
     assert_eq!(read(fs::read(output).unwrap()).unwrap(), directory);
+}
+
+#[test]
+fn explicitly_appends_one_missing_named_entry_and_preserves_existing_payloads() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("appended.bar");
+    let original = golden();
+    let mut input = Cursor::new(original.clone());
+    let directory = rebuild_to_new_file(
+        &mut input,
+        original.len() as u64,
+        &output,
+        &[Replacement {
+            selector: Selector::Named {
+                kind: 22,
+                name: *b"evt0",
+            },
+            bytes: b"new event".to_vec(),
+            insert_if_missing: true,
+        }],
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(input.into_inner(), original);
+    assert_eq!(directory.entries.len(), 3);
+    assert_eq!(directory.entries[2].kind, 22);
+    assert_eq!(directory.entries[2].name, *b"evt0");
+    let bytes = fs::read(output).unwrap();
+    for (selector, expected) in [
+        (Selector::Position(0), b"ABC".as_slice()),
+        (Selector::Position(1), b"DE".as_slice()),
+        (Selector::Position(2), b"new event".as_slice()),
+    ] {
+        let entry = &directory.entries[directory.select(selector).unwrap()];
+        assert_eq!(
+            &bytes[entry.offset as usize..(entry.offset + entry.size) as usize],
+            expected
+        );
+    }
+}
+
+#[test]
+fn insertion_requires_an_exact_unique_named_selector() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("invalid-insert.bar");
+    let missing = Replacement {
+        selector: Selector::Named {
+            kind: 22,
+            name: *b"evt0",
+        },
+        bytes: vec![1],
+        insert_if_missing: false,
+    };
+    assert!(
+        rebuild_to_new_file(&mut Cursor::new(golden()), 82, &output, &[missing], &|| {
+            false
+        },)
+        .is_err()
+    );
+    assert!(!output.exists());
+
+    let duplicate = [
+        Replacement {
+            selector: Selector::Named {
+                kind: 22,
+                name: *b"evt0",
+            },
+            bytes: vec![1],
+            insert_if_missing: true,
+        },
+        Replacement {
+            selector: Selector::Named {
+                kind: 22,
+                name: *b"evt0",
+            },
+            bytes: vec![2],
+            insert_if_missing: true,
+        },
+    ];
+    assert!(
+        rebuild_to_new_file(&mut Cursor::new(golden()), 82, &output, &duplicate, &|| {
+            false
+        },)
+        .is_err()
+    );
+    assert!(!output.exists());
+
+    let mut ambiguous_bar = golden();
+    ambiguous_bar[36..40].copy_from_slice(b"item");
+    let ambiguous = Replacement {
+        selector: Selector::Named {
+            kind: 2,
+            name: *b"item",
+        },
+        bytes: vec![1],
+        insert_if_missing: true,
+    };
+    assert!(
+        rebuild_to_new_file(
+            &mut Cursor::new(ambiguous_bar),
+            82,
+            &output,
+            &[ambiguous],
+            &|| false,
+        )
+        .is_err()
+    );
+    assert!(!output.exists());
+
+    let positional = Replacement {
+        selector: Selector::Position(9),
+        bytes: vec![1],
+        insert_if_missing: true,
+    };
+    assert!(
+        rebuild_to_new_file(
+            &mut Cursor::new(golden()),
+            82,
+            &output,
+            &[positional],
+            &|| false,
+        )
+        .is_err()
+    );
+    assert!(!output.exists());
 }

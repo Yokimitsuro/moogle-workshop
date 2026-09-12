@@ -52,6 +52,10 @@ pub enum Selector {
 pub struct Replacement {
     pub selector: Selector,
     pub bytes: Vec<u8>,
+    /// Permit an exact named selector to append a new directory entry when no
+    /// existing entry has that identity. Positional and ambiguous selectors
+    /// always fail.
+    pub insert_if_missing: bool,
 }
 
 fn u32_at(bytes: &[u8], offset: usize) -> u64 {
@@ -194,6 +198,8 @@ pub fn rebuild_to_new_file(
     check_cancel(cancelled)?;
     let original = read_directory(input, length)?;
     let mut indices = BTreeSet::new();
+    let mut named_selectors = BTreeSet::new();
+    let mut entries = original.entries.clone();
     let mut selected = vec![None; original.entries.len()];
     let mut total = 0usize;
     for replacement in replacements {
@@ -203,14 +209,43 @@ pub fn rebuild_to_new_file(
         if total > MAX_REPLACEMENTS {
             return Err(BarError::Limit);
         }
-        let index = original.select(replacement.selector)?;
+        let index = match replacement.selector {
+            Selector::Position(index) => original.select(Selector::Position(index))?,
+            Selector::Named { kind, name } => {
+                if !named_selectors.insert((kind, name)) {
+                    return Err(BarError::Selector);
+                }
+                let mut matches = original
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| entry.kind == kind && entry.name == name);
+                match (matches.next(), matches.next()) {
+                    (Some((index, _)), None) => index,
+                    (None, None) if replacement.insert_if_missing => {
+                        if entries.len() as u64 >= MAX_ENTRIES {
+                            return Err(BarError::Limit);
+                        }
+                        let index = entries.len();
+                        entries.push(Entry {
+                            kind,
+                            name,
+                            offset: 0,
+                            size: replacement.bytes.len() as u64,
+                        });
+                        selected.push(None);
+                        index
+                    }
+                    _ => return Err(BarError::Selector),
+                }
+            }
+        };
         if !indices.insert(index) {
             return Err(BarError::Selector);
         }
         selected[index] = Some(replacement.bytes.as_slice());
     }
-    let mut next_offset = 16 + original.entries.len() as u64 * 16;
-    let mut entries = original.entries.clone();
+    let mut next_offset = 16 + entries.len() as u64 * 16;
     for (index, entry) in entries.iter_mut().enumerate() {
         next_offset = next_offset.checked_add(127).ok_or(BarError::Limit)? & !127;
         entry.offset = next_offset;

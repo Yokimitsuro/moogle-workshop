@@ -1624,7 +1624,15 @@ impl Kh1PcAdapter {
                                         )?
                                     }
                                 };
-                                edits.push(BarReplacement { selector, bytes });
+                                edits.push(BarReplacement {
+                                    selector,
+                                    bytes,
+                                    insert_if_missing: matches!(
+                                        &entry.action,
+                                        ArchiveEntryAction::Replace(_)
+                                            | ArchiveEntryAction::SpawnPoint { .. }
+                                    ),
+                                });
                                 check(
                                     observer,
                                     "preparing-archive-recipe",
@@ -2071,7 +2079,14 @@ fn rebuild_archive_recipe_file(
             sequence,
             observer,
         )?;
-        edits.push(BarReplacement { selector, bytes });
+        edits.push(BarReplacement {
+            selector,
+            bytes,
+            insert_if_missing: matches!(
+                &entry.action,
+                ArchiveEntryAction::Replace(_) | ArchiveEntryAction::SpawnPoint { .. }
+            ),
+        });
         check(
             observer,
             "preparing-nested-archive-recipe",

@@ -606,10 +606,10 @@ impl Kh1PcAdapter {
         self.routes(plan, observer).map(|_| ())
     }
 
-    /// Routes direct files that are absent from the native package index to
+    /// Routes absent direct files and independently constructible root BARs to
     /// manager-owned Panacea overlays. Conditional missing targets are skipped;
-    /// structured and partitioned operations remain in the native plan so its
-    /// strict validation can reject unsupported input before any write.
+    /// partitioned operations and recipes that need an unavailable base remain
+    /// in the native plan so strict validation rejects them before any write.
     pub fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
@@ -636,16 +636,6 @@ impl Kh1PcAdapter {
                 assets.push(operation.clone());
                 continue;
             };
-            let content = match &operation.action {
-                PatchAction::Replace(content) | PatchAction::Add(content) => content,
-                _ => {
-                    if plan.target_is_optional(index) {
-                        optional_assets.push(assets.len());
-                    }
-                    assets.push(operation.clone());
-                    continue;
-                }
-            };
             if self.direct_target_exists(path.as_str(), &mut bundles)? {
                 if plan.target_is_optional(index) {
                     optional_assets.push(assets.len());
@@ -656,8 +646,66 @@ impl Kh1PcAdapter {
             if plan.target_is_optional(index) {
                 continue;
             }
-            let overlay = lua_backend::overlay(self.game, path.as_str(), content.clone())?;
-            overlays.insert(path.as_str().to_ascii_lowercase(), (index, overlay));
+            let key = path.as_str().to_ascii_lowercase();
+            match &operation.action {
+                PatchAction::Replace(content) | PatchAction::Add(content) => {
+                    let overlay = lua_backend::overlay(self.game, path.as_str(), content.clone())?;
+                    overlays.insert(key, (index, overlay));
+                }
+                PatchAction::Transform(recipe)
+                    if !path
+                        .as_str()
+                        .to_ascii_lowercase()
+                        .starts_with("remastered/") =>
+                {
+                    validate_archive_recipe(recipe, path.as_str(), self.game)?;
+                    let overlay = if let Some((_, lower)) = overlays.get(&key) {
+                        match &lower.content {
+                            lua_backend::OverlayContent::Direct(base) => {
+                                Some(lua_backend::archive_overlay(
+                                    self.game,
+                                    path.as_str(),
+                                    Some(base.clone()),
+                                    recipe.clone(),
+                                )?)
+                            }
+                            lua_backend::OverlayContent::Archive {
+                                base,
+                                recipe: lower_recipe,
+                            } => {
+                                let mut merged = lower_recipe.clone();
+                                merge_archive_recipes(&mut merged, recipe);
+                                validate_archive_recipe(&merged, path.as_str(), self.game)?;
+                                if base.is_some() || archive_recipe_can_create(&merged) {
+                                    Some(lua_backend::archive_overlay(
+                                        self.game,
+                                        path.as_str(),
+                                        base.clone(),
+                                        merged,
+                                    )?)
+                                } else {
+                                    None
+                                }
+                            }
+                        }
+                    } else if archive_recipe_can_create(recipe) {
+                        Some(lua_backend::archive_overlay(
+                            self.game,
+                            path.as_str(),
+                            None,
+                            recipe.clone(),
+                        )?)
+                    } else {
+                        None
+                    };
+                    if let Some(overlay) = overlay {
+                        overlays.insert(key, (index, overlay));
+                    } else {
+                        assets.push(operation.clone());
+                    }
+                }
+                _ => assets.push(operation.clone()),
+            }
         }
         let mut overlays = overlays.into_values().collect::<Vec<_>>();
         overlays.sort_by_key(|(order, _)| *order);

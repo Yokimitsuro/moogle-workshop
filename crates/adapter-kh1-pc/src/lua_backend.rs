@@ -45,7 +45,16 @@ pub struct Plugin {
 #[derive(Debug, Clone)]
 pub struct Overlay {
     pub(super) destination: String,
-    pub(super) content: ContentRef,
+    pub(super) content: OverlayContent,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum OverlayContent {
+    Direct(ContentRef),
+    Archive {
+        base: Option<ContentRef>,
+        recipe: ArchiveRecipe,
+    },
 }
 
 pub struct BackendInputs<'a> {
@@ -75,7 +84,23 @@ pub(super) fn overlay(game: &str, target: &str, content: ContentRef) -> Result<O
     }
     Ok(Overlay {
         destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
-        content,
+        content: OverlayContent::Direct(content),
+    })
+}
+
+pub(super) fn archive_overlay(
+    game: &str,
+    target: &str,
+    base: Option<ContentRef>,
+    recipe: ArchiveRecipe,
+) -> Result<Overlay> {
+    let game = runtime_game(game)?;
+    if target.is_empty() || target.len() > 4_096 {
+        return Err(Error::Unsupported(target.to_owned()));
+    }
+    Ok(Overlay {
+        destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
+        content: OverlayContent::Archive { base, recipe },
     })
 }
 
@@ -581,7 +606,15 @@ pub struct BackendFiles {
     config: Vec<u8>,
     dispatcher: Vec<u8>,
     plugins: Vec<(String, Vec<u8>)>,
-    overlays: Vec<Overlay>,
+    overlays: Vec<PreparedOverlay>,
+    _overlay_workspace: Option<TempDir>,
+}
+
+struct PreparedOverlay {
+    destination: String,
+    path: PathBuf,
+    size: u64,
+    digest: Digest,
 }
 impl BackendFiles {
     #[cfg(test)]
@@ -600,6 +633,7 @@ impl BackendFiles {
                 .into_bytes(),
             plugins: Vec::new(),
             overlays: Vec::new(),
+            _overlay_workspace: None,
         }
     }
 
@@ -690,17 +724,6 @@ impl BackendFiles {
         {
             return Err(Error::Invalid("empty or oversized native profile"));
         }
-        let overlay_total = inputs.overlays.iter().try_fold(0_u64, |total, overlay| {
-            if overlay.content.size == 0 || overlay.content.size > MAX_OVERLAY_BYTES {
-                return Err(Error::Invalid("data overlay size limit"));
-            }
-            total
-                .checked_add(overlay.content.size)
-                .ok_or(Error::Invalid("data overlay size limit"))
-        })?;
-        if overlay_total > MAX_TOTAL_OVERLAY_BYTES {
-            return Err(Error::Invalid("data overlay size limit"));
-        }
         let mut sources = Vec::new();
         let mut total = 0;
         for (index, script) in inputs.scripts.iter().enumerate() {
@@ -773,6 +796,94 @@ impl BackendFiles {
             }
             prepared_plugins.push((plugin.destination.clone(), bytes.bytes));
         }
+        let overlay_workspace = if inputs.overlays.is_empty() {
+            None
+        } else {
+            Some(
+                tempfile::Builder::new()
+                    .prefix("moogle-overlay-stage-")
+                    .tempdir()?,
+            )
+        };
+        let mut archive_sequence = 0_u64;
+        let mut overlay_total = 0_u64;
+        let mut prepared_overlays = Vec::with_capacity(inputs.overlays.len());
+        for (index, overlay) in inputs.overlays.iter().enumerate() {
+            check(
+                observer,
+                "preparing-panacea-overlays",
+                index as u64,
+                inputs.overlays.len() as u64,
+            )?;
+            let workspace = overlay_workspace
+                .as_ref()
+                .ok_or(Error::Invalid("overlay workspace"))?
+                .path();
+            let path = match &overlay.content {
+                OverlayContent::Direct(source) => {
+                    if source.size == 0 || source.size > MAX_OVERLAY_BYTES {
+                        return Err(Error::Invalid("data overlay size limit"));
+                    }
+                    let path = workspace.join(format!("overlay-{index}.bin"));
+                    let mut file = File::create_new(&path)?;
+                    copy_verified_content(content, source, &mut file, observer)?;
+                    file.sync_all()?;
+                    path
+                }
+                OverlayContent::Archive { base, recipe } => {
+                    if base.is_none() && !archive_recipe_can_create(recipe) {
+                        return Err(Error::Invalid("new BAR recipe needs an existing base"));
+                    }
+                    let input_path = workspace.join(format!("overlay-{index}-input.bar"));
+                    if let Some(source) = base {
+                        if source.size == 0 || source.size > MAX_OVERLAY_BYTES {
+                            return Err(Error::Invalid("data overlay size limit"));
+                        }
+                        let mut input = File::create_new(&input_path)?;
+                        copy_verified_content(content, source, &mut input, observer)?;
+                        input.sync_all()?;
+                    } else {
+                        let motionset = bar_motionset(recipe.format)
+                            .ok_or(Error::Invalid("new BAR recipe format"))?;
+                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                        create_bar_to_new_file(&input_path, motionset, &[], &|| {
+                            !(observer_cell.borrow_mut())(BuildEvent {
+                                phase: "creating-overlay-archive",
+                                completed: 0,
+                                total: 1,
+                            })
+                        })?;
+                    }
+                    let path = rebuild_archive_recipe_file(
+                        &input_path,
+                        recipe,
+                        content,
+                        workspace,
+                        &mut archive_sequence,
+                        observer,
+                    )?;
+                    std::fs::remove_file(input_path)?;
+                    path
+                }
+            };
+            let size = std::fs::metadata(&path)?.len();
+            if size == 0 || size > MAX_OVERLAY_BYTES {
+                return Err(Error::Invalid("data overlay size limit"));
+            }
+            overlay_total = overlay_total
+                .checked_add(size)
+                .ok_or(Error::Invalid("data overlay size limit"))?;
+            if overlay_total > MAX_TOTAL_OVERLAY_BYTES {
+                return Err(Error::Invalid("data overlay size limit"));
+            }
+            let digest = io::hash(&path, observer)?;
+            prepared_overlays.push(PreparedOverlay {
+                destination: overlay.destination.clone(),
+                path,
+                size,
+                digest,
+            });
+        }
         Ok(Self {
             game,
             dll,
@@ -787,7 +898,8 @@ impl BackendFiles {
                 dispatcher(&sources).into_bytes()
             },
             plugins: prepared_plugins,
-            overlays: inputs.overlays.to_vec(),
+            overlays: prepared_overlays,
+            _overlay_workspace: overlay_workspace,
         })
     }
 }
@@ -993,7 +1105,7 @@ impl PreparedPcHdBuild {
         mut self,
         files: BackendFiles,
         reviewed: &LoaderState,
-        content: &dyn ContentProvider,
+        _content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         if !matches!(self.game, GAME | KH2_GAME | BBS_GAME) || files.game != self.game {
@@ -1077,12 +1189,18 @@ impl PreparedPcHdBuild {
             )?;
             let staged_path = relative(format!("overlay-{index}.bin"));
             let mut file = File::create_new(self.build.staging_root.join(staged_path.as_path()))?;
-            copy_verified_content(content, &overlay.content, &mut file, observer)?;
+            copy_verified_file(
+                &overlay.path,
+                overlay.size,
+                overlay.digest,
+                &mut file,
+                observer,
+            )?;
             file.sync_all()?;
             self.build.changes.push(StagedChange {
                 destination: relative(&overlay.destination),
                 staged_path,
-                new_digest: overlay.content.digest,
+                new_digest: overlay.digest,
                 original_digest: reviewed
                     .originals
                     .iter()
@@ -1093,6 +1211,27 @@ impl PreparedPcHdBuild {
         self.validate(&self.build, observer)?;
         Ok(self)
     }
+}
+
+fn copy_verified_file(
+    path: &Path,
+    size: u64,
+    digest: Digest,
+    output: &mut dyn Write,
+    observer: &mut Observer<'_>,
+) -> Result<()> {
+    let mut writer = PayloadWriter {
+        file: output,
+        expected: size,
+        written: 0,
+        hash: Sha256::new(),
+        observer,
+    };
+    std::io::copy(&mut File::open(path)?, &mut writer)?;
+    if writer.written != writer.expected || Digest::new(writer.hash.finalize().into()) != digest {
+        return Err(Error::Changed);
+    }
+    Ok(())
 }
 
 struct NoOverlayContent;

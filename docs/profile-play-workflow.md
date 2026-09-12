@@ -23,7 +23,9 @@ Required direct copy/add targets missing from native HED/PKG indexes can be
 streamed to manager-owned Panacea data overlays when a structurally valid Panacea
 installation already exists. Data-only overlays require no script/plugin consent,
 but their runtime identity, settings and content remain bound to the selection
-receipt and are restored transactionally when the profile changes.
+receipt and are restored transactionally when the profile changes. Independently
+constructible missing root BAR recipes are materialized and verified before the
+previous profile is restored, then committed through that same overlay transaction.
 
 No profile or an entirely disabled supported profile restores its owned changes
 before launch. Launching an unsupported game in the collection does not restore

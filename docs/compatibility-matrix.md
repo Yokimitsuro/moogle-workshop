@@ -48,9 +48,10 @@ without loading, staged under the selected game's manager-owned Panacea tree, an
 committed with the settings and package changes in one recoverable transaction.
 Required direct copy/add targets absent from the HED/PKG indexes are now streamed
 to bounded, manager-owned Panacea data overlays and committed in that same
-transaction; conditional absent targets are skipped. Lua additionally requires
-LuaBackend. Structured overlay fallback and automatic Panacea installation remain
-unsupported.
+transaction; conditional absent targets are skipped. Independently constructible
+missing root BAR recipes can be fully materialized and verified through the same
+overlay path. Lua additionally requires LuaBackend. Recipes needing unavailable
+base entries and automatic Panacea installation remain unsupported.
 The generated configuration enables only the selected game's owned profile
 directory, and the selected game is bound into the consent receipt.
 See [verification results](verification-2026-09-05.md). No game/build

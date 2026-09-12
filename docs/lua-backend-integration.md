@@ -70,12 +70,17 @@ The independent restricted worker remains separate and is not enabled by Play.
    plugin files. A plugin profile never installs Panacea or silently falls back to
    standalone LuaBackend.
 8. Required direct copy/add targets missing from the native HED/PKG indexes are
-   streamed into `.moogle-panacea/<game>/<virtual-path>`. The reviewed immutable
-   size and SHA-256 are verified while staging; bounds are 50,000 files, 512 MiB
-   per file and 16 GiB total. Same-path conflicts keep only the highest-priority
-   payload. A missing conditional target is skipped instead. Partitioned targets,
-   transforms and structured patches never fall back to overlays; they retain
-   strict adapter validation. Data-only overlays do not request script/plugin
+   streamed into `.moogle-panacea/<game>/<virtual-path>`. A missing root BAR may
+   use the same destination when its final recipe is independently constructible
+   from exact named copy leaves, compiled spawnpoints, or further constructible
+   BARs. A preceding immutable replacement may also provide the verified BAR base
+   for its later recipe. Overlay output is fully materialized, bounded and hashed
+   before the previous profile is restored, then rehashed into the installation
+   staging transaction. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
+   Same-path conflicts preserve profile precedence. A missing conditional target
+   is skipped instead. Partitioned targets, remastered sections, and root recipes
+   that need an unavailable entry retain strict adapter validation. Data-only
+   overlays do not request script/plugin
    authorization because the manager does not add native code, but they still
    require a structurally valid user-installed Panacea runtime. Settings, overlays
    and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
@@ -124,9 +129,11 @@ runtime and scripts run with the game's permissions, which is why consent and
 trusted mods are required. This integration does not validate every script offset
 for the user's build and does not guarantee correctness of any individual mod.
 
-Panacea data overlays are deliberately limited to direct, bounded immutable
-payloads whose native target is absent. They do not emulate structured recipes,
-delete arbitrary files, import arbitrary loader files, or install/repair Panacea.
+Panacea data overlays are deliberately limited to bounded immutable payloads and
+fully materializable root BAR recipes whose native target is absent. They do not
+guess native HED/PKG entries, delete arbitrary files, import arbitrary loader
+files, or install/repair Panacea. Structured recipes without a complete base fail
+before restoration.
 Archipelago
 requires per-game seed formats/recipes, dependency ordering, client integration
 and real check/item exchange testing. Neither Archipelago nor complex KH2 overhaul

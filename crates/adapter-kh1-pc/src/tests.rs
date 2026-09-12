@@ -1216,10 +1216,10 @@ fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skip
         .partition_panacea_overlays(&precedence, &mut |_| true)
         .unwrap();
     assert_eq!(overlays.len(), 1);
-    assert_eq!(
-        overlays[0].content.digest,
-        Digest::new(Sha256::digest(b"high").into())
-    );
+    let lua_backend::OverlayContent::Direct(content) = &overlays[0].content else {
+        panic!("expected direct overlay");
+    };
+    assert_eq!(content.digest, Digest::new(Sha256::digest(b"high").into()));
 
     let conditional = PatchPlan::new_with_optional_targets(
         fixture.id,
@@ -4534,6 +4534,222 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         settings
     );
     assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    fixture.assert_original();
+}
+
+#[test]
+fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overlay() {
+    let fixture = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
+    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join("panacea_settings.txt"), settings).unwrap();
+
+    let payload = b"new root BAR entry";
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![archive_operation(
+            "new/root.bar",
+            ArchiveEntrySelector::Named {
+                kind: 7,
+                name: *b"NEW0",
+            },
+            payload,
+        )],
+    )
+    .unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert!(matches!(
+        overlays[0].content,
+        lua_backend::OverlayContent::Archive { base: None, .. }
+    ));
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let provider = Provider(payload);
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = fixture
+        .adapter()
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let destination = fixture.game.join(".moogle-panacea/kh1/new/root.bar");
+    let bytes = fs::read(&destination).unwrap();
+    let length = bytes.len() as u64;
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(bytes),
+            length,
+            BarSelector::Named {
+                kind: 7,
+                name: *b"NEW0",
+            },
+            1024,
+            &|| false,
+        )
+        .unwrap(),
+        payload
+    );
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert!(!destination.exists());
+    assert_eq!(
+        fs::read(fixture.game.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    fixture.assert_original();
+}
+
+#[test]
+fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base() {
+    let fixture = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(
+        fixture.game.join("panacea_settings.txt"),
+        b"mod_path=C:\\user-mods\n",
+    )
+    .unwrap();
+
+    let original_bar = bar_fixture();
+    let replacement = b"updated second entry";
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            operation("new/with-base.bar", &original_bar),
+            archive_operation(
+                "new/with-base.bar",
+                ArchiveEntrySelector::Position(1),
+                replacement,
+            ),
+        ],
+    )
+    .unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert!(matches!(
+        &overlays[0].content,
+        lua_backend::OverlayContent::Archive { base: Some(_), .. }
+    ));
+    let provider = MapProvider(vec![
+        ("content/voice".into(), original_bar),
+        ("content/archive-entry".into(), replacement.to_vec()),
+    ]);
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = fixture
+        .adapter()
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let destination = fixture.game.join(".moogle-panacea/kh1/new/with-base.bar");
+    let bytes = fs::read(&destination).unwrap();
+    let length = bytes.len() as u64;
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(&bytes),
+            length,
+            BarSelector::Position(0),
+            1024,
+            &|| false,
+        )
+        .unwrap(),
+        b"old1"
+    );
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(bytes),
+            length,
+            BarSelector::Position(1),
+            1024,
+            &|| false,
+        )
+        .unwrap(),
+        replacement
+    );
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert!(!destination.exists());
+    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    fixture.assert_original();
+}
+
+#[test]
+fn missing_root_bar_that_needs_an_existing_entry_fails_closed() {
+    let fixture = Fixture::new();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![archive_operation(
+            "new/root.bar",
+            ArchiveEntrySelector::Position(0),
+            b"replacement",
+        )],
+    )
+    .unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, &mut |_| true)
+        .unwrap();
+    assert_eq!(native.operations(), plan.operations());
+    assert!(overlays.is_empty());
+    assert!(matches!(
+        fixture.adapter().validate_plan(&native, &mut |_| true),
+        Err(Error::Missing(_))
+    ));
     fixture.assert_original();
 }
 

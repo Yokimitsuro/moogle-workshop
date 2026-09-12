@@ -20,7 +20,9 @@ plugins can reuse an existing validated Panacea installation with separate
 consent and transactional settings restoration. Required direct copy/add targets
 absent from the native indexes can use bounded manager-owned Panacea data overlays;
 they share the same transaction and require an existing validated Panacea
-installation. Other native code, deleted assets, over-limit or invalid nested archives, and unimplemented structured
+installation. A missing root BAR can also use that overlay only when its complete
+recipe can be materialized and verified before restoration; recipes requiring an
+unavailable entry remain blocked. Other native code, deleted assets, over-limit or invalid nested archives, and unimplemented structured
 methods block the whole profile. Store-restricted variants are rejected until
 store evidence is bound;
 build-restricted variants must match the observed adapter fingerprint.

@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 47.
+Status: independent compatibility subset, recipe revision 48.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from either an HTTPS Git repository or a
@@ -50,8 +50,11 @@ Supported fields:
 - `motionsetType` values `Default`, `Player`, and `Raw` (or 0, 1, and 2)
   are accepted only on BAR/binarc recipes. Existing motion-set BAR headers are
   validated and preserved during every staged rebuild; unknown values fail
-  before the installation transaction begins. Creating an absent BAR remains
-  unsupported, so the declaration is never used to invent a missing base;
+  before the installation transaction begins. A missing named nested BAR may be
+  initialized in staging only when its complete recipe tree is independently
+  constructible from immutable copy leaves, compiled spawnpoints, or further
+  constructible named BARs. Indexed selectors and structured patches still
+  require an existing base;
 - `method: listpatch` for the KH2 `trsr` table, nested under an exact
   `type: List`, `name: trsr` archive selector and containing exactly one plain
   YAML source. It becomes a typed native treasure-table patch rather than an
@@ -176,7 +179,10 @@ Supported fields:
   and one or more plain declarative sources. Sources are preserved in declared
   order and compiled by the independent bounded implementation. Declared
   program IDs replace matching programs while undeclared original programs are
-  preserved byte-for-byte. Unknown commands block the complete profile;
+  preserved byte-for-byte. All publicly documented commands and AreaSettings
+  commands are supported. `SetJump` accepts its named pairs in any order and
+  applies zero defaults to omitted pairs. Unknown commands and malformed options
+  block the complete profile;
 - `method: bdscript` for an exact `type: Bdx` BAR entry, or for a direct BDX
   target, with exactly one plain source. The independent bounded assembler
   supports the documented header, triggers, text and BSS sections, labels,
@@ -271,8 +277,8 @@ unlinked BAR entry. A missing nested BAR is initialized in staging with the
 validated `motionsetType` declared by the legacy recipe. Indexed selectors and
 structured patches that require an existing base still fail when absent. Nested BAR entries are rebuilt from the innermost recipe outward,
 with a maximum depth of 16, a recursive 65,536-entry cap, a 64 MiB verified leaf
-payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables,
-unverified area-script commands and native binary recipes remain blocked.
+payload budget, and a 64 MiB cap for each materialized nested archive. Other root list tables
+and native binary recipes remain blocked.
 Adapter validation rejects unsupported
 portions before any game write.
 

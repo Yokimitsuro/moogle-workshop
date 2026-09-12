@@ -315,41 +315,60 @@ fn compile_nested(
             push_u16(area, 0x08);
         }
         Some("SetJump") => {
-            require(
-                tokens,
-                13,
-                line,
-                "SetJump Type <n> World <id> Area <n> Entrance <n> LocalSet <n> FadeType <n>",
-            )?;
-            for (index, keyword) in [
-                (1, "Type"),
-                (3, "World"),
-                (5, "Area"),
-                (7, "Entrance"),
-                (9, "LocalSet"),
-                (11, "FadeType"),
-            ] {
-                if tokens[index] != keyword {
-                    return Err(source_error(line, format!("SetJump requires {keyword}")));
-                }
+            if !(tokens.len() - 1).is_multiple_of(2) {
+                return Err(source_error(
+                    line,
+                    "SetJump options must be declared as <name> <value> pairs",
+                ));
             }
             let worlds = [
                 "ZZ", "ES", "TT", "DI", "HB", "BB", "HE", "AL", "MU", "PO", "LK", "LM", "DC", "WI",
                 "NM", "WM", "CA", "TR", "EH",
             ];
-            let world = worlds
-                .iter()
-                .position(|candidate| candidate.eq_ignore_ascii_case(&tokens[4]))
-                .and_then(|value| i16::try_from(value).ok())
-                .ok_or_else(|| source_error(line, "unknown world identifier"))?;
+            let mut jump_type = 0_i16;
+            let mut world = 0_i16;
+            let mut area_id = 0_i16;
+            let mut entrance = 0_i16;
+            let mut local_set = 0_i16;
+            let mut fade_type = 0_i16;
+            let mut seen = BTreeSet::new();
+            for pair in tokens[1..].as_chunks::<2>().0 {
+                let keyword = pair[0].as_str();
+                if !seen.insert(keyword) {
+                    return Err(source_error(
+                        line,
+                        format!("SetJump option '{keyword}' is declared more than once"),
+                    ));
+                }
+                match keyword {
+                    "Type" => jump_type = parse_i16(&pair[1], line, "jump type")?,
+                    "World" => {
+                        world = worlds
+                            .iter()
+                            .position(|candidate| candidate.eq_ignore_ascii_case(&pair[1]))
+                            .and_then(|value| i16::try_from(value).ok())
+                            .ok_or_else(|| source_error(line, "unknown world identifier"))?;
+                    }
+                    "Area" => area_id = parse_i16(&pair[1], line, "area")?,
+                    "Entrance" => entrance = parse_i16(&pair[1], line, "entrance")?,
+                    "LocalSet" => local_set = parse_i16(&pair[1], line, "local set")?,
+                    "FadeType" => fade_type = parse_i16(&pair[1], line, "fade type")?,
+                    _ => {
+                        return Err(source_error(
+                            line,
+                            format!("unsupported SetJump option '{keyword}'"),
+                        ));
+                    }
+                }
+            }
             push_u16(area, 0x01);
             push_i16(area, 0);
-            push_i16(area, parse_i16(&tokens[2], line, "jump type")?);
+            push_i16(area, jump_type);
             push_i16(area, world);
-            push_i16(area, parse_i16(&tokens[6], line, "area")?);
-            push_i16(area, parse_i16(&tokens[8], line, "entrance")?);
-            push_i16(area, parse_i16(&tokens[10], line, "local set")?);
-            push_i16(area, parse_i16(&tokens[12], line, "fade type")?);
+            push_i16(area, area_id);
+            push_i16(area, entrance);
+            push_i16(area, local_set);
+            push_i16(area, fade_type);
         }
         Some(command) => {
             return Err(source_error(

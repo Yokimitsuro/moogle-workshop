@@ -28,6 +28,11 @@ The verified declarative commands are:
 - `SetJump` world identifiers `ZZ`, `ES`, `TT`, `DI`, `HB`, `BB`, `HE`, `AL`,
   `MU`, `PO`, `LK`, `LM`, `DC`, `WI`, `NM`, `WM`, `CA`, `TR`, and `EH`.
 
+`SetJump` reads its documented options as named pairs. They may appear in any
+order, and omitted options retain the format's zero default. Duplicate options,
+unknown option names, and incomplete pairs fail closed instead of producing an
+ambiguous jump.
+
 Signed numbers accept decimal or their exact 32-bit `0x` hexadecimal bit
 pattern. Quoted fixed-size fields accept bounded ASCII only. A `#` starts an
 inline comment outside a quoted string. Nested `If` or `AreaSettings` blocks,

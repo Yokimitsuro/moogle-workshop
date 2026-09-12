@@ -228,6 +228,38 @@ AreaSettings -2 -1
 }
 
 #[test]
+fn set_jump_accepts_named_options_in_any_order_and_defaults_omitted_values() {
+    let source = br#"Program 1
+AreaSettings 0 0
+ SetJump World HB Type 2 FadeType 1
+"#;
+    let programs = compile_source(source, &|| false).unwrap();
+    assert_eq!(
+        programs[0].body,
+        [
+            0x0c, 0, 5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 0, 0, 0, 1, 0,
+        ]
+    );
+}
+
+#[test]
+fn set_jump_rejects_duplicate_unknown_and_unpaired_options() {
+    for source in [
+        "Program 1\nAreaSettings 0 0\n SetJump Type 1 Type 2\n",
+        "Program 1\nAreaSettings 0 0\n SetJump Unknown 1\n",
+        "Program 1\nAreaSettings 0 0\n SetJump Type\n",
+    ] {
+        assert!(
+            matches!(
+                compile_area_script(source.as_bytes(), &|| false),
+                Err(AreaScriptError::InvalidSource { .. })
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn compiles_if_blocks_and_keeps_following_commands_at_root() {
     let source = br#"Program 1
 If Entrance -1

@@ -85,6 +85,9 @@ pub enum ManifestError {
     /// Structured recipes require the version-two manifest schema.
     #[error("archive recipes require khmod format version 2")]
     RecipeRequiresVersion2,
+    /// Copying original game content requires package format version 4.
+    #[error("copying original game content requires package format version 4")]
+    OriginalCopyRequiresVersion4,
     /// Partitioned paths require the version-two manifest schema.
     #[error("partitioned path targets require khmod format version 2")]
     PartitionRequiresVersion2,

@@ -20,7 +20,7 @@ use moogle_transaction::{
     FileInstaller, InstallControl, InstallError, InstallEvent, StagedBuild, StagedChange,
 };
 use sha2::{Digest as _, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -152,6 +152,7 @@ struct Route {
 #[derive(Clone)]
 enum RouteAction {
     Replace(ContentRef),
+    CopyOriginal(AssetTarget),
     ListPatch {
         kind: ListPatchKind,
         patches: Vec<ContentRef>,
@@ -241,7 +242,9 @@ fn bar_motionset(format: ArchiveFormat) -> Option<MotionsetType> {
 
 fn archive_action_can_create_missing(action: &ArchiveEntryAction) -> bool {
     match action {
-        ArchiveEntryAction::Replace(_) | ArchiveEntryAction::SpawnPoint { .. } => true,
+        ArchiveEntryAction::Replace(_)
+        | ArchiveEntryAction::CopyOriginal(_)
+        | ArchiveEntryAction::SpawnPoint { .. } => true,
         ArchiveEntryAction::Transform(recipe) => archive_recipe_can_create(recipe),
         ArchiveEntryAction::ListPatch { .. }
         | ArchiveEntryAction::MessagePatch { .. }
@@ -286,6 +289,88 @@ pub struct PreparedPcHdBuild {
 pub type PreparedKh1Build = PreparedPcHdBuild;
 
 impl Kh1PcAdapter {
+    fn resolve_original_target(
+        &self,
+        source: &AssetTarget,
+    ) -> Result<(usize, usize, RouteTarget, Bundle)> {
+        let (path, partition) = match source {
+            AssetTarget::Path(path) => (path, None),
+            AssetTarget::PartitionedPath { partition, path } => (path, Some(partition)),
+            AssetTarget::Opaque { .. } => {
+                return Err(Error::Unsupported("opaque original source".into()));
+            }
+        };
+        let raw = path.as_str();
+        let (base, target) = if let Some((base, name)) = raw
+            .strip_prefix("remastered/")
+            .and_then(|value| value.rsplit_once('/'))
+        {
+            if name.is_empty() {
+                return Err(Error::Unsupported(path.to_string()));
+            }
+            (base, RouteTarget::Section(name.to_owned()))
+        } else {
+            if raw.starts_with("scripts/")
+                || raw.starts_with("dll/")
+                || raw.eq_ignore_ascii_case("DBGHELP.dll")
+                || raw.eq_ignore_ascii_case("LuaBackend.toml")
+            {
+                return Err(Error::Unsupported(path.to_string()));
+            }
+            (raw, RouteTarget::Base)
+        };
+        if base.is_empty() || !base.is_ascii() {
+            return Err(Error::Unsupported(path.to_string()));
+        }
+        let found = self
+            .pairs
+            .iter()
+            .enumerate()
+            .filter(|(_, pair)| {
+                partition.is_none_or(|partition| {
+                    pair.pkg.file_stem().and_then(|name| name.to_str()) == Some(partition.as_str())
+                })
+            })
+            .filter_map(|(pair, value)| value.index.find(base).map(|bundle| (pair, bundle)))
+            .collect::<Vec<_>>();
+        let [(pair, bundle)] = found.as_slice() else {
+            return Err(Error::Missing(path.to_string()));
+        };
+        let data = bundles_for_route(&self.root, &self.pairs[*pair], *bundle)?;
+        let size = route_decoded_size(&data, &target)?;
+        if size > MAX_PAYLOAD {
+            return Err(Error::Unsupported(format!("original source: {path}")));
+        }
+        Ok((*pair, *bundle, target, data))
+    }
+
+    fn original_decoded_size(&self, source: &AssetTarget) -> Result<u64> {
+        let (_, _, target, bundle) = self.resolve_original_target(source)?;
+        route_decoded_size(&bundle, &target)
+    }
+
+    fn read_original_asset(
+        &self,
+        source: &AssetTarget,
+        observer: &mut Observer<'_>,
+    ) -> Result<Vec<u8>> {
+        let (pair, _, target, bundle) = self.resolve_original_target(source)?;
+        let size = route_decoded_size(&bundle, &target)?;
+        let mut bytes = Vec::with_capacity(
+            usize::try_from(size).map_err(|_| Error::Invalid("original source size"))?,
+        );
+        let package = io::file(&self.root, &self.pairs[pair].pkg)?;
+        copy_decoded_route(
+            &bundle,
+            &target,
+            &mut File::open(package)?,
+            &mut bytes,
+            "reading-original-source",
+            observer,
+        )?;
+        Ok(bytes)
+    }
+
     /// Checks KH1's individual executable and the five explicit-language HEDs.
     /// The supplied identity must be persisted by the calling application.
     pub fn open(
@@ -434,6 +519,32 @@ impl Kh1PcAdapter {
         if plan.operations().len() > 50_000 {
             return Err(Error::Invalid("operation count"));
         }
+        fn collect_recipe_sources(recipe: &ArchiveRecipe, output: &mut BTreeSet<AssetTarget>) {
+            for entry in &recipe.entries {
+                match &entry.action {
+                    ArchiveEntryAction::CopyOriginal(source) => {
+                        output.insert(source.clone());
+                    }
+                    ArchiveEntryAction::Transform(recipe) => collect_recipe_sources(recipe, output),
+                    _ => {}
+                }
+            }
+        }
+        let mut original_sources = BTreeSet::new();
+        for operation in plan.operations() {
+            match &operation.action {
+                PatchAction::CopyOriginal(source) => {
+                    original_sources.insert(source.clone());
+                }
+                PatchAction::Transform(recipe) => {
+                    collect_recipe_sources(recipe, &mut original_sources);
+                }
+                _ => {}
+            }
+        }
+        for source in &original_sources {
+            self.resolve_original_target(source)?;
+        }
         let mut routes: BTreeMap<(usize, usize, RouteTarget), Route> = BTreeMap::new();
         let mut bundles = BTreeMap::new();
         let mut section_count = 0usize;
@@ -453,6 +564,7 @@ impl Kh1PcAdapter {
             };
             let action = match &operation.action {
                 PatchAction::Replace(content) => RouteAction::Replace(content.clone()),
+                PatchAction::CopyOriginal(source) => RouteAction::CopyOriginal(source.clone()),
                 PatchAction::ListPatch { kind, patches } => RouteAction::ListPatch {
                     kind: *kind,
                     patches: patches.clone(),
@@ -504,6 +616,7 @@ impl Kh1PcAdapter {
                     }
                 }
                 RouteAction::Replace(_) => {}
+                RouteAction::CopyOriginal(_) => {}
             }
             if let Some(partition) = partition
                 && !self.pairs.iter().any(|pair| {
@@ -790,6 +903,11 @@ impl Kh1PcAdapter {
                     .checked_mul(2)
                     .and_then(|size| size.checked_add(16))
                     .ok_or(Error::Invalid("staging size"))?,
+                RouteAction::CopyOriginal(source) => self
+                    .original_decoded_size(source)?
+                    .checked_mul(2)
+                    .and_then(|size| size.checked_add(16))
+                    .ok_or(Error::Invalid("original source staging size"))?,
                 RouteAction::ListPatch { patches, .. } => {
                     let patch_bytes = patches.iter().try_fold(0_u64, |total, patch| {
                         total
@@ -862,6 +980,22 @@ impl Kh1PcAdapter {
                         temporary.path().join(format!("payload-{position}-{i}")),
                         observer,
                     )?,
+                    RouteAction::CopyOriginal(source) => {
+                        let bytes = self.read_original_asset(source, observer)?;
+                        let output_path = temporary
+                            .path()
+                            .join(format!("original-source-{position}-{i}"));
+                        let mut output = File::create_new(&output_path)?;
+                        output.write_all(&bytes)?;
+                        output.sync_all()?;
+                        drop(output);
+                        let digest = io::hash(&output_path, observer)?;
+                        BaseReplacement {
+                            path: output_path,
+                            size: bytes.len() as u64,
+                            sha256: *digest.as_bytes(),
+                        }
+                    }
                     RouteAction::ListPatch { kind, patches } => {
                         let bundle =
                             &bundles_for_route(&self.root, &self.pairs[position], route.bundle)?;
@@ -1096,6 +1230,7 @@ impl Kh1PcAdapter {
                         drop(input_file);
                         if !is_bar_format(recipe.format) {
                             let output_path = rebuild_archive_recipe_file(
+                                Some(self),
                                 &input_path,
                                 recipe,
                                 content,
@@ -1128,6 +1263,9 @@ impl Kh1PcAdapter {
                                             observer,
                                         )?;
                                         bytes
+                                    }
+                                    ArchiveEntryAction::CopyOriginal(source) => {
+                                        self.read_original_asset(source, observer)?
                                     }
                                     ArchiveEntryAction::ListPatch { kind, patches } => {
                                         let mut input = File::open(&input_path)?;
@@ -1703,12 +1841,16 @@ impl Kh1PcAdapter {
                                         )?
                                     }
                                     ArchiveEntryAction::Transform(nested_recipe) => {
+                                        let context = ArchiveBuildContext {
+                                            installation: Some(self),
+                                            content,
+                                            temporary: temporary.path(),
+                                        };
                                         rebuild_nested_archive_entry(
+                                            &context,
                                             &input_path,
                                             selector,
                                             nested_recipe,
-                                            content,
-                                            temporary.path(),
                                             &mut archive_sequence,
                                             observer,
                                         )?
@@ -2102,12 +2244,17 @@ struct PayloadWriter<'a, 'b> {
     observer: &'a mut Observer<'b>,
 }
 
+struct ArchiveBuildContext<'a> {
+    installation: Option<&'a Kh1PcAdapter>,
+    content: &'a dyn ContentProvider,
+    temporary: &'a Path,
+}
+
 fn rebuild_nested_archive_entry(
+    context: &ArchiveBuildContext<'_>,
     parent: &Path,
     selector: BarSelector,
     recipe: &ArchiveRecipe,
-    content: &dyn ContentProvider,
-    temporary: &Path,
     sequence: &mut u64,
     observer: &mut Observer<'_>,
 ) -> Result<Vec<u8>> {
@@ -2118,7 +2265,7 @@ fn rebuild_nested_archive_entry(
         "reading-nested-archive",
         observer,
     );
-    let input_path = next_archive_path(temporary, sequence, "input")?;
+    let input_path = next_archive_path(context.temporary, sequence, "input")?;
     match bytes {
         Ok(bytes) => {
             let mut input = File::create_new(&input_path)?;
@@ -2140,8 +2287,15 @@ fn rebuild_nested_archive_entry(
         Err(error) => return Err(error),
     }
 
-    let output_path =
-        rebuild_archive_recipe_file(&input_path, recipe, content, temporary, sequence, observer)?;
+    let output_path = rebuild_archive_recipe_file(
+        context.installation,
+        &input_path,
+        recipe,
+        context.content,
+        context.temporary,
+        sequence,
+        observer,
+    )?;
     let result = read_file_bounded(
         &output_path,
         MAX_NESTED_ARCHIVE_BYTES,
@@ -2154,6 +2308,7 @@ fn rebuild_nested_archive_entry(
 }
 
 fn rebuild_archive_recipe_file(
+    installation: Option<&Kh1PcAdapter>,
     input_path: &Path,
     recipe: &ArchiveRecipe,
     content: &dyn ContentProvider,
@@ -2168,18 +2323,28 @@ fn rebuild_archive_recipe_file(
     }
     if recipe.format == ArchiveFormat::BbsArc {
         return rebuild_bbs_arc_recipe_file(
-            input_path, recipe, content, temporary, sequence, observer,
+            installation,
+            input_path,
+            recipe,
+            content,
+            temporary,
+            sequence,
+            observer,
         );
     }
+    let context = ArchiveBuildContext {
+        installation,
+        content,
+        temporary,
+    };
     let mut edits = Vec::with_capacity(recipe.entries.len());
     for (entry_index, entry) in recipe.entries.iter().enumerate() {
         let selector = bar_selector(&entry.selector);
         let bytes = materialize_archive_entry(
+            &context,
             input_path,
             selector,
             &entry.action,
-            content,
-            temporary,
             sequence,
             observer,
         )?;
@@ -2218,6 +2383,7 @@ fn rebuild_archive_recipe_file(
 }
 
 fn rebuild_bbs_arc_recipe_file(
+    installation: Option<&Kh1PcAdapter>,
     input_path: &Path,
     recipe: &ArchiveRecipe,
     content: &dyn ContentProvider,
@@ -2239,6 +2405,9 @@ fn rebuild_bbs_arc_recipe_file(
                 copy_verified_content(content, source, &mut bytes, observer)?;
                 bytes
             }
+            ArchiveEntryAction::CopyOriginal(source) => installation
+                .ok_or_else(|| Error::Unsupported("original source overlay".into()))?
+                .read_original_asset(source, observer)?,
             ArchiveEntryAction::Transform(nested) if nested.format == ArchiveFormat::BbsArc => {
                 let mut input = File::open(input_path)?;
                 let input_length = input.metadata()?.len();
@@ -2262,6 +2431,7 @@ fn rebuild_bbs_arc_recipe_file(
                 nested_file.sync_all()?;
                 drop(nested_file);
                 let nested_output = rebuild_archive_recipe_file(
+                    installation,
                     &nested_input,
                     nested,
                     content,
@@ -2367,11 +2537,10 @@ fn rebuild_imgz_recipe_file(
 }
 
 fn materialize_archive_entry(
+    context: &ArchiveBuildContext<'_>,
     input_path: &Path,
     selector: BarSelector,
     action: &ArchiveEntryAction,
-    content: &dyn ContentProvider,
-    temporary: &Path,
     sequence: &mut u64,
     observer: &mut Observer<'_>,
 ) -> Result<Vec<u8>> {
@@ -2381,21 +2550,35 @@ fn materialize_archive_entry(
                 usize::try_from(content_ref.size)
                     .map_err(|_| Error::Invalid("recipe payload size"))?,
             );
-            copy_verified_content(content, content_ref, &mut bytes, observer)?;
+            copy_verified_content(context.content, content_ref, &mut bytes, observer)?;
             Ok(bytes)
         }
-        ArchiveEntryAction::ListPatch { kind, patches } => {
-            patch_archive_list_entry(input_path, selector, kind, patches, content, observer)
-        }
-        ArchiveEntryAction::MessagePatch { kind, patches } => {
-            patch_archive_message_entry(input_path, selector, kind, patches, content, observer)
-        }
+        ArchiveEntryAction::CopyOriginal(source) => context
+            .installation
+            .ok_or_else(|| Error::Unsupported("original source overlay".into()))?
+            .read_original_asset(source, observer),
+        ArchiveEntryAction::ListPatch { kind, patches } => patch_archive_list_entry(
+            input_path,
+            selector,
+            kind,
+            patches,
+            context.content,
+            observer,
+        ),
+        ArchiveEntryAction::MessagePatch { kind, patches } => patch_archive_message_entry(
+            input_path,
+            selector,
+            kind,
+            patches,
+            context.content,
+            observer,
+        ),
         ArchiveEntryAction::SpawnPoint { source } => {
             let mut yaml = Vec::with_capacity(
                 usize::try_from(source.size)
                     .map_err(|_| Error::Invalid("spawnpoint source size"))?,
             );
-            copy_verified_content(content, source, &mut yaml, observer)?;
+            copy_verified_content(context.content, source, &mut yaml, observer)?;
             let observer_cell = std::cell::RefCell::new(&mut *observer);
             Ok(moogle_formats_kh2_spawnpoint::compile_spawnpoint(
                 &yaml,
@@ -2409,11 +2592,11 @@ fn materialize_archive_entry(
             )?)
         }
         ArchiveEntryAction::AreaDataScript { sources } => {
-            patch_archive_area_script(input_path, selector, sources, content, observer)
+            patch_archive_area_script(input_path, selector, sources, context.content, observer)
         }
-        ArchiveEntryAction::Transform(recipe) => rebuild_nested_archive_entry(
-            input_path, selector, recipe, content, temporary, sequence, observer,
-        ),
+        ArchiveEntryAction::Transform(recipe) => {
+            rebuild_nested_archive_entry(context, input_path, selector, recipe, sequence, observer)
+        }
     }
 }
 
@@ -2998,6 +3181,7 @@ fn validate_archive_recipe_at(
                         .checked_add(content.size)
                         .ok_or(Error::Invalid("recipe payload size"))?;
                 }
+                ArchiveEntryAction::CopyOriginal(_) => {}
                 ArchiveEntryAction::Transform(nested) if nested.format == ArchiveFormat::BbsArc => {
                     ancestors.push(entry.selector.clone());
                     let result = validate_archive_recipe_at(
@@ -3050,6 +3234,7 @@ fn validate_archive_recipe_at(
                     return Err(Error::Unsupported(format!("archive recipe: {target}")));
                 }
             }
+            ArchiveEntryAction::CopyOriginal(_) => {}
             ArchiveEntryAction::ListPatch { kind, patches } => {
                 let supported_target = match kind {
                     ListPatchKind::Kh1ArdResource => false,

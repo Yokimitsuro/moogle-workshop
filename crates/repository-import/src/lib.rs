@@ -320,6 +320,12 @@ enum PackageOperation {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         if_target_exists: bool,
     },
+    CopyOriginal {
+        target: PackageTarget,
+        source: PackageTarget,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        if_target_exists: bool,
+    },
     ListPatch {
         target: PackageTarget,
         table: &'static str,
@@ -371,6 +377,9 @@ enum PackageArchiveAction {
         source: String,
         size: u64,
         sha256: String,
+    },
+    CopyOriginal {
+        source: PackageTarget,
     },
     ListPatch {
         table: &'static str,
@@ -428,6 +437,17 @@ struct SourceInfo {
 enum SourceData {
     Repository(String),
     Generated(Vec<u8>),
+}
+
+fn native_action_contains_original_copy(action: &NativeAction) -> bool {
+    match action {
+        NativeAction::CopyOriginal(_) => true,
+        NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => tree
+            .entries
+            .iter()
+            .any(|entry| native_action_contains_original_copy(&entry.action)),
+        _ => false,
+    }
 }
 
 /// Clones a public HTTPS repository into app-owned temporary storage and
@@ -1113,6 +1133,7 @@ fn translate_manifest_observed(
                 }
             }
             NativeAction::Copy(_)
+            | NativeAction::CopyOriginal(_)
             | NativeAction::ListPatch { .. }
             | NativeAction::MessagePatch { .. }
             | NativeAction::SpawnPoint { .. }
@@ -1138,6 +1159,7 @@ fn translate_manifest_observed(
             NativeAction::Copy(path) => {
                 output.insert(path.clone());
             }
+            NativeAction::CopyOriginal(_) => {}
             NativeAction::BdScript(_) => {
                 unreachable!("generated actions are compiled before source collection")
             }
@@ -1310,6 +1332,12 @@ fn translate_manifest_observed(
                                 sha256: source.sha256.clone(),
                             }
                         }
+                        NativeAction::CopyOriginal(path) => PackageArchiveAction::CopyOriginal {
+                            source: PackageTarget {
+                                path: path.clone(),
+                                partition: None,
+                            },
+                        },
                         NativeAction::ListPatch { kind, source } => {
                             let source = &sources[source];
                             PackageArchiveAction::ListPatch {
@@ -1446,6 +1474,7 @@ fn translate_manifest_observed(
                     | NativeAction::BdScript(_)
                     | NativeAction::Imgd(_)
                     | NativeAction::Fac(_)
+                    | NativeAction::CopyOriginal(_)
             )
     });
     let translated_operations = assets
@@ -1465,6 +1494,17 @@ fn translate_manifest_observed(
                         if_target_exists: asset.target_is_optional,
                     }
                 }
+                NativeAction::CopyOriginal(path) => PackageOperation::CopyOriginal {
+                    target: PackageTarget {
+                        path: asset.target.clone(),
+                        partition: asset.package.clone(),
+                    },
+                    source: PackageTarget {
+                        path: path.clone(),
+                        partition: None,
+                    },
+                    if_target_exists: asset.target_is_optional,
+                },
                 NativeAction::Archive(_) | NativeAction::BbsArc(_) | NativeAction::Imgz(_) => {
                     PackageOperation::Transform {
                         target: PackageTarget {
@@ -1585,7 +1625,12 @@ fn translate_manifest_observed(
         .collect::<Vec<_>>();
     let short_commit = &commit[..commit.len().min(12)];
     let package_manifest = PackageManifest {
-        format_version: if !optional_groups.is_empty() {
+        format_version: if assets
+            .iter()
+            .any(|asset| native_action_contains_original_copy(&asset.action))
+        {
+            4
+        } else if !optional_groups.is_empty() {
             3
         } else if structured {
             2
@@ -2060,6 +2105,50 @@ mod tests {
         )
         .unwrap();
         package.verify_all().unwrap();
+    }
+
+    #[test]
+    fn internal_copy_sources_become_content_free_version_four_operations() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Original source fixture\ngame: kh2\nassets:\n- name: obj/destination.bin\n  method: copy\n  source:\n  - name: obj/original.bin\n    type: internal\n- name: obj/archive.bar\n  method: binarc\n  source:\n  - name: DATA\n    type: Binary\n    method: copy\n    source:\n    - name: obj/nested-original.bin\n      type: internal\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/original-source-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        assert_eq!(package.manifest().format_version, 4);
+        let operations = &package.manifest().variants[0].operations;
+        assert!(matches!(
+            operations[0].action(&package.manifest().id),
+            moogle_domain::PatchAction::CopyOriginal(moogle_domain::AssetTarget::Path(path))
+                if path.as_str() == "obj/original.bin"
+        ));
+        let moogle_domain::PatchAction::Transform(recipe) =
+            operations[1].action(&package.manifest().id)
+        else {
+            panic!("second operation should be an archive recipe");
+        };
+        assert!(matches!(
+            &recipe.entries[0].action,
+            moogle_domain::ArchiveEntryAction::CopyOriginal(
+                moogle_domain::AssetTarget::Path(path)
+            ) if path.as_str() == "obj/nested-original.bin"
+        ));
     }
 
     #[test]

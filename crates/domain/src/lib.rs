@@ -622,6 +622,8 @@ pub struct ArchiveEntryRecipe {
 pub enum ArchiveEntryAction {
     /// Replace the selected entry with immutable package content.
     Replace(ContentRef),
+    /// Replace the selected entry with another verified original game asset.
+    CopyOriginal(AssetTarget),
     /// Apply one or more ordered declarative patches to a selected list entry.
     ListPatch {
         /// Binary table layout and patch schema.
@@ -665,6 +667,7 @@ impl ArchiveRecipe {
         fn action_size(action: &ArchiveEntryAction) -> Result<u64, PlanError> {
             match action {
                 ArchiveEntryAction::Replace(content) => Ok(content.size),
+                ArchiveEntryAction::CopyOriginal(_) => Ok(0),
                 ArchiveEntryAction::ListPatch { patches, .. } => {
                     patches.iter().try_fold(0_u64, |total, patch| {
                         total
@@ -704,6 +707,8 @@ impl ArchiveRecipe {
 pub enum PatchAction {
     /// Replace an existing asset with immutable content.
     Replace(ContentRef),
+    /// Replace an asset with another verified original game asset.
+    CopyOriginal(AssetTarget),
     /// Add content when the adapter supports extending the container.
     Add(ContentRef),
     /// Remove an asset when the adapter explicitly supports removal.
@@ -727,6 +732,7 @@ impl PatchAction {
             for entry in &recipe.entries {
                 match &entry.action {
                     ArchiveEntryAction::Replace(content) => output.push(content),
+                    ArchiveEntryAction::CopyOriginal(_) => {}
                     ArchiveEntryAction::ListPatch { patches, .. } => {
                         output.extend(patches);
                     }
@@ -744,7 +750,7 @@ impl PatchAction {
 
         match self {
             Self::Replace(content) | Self::Add(content) => vec![content],
-            Self::Remove => Vec::new(),
+            Self::Remove | Self::CopyOriginal(_) => Vec::new(),
             Self::ListPatch { patches, .. } => patches.iter().collect(),
             Self::Transform(recipe) => {
                 let mut output = Vec::new();
@@ -820,7 +826,7 @@ impl PatchPlan {
         let required_staging_bytes = operations.iter().try_fold(0_u64, |total, operation| {
             let size = match &operation.action {
                 PatchAction::Replace(content) | PatchAction::Add(content) => content.size,
-                PatchAction::Remove => 0,
+                PatchAction::Remove | PatchAction::CopyOriginal(_) => 0,
                 PatchAction::ListPatch { patches, .. } => {
                     patches.iter().try_fold(0_u64, |total, patch| {
                         total

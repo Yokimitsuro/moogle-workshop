@@ -2664,6 +2664,7 @@ fn imgz_recipe_replaces_an_index_and_preserves_other_images() {
     };
     let mut sequence = 0;
     let output_path = rebuild_archive_recipe_file(
+        None,
         &input_path,
         &recipe,
         &OwnedProvider(replacement.clone()),
@@ -2710,6 +2711,7 @@ fn imgz_recipe_is_kh2_only_and_cancellation_leaves_no_output() {
     let mut sequence = 0;
     assert!(matches!(
         rebuild_archive_recipe_file(
+            None,
             &input_path,
             &recipe,
             &OwnedProvider(image),
@@ -2788,6 +2790,83 @@ fn archive_recipe_is_staged_installed_verified_and_rolled_back() {
         fs::read(f.game.join("Image/dt/kh1_first.pkg")).unwrap(),
         original.1
     );
+}
+
+#[test]
+fn original_asset_copy_is_staged_installed_and_rolled_back() {
+    let fixture = Fixture::new();
+    let source_pkg = fixture
+        .game
+        .join(format!("Image/dt/{}.pkg", KH1_PACKAGES[1]));
+    let mut source_bytes = fs::read(&source_pkg).unwrap();
+    source_bytes[80..112].fill(0xc3);
+    fs::write(&source_pkg, &source_bytes).unwrap();
+    let destination_hed = fixture.game.join("Image/dt/kh1_first.hed");
+    let destination_pkg = fixture.game.join("Image/dt/kh1_first.pkg");
+    let original_hed = fs::read(&destination_hed).unwrap();
+    let original_pkg = fs::read(&destination_pkg).unwrap();
+    let source = AssetTarget::Path(VirtualPath::new("remastered/room1.ard/voice.bin").unwrap());
+    let adapter = fixture.adapter();
+    let expected = adapter.read_original_asset(&source, &mut |_| true).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![PatchOperation {
+            source_mod: ModId::new("test.original-copy").unwrap(),
+            target: AssetTarget::Path(VirtualPath::new("remastered/room0.ard/voice.bin").unwrap()),
+            action: PatchAction::CopyOriginal(source),
+        }],
+    )
+    .unwrap();
+    let prepared = adapter
+        .prepare(&plan, &Provider(b""), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(fs::read(&destination_pkg).unwrap(), original_pkg);
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(prepared);
+
+    let installed = fixture
+        .adapter()
+        .read_original_asset(
+            &AssetTarget::Path(VirtualPath::new("remastered/room0.ard/voice.bin").unwrap()),
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(installed, expected);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(fs::read(destination_hed).unwrap(), original_hed);
+    assert_eq!(fs::read(destination_pkg).unwrap(), original_pkg);
+    assert_eq!(fs::read(source_pkg).unwrap(), source_bytes);
+}
+
+#[test]
+fn missing_original_asset_fails_before_staging_or_game_writes() {
+    let fixture = Fixture::new();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![PatchOperation {
+            source_mod: ModId::new("test.missing-original-copy").unwrap(),
+            target: AssetTarget::Path(VirtualPath::new("remastered/room0.ard/voice.bin").unwrap()),
+            action: PatchAction::CopyOriginal(AssetTarget::Path(
+                VirtualPath::new("missing/original.bin").unwrap(),
+            )),
+        }],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture
+            .adapter()
+            .prepare(&plan, &Provider(b""), &fixture.stage, &mut |_| true),
+        Err(Error::Missing(_))
+    ));
+    assert_eq!(fs::read_dir(&fixture.stage).unwrap().count(), 0);
+    fixture.assert_original();
 }
 
 #[test]

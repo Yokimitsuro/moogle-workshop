@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 49.
+Status: independent compatibility subset, recipe revision 50.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from either an HTTPS Git repository or a
@@ -49,9 +49,17 @@ Supported fields:
   selector mapping; the unassigned values 26, 27, and 35 are not guessed. See
   [KH2 BAR](formats/kh2-bar.md) for the complete list. These identities permit
   exact opaque copy replacement and route structured recipes such as
-  `type: Imgz`; they do not imply a parser for every payload type. Inert
-  `type` metadata on a direct-copy source leaf is accepted without changing
-  the copied bytes;
+  `type: Imgz`; they do not imply a parser for every payload type. A direct-copy
+  source leaf without `type` reads immutable repository content.
+  `type: internal` instead names a logical resource in the user's verified
+  original installation and becomes a content-free version-4 package action.
+  The PC adapter resolves the source to exactly one HED/PKG entry or remastered
+  section and checks its decoded size before creating staging. Opaque keys,
+  physical paths, runtime files, absent sources, and ambiguous sources fail
+  without modifying the installation. Original-resource copies are supported
+  both as root operations and as leaves in native BAR and BBS ARC recipes.
+  Other source `type` values remain inert legacy metadata and continue to select
+  immutable repository content;
 - top-level `specifications` values 0 and 1 are accepted explicitly. A newer
   value fails during review instead of being treated as a compatible recipe;
 - `motionsetType` values `Default`, `Player`, and `Raw` (or 0, 1, and 2)

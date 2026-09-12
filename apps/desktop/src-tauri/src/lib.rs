@@ -709,6 +709,11 @@ fn preview_profile_plan(
                     Some(content.path.as_str().to_owned()),
                     Some(content.size),
                 ),
+                PatchAction::CopyOriginal(source) => (
+                    "copy_original",
+                    Some(plan_target_preview(source).value),
+                    None,
+                ),
                 PatchAction::Add(content) => (
                     "add",
                     Some(content.path.as_str().to_owned()),

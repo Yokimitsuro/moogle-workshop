@@ -178,6 +178,7 @@ fn file_page(manifest: &ModManifest, offset: usize) -> ModFilePage {
         .map(|(variant, operation)| ModFile {
             kind: match operation {
                 OperationSpec::Replace { .. } => "replace",
+                OperationSpec::CopyOriginal { .. } => "copy_original",
                 OperationSpec::Add { .. } => "add",
                 OperationSpec::Remove { .. } => "remove",
                 OperationSpec::ListPatch { .. } => "list_patch",

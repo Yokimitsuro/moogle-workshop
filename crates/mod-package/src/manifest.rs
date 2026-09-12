@@ -121,6 +121,16 @@ pub enum OperationSpec {
         #[serde(default)]
         if_target_exists: bool,
     },
+    /// Replace an asset with another original logical game asset.
+    CopyOriginal {
+        /// Game asset to replace.
+        target: TargetSpec,
+        /// Original logical game asset to copy.
+        source: TargetSpec,
+        /// Whether a missing target should skip only this operation.
+        #[serde(default)]
+        if_target_exists: bool,
+    },
     /// Add an asset to a container that explicitly supports extension.
     Add {
         /// Game asset to add.
@@ -346,6 +356,8 @@ pub enum ArchiveEntryActionSpec {
         size: u64,
         sha256: Digest,
     },
+    /// Replace the selected entry with another original logical game asset.
+    CopyOriginal { source: TargetSpec },
     /// Patch a selected structured list using one verified declarative source.
     ListPatch {
         table: ListPatchKindSpec,
@@ -426,6 +438,7 @@ impl ArchiveRecipeSpec {
                 } => {
                     output.push((source, *size, *sha256));
                 }
+                ArchiveEntryActionSpec::CopyOriginal { .. } => {}
                 ArchiveEntryActionSpec::AreaDataScript { sources } => {
                     output.extend(
                         sources
@@ -476,6 +489,7 @@ impl ArchiveEntryActionSpec {
                 size: *size,
                 digest: *sha256,
             }),
+            Self::CopyOriginal { source } => ArchiveEntryAction::CopyOriginal(source.to_domain()),
             Self::ListPatch {
                 table,
                 source,
@@ -600,6 +614,7 @@ impl OperationSpec {
     pub fn target(&self) -> AssetTarget {
         match self {
             Self::Replace { target, .. }
+            | Self::CopyOriginal { target, .. }
             | Self::Add { target, .. }
             | Self::Remove { target, .. }
             | Self::ListPatch { target, .. }
@@ -623,6 +638,7 @@ impl OperationSpec {
                 size: *size,
                 digest: *sha256,
             }),
+            Self::CopyOriginal { source, .. } => PatchAction::CopyOriginal(source.to_domain()),
             Self::Add {
                 source,
                 size,
@@ -737,6 +753,9 @@ impl OperationSpec {
             Self::Replace {
                 if_target_exists, ..
             }
+            | Self::CopyOriginal {
+                if_target_exists, ..
+            }
             | Self::Add {
                 if_target_exists, ..
             }
@@ -779,7 +798,7 @@ impl OperationSpec {
                 .iter()
                 .map(|source| (&source.source, source.size, source.sha256))
                 .collect(),
-            Self::Remove { .. } => Vec::new(),
+            Self::Remove { .. } | Self::CopyOriginal { .. } => Vec::new(),
             Self::Transform { recipe, .. } => {
                 let mut content = Vec::new();
                 recipe.collect_content(&mut content);
@@ -933,6 +952,12 @@ pub(crate) fn validate_manifest(
             {
                 return Err(ManifestError::RecipeRequiresVersion2);
             }
+            if manifest.format_version < 4
+                && (matches!(operation, OperationSpec::CopyOriginal { .. })
+                    || matches!(operation, OperationSpec::Transform { recipe, .. } if recipe_contains_original_copy(recipe)))
+            {
+                return Err(ManifestError::OriginalCopyRequiresVersion4);
+            }
             let target = operation.target();
             if matches!(&target, AssetTarget::PartitionedPath { .. }) && manifest.format_version < 2
             {
@@ -1051,6 +1076,14 @@ fn validate_recipe(
         }
     }
     Ok(())
+}
+
+fn recipe_contains_original_copy(recipe: &ArchiveRecipeSpec) -> bool {
+    recipe.entries.iter().any(|entry| match &entry.action {
+        ArchiveEntryActionSpec::CopyOriginal { .. } => true,
+        ArchiveEntryActionSpec::Transform { recipe } => recipe_contains_original_copy(recipe),
+        _ => false,
+    })
 }
 
 fn validate_display_text(

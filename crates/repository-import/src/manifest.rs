@@ -172,6 +172,7 @@ pub(super) struct NativeAsset {
 #[derive(Debug, Clone)]
 pub(super) enum NativeAction {
     Copy(String),
+    CopyOriginal(String),
     BdScript(String),
     Imgd(NativeImageSource),
     Fac(Vec<NativeImageSource>),
@@ -573,7 +574,7 @@ impl LegacyManifest {
         if let Some(blocker) = self.copy_blockers().into_iter().next() {
             return Err(ImportError::Manifest(blocker));
         }
-        fn leaf(source: &Source) -> Result<String, ImportError> {
+        fn copy_action(source: &Source) -> Result<NativeAction, ImportError> {
             if source.name.is_empty()
                 || source.index.is_some()
                 || source.method.is_some()
@@ -586,7 +587,12 @@ impl LegacyManifest {
                     "A copy leaf must contain exactly one plain source path.".into(),
                 ));
             }
-            Ok(source.name.clone())
+            match source.kind.as_deref() {
+                Some(kind) if kind.eq_ignore_ascii_case("internal") => {
+                    Ok(NativeAction::CopyOriginal(source.name.clone()))
+                }
+                _ => Ok(NativeAction::Copy(source.name.clone())),
+            }
         }
         fn bd_script_source(source: &Source) -> Result<String, ImportError> {
             if !source
@@ -1145,9 +1151,7 @@ impl LegacyManifest {
                 ));
             }
             let action = match source.method.as_deref() {
-                Some("copy") if source.source.len() == 1 => {
-                    NativeAction::Copy(leaf(&source.source[0])?)
-                }
+                Some("copy") if source.source.len() == 1 => copy_action(&source.source[0])?,
                 Some("bar" | "binarc") if !source.source.is_empty() => {
                     NativeAction::Archive(ArchiveTree {
                         motionset_type: source.motionset_type,
@@ -1193,9 +1197,7 @@ impl LegacyManifest {
                 ));
             }
             let action = match source.method.as_deref() {
-                Some("copy") if source.source.len() == 1 => {
-                    NativeAction::Copy(leaf(&source.source[0])?)
-                }
+                Some("copy") if source.source.len() == 1 => copy_action(&source.source[0])?,
                 Some("bbsarc") if !source.source.is_empty() => NativeAction::BbsArc(ArchiveTree {
                     motionset_type: None,
                     entries: source
@@ -1251,7 +1253,7 @@ impl LegacyManifest {
             .filter(|(_, asset)| asset.applies_to_pc())
         {
             let action = match asset.method.as_str() {
-                "copy" if asset.source.len() == 1 => NativeAction::Copy(leaf(&asset.source[0])?),
+                "copy" if asset.source.len() == 1 => copy_action(&asset.source[0])?,
                 "bar" | "binarc" if !asset.source.is_empty() => {
                     NativeAction::Archive(ArchiveTree {
                         motionset_type: asset.motionset_type,

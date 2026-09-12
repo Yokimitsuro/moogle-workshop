@@ -184,6 +184,45 @@ fn first_content(manifest: &ModManifest) -> ContentRef {
 }
 
 #[test]
+fn version_four_copies_original_assets_without_package_content() {
+    let directory = TempDir::new().unwrap();
+    let manifest = r#"format_version = 4
+id = "example.original-copy"
+name = "Original copy fixture"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2"]
+editions = ["pc"]
+stores = ["steam", "epic"]
+
+[[variants.operations]]
+kind = "copy_original"
+target = { path = "obj/destination.bin" }
+source = { path = "obj/original.bin" }
+"#;
+    let path = write_package(&directory, manifest, &[]);
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    assert!(matches!(
+        package.manifest().variants[0].operations[0].action(&package.manifest().id),
+        PatchAction::CopyOriginal(AssetTarget::Path(path))
+            if path.as_str() == "obj/original.bin"
+    ));
+
+    let old_manifest = manifest.replacen("format_version = 4", "format_version = 3", 1);
+    let old_path = write_package(&directory, &old_manifest, &[]);
+    assert!(matches!(
+        ModPackage::open(old_path, &PackageLimits::default()),
+        Err(PackageError::Manifest(
+            ManifestError::OriginalCopyRequiresVersion4
+        ))
+    ));
+}
+
+#[test]
 fn path_target_preserves_an_optional_storage_partition() {
     let directory = TempDir::new().unwrap();
     let text = manifest(digest(CONTENT), CONTENT.len())

@@ -963,6 +963,7 @@ impl BackendFiles {
                         })?;
                     }
                     let path = rebuild_archive_recipe_file(
+                        None,
                         &input_path,
                         recipe,
                         content,

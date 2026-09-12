@@ -3967,6 +3967,111 @@ fn existing_loader(f: &Fixture) -> lua_backend::LoaderState {
     lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap()
 }
 
+fn synthetic_amd64_dll(marker: u8) -> Vec<u8> {
+    let pe_offset = 0x80_usize;
+    let optional_size = 0xf0_u16;
+    let mut bytes = vec![marker; pe_offset + 24 + usize::from(optional_size)];
+    bytes[..2].copy_from_slice(b"MZ");
+    bytes[0x3c..0x40].copy_from_slice(&(pe_offset as u32).to_le_bytes());
+    bytes[pe_offset..pe_offset + 4].copy_from_slice(b"PE\0\0");
+    bytes[pe_offset + 4..pe_offset + 6].copy_from_slice(&0x8664_u16.to_le_bytes());
+    bytes[pe_offset + 6..pe_offset + 8].copy_from_slice(&1_u16.to_le_bytes());
+    bytes[pe_offset + 20..pe_offset + 22].copy_from_slice(&optional_size.to_le_bytes());
+    bytes[pe_offset + 22..pe_offset + 24].copy_from_slice(&0x2022_u16.to_le_bytes());
+    bytes[pe_offset + 24..pe_offset + 26].copy_from_slice(&0x20b_u16.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactional() {
+    let f = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    let backend = synthetic_amd64_dll(0x62);
+    let settings = b"mod_path=C:\\mods\n\nenable_cache=True\n";
+    let original_config = b"original LuaBackend configuration";
+    fs::write(f.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.game.join("LuaBackend.dll"), &backend).unwrap();
+    fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
+    fs::write(f.game.join("LuaBackend.toml"), original_config).unwrap();
+    let reviewed = lua_backend::inspect_installation(&f.game, &[], &mut |_| true).unwrap();
+    assert!(reviewed.reuses_existing_runtime());
+    assert_eq!(reviewed.replacement_files(), ["LuaBackend.toml"]);
+
+    let built = f
+        .adapter()
+        .prepare(
+            &f.plan(None),
+            &Provider(b"replacement voice"),
+            &f.stage,
+            &mut |_| true,
+        )
+        .unwrap()
+        .with_lua_backend(
+            lua_backend::BackendFiles::synthetic_existing(&f.game),
+            &reviewed,
+            &mut |_| true,
+        )
+        .unwrap();
+    let destinations = built
+        .build()
+        .changes
+        .iter()
+        .map(|change| change.destination.as_path().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    assert!(!destinations.iter().any(|path| path == "DBGHELP.dll"));
+    assert!(destinations.iter().any(|path| path == "LuaBackend.toml"));
+    assert!(
+        destinations
+            .iter()
+            .any(|path| path == ".moogle-lua-kh1/profile.lua")
+    );
+
+    fs::write(f.game.join("LuaBackend.dll"), synthetic_amd64_dll(0x63)).unwrap();
+    assert!(
+        built
+            .install(&mut |_| true, &mut |_| InstallControl::Continue)
+            .is_err()
+    );
+    assert_eq!(
+        fs::read(f.game.join("LuaBackend.toml")).unwrap(),
+        original_config
+    );
+    assert!(!f.game.join(lua_backend::SCRIPT_DIR).exists());
+    fs::write(f.game.join("LuaBackend.dll"), &backend).unwrap();
+
+    let id = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(fs::read(f.game.join("LuaBackend.dll")).unwrap(), backend);
+    assert_eq!(
+        fs::read(f.game.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_ne!(
+        fs::read(f.game.join("LuaBackend.toml")).unwrap(),
+        original_config
+    );
+
+    FileInstaller::open_existing(&f.game)
+        .unwrap()
+        .unwrap()
+        .rollback(id, &mut |_| InstallControl::Continue)
+        .unwrap();
+    f.assert_original();
+    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(fs::read(f.game.join("LuaBackend.dll")).unwrap(), backend);
+    assert_eq!(
+        fs::read(f.game.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(
+        fs::read(f.game.join("LuaBackend.toml")).unwrap(),
+        original_config
+    );
+    assert!(!f.game.join(lua_backend::SCRIPT_DIR).exists());
+}
+
 fn assert_loader_restored(f: &Fixture) {
     f.assert_original();
     assert_eq!(

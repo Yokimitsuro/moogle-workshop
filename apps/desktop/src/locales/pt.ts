@@ -1,4 +1,8 @@
 export const portuguese: Record<string, string> = {
+  "Se reutilizarán Panacea y LuaBackend ya instalados. No se sustituirá ni descargará ningún cargador.": "O Panacea e o LuaBackend já instalados serão reutilizados. Nenhum carregador será substituído ou transferido.",
+  "Configuración existente detectada": "Configuração existente detetada",
+  "Se guardará una copia de la configuración indicada antes de activar este perfil. Panacea y LuaBackend permanecerán intactos; la configuración anterior se restaurará al volver a jugar sin perfil.": "A configuração indicada será guardada antes de ativar este perfil. O Panacea e o LuaBackend permanecerão inalterados; a configuração anterior será restaurada ao voltar a jogar sem perfil.",
+  "Confío en estos scripts y autorizo sustituir temporalmente la configuración indicada conservando una copia recuperable.": "Confio nestes scripts e autorizo a substituição temporária da configuração indicada, mantendo uma cópia recuperável.",
   "Solo se cargarán los scripts de este perfil. Al desactivar los mods y jugar se restaurará la configuración anterior, incluidos sus scripts si los tenía.": "Só serão carregados os scripts deste perfil. Desative os mods e jogue para restaurar a configuração anterior, incluindo os seus scripts, se existirem.",
   "Cargador existente detectado": "Carregador existente detetado",
   "Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.": "Será guardada uma cópia destes ficheiros antes da substituição. O carregador é partilhado pelos jogos desta coleção; a configuração anterior ficará desativada até ser restaurada.",

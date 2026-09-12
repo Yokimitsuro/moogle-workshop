@@ -1,6 +1,8 @@
-//! Optional standalone LuaBackend Hook. Native scripts are explicitly trusted,
-//! not executed in our restricted worker. No external manager runtime/config is consumed.
+//! Optional LuaBackend Hook integration. Native scripts are explicitly trusted
+//! and are not executed in our restricted worker. A structurally validated existing
+//! Panacea/LuaBackend pair can be reused without replacing its runtime binaries.
 use super::*;
+use moogle_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeKind, inspect_pe};
 use std::io::{Cursor, Read};
 
 pub const VERSION: &str = "v1.9.1-hook";
@@ -14,6 +16,9 @@ pub const OWNED_FILES: [&str; 3] = [
     "LuaBackend.toml",
     ".moogle-lua-kh1/profile.lua",
 ];
+const PANACEA_SETTINGS: &str = "panacea_settings.txt";
+const PANACEA_RUNTIME: &str = "DBGHELP.dll";
+const PANACEA_LUA_BACKEND: &str = "LuaBackend.dll";
 const MAX_SCRIPTS: usize = 128;
 const MAX_TOTAL_SOURCE: u64 = 4 * 1024 * 1024;
 
@@ -81,6 +86,13 @@ pub fn partition(plan: &PatchPlan) -> Result<(PatchPlan, Vec<Script>)> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoaderState {
     originals: Vec<(String, Option<Digest>)>,
+    runtime: RuntimeState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RuntimeState {
+    Standalone,
+    ExistingPanacea(Vec<(String, Digest)>),
 }
 impl LoaderState {
     pub fn originals(&self) -> &[(String, Option<Digest>)] {
@@ -93,6 +105,82 @@ impl LoaderState {
             .map(|(name, _)| name.clone())
             .collect()
     }
+
+    pub fn reuses_existing_runtime(&self) -> bool {
+        matches!(self.runtime, RuntimeState::ExistingPanacea(_))
+    }
+
+    pub fn runtime_identity(&self) -> &[(String, Digest)] {
+        match &self.runtime {
+            RuntimeState::Standalone => &[],
+            RuntimeState::ExistingPanacea(identity) => identity,
+        }
+    }
+}
+
+fn present(root: &Path, name: &str) -> Result<bool> {
+    match std::fs::symlink_metadata(root.join(name)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn validated_amd64_dll(root: &Path, name: &str, observer: &mut Observer<'_>) -> Result<Digest> {
+    let path = io::file(root, Path::new(name))?;
+    if std::fs::metadata(&path)?.len() > 64 * 1024 * 1024 {
+        return Err(Error::Invalid("existing runtime DLL exceeds size limit"));
+    }
+    let header = inspect_pe(&mut File::open(&path)?, DEFAULT_MAX_PE_OFFSET)
+        .map_err(|error| Error::Runtime(format!("Invalid {name}: {error}")))?;
+    if header.machine != Machine::Amd64 || header.kind != PeKind::Pe32Plus || !header.is_dll() {
+        return Err(Error::Runtime(format!(
+            "{name} is not an AMD64 Windows DLL"
+        )));
+    }
+    io::hash(&path, observer)
+}
+
+fn runtime_state(root: &Path, observer: &mut Observer<'_>) -> Result<RuntimeState> {
+    let settings = present(root, PANACEA_SETTINGS)?;
+    let lua_backend = present(root, PANACEA_LUA_BACKEND)?;
+    if !settings && !lua_backend {
+        return Ok(RuntimeState::Standalone);
+    }
+    if !settings || !lua_backend || !present(root, PANACEA_RUNTIME)? {
+        return Err(Error::Runtime(
+            "An incomplete Panacea/LuaBackend installation is present. Repair or remove it with its original installer before playing."
+                .into(),
+        ));
+    }
+    let settings_path = io::file(root, Path::new(PANACEA_SETTINGS))?;
+    let settings_length = std::fs::metadata(&settings_path)?.len();
+    if settings_length == 0 || settings_length > 64 * 1024 {
+        return Err(Error::Invalid("Panacea settings size limit"));
+    }
+    let settings_text = std::fs::read_to_string(&settings_path)
+        .map_err(|_| Error::Invalid("Panacea settings must be UTF-8 text"))?;
+    if !settings_text.lines().any(|line| {
+        line.split_once('=')
+            .is_some_and(|(key, value)| key.trim() == "mod_path" && !value.trim().is_empty())
+    }) {
+        return Err(Error::Runtime(
+            "Panacea settings do not declare a mod_path. Repair the existing installation before playing."
+                .into(),
+        ));
+    }
+    let identity = vec![
+        (
+            PANACEA_RUNTIME.into(),
+            validated_amd64_dll(root, PANACEA_RUNTIME, observer)?,
+        ),
+        (
+            PANACEA_LUA_BACKEND.into(),
+            validated_amd64_dll(root, PANACEA_LUA_BACKEND, observer)?,
+        ),
+        (PANACEA_SETTINGS.into(), io::hash(&settings_path, observer)?),
+    ];
+    Ok(RuntimeState::ExistingPanacea(identity))
 }
 
 /// Inspection only: existing runtime/configuration can be backed up after
@@ -121,6 +209,7 @@ pub fn inspect_installation(
             }
         }
     }
+    let runtime = runtime_state(&root, observer)?;
     let directory = root.join(SCRIPT_DIR);
     match std::fs::symlink_metadata(&directory) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
@@ -140,7 +229,12 @@ pub fn inspect_installation(
         }
     }
     let mut originals = Vec::new();
-    for name in ["DBGHELP.dll", "LuaBackend.toml"] {
+    let owned_runtime_files: &[&str] = if matches!(&runtime, RuntimeState::ExistingPanacea(_)) {
+        &["LuaBackend.toml"]
+    } else {
+        &["DBGHELP.dll", "LuaBackend.toml"]
+    };
+    for name in owned_runtime_files {
         let digest = if let Some((_, original)) = owned(name) {
             *original
         } else {
@@ -155,15 +249,15 @@ pub fn inspect_installation(
                 }
             }
         };
-        originals.push((name.into(), digest));
+        originals.push(((*name).to_owned(), digest));
     }
-    Ok(LoaderState { originals })
+    Ok(LoaderState { originals, runtime })
 }
 
 /// Private fields prevent callers from staging arbitrary native files.
 pub struct BackendFiles {
     game: &'static str,
-    dll: Vec<u8>,
+    dll: Option<Vec<u8>>,
     config: Vec<u8>,
     dispatcher: Vec<u8>,
 }
@@ -178,11 +272,18 @@ impl BackendFiles {
         let game = supported_game(game).unwrap();
         Self {
             game,
-            dll: b"synthetic fixture, never executed".to_vec(),
+            dll: Some(b"synthetic fixture, never executed".to_vec()),
             config: configuration(root, game).unwrap().into_bytes(),
             dispatcher: dispatcher(&[("fixture.lua".into(), "function _OnFrame() end".into())])
                 .into_bytes(),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn synthetic_existing(root: &Path) -> Self {
+        let mut files = Self::synthetic(root);
+        files.dll = None;
+        files
     }
 
     pub fn prepare(
@@ -193,11 +294,32 @@ impl BackendFiles {
         content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
+        let dll = decode_archive(archive)?;
+        Self::prepare_sources(Some(dll), root, game, scripts, content, observer)
+    }
+
+    pub fn prepare_existing(
+        root: &Path,
+        game: &str,
+        scripts: &[Script],
+        content: &dyn ContentProvider,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Self::prepare_sources(None, root, game, scripts, content, observer)
+    }
+
+    fn prepare_sources(
+        dll: Option<Vec<u8>>,
+        root: &Path,
+        game: &str,
+        scripts: &[Script],
+        content: &dyn ContentProvider,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
         let game = supported_game(game)?;
         if scripts.is_empty() || scripts.len() > MAX_SCRIPTS {
             return Err(Error::Invalid("empty or oversized Lua profile"));
         }
-        let dll = decode_archive(archive)?;
         let mut sources = Vec::new();
         let mut total = 0;
         for (index, script) in scripts.iter().enumerate() {
@@ -388,12 +510,18 @@ impl PreparedPcHdBuild {
             return Err(Error::Changed);
         }
         self.lua_review = Some(reviewed.clone());
-        for (index, (destination, bytes)) in OWNED_FILES
-            .into_iter()
-            .zip([files.dll, files.config, files.dispatcher])
-            .enumerate()
-        {
-            check(observer, "staging-lua", index as u64, 3)?;
+        if files.dll.is_some() == reviewed.reuses_existing_runtime() {
+            return Err(Error::Changed);
+        }
+        let mut staged = Vec::new();
+        if let Some(dll) = files.dll {
+            staged.push(("DBGHELP.dll", dll));
+        }
+        staged.push(("LuaBackend.toml", files.config));
+        staged.push((".moogle-lua-kh1/profile.lua", files.dispatcher));
+        let total = staged.len() as u64;
+        for (index, (destination, bytes)) in staged.into_iter().enumerate() {
+            check(observer, "staging-lua", index as u64, total)?;
             let staged_path = relative(format!("lua-{index}.bin"));
             let mut file = File::create_new(self.build.staging_root.join(staged_path.as_path()))?;
             file.write_all(&bytes)?;
@@ -431,6 +559,31 @@ mod tests {
                 digest: Digest::new([0; 32]),
             }),
         }
+    }
+
+    fn synthetic_dll(marker: u8) -> Vec<u8> {
+        let pe_offset = 0x80_usize;
+        let optional_size = 0xf0_u16;
+        let mut bytes = vec![marker; pe_offset + 24 + usize::from(optional_size)];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&(pe_offset as u32).to_le_bytes());
+        bytes[pe_offset..pe_offset + 4].copy_from_slice(b"PE\0\0");
+        bytes[pe_offset + 4..pe_offset + 6].copy_from_slice(&0x8664_u16.to_le_bytes());
+        bytes[pe_offset + 6..pe_offset + 8].copy_from_slice(&1_u16.to_le_bytes());
+        bytes[pe_offset + 20..pe_offset + 22].copy_from_slice(&optional_size.to_le_bytes());
+        bytes[pe_offset + 22..pe_offset + 24].copy_from_slice(&0x2022_u16.to_le_bytes());
+        bytes[pe_offset + 24..pe_offset + 26].copy_from_slice(&0x20b_u16.to_le_bytes());
+        bytes
+    }
+
+    fn write_existing_runtime(root: &Path) {
+        std::fs::write(root.join(PANACEA_RUNTIME), synthetic_dll(0x31)).unwrap();
+        std::fs::write(root.join(PANACEA_LUA_BACKEND), synthetic_dll(0x62)).unwrap();
+        std::fs::write(
+            root.join(PANACEA_SETTINGS),
+            "mod_path=C:\\mods\n\nenable_cache=True\n",
+        )
+        .unwrap();
     }
 
     #[test]
@@ -531,5 +684,36 @@ mod tests {
             std::fs::read(dir.path().join("DBGHELP.dll")).unwrap(),
             b"another loader"
         );
+    }
+
+    #[test]
+    fn existing_panacea_and_lua_backend_are_hashed_for_reuse() {
+        let dir = TempDir::new().unwrap();
+        write_existing_runtime(dir.path());
+        std::fs::write(dir.path().join("LuaBackend.toml"), b"previous config").unwrap();
+        let first = inspect_installation(dir.path(), &[], &mut |_| true).unwrap();
+        assert!(first.reuses_existing_runtime());
+        assert_eq!(first.runtime_identity().len(), 3);
+        assert_eq!(first.replacement_files(), ["LuaBackend.toml"]);
+        std::fs::write(
+            dir.path().join(PANACEA_SETTINGS),
+            "mod_path=C:\\different-mods\n",
+        )
+        .unwrap();
+        let second = inspect_installation(dir.path(), &[], &mut |_| true).unwrap();
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn partial_or_malformed_existing_runtime_fails_closed() {
+        for name in [PANACEA_SETTINGS, PANACEA_LUA_BACKEND] {
+            let dir = TempDir::new().unwrap();
+            std::fs::write(dir.path().join(name), b"present").unwrap();
+            assert!(inspect_installation(dir.path(), &[], &mut |_| true).is_err());
+        }
+        let dir = TempDir::new().unwrap();
+        write_existing_runtime(dir.path());
+        std::fs::write(dir.path().join(PANACEA_SETTINGS), b"enable_cache=True\n").unwrap();
+        assert!(inspect_installation(dir.path(), &[], &mut |_| true).is_err());
     }
 }

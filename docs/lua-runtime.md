@@ -1,7 +1,9 @@
 # Lua compatibility: independent runtime work
 
 Desktop KH1, KH2 and BBS Play now have an experimental, explicitly consented
-[standalone LuaBackend Hook integration](lua-backend-integration.md).
+[LuaBackend Hook integration](lua-backend-integration.md). It can install the
+pinned standalone runtime or reuse a structurally validated existing Panacea and
+LuaBackend pair without replacing its DLLs.
 It uses the external runtime's actual APIs, outside our restricted worker.
 It has not been validated in a real game. The independent interpreter/worker and
 Windows memory host remain separate experimental infrastructure; retail-build

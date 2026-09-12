@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LuaConsentReview } from "./ProfilePlay";
 import { setLocalePreference } from "./i18n";
 
-const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook", scripts: ["example — scripts/example.lua"], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"] };
+const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook", scripts: ["example — scripts/example.lua"], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"], existingRuntime: false };
 const render = (replacementFiles: string[], acknowledged = false) => renderToStaticMarkup(
   <LuaConsentReview luaConsent={{ ...review, replacementFiles }} acknowledged={acknowledged}
     setAcknowledged={() => { throw new Error("Rendering must not grant consent"); }} />,
@@ -20,6 +20,16 @@ describe("Lua replacement review", () => {
     expect(html).toContain("recoverable backup");
     expect(html).not.toContain('checked=""');
     expect(render(review.replacementFiles, true)).toContain('checked=""');
+  });
+
+  it("explains reuse without claiming that another loader will be downloaded or replaced", () => {
+    const html = renderToStaticMarkup(<LuaConsentReview
+      luaConsent={{ ...review, existingRuntime: true, replacementFiles: ["LuaBackend.toml"] }}
+      acknowledged={false} setAcknowledged={() => undefined} />);
+    expect(html).toContain("Panacea and LuaBackend already installed");
+    expect(html).toContain("remain unchanged");
+    expect(html).not.toContain("downloaded from its official repository");
+    expect(html).not.toContain("DBGHELP.dll");
   });
   it("does not claim replacement when installing into a clean folder", () => {
     const html = render([]);

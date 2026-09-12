@@ -18,6 +18,7 @@ moogle-formats-kh2-message = { path = "../formats-kh2-message" }
 moogle-formats-kh2-spawnpoint = { path = "../formats-kh2-spawnpoint" }
 moogle-formats-kh2-areascript = { path = "../formats-kh2-areascript" }
 moogle-formats-kh2-image = { path = "../formats-kh2-image" }
+moogle-formats-pe = { path = "../formats-pe" }
 moogle-installation-pc = { path = "../installation-pc" }
 moogle-transaction = { path = "../transaction" }
 fs2 = "=0.4.3"

@@ -1,4 +1,8 @@
 export const japanese: Record<string, string> = {
+  "Se reutilizarán Panacea y LuaBackend ya instalados. No se sustituirá ni descargará ningún cargador.": "インストール済みの Panacea と LuaBackend を再利用します。ローダーの置換やダウンロードは行いません。",
+  "Configuración existente detectada": "既存の設定を検出しました",
+  "Se guardará una copia de la configuración indicada antes de activar este perfil. Panacea y LuaBackend permanecerán intactos; la configuración anterior se restaurará al volver a jugar sin perfil.": "このプロファイルを有効にする前に、表示された設定をバックアップします。Panacea と LuaBackend は変更せず、プロファイルなしで再度プレイすると以前の設定を復元します。",
+  "Confío en estos scripts y autorizo sustituir temporalmente la configuración indicada conservando una copia recuperable.": "これらのスクリプトを信頼し、復元可能なバックアップを保持したまま、表示された設定を一時的に置き換えることを許可します。",
   "Solo se cargarán los scripts de este perfil. Al desactivar los mods y jugar se restaurará la configuración anterior, incluidos sus scripts si los tenía.": "このプロファイルのスクリプトのみを読み込みます。MODを無効にしてプレイすると、以前使用していたスクリプトを含む設定が復元されます。",
   "Cargador existente detectado": "既存のローダーが見つかりました",
   "Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.": "これらのファイルをバックアップしてから置き換えます。ローダーはこのコレクションのゲームで共有されています。以前の設定は復元するまで無効になります。",

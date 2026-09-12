@@ -5,7 +5,7 @@ import type { InstallProgress } from "./ProfileInstallation";
 import type { ProfileSummary } from "./types";
 import "./installation.css";
 
-type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; version: string; scripts: string[]; replacementFiles: string[] };
+type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; version: string; scripts: string[]; replacementFiles: string[]; existingRuntime: boolean };
 
 /** One Play request, including under React Strict Mode. Native code owns preparation and launch. */
 export function ProfilePlay({ root, productId, gameId, gameName, profile, onClose }: {
@@ -104,21 +104,27 @@ export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: 
 }) {
   return <section className="lua-runtime-consent">
       <h3>{t("Este perfil necesita LuaBackend Hook")}</h3>
-      <p>{t("Se descargará LuaBackend Hook {version} de su repositorio oficial y se verificará su hash.", { version: luaConsent.version })}</p>
+      <p>{luaConsent.existingRuntime
+        ? t("Se reutilizarán Panacea y LuaBackend ya instalados. No se sustituirá ni descargará ningún cargador.")
+        : t("Se descargará LuaBackend Hook {version} de su repositorio oficial y se verificará su hash.", { version: luaConsent.version })}</p>
       <p>{t("Los scripts y el motor externo se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios como Discord. Usa solo mods de confianza y conserva una copia de tus partidas.")}</p>
       <details><summary>{t("Scripts que se ejecutarán ({count})", { count: luaConsent.scripts.length })}</summary>
         <ul className="lua-script-list">{luaConsent.scripts.map((script) => <li key={script}>{script}</li>)}</ul>
       </details>
       <p>{t("Solo se cargarán los scripts de este perfil. Al desactivar los mods y jugar se restaurará la configuración anterior, incluidos sus scripts si los tenía.")}</p>
       {luaConsent.replacementFiles.length > 0 && <div role="note">
-        <h4>{t("Cargador existente detectado")}</h4>
-        <p>{t("Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.")}</p>
+        <h4>{t(luaConsent.existingRuntime ? "Configuración existente detectada" : "Cargador existente detectado")}</h4>
+        <p>{luaConsent.existingRuntime
+          ? t("Se guardará una copia de la configuración indicada antes de activar este perfil. Panacea y LuaBackend permanecerán intactos; la configuración anterior se restaurará al volver a jugar sin perfil.")
+          : t("Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.")}</p>
         <ul>{luaConsent.replacementFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
       </div>}
       <label className="lua-consent-checkbox"><input type="checkbox" checked={acknowledged}
         onChange={(event) => setAcknowledged(event.target.checked)} />
         <span>{luaConsent.replacementFiles.length > 0
-          ? t("Confío en estos scripts y autorizo sustituir los archivos indicados conservando una copia recuperable.")
+          ? t(luaConsent.existingRuntime
+            ? "Confío en estos scripts y autorizo sustituir temporalmente la configuración indicada conservando una copia recuperable."
+            : "Confío en estos scripts y autorizo sustituir los archivos indicados conservando una copia recuperable.")
           : t("Confío en estos scripts y autorizo instalar el motor externo para este perfil.")}</span>
       </label>
   </section>;

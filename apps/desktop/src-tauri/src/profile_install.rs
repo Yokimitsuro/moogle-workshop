@@ -31,6 +31,8 @@ pub enum Preparation {
         key: String,
         version: String,
         scripts: Vec<String>,
+        #[serde(rename = "existingRuntime")]
+        existing_runtime: bool,
         #[serde(rename = "replacementFiles")]
         replacement_files: Vec<String>,
     },
@@ -525,9 +527,10 @@ fn apply_with_runtime(
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v5",
+                "pc-hd-selection-v6",
                 lua_backend::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
+                loader_state.as_ref().map(|state| state.runtime_identity()),
                 root.canonicalize().map_err(|e| e.to_string())?,
                 profile_id,
                 game,
@@ -571,6 +574,9 @@ fn apply_with_runtime(
             return Ok(Preparation::LuaConsent {
                 key: key.to_string(),
                 version: lua_backend::VERSION.into(),
+                existing_runtime: loader_state
+                    .as_ref()
+                    .is_some_and(|state| state.reuses_existing_runtime()),
                 replacement_files: loader_state
                     .as_ref()
                     .map(|state| state.replacement_files())
@@ -581,11 +587,16 @@ fn apply_with_runtime(
                     .collect(),
             });
         }
-        let archive =
-            crate::lua_backend_download::load(&stage.join("runtime-cache"), &mut |done, total| {
-                job.report("downloading-lua", done, total)
-            })?;
-        Some(
+        let state = loader_state.as_ref().ok_or("Lua review missing")?;
+        let files = if state.reuses_existing_runtime() {
+            lua_backend::BackendFiles::prepare_existing(root, game, &scripts, &packages, &mut |e| {
+                job.report(e.phase, e.completed, e.total)
+            })
+        } else {
+            let archive = crate::lua_backend_download::load(
+                &stage.join("runtime-cache"),
+                &mut |done, total| job.report("downloading-lua", done, total),
+            )?;
             lua_backend::BackendFiles::prepare(
                 &archive,
                 root,
@@ -594,8 +605,8 @@ fn apply_with_runtime(
                 &packages,
                 &mut |e| job.report(e.phase, e.completed, e.total),
             )
-            .map_err(|e| e.to_string())?,
-        )
+        };
+        Some(files.map_err(|e| e.to_string())?)
     };
     before_commit()?;
     if !status(root)?.transactions.is_empty() {

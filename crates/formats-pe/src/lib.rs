@@ -60,6 +60,13 @@ impl PeHeader {
         self.characteristics & IMAGE_FILE_EXECUTABLE_IMAGE != 0
             && self.characteristics & IMAGE_FILE_DLL == 0
     }
+
+    /// Whether COFF marks this file as a loadable DLL image.
+    #[must_use]
+    pub const fn is_dll(&self) -> bool {
+        self.characteristics & IMAGE_FILE_EXECUTABLE_IMAGE != 0
+            && self.characteristics & IMAGE_FILE_DLL != 0
+    }
 }
 
 /// Structural PE header failure.
@@ -200,6 +207,16 @@ mod tests {
         assert_eq!(header.kind, PeKind::Pe32Plus);
         assert_eq!(header.number_of_sections, 7);
         assert!(header.is_program());
+        assert!(!header.is_dll());
+    }
+
+    #[test]
+    fn distinguishes_a_synthetic_dll() {
+        let mut bytes = synthetic_pe(0x8664, 0x20b, 7);
+        bytes[0x80 + 22..0x80 + 24].copy_from_slice(&0x2022_u16.to_le_bytes());
+        let header = inspect_pe(&mut Cursor::new(bytes), DEFAULT_MAX_PE_OFFSET).unwrap();
+        assert!(!header.is_program());
+        assert!(header.is_dll());
     }
 
     #[test]

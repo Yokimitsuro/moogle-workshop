@@ -139,6 +139,12 @@ fn pe() -> Vec<u8> {
     bytes[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
     bytes
 }
+fn pe_dll(marker: u8) -> Vec<u8> {
+    let mut bytes = pe();
+    bytes[0x96..0x98].copy_from_slice(&0x2022u16.to_le_bytes());
+    bytes[0x100] = marker;
+    bytes
+}
 struct Fixture {
     temp: TempDir,
     root: PathBuf,
@@ -243,7 +249,11 @@ impl Fixture {
         }
     }
     fn add(&mut self, id: &str, target: &str, restriction: &str) {
-        let bytes = b"synthetic replacement";
+        let bytes: &[u8] = if target.to_ascii_lowercase().ends_with(".lua") {
+            b"function _OnFrame() end"
+        } else {
+            b"synthetic replacement"
+        };
         let hash = Digest::new(Sha256::digest(bytes).into());
         let manifest = format!(
             r#"format_version = 1
@@ -490,6 +500,79 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
     f.original();
     assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
     assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+
+#[test]
+fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
+    let mut f = Fixture::new();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let panacea = pe_dll(0x31);
+    let backend = pe_dll(0x62);
+    let settings = b"mod_path=C:\\mods\n\nenable_cache=True\n";
+    let original_config = b"previous LuaBackend configuration";
+    fs::write(f.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.root.join("LuaBackend.dll"), &backend).unwrap();
+    fs::write(f.root.join("panacea_settings.txt"), settings).unwrap();
+    fs::write(f.root.join("LuaBackend.toml"), original_config).unwrap();
+
+    let Preparation::LuaConsent {
+        key,
+        existing_runtime,
+        replacement_files,
+        ..
+    } = apply_with_runtime(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || panic!("review must not write"),
+        None,
+    )
+    .unwrap()
+    else {
+        panic!("existing runtime review missing")
+    };
+    assert!(existing_runtime);
+    assert_eq!(replacement_files, ["LuaBackend.toml"]);
+
+    assert!(matches!(
+        apply_with_runtime(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || Ok(()),
+            Some(&key),
+        )
+        .unwrap(),
+        Preparation::Ready
+    ));
+    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(fs::read(f.root.join("LuaBackend.dll")).unwrap(), backend);
+    assert_eq!(
+        fs::read(f.root.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_ne!(
+        fs::read(f.root.join("LuaBackend.toml")).unwrap(),
+        original_config
+    );
+    restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
+    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(fs::read(f.root.join("LuaBackend.dll")).unwrap(), backend);
+    assert_eq!(
+        fs::read(f.root.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(
+        fs::read(f.root.join("LuaBackend.toml")).unwrap(),
+        original_config
+    );
+    assert!(!f.root.join(lua_backend::SCRIPT_DIR).exists());
 }
 
 #[test]

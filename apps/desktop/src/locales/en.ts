@@ -1,5 +1,9 @@
 /** Spanish source strings are stable message keys; user content is never translated. */
 export const english: Record<string, string> = {
+  "Se reutilizarán Panacea y LuaBackend ya instalados. No se sustituirá ni descargará ningún cargador.": "Panacea and LuaBackend already installed will be reused. No loader will be replaced or downloaded.",
+  "Configuración existente detectada": "Existing configuration detected",
+  "Se guardará una copia de la configuración indicada antes de activar este perfil. Panacea y LuaBackend permanecerán intactos; la configuración anterior se restaurará al volver a jugar sin perfil.": "The listed configuration will be backed up before this profile is activated. Panacea and LuaBackend will remain unchanged; the previous configuration will be restored when playing without a profile again.",
+  "Confío en estos scripts y autorizo sustituir temporalmente la configuración indicada conservando una copia recuperable.": "I trust these scripts and authorize temporarily replacing the listed configuration while keeping a recoverable backup.",
   "Solo se cargarán los scripts de este perfil. Al desactivar los mods y jugar se restaurará la configuración anterior, incluidos sus scripts si los tenía.": "Only this profile's scripts will load. Disable the mods and play to restore the previous configuration, including any scripts it used.",
   "Cargador existente detectado": "Existing loader detected",
   "Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.": "These files will be backed up before replacement. The loader is shared by games in this collection; its previous configuration will remain disabled until restored.",

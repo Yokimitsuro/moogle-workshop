@@ -2562,6 +2562,7 @@ dependencies = [
  "moogle-formats-kh2-message",
  "moogle-formats-kh2-spawnpoint",
  "moogle-formats-pc-package",
+ "moogle-formats-pe",
  "moogle-installation-pc",
  "moogle-lua-runtime",
  "moogle-process-memory",

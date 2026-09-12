@@ -53,4 +53,5 @@ zip.workspace = true
 workspace = true
 
 [dev-dependencies]
+moogle-formats-bbs-arc = { path = "../../../crates/formats-bbs-arc" }
 moogle-formats-pc-package = { path = "../../../crates/formats-pc-package" }

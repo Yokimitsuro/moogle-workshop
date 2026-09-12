@@ -147,7 +147,7 @@ fn prepare_for_play_with_runtime(
     if selected.is_some_and(|p| p.game.as_ref().map(|g| g.as_str()) != Some(game)) {
         return Err("The selected profile belongs to a different game.".into());
     }
-    if !matches!(game, GAME | KH2_GAME) {
+    if !matches!(game, GAME | KH2_GAME | BBS_GAME) {
         if selected.is_some_and(|p| p.mods.iter().any(|m| m.enabled)) {
             return Err("Installing mods for this game is not supported yet. The game was not started with a partial profile.".into());
         }
@@ -159,14 +159,7 @@ fn prepare_for_play_with_runtime(
         .transactions
         .iter()
         .flat_map(|t| &t.files)
-        .any(|path| {
-            let path = path.replace('\\', "/").to_ascii_lowercase();
-            !((path.starts_with("image/dt/kh1_") || path.starts_with("image/dt/kh2_"))
-                && (path.ends_with(".hed") || path.ends_with(".pkg")))
-                && !lua_backend::OWNED_FILES
-                    .iter()
-                    .any(|owned| owned.eq_ignore_ascii_case(&path))
-        })
+        .any(|path| !supported_snapshot_path(path))
     {
         return Err("The installation contains a snapshot outside the supported PC HD scope. Use recovery in Settings.".into());
     }
@@ -187,6 +180,41 @@ fn prepare_for_play_with_runtime(
         restore_originals(root, &mut |event| job.event(event))?;
         Ok(Preparation::Ready)
     }
+}
+
+fn supported_snapshot_path(path: &str) -> bool {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    if lua_backend::OWNED_FILES
+        .iter()
+        .any(|owned| owned.eq_ignore_ascii_case(&path))
+    {
+        return true;
+    }
+    let Some((stem, extension)) = path
+        .strip_prefix("image/dt/")
+        .and_then(|path| path.rsplit_once('.'))
+    else {
+        return false;
+    };
+    matches!(extension, "hed" | "pkg")
+        && matches!(
+            stem,
+            "kh1_first"
+                | "kh1_second"
+                | "kh1_third"
+                | "kh1_fourth"
+                | "kh1_fifth"
+                | "kh2_first"
+                | "kh2_second"
+                | "kh2_third"
+                | "kh2_fourth"
+                | "kh2_fifth"
+                | "kh2_sixth"
+                | "bbs_first"
+                | "bbs_second"
+                | "bbs_third"
+                | "bbs_fourth"
+        )
 }
 
 #[cfg(test)]
@@ -217,5 +245,28 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn snapshot_scope_accepts_only_canonical_pairs_and_owned_runtime_files() {
+        for path in [
+            "Image/dt/kh1_first.hed",
+            "image/dt/kh2_sixth.pkg",
+            "IMAGE\\DT\\BBS_FOURTH.HED",
+            "DBGHELP.dll",
+            "LuaBackend.toml",
+            ".moogle-lua-kh1/profile.lua",
+        ] {
+            assert!(supported_snapshot_path(path), "rejected {path}");
+        }
+        for path in [
+            "Image/dt/bbs_fifth.pkg",
+            "Image/dt/bbs_first.bin",
+            "Image/en/bbs_first.pkg",
+            "other/DBGHELP.dll",
+            ".moogle-lua-kh1/unmanaged.lua",
+        ] {
+            assert!(!supported_snapshot_path(path), "accepted {path}");
+        }
     }
 }

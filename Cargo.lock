@@ -2895,6 +2895,7 @@ dependencies = [
  "moogle-adapter-kh1-pc",
  "moogle-domain",
  "moogle-external-tools",
+ "moogle-formats-bbs-arc",
  "moogle-formats-pc-package",
  "moogle-installation-pc",
  "moogle-library",

@@ -58,10 +58,11 @@ fn game_start_during_commit_rolls_back_and_reports_non_cancellable_restore() {
 }
 
 use moogle_domain::{Digest, EditionId, GameId};
-use moogle_formats_pc_package::path_hash;
+use moogle_formats_pc_package::{Bundle, Index, path_hash};
 use moogle_library::ModLibrary;
 use sha2::Sha256;
 use std::fs;
+use std::io::Cursor;
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
@@ -86,6 +87,46 @@ fn pair(base: &str) -> (Vec<u8>, Vec<u8>) {
     put(&mut hed, 28, 4);
     (hed, pkg)
 }
+
+fn bbs_arc_fixture() -> Vec<u8> {
+    let payload = b"old";
+    let mut bytes = Vec::with_capacity(64);
+    bytes.extend_from_slice(b"ARC\0");
+    bytes.extend_from_slice(&1_u16.to_le_bytes());
+    bytes.extend_from_slice(&1_u16.to_le_bytes());
+    bytes.extend_from_slice(&[0; 8]);
+    bytes.extend_from_slice(&0_u32.to_le_bytes());
+    bytes.extend_from_slice(&48_u32.to_le_bytes());
+    bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&[0; 4]);
+    let mut name = [0_u8; 16];
+    name[..9].copy_from_slice(b"first.bin");
+    bytes.extend_from_slice(&name);
+    bytes.extend_from_slice(payload);
+    bytes.resize(64, 0);
+    bytes
+}
+
+fn pair_with_plaintext_base(base: &str, content: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let padded = (content.len() + 15) & !15;
+    let total = 64 + padded + 32;
+    let mut pkg = vec![0; total];
+    put(&mut pkg, 0, content.len() as u32);
+    put(&mut pkg, 4, 1);
+    put(&mut pkg, 8, u32::MAX - 1);
+    pkg[16..25].copy_from_slice(b"voice.bin");
+    put(&mut pkg, 48, (64 + content.len()) as u32);
+    put(&mut pkg, 52, 23);
+    put(&mut pkg, 56, 20);
+    put(&mut pkg, 60, u32::MAX);
+    pkg[64..64 + content.len()].copy_from_slice(content);
+    pkg[64 + padded..].fill(0xb2);
+    let mut hed = vec![0; 32];
+    hed[..16].copy_from_slice(&path_hash(base));
+    put(&mut hed, 24, total as u32);
+    put(&mut hed, 28, content.len() as u32);
+    (hed, pkg)
+}
 fn pe() -> Vec<u8> {
     let mut bytes = vec![0; 0x188];
     bytes[..2].copy_from_slice(b"MZ");
@@ -107,6 +148,7 @@ struct Fixture {
     job: Job,
     game: &'static str,
     package_prefix: &'static str,
+    original_first: (Vec<u8>, Vec<u8>),
 }
 impl Fixture {
     fn new() -> Self {
@@ -150,16 +192,24 @@ impl Fixture {
         for name in [executable, "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe"] {
             fs::write(root.join(name), pe()).unwrap();
         }
+        let mut original_first = None;
         for (i, name) in packages.iter().enumerate() {
-            let (hed, pkg) = pair(&format!("room{i}.ard"));
+            let pair = if game == BBS_GAME && i == 0 {
+                pair_with_plaintext_base("bbs_room0.arc", &bbs_arc_fixture())
+            } else {
+                pair(&format!("room{i}.ard"))
+            };
+            if i == 0 {
+                original_first = Some(pair.clone());
+            }
             fs::write(
                 root.join(format!("Image/dt/{package_prefix}_{name}.hed")),
-                hed,
+                pair.0,
             )
             .unwrap();
             fs::write(
                 root.join(format!("Image/dt/{package_prefix}_{name}.pkg")),
-                pkg,
+                pair.1,
             )
             .unwrap();
         }
@@ -189,6 +239,7 @@ impl Fixture {
             },
             game,
             package_prefix,
+            original_first: original_first.unwrap(),
         }
     }
     fn add(&mut self, id: &str, target: &str, restriction: &str) {
@@ -248,15 +299,61 @@ sha256 = "{hash}"
             &mut || Ok(()),
         )
     }
+    fn add_bbs_arc(&mut self) {
+        assert_eq!(self.game, BBS_GAME);
+        let bytes = b"replacement";
+        let hash = Digest::new(Sha256::digest(bytes).into());
+        let manifest = format!(
+            r#"format_version = 2
+id = "bbs.arc.mod"
+name = "BBS ARC test"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+[[variants]]
+id = "default"
+games = ["{BBS_GAME}"]
+editions = ["{EDITION}"]
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "bbs_room0.arc", partition = "bbs_first" }}
+[variants.operations.recipe]
+format = "bbs_arc"
+[[variants.operations.recipe.entries]]
+selector = {{ by = "name", name = "first.bin" }}
+action = {{ kind = "replace", source = "content/file.bin", size = {size}, sha256 = "{hash}" }}
+"#,
+            size = bytes.len(),
+        );
+        let path = self.temp.path().join("bbs-arc.khmod");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file(
+            moogle_mod_package::MANIFEST_NAME,
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(manifest.as_bytes()).unwrap();
+        zip.start_file("content/file.bin", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(bytes).unwrap();
+        zip.finish().unwrap();
+        let record = package_record(&ModPackage::open(path, &PackageLimits::default()).unwrap());
+        let key = record.key.clone();
+        self.library.import_package(record).unwrap();
+        self.library
+            .assign_mod(self.profile, key.clone(), "default", 1)
+            .unwrap();
+        self.library
+            .set_mod_enabled(self.profile, &key.mod_id, true)
+            .unwrap();
+    }
     fn original(&self) {
-        let (h, p) = pair("room0.ard");
         assert_eq!(
             fs::read(
                 self.root
                     .join(format!("Image/dt/{}_first.hed", self.package_prefix)),
             )
             .unwrap(),
-            h
+            self.original_first.0
         );
         assert_eq!(
             fs::read(
@@ -264,7 +361,7 @@ sha256 = "{hash}"
                     .join(format!("Image/dt/{}_first.pkg", self.package_prefix)),
             )
             .unwrap(),
-            p
+            self.original_first.1
         );
     }
 }
@@ -550,11 +647,10 @@ fn unsupported_switch_leaves_the_previous_snapshot_untouched() {
 }
 
 #[test]
-fn no_profile_restores_only_its_game_and_wrong_game_profiles_cannot_launch() {
+fn bbs_play_restores_a_shared_snapshot_and_rejects_a_wrong_game_profile() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.apply().unwrap();
-    let before = status(&f.root).unwrap().transactions[0].id;
     play::prepare_for_play(
         &f.library,
         None,
@@ -565,7 +661,8 @@ fn no_profile_restores_only_its_game_and_wrong_game_profiles_cannot_launch() {
         &mut || Ok(()),
     )
     .unwrap();
-    assert_eq!(status(&f.root).unwrap().transactions[0].id, before);
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+    f.original();
     assert!(
         play::prepare_for_play(
             &f.library,
@@ -578,10 +675,81 @@ fn no_profile_restores_only_its_game_and_wrong_game_profiles_cannot_launch() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn bbs_play_routes_empty_and_lua_profiles_through_the_bbs_adapter() {
+    let mut f = Fixture::new_bbs();
+    play::prepare_for_play(
+        &f.library,
+        Some(f.profile),
+        BBS_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let error = play::prepare_for_play(
+        &f.library,
+        Some(f.profile),
+        BBS_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap_err();
+    assert_eq!(error, "Lua runtime consent required");
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+}
+
+#[test]
+fn bbs_play_applies_an_arc_profile_and_no_profile_restores_it() {
+    let mut f = Fixture::new_bbs();
+    f.add_bbs_arc();
+    play::prepare_for_play(
+        &f.library,
+        Some(f.profile),
+        BBS_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    let installed = status(&f.root).unwrap();
+    assert_eq!(installed.transactions.len(), 1);
+    assert!(installed.transactions[0].files.iter().all(|path| {
+        let path = path.replace('\\', "/").to_ascii_lowercase();
+        path == "image/dt/bbs_first.hed" || path == "image/dt/bbs_first.pkg"
+    }));
+    let hed = fs::read(f.root.join("Image/dt/bbs_first.hed")).unwrap();
+    let mut pkg = fs::File::open(f.root.join("Image/dt/bbs_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut arc = Vec::new();
+    bundle
+        .copy_decoded_base(&mut pkg, &mut arc, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(
+        moogle_formats_bbs_arc::read_entry_bounded(
+            &mut Cursor::new(&arc),
+            arc.len() as u64,
+            "first.bin",
+            64,
+            &|| false,
+        )
+        .unwrap(),
+        b"replacement"
+    );
+    drop(pkg);
     play::prepare_for_play(
         &f.library,
         None,
-        GAME,
+        BBS_GAME,
         &f.root,
         &f.stage,
         &f.job,

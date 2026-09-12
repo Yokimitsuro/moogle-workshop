@@ -103,6 +103,9 @@ pub enum ManifestError {
     /// A symbolic archive name is not representable as four ASCII bytes.
     #[error("archive recipe entry name '{0}' must contain one to four printable ASCII bytes")]
     InvalidRecipeName(String),
+    /// An IMGZ recipe used a named selector or a non-replacement action.
+    #[error("IMGZ recipes only support position-selected image replacements")]
+    InvalidImgzRecipe,
 }
 
 /// Structural, resource-limit, manifest, or content-integrity failure.

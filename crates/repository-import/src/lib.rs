@@ -743,6 +743,18 @@ fn translate_manifest_observed(
                 generated.insert(key.clone(), compiled);
                 *action = NativeAction::Copy(key);
             }
+            NativeAction::Imgz(images) => {
+                for indexed in images {
+                    let input = read_image_source(root, &indexed.image.path)?;
+                    let compiled =
+                        moogle_formats_kh2_image::compile_imgd(&input, indexed.image.swizzled)?;
+                    let key = format!("\0imgz:{:08}", *next_id);
+                    *next_id += 1;
+                    generated.insert(key.clone(), compiled);
+                    indexed.image.path = key;
+                    indexed.image.swizzled = false;
+                }
+            }
             NativeAction::Archive(tree) => {
                 for entry in &mut tree.entries {
                     compile_generated_sources(&mut entry.action, root, generated, next_id)?;
@@ -779,6 +791,9 @@ fn translate_manifest_observed(
             }
             NativeAction::Imgd(_) | NativeAction::Fac(_) => {
                 unreachable!("image actions are compiled before source collection")
+            }
+            NativeAction::Imgz(images) => {
+                output.extend(images.iter().map(|source| source.image.path.clone()));
             }
             NativeAction::ListPatch { source, .. } => {
                 output.insert(source.clone());
@@ -883,8 +898,29 @@ fn translate_manifest_observed(
         action: &NativeAction,
         sources: &BTreeMap<String, SourceInfo>,
     ) -> PackageArchiveRecipe {
+        if let NativeAction::Imgz(images) = action {
+            return PackageArchiveRecipe {
+                format: "imgz",
+                entries: images
+                    .iter()
+                    .map(|image| {
+                        let source = &sources[&image.image.path];
+                        PackageArchiveEntry {
+                            selector: PackageArchiveSelector::Position {
+                                position: image.index,
+                            },
+                            action: PackageArchiveAction::Replace {
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            },
+                        }
+                    })
+                    .collect(),
+            };
+        }
         let NativeAction::Archive(tree) = action else {
-            unreachable!("archive_recipe receives only archive actions");
+            unreachable!("archive_recipe receives only archive or IMGZ actions");
         };
         PackageArchiveRecipe {
             format: "bar_v1",
@@ -1011,9 +1047,11 @@ fn translate_manifest_observed(
                                 })
                                 .collect(),
                         },
-                        NativeAction::Archive(_) => PackageArchiveAction::Transform {
-                            recipe: Box::new(archive_recipe(&entry.action, sources)),
-                        },
+                        NativeAction::Archive(_) | NativeAction::Imgz(_) => {
+                            PackageArchiveAction::Transform {
+                                recipe: Box::new(archive_recipe(&entry.action, sources)),
+                            }
+                        }
                         NativeAction::Kh1ArdResource { .. } => {
                             unreachable!("KH1 ARD resource patches are valid only at the root")
                         }
@@ -1033,6 +1071,7 @@ fn translate_manifest_observed(
             || matches!(
                 asset.action,
                 NativeAction::Archive(_)
+                    | NativeAction::Imgz(_)
                     | NativeAction::ListPatch { .. }
                     | NativeAction::MessagePatch { .. }
                     | NativeAction::SpawnPoint { .. }
@@ -1059,7 +1098,7 @@ fn translate_manifest_observed(
                     sha256: source.sha256.clone(),
                 }
             }
-            NativeAction::Archive(_) => PackageOperation::Transform {
+            NativeAction::Archive(_) | NativeAction::Imgz(_) => PackageOperation::Transform {
                 target: PackageTarget {
                     path: asset.target.clone(),
                     partition: asset.package.clone(),
@@ -1561,6 +1600,63 @@ mod tests {
             .read_to_end(&mut image)
             .unwrap();
         moogle_formats_kh2_image::validate_imgd(&image).unwrap();
+    }
+
+    #[test]
+    fn imgz_recipes_become_indexed_package_transforms() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("images")).unwrap();
+        let png = synthetic_rgba_png();
+        fs::write(checkout.path().join("images/first.png"), &png).unwrap();
+        fs::write(checkout.path().join("images/second.png"), &png).unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: IMGZ fixture\ngame: kh2\nassets:\n- name: image/example.imz\n  method: imz\n  source:\n  - name: images/first.png\n    index: 1\n  - name: images/second.png\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: pics\n    type: binary\n    method: imgz\n    source:\n    - name: images/first.png\n      index: 0\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/imgz-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            &imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let operations = &package.manifest().variants[0].operations;
+        assert_eq!(operations.len(), 2);
+        let moogle_domain::PatchAction::Transform(root) =
+            operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected root IMGZ transform");
+        };
+        assert_eq!(root.format, moogle_domain::ArchiveFormat::Imgz);
+        assert_eq!(
+            root.entries
+                .iter()
+                .map(|entry| entry.selector.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                moogle_domain::ArchiveEntrySelector::Position(1),
+                moogle_domain::ArchiveEntrySelector::Position(2)
+            ]
+        );
+        let moogle_domain::PatchAction::Transform(outer) =
+            operations[1].action(&package.manifest().id)
+        else {
+            panic!("expected outer archive transform");
+        };
+        let moogle_domain::ArchiveEntryAction::Transform(nested) = &outer.entries[0].action else {
+            panic!("expected nested IMGZ transform");
+        };
+        assert_eq!(nested.format, moogle_domain::ArchiveFormat::Imgz);
     }
 
     #[test]

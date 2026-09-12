@@ -163,8 +163,10 @@ Supported fields:
   Optional `isSwizzled` metadata is restricted to the image source. PNG input,
   indexed palettes, PS2 page swizzle, output sizes and existing IMGD structures
   are bounded and validated before an immutable package payload is created.
-  See [KH2 IMGD and FAC images](formats/kh2-imgd-fac.md). Indexed `imz`/`imgz`
-  patching remains unsupported and fails closed;
+  Indexed `imz`/`imgz` recipes are also supported at root or inside BAR recipes.
+  They preserve untouched images, accept existing index replacements and exact
+  end appends, and reject duplicate or sparse indices. See
+  [KH2 IMGD, IMGZ and FAC images](formats/kh2-imgd-fac.md);
 - `method: synthpatch` for the exact `type: Synthesis` entries `reci`, `cond`,
   and `leve` of `mixdata.bar`. One or more plain YAML sources must declare the
   matching `recipe`, `condition`, or `level` type. Sources retain author order;
@@ -205,7 +207,7 @@ attack-parameter, sound-info, and localized place table patches, the KH2
 weapon-entity, member, and area-info tables,
 typed KH2 system-message patches, typed KH2
 spawnpoint compilation, ordered KH2 area-script patches, and the three KH2
-synthesis-table patches. BDX text sources and IMGD/FAC image recipes are
+synthesis-table patches. BDX text sources and IMGD/IMGZ/FAC image recipes are
 compiled during import into verified replacement payloads and then participate
 in ordinary transactional archive replacement against an existing base asset
 or remastered section stored as plaintext, encoded bytes, or encoded zlib; no

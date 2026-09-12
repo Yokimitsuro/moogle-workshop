@@ -85,6 +85,7 @@ pub(super) enum NativeAction {
     BdScript(String),
     Imgd(NativeImageSource),
     Fac(Vec<NativeImageSource>),
+    Imgz(Vec<NativeIndexedImageSource>),
     Archive(ArchiveTree),
     ListPatch {
         kind: NativeListPatchKind,
@@ -113,6 +114,12 @@ pub(super) enum NativeAction {
 pub(super) struct NativeImageSource {
     pub path: String,
     pub swizzled: bool,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct NativeIndexedImageSource {
+    pub index: u32,
+    pub image: NativeImageSource,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,13 +310,12 @@ fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
             ));
         }
         if source.source.is_empty() {
-            return Err(ImportError::Manifest(
-                "una transformación requiere source".into(),
-            ));
+            return Err(ImportError::Manifest("a transform requires source".into()));
         }
-    } else if source.name.is_empty() || source.index.is_some() || !source.source.is_empty() {
+    } else if source.name.is_empty() || !source.source.is_empty() {
         return Err(ImportError::Manifest(
-            "un archivo source requiere name y no admite index ni source anidado sin method".into(),
+            "a source file requires a name and cannot contain nested sources without a method"
+                .into(),
         ));
     }
     if !source.name.is_empty() {
@@ -349,6 +355,8 @@ impl LegacyManifest {
                         | "imd"
                         | "imgd"
                         | "fac"
+                        | "imz"
+                        | "imgz"
                 )
             {
                 result.insert(method.clone());
@@ -370,6 +378,8 @@ impl LegacyManifest {
                     | "imd"
                     | "imgd"
                     | "fac"
+                    | "imz"
+                    | "imgz"
             ) {
                 result.insert(asset.method.clone());
             }
@@ -528,6 +538,54 @@ impl LegacyManifest {
                 })?;
                 Ok(NativeAction::Imgd(image))
             }
+        }
+        fn imgz_action(sources: &[Source]) -> Result<NativeAction, ImportError> {
+            if sources.is_empty() {
+                return Err(ImportError::Manifest(
+                    "IMGZ requires at least one image source.".into(),
+                ));
+            }
+            let mut next_index = 0_u32;
+            let mut images = Vec::with_capacity(sources.len());
+            let mut seen = BTreeSet::new();
+            let max_images = u32::try_from(moogle_formats_kh2_image::MAX_IMGZ_IMAGES)
+                .map_err(|_| ImportError::Manifest("The IMGZ safety limit is invalid.".into()))?;
+            for source in sources {
+                if source.name.is_empty()
+                    || source.method.is_some()
+                    || !source.source.is_empty()
+                    || source.kind.is_some()
+                    || source.language.is_some()
+                    || !source.extra.is_empty()
+                {
+                    return Err(ImportError::Manifest(
+                        "An IMGZ input must contain one plain PNG or IMGD source path, an optional index, and optional isSwizzled metadata."
+                            .into(),
+                    ));
+                }
+                let index = source.index.unwrap_or(next_index);
+                if index >= max_images {
+                    return Err(ImportError::Manifest(
+                        "An IMGZ image index exceeds the supported safety limit.".into(),
+                    ));
+                }
+                if !seen.insert(index) {
+                    return Err(ImportError::Manifest(
+                        "An IMGZ recipe selects the same image more than once.".into(),
+                    ));
+                }
+                images.push(NativeIndexedImageSource {
+                    index,
+                    image: NativeImageSource {
+                        path: source.name.clone(),
+                        swizzled: source.is_swizzled,
+                    },
+                });
+                next_index = index.checked_add(1).ok_or_else(|| {
+                    ImportError::Manifest("An IMGZ image index overflowed.".into())
+                })?;
+            }
+            Ok(NativeAction::Imgz(images))
         }
         fn selector(source: &Source) -> Result<NativeSelector, ImportError> {
             if let Some(position) = source.index {
@@ -928,6 +986,7 @@ impl LegacyManifest {
                 Some("synthpatch") => synthesis_patch(source)?,
                 Some("bdscript") => NativeAction::BdScript(bd_script_source(source)?),
                 Some(method @ ("imd" | "imgd" | "fac")) => image_action(method, &source.source)?,
+                Some("imz" | "imgz") => imgz_action(&source.source)?,
                 Some("copy") => {
                     return Err(ImportError::Manifest(
                         "An archive copy entry requires exactly one source file.".into(),
@@ -974,6 +1033,7 @@ impl LegacyManifest {
                 "kh1ardresource" => kh1_ard_resource(asset)?,
                 "bdscript" => NativeAction::BdScript(root_bd_script(asset)?),
                 method @ ("imd" | "imgd" | "fac") => image_action(method, &asset.source)?,
+                "imz" | "imgz" => imgz_action(&asset.source)?,
                 "copy" => return Err(ImportError::InvalidSourceCount(asset.name.clone())),
                 "bar" | "binarc" => {
                     return Err(ImportError::Manifest("An archive recipe is empty.".into()));

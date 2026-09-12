@@ -505,6 +505,8 @@ pub enum ArchiveEntrySelector {
 pub enum ArchiveFormat {
     /// Version-one BAR directory and payload layout.
     BarV1,
+    /// KH2 indexed IMGD image container.
+    Imgz,
 }
 
 /// Independently implemented structured list-table patch formats.

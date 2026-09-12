@@ -1,15 +1,20 @@
-//! Independent, bounded encoder for the public KH2 IMGD and FAC formats.
+//! Independent, bounded encoder for the public KH2 IMGD, IMGZ and FAC formats.
 
 use png::{BitDepth, ColorType, Decoder, Limits};
+use std::collections::BTreeMap;
 use std::io::Cursor;
 use thiserror::Error;
 
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const IMGD_MAGIC: &[u8; 4] = b"IMGD";
+const IMGZ_MAGIC: &[u8; 4] = b"IMGZ";
 const HEADER_SIZE: usize = 0x40;
+const IMGZ_HEADER_SIZE: usize = 0x10;
 const FAC_ALIGNMENT: usize = 0x800;
 pub const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_FAC_BYTES: usize = 512 * 1024 * 1024;
+pub const MAX_IMGZ_BYTES: usize = 512 * 1024 * 1024;
+pub const MAX_IMGZ_IMAGES: usize = 65_536;
 
 #[derive(Debug, Error)]
 pub enum ImageError {
@@ -21,10 +26,14 @@ pub enum ImageError {
     UnsupportedPng(String),
     #[error("invalid IMGD: {0}")]
     InvalidImgd(String),
+    #[error("invalid IMGZ: {0}")]
+    InvalidImgz(String),
     #[error("swizzled indexed images require dimensions aligned to PS2 pages")]
     InvalidSwizzleDimensions,
     #[error("image output exceeds the bounded size limit")]
     TooLarge,
+    #[error("image operation cancelled")]
+    Cancelled,
 }
 
 #[derive(Debug)]
@@ -83,6 +92,180 @@ pub fn compile_fac(images: &[Vec<u8>]) -> Result<Vec<u8>, ImageError> {
         output.resize(aligned, 0);
     }
     Ok(output)
+}
+
+/// Replaces or appends selected IMGD entries in an existing IMGZ container.
+///
+/// Untouched images are preserved byte-for-byte. An append is accepted only at
+/// the current end of the image list; sparse or duplicate indices are rejected.
+pub fn patch_imgz(
+    original: &[u8],
+    replacements: &[(u32, Vec<u8>)],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, ImageError> {
+    if replacements.is_empty() {
+        return Err(ImageError::InvalidImgz(
+            "at least one replacement is required".into(),
+        ));
+    }
+    if original.len() > MAX_IMGZ_BYTES {
+        return Err(ImageError::TooLarge);
+    }
+    let mut images = read_imgz_images(original, cancelled)?;
+    let mut ordered = BTreeMap::new();
+    for (index, image) in replacements {
+        check_cancelled(cancelled)?;
+        validate_imgd(image)?;
+        let index = usize::try_from(*index)
+            .map_err(|_| ImageError::InvalidImgz("image index is out of range".into()))?;
+        if index >= MAX_IMGZ_IMAGES {
+            return Err(ImageError::InvalidImgz(
+                "image index exceeds the bounded count".into(),
+            ));
+        }
+        if ordered.insert(index, image.as_slice()).is_some() {
+            return Err(ImageError::InvalidImgz(
+                "an image index is replaced more than once".into(),
+            ));
+        }
+    }
+    for (index, image) in ordered {
+        check_cancelled(cancelled)?;
+        if index < images.len() {
+            images[index] = image;
+        } else if index == images.len() {
+            images.push(image);
+        } else {
+            return Err(ImageError::InvalidImgz(
+                "sparse image appends are not supported".into(),
+            ));
+        }
+    }
+    write_imgz(&images, cancelled)
+}
+
+fn read_imgz_images<'a>(
+    bytes: &'a [u8],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<&'a [u8]>, ImageError> {
+    check_cancelled(cancelled)?;
+    if bytes.len() < IMGZ_HEADER_SIZE || &bytes[..4] != IMGZ_MAGIC {
+        return Err(ImageError::InvalidImgz("missing header".into()));
+    }
+    if read_u32(bytes, 4)? != 0x100 {
+        return Err(ImageError::InvalidImgz("unsupported version".into()));
+    }
+    let directory_offset = usize::try_from(read_u32(bytes, 8)?)
+        .map_err(|_| ImageError::InvalidImgz("directory offset is out of range".into()))?;
+    let count = usize::try_from(read_u32(bytes, 12)?)
+        .map_err(|_| ImageError::InvalidImgz("image count is out of range".into()))?;
+    if count > MAX_IMGZ_IMAGES {
+        return Err(ImageError::InvalidImgz(
+            "image count exceeds the bounded limit".into(),
+        ));
+    }
+    let directory_bytes = count.checked_mul(8).ok_or(ImageError::TooLarge)?;
+    let directory_end = directory_offset
+        .checked_add(directory_bytes)
+        .ok_or(ImageError::TooLarge)?;
+    if directory_offset < IMGZ_HEADER_SIZE || directory_end > bytes.len() {
+        return Err(ImageError::InvalidImgz(
+            "directory range is outside the container".into(),
+        ));
+    }
+    let mut ranges = Vec::with_capacity(count);
+    for index in 0..count {
+        check_cancelled(cancelled)?;
+        let entry = directory_offset + index * 8;
+        let offset = usize::try_from(read_u32(bytes, entry)?)
+            .map_err(|_| ImageError::InvalidImgz("image offset is out of range".into()))?;
+        let length = usize::try_from(read_u32(bytes, entry + 4)?)
+            .map_err(|_| ImageError::InvalidImgz("image length is out of range".into()))?;
+        let end = offset.checked_add(length).ok_or(ImageError::TooLarge)?;
+        if offset < directory_end || end > bytes.len() {
+            return Err(ImageError::InvalidImgz(
+                "image range is outside the container".into(),
+            ));
+        }
+        ranges.push((offset, end));
+    }
+    let mut ordered_ranges = ranges.clone();
+    ordered_ranges.sort_unstable();
+    if ordered_ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+        return Err(ImageError::InvalidImgz("image ranges overlap".into()));
+    }
+    let mut images = Vec::with_capacity(count);
+    for (offset, end) in ranges {
+        check_cancelled(cancelled)?;
+        let image = &bytes[offset..end];
+        validate_imgd(image).map_err(|error| {
+            ImageError::InvalidImgz(format!("contained image is invalid: {error}"))
+        })?;
+        images.push(image);
+    }
+    Ok(images)
+}
+
+fn write_imgz(images: &[&[u8]], cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, ImageError> {
+    if images.len() > MAX_IMGZ_IMAGES {
+        return Err(ImageError::TooLarge);
+    }
+    let directory_bytes = images.len().checked_mul(8).ok_or(ImageError::TooLarge)?;
+    let after_directory = IMGZ_HEADER_SIZE
+        .checked_add(directory_bytes)
+        .ok_or(ImageError::TooLarge)?;
+    let base_offset = align_up(after_directory, 0x10)?;
+    let payload_bytes = images.iter().try_fold(0_usize, |total, image| {
+        total.checked_add(image.len()).ok_or(ImageError::TooLarge)
+    })?;
+    let output_size = base_offset
+        .checked_add(payload_bytes)
+        .ok_or(ImageError::TooLarge)?;
+    if output_size > MAX_IMGZ_BYTES {
+        return Err(ImageError::TooLarge);
+    }
+    let count = u32::try_from(images.len()).map_err(|_| ImageError::TooLarge)?;
+    let mut output = vec![0; base_offset];
+    output[..4].copy_from_slice(IMGZ_MAGIC);
+    put_u32(&mut output, 4, 0x100);
+    put_u32(&mut output, 8, IMGZ_HEADER_SIZE as u32);
+    put_u32(&mut output, 12, count);
+    let mut offset = base_offset;
+    for (index, image) in images.iter().enumerate() {
+        check_cancelled(cancelled)?;
+        validate_imgd(image)?;
+        let entry = IMGZ_HEADER_SIZE + index * 8;
+        put_u32(
+            &mut output,
+            entry,
+            u32::try_from(offset).map_err(|_| ImageError::TooLarge)?,
+        );
+        put_u32(
+            &mut output,
+            entry + 4,
+            u32::try_from(image.len()).map_err(|_| ImageError::TooLarge)?,
+        );
+        output.extend_from_slice(image);
+        offset = offset
+            .checked_add(image.len())
+            .ok_or(ImageError::TooLarge)?;
+    }
+    Ok(output)
+}
+
+fn align_up(value: usize, alignment: usize) -> Result<usize, ImageError> {
+    value
+        .checked_add(alignment - 1)
+        .map(|value| value / alignment * alignment)
+        .ok_or(ImageError::TooLarge)
+}
+
+fn check_cancelled(cancelled: &dyn Fn() -> bool) -> Result<(), ImageError> {
+    if cancelled() {
+        Err(ImageError::Cancelled)
+    } else {
+        Ok(())
+    }
 }
 
 /// Performs strict structural validation before an existing IMGD is packaged.
@@ -606,5 +789,73 @@ mod tests {
         validate_imgd(&encoded).unwrap();
         assert_eq!(read_u32(&encoded, 12).unwrap(), 8192);
         assert_eq!(read_u32(&encoded, 0x3c).unwrap(), 7);
+    }
+
+    fn synthetic_imgz(images: &[Vec<u8>]) -> Vec<u8> {
+        write_imgz(
+            &images.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+            &|| false,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn imgz_replaces_preserves_and_appends_images() {
+        let first = compile_imgd(&rgba_png(), false).unwrap();
+        let mut second = first.clone();
+        second[HEADER_SIZE] = 9;
+        let mut replacement = first.clone();
+        replacement[HEADER_SIZE + 1] = 8;
+        let original = synthetic_imgz(&[first.clone(), second.clone()]);
+
+        let patched = patch_imgz(
+            &original,
+            &[(0, replacement.clone()), (2, first.clone())],
+            &|| false,
+        )
+        .unwrap();
+        let images = read_imgz_images(&patched, &|| false).unwrap();
+        assert_eq!(
+            images,
+            vec![replacement.as_slice(), second.as_slice(), first.as_slice()]
+        );
+        assert_eq!(read_u32(&patched, 8).unwrap(), IMGZ_HEADER_SIZE as u32);
+        assert_eq!(read_u32(&patched, 16).unwrap() as usize % 0x10, 0);
+    }
+
+    #[test]
+    fn imgz_rejects_sparse_duplicate_and_overlapping_entries() {
+        let image = compile_imgd(&rgba_png(), false).unwrap();
+        let original = synthetic_imgz(std::slice::from_ref(&image));
+        assert!(matches!(
+            patch_imgz(&original, &[(2, image.clone())], &|| false),
+            Err(ImageError::InvalidImgz(_))
+        ));
+        assert!(matches!(
+            patch_imgz(
+                &original,
+                &[(0, image.clone()), (0, image.clone())],
+                &|| false
+            ),
+            Err(ImageError::InvalidImgz(_))
+        ));
+
+        let mut overlapping = synthetic_imgz(&[image.clone(), image]);
+        let first_offset = read_u32(&overlapping, 16).unwrap();
+        put_u32(&mut overlapping, 24, first_offset + 1);
+        assert!(matches!(
+            read_imgz_images(&overlapping, &|| false),
+            Err(ImageError::InvalidImgz(_))
+        ));
+    }
+
+    #[test]
+    fn imgz_patching_is_cancelable() {
+        let image = compile_imgd(&rgba_png(), false).unwrap();
+        let original = synthetic_imgz(std::slice::from_ref(&image));
+        assert!(matches!(
+            patch_imgz(&original, &[(0, image)], &|| true),
+            Err(ImageError::Cancelled)
+        ));
     }
 }

@@ -196,6 +196,12 @@ selector = { by = "position", position = 1 }
 action = { kind = "replace", source = "content/entry.bin", size = 7, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
 ```
 
+An IMGZ image-container recipe uses `format = "imgz"`. It accepts only
+zero-based position selectors with verified `replace` payloads. Existing slots
+are replaced in place, an entry at the exact current image count is appended,
+and sparse indexes are rejected. Untouched IMGD entries are preserved
+byte-for-byte. See [KH2 IMGD, FAC, and IMGZ](formats/kh2-imgd-fac.md).
+
 The first executable structured list action is a KH2 treasure-table patch:
 
 ```toml

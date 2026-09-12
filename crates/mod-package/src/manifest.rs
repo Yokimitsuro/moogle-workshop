@@ -165,6 +165,8 @@ pub struct ArchiveRecipeSpec {
 pub enum ArchiveFormatSpec {
     /// Version-one BAR directory and payload layout.
     BarV1,
+    /// KH2 indexed IMGD image container.
+    Imgz,
 }
 
 /// Structured list-table formats available to native recipes.
@@ -339,6 +341,7 @@ impl ArchiveRecipeSpec {
         ArchiveRecipe {
             format: match self.format {
                 ArchiveFormatSpec::BarV1 => ArchiveFormat::BarV1,
+                ArchiveFormatSpec::Imgz => ArchiveFormat::Imgz,
             },
             entries: self
                 .entries
@@ -904,6 +907,12 @@ fn validate_recipe(
                 || !name.bytes().all(|byte| byte.is_ascii_graphic()))
         {
             return Err(ManifestError::InvalidRecipeName(name.clone()));
+        }
+        if recipe.format == ArchiveFormatSpec::Imgz
+            && (!matches!(&entry.selector, ArchiveSelectorSpec::Position { .. })
+                || !matches!(&entry.action, ArchiveEntryActionSpec::Replace { .. }))
+        {
+            return Err(ManifestError::InvalidImgzRecipe);
         }
         if let ArchiveEntryActionSpec::Transform { recipe } = &entry.action {
             validate_recipe(recipe, depth + 1, entry_count)?;

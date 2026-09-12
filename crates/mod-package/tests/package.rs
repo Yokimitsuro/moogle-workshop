@@ -309,6 +309,69 @@ action = { kind = "replace", source = "content/second.bin", size = 6, sha256 = "
 }
 
 #[test]
+fn imgz_recipe_accepts_only_indexed_replacements() {
+    let directory = TempDir::new().unwrap();
+    let image = b"synthetic image";
+    let text = format!(
+        r#"format_version = 2
+id = "example.imgz"
+name = "IMGZ fixture"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2-final-mix"]
+editions = ["pc-hd-1.5-2.5"]
+
+[[variants.operations]]
+kind = "transform"
+target = {{ path = "image/example.imz" }}
+
+[variants.operations.recipe]
+format = "imgz"
+
+[[variants.operations.recipe.entries]]
+selector = {{ by = "position", position = 3 }}
+action = {{ kind = "replace", source = "content/image.imd", size = {}, sha256 = "{}" }}
+"#,
+        image.len(),
+        digest(image)
+    );
+    let path = write_package(
+        &directory,
+        &text,
+        &[("content/image.imd", image.as_slice())],
+    );
+    let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let PatchAction::Transform(recipe) =
+        package.manifest().variants[0].operations[0].action(&package.manifest().id)
+    else {
+        panic!("expected IMGZ recipe");
+    };
+    assert_eq!(recipe.format, ArchiveFormat::Imgz);
+    assert_eq!(
+        recipe.entries[0].selector,
+        ArchiveEntrySelector::Position(3)
+    );
+
+    let invalid = text.replace(
+        "selector = { by = \"position\", position = 3 }",
+        "selector = { by = \"named\", kind = 7, name = \"tex\" }",
+    );
+    let path = write_package(
+        &directory,
+        &invalid,
+        &[("content/image.imd", image.as_slice())],
+    );
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(ManifestError::InvalidImgzRecipe))
+    ));
+}
+
+#[test]
 fn recipes_require_v2_and_reject_duplicate_or_invalid_selectors() {
     let directory = TempDir::new().unwrap();
     let v1 = write_package(

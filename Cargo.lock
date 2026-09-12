@@ -2556,6 +2556,7 @@ dependencies = [
  "moogle-formats-bar",
  "moogle-formats-kh1-ard",
  "moogle-formats-kh2-areascript",
+ "moogle-formats-kh2-image",
  "moogle-formats-kh2-list",
  "moogle-formats-kh2-message",
  "moogle-formats-kh2-spawnpoint",

@@ -70,6 +70,8 @@ pub enum Error {
     #[error(transparent)]
     AreaDataScript(#[from] moogle_formats_kh2_areascript::AreaScriptError),
     #[error(transparent)]
+    Image(#[from] moogle_formats_kh2_image::ImageError),
+    #[error(transparent)]
     Content(#[from] moogle_adapter_api::AdapterError),
     #[error(transparent)]
     Install(#[from] InstallError),
@@ -879,51 +881,73 @@ impl Kh1PcAdapter {
                         )?;
                         input_file.sync_all()?;
                         drop(input_file);
-                        let mut edits = Vec::with_capacity(recipe.entries.len());
-                        for (entry_index, entry) in recipe.entries.iter().enumerate() {
-                            let selector = bar_selector(&entry.selector);
-                            let bytes = match &entry.action {
-                                ArchiveEntryAction::Replace(content_ref) => {
-                                    let mut bytes = Vec::with_capacity(
-                                        usize::try_from(content_ref.size)
-                                            .map_err(|_| Error::Invalid("recipe payload size"))?,
-                                    );
-                                    copy_verified_content(
-                                        content,
-                                        content_ref,
-                                        &mut bytes,
-                                        observer,
-                                    )?;
-                                    bytes
-                                }
-                                ArchiveEntryAction::ListPatch { kind, patches } => {
-                                    let mut input = File::open(&input_path)?;
-                                    let input_length = input.metadata()?.len();
-                                    let mut bytes = {
-                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                        read_entry_bounded(
-                                            &mut input,
-                                            input_length,
-                                            selector,
-                                            moogle_formats_kh2_list::MAX_TABLE_BYTES,
-                                            &|| {
-                                                !(observer_cell.borrow_mut())(BuildEvent {
-                                                    phase: "reading-list-table",
-                                                    completed: 0,
-                                                    total: 1,
-                                                })
-                                            },
-                                        )?
-                                    };
-                                    for (patch_index, patch) in patches.iter().enumerate() {
-                                        let mut yaml = Vec::with_capacity(
-                                            usize::try_from(patch.size).map_err(|_| {
-                                                Error::Invalid("list patch payload size")
+                        if recipe.format == ArchiveFormat::Imgz {
+                            let output_path = rebuild_archive_recipe_file(
+                                &input_path,
+                                recipe,
+                                content,
+                                temporary.path(),
+                                &mut archive_sequence,
+                                observer,
+                            )?;
+                            let size = std::fs::metadata(&output_path)?.len();
+                            let digest = io::hash(&output_path, observer)?;
+                            BaseReplacement {
+                                path: output_path,
+                                size,
+                                sha256: *digest.as_bytes(),
+                            }
+                        } else {
+                            let mut edits = Vec::with_capacity(recipe.entries.len());
+                            for (entry_index, entry) in recipe.entries.iter().enumerate() {
+                                let selector = bar_selector(&entry.selector);
+                                let bytes = match &entry.action {
+                                    ArchiveEntryAction::Replace(content_ref) => {
+                                        let mut bytes = Vec::with_capacity(
+                                            usize::try_from(content_ref.size).map_err(|_| {
+                                                Error::Invalid("recipe payload size")
                                             })?,
                                         );
-                                        copy_verified_content(content, patch, &mut yaml, observer)?;
-                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                        bytes = match kind {
+                                        copy_verified_content(
+                                            content,
+                                            content_ref,
+                                            &mut bytes,
+                                            observer,
+                                        )?;
+                                        bytes
+                                    }
+                                    ArchiveEntryAction::ListPatch { kind, patches } => {
+                                        let mut input = File::open(&input_path)?;
+                                        let input_length = input.metadata()?.len();
+                                        let mut bytes = {
+                                            let observer_cell =
+                                                std::cell::RefCell::new(&mut *observer);
+                                            read_entry_bounded(
+                                                &mut input,
+                                                input_length,
+                                                selector,
+                                                moogle_formats_kh2_list::MAX_TABLE_BYTES,
+                                                &|| {
+                                                    !(observer_cell.borrow_mut())(BuildEvent {
+                                                        phase: "reading-list-table",
+                                                        completed: 0,
+                                                        total: 1,
+                                                    })
+                                                },
+                                            )?
+                                        };
+                                        for (patch_index, patch) in patches.iter().enumerate() {
+                                            let mut yaml = Vec::with_capacity(
+                                                usize::try_from(patch.size).map_err(|_| {
+                                                    Error::Invalid("list patch payload size")
+                                                })?,
+                                            );
+                                            copy_verified_content(
+                                                content, patch, &mut yaml, observer,
+                                            )?;
+                                            let observer_cell =
+                                                std::cell::RefCell::new(&mut *observer);
+                                            bytes = match kind {
                                             ListPatchKind::Kh1ArdResource => {
                                                 return Err(Error::Unsupported(
                                                     "remastered KH1 ARD resource patch".into(),
@@ -1335,29 +1359,30 @@ impl Kh1PcAdapter {
                                                 )?
                                             }
                                         };
+                                        }
+                                        bytes
                                     }
-                                    bytes
-                                }
-                                ArchiveEntryAction::MessagePatch { kind, patches } => {
-                                    let mut input = File::open(&input_path)?;
-                                    let input_length = input.metadata()?.len();
-                                    let mut bytes = {
-                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                        read_entry_bounded(
-                                            &mut input,
-                                            input_length,
-                                            selector,
-                                            moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
-                                            &|| {
-                                                !(observer_cell.borrow_mut())(BuildEvent {
-                                                    phase: "reading-message-list",
-                                                    completed: 0,
-                                                    total: 1,
-                                                })
-                                            },
-                                        )?
-                                    };
-                                    let language = match kind {
+                                    ArchiveEntryAction::MessagePatch { kind, patches } => {
+                                        let mut input = File::open(&input_path)?;
+                                        let input_length = input.metadata()?.len();
+                                        let mut bytes = {
+                                            let observer_cell =
+                                                std::cell::RefCell::new(&mut *observer);
+                                            read_entry_bounded(
+                                                &mut input,
+                                                input_length,
+                                                selector,
+                                                moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+                                                &|| {
+                                                    !(observer_cell.borrow_mut())(BuildEvent {
+                                                        phase: "reading-message-list",
+                                                        completed: 0,
+                                                        total: 1,
+                                                    })
+                                                },
+                                            )?
+                                        };
+                                        let language = match kind {
                                         MessagePatchKind::Kh2System { language } => match language {
                                             MessageLanguage::English => moogle_formats_kh2_message::MessageLanguage::English,
                                             MessageLanguage::French => moogle_formats_kh2_message::MessageLanguage::French,
@@ -1367,53 +1392,61 @@ impl Kh1PcAdapter {
                                             MessageLanguage::Japanese => moogle_formats_kh2_message::MessageLanguage::Japanese,
                                         },
                                     };
-                                    for (patch_index, patch) in patches.iter().enumerate() {
+                                        for (patch_index, patch) in patches.iter().enumerate() {
+                                            let mut yaml = Vec::with_capacity(
+                                                usize::try_from(patch.size).map_err(|_| {
+                                                    Error::Invalid("message patch payload size")
+                                                })?,
+                                            );
+                                            copy_verified_content(
+                                                content, patch, &mut yaml, observer,
+                                            )?;
+                                            let observer_cell =
+                                                std::cell::RefCell::new(&mut *observer);
+                                            bytes =
+                                                moogle_formats_kh2_message::patch_system_messages(
+                                                    &bytes,
+                                                    &yaml,
+                                                    language,
+                                                    &|| {
+                                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                                            phase: "patching-message-list",
+                                                            completed: patch_index as u64,
+                                                            total: patches.len() as u64,
+                                                        })
+                                                    },
+                                                )?;
+                                        }
+                                        bytes
+                                    }
+                                    ArchiveEntryAction::SpawnPoint { source } => {
                                         let mut yaml = Vec::with_capacity(
-                                            usize::try_from(patch.size).map_err(|_| {
-                                                Error::Invalid("message patch payload size")
+                                            usize::try_from(source.size).map_err(|_| {
+                                                Error::Invalid("spawnpoint source size")
                                             })?,
                                         );
-                                        copy_verified_content(content, patch, &mut yaml, observer)?;
+                                        copy_verified_content(
+                                            content, source, &mut yaml, observer,
+                                        )?;
                                         let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                        bytes = moogle_formats_kh2_message::patch_system_messages(
-                                            &bytes,
+                                        moogle_formats_kh2_spawnpoint::compile_spawnpoint(
                                             &yaml,
-                                            language,
                                             &|| {
                                                 !(observer_cell.borrow_mut())(BuildEvent {
-                                                    phase: "patching-message-list",
-                                                    completed: patch_index as u64,
-                                                    total: patches.len() as u64,
+                                                    phase: "compiling-spawnpoint",
+                                                    completed: 0,
+                                                    total: 1,
                                                 })
                                             },
-                                        )?;
+                                        )?
                                     }
-                                    bytes
-                                }
-                                ArchiveEntryAction::SpawnPoint { source } => {
-                                    let mut yaml =
-                                        Vec::with_capacity(usize::try_from(source.size).map_err(
-                                            |_| Error::Invalid("spawnpoint source size"),
-                                        )?);
-                                    copy_verified_content(content, source, &mut yaml, observer)?;
-                                    let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                    moogle_formats_kh2_spawnpoint::compile_spawnpoint(
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "compiling-spawnpoint",
-                                                completed: 0,
-                                                total: 1,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ArchiveEntryAction::AreaDataScript { sources } => {
-                                    let mut input = File::open(&input_path)?;
-                                    let input_length = input.metadata()?.len();
-                                    let original = {
-                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                        read_entry_bounded(
+                                    ArchiveEntryAction::AreaDataScript { sources } => {
+                                        let mut input = File::open(&input_path)?;
+                                        let input_length = input.metadata()?.len();
+                                        let original = {
+                                            let observer_cell =
+                                                std::cell::RefCell::new(&mut *observer);
+                                            read_entry_bounded(
                                             &mut input,
                                             input_length,
                                             selector,
@@ -1426,81 +1459,84 @@ impl Kh1PcAdapter {
                                                 })
                                             },
                                         )?
-                                    };
-                                    let mut owned_sources = Vec::with_capacity(sources.len());
-                                    for source in sources {
-                                        let mut bytes = Vec::with_capacity(
-                                            usize::try_from(source.size).map_err(|_| {
-                                                Error::Invalid("area-script source size")
-                                            })?,
-                                        );
-                                        copy_verified_content(
-                                            content, source, &mut bytes, observer,
-                                        )?;
-                                        owned_sources.push(bytes);
+                                        };
+                                        let mut owned_sources = Vec::with_capacity(sources.len());
+                                        for source in sources {
+                                            let mut bytes = Vec::with_capacity(
+                                                usize::try_from(source.size).map_err(|_| {
+                                                    Error::Invalid("area-script source size")
+                                                })?,
+                                            );
+                                            copy_verified_content(
+                                                content, source, &mut bytes, observer,
+                                            )?;
+                                            owned_sources.push(bytes);
+                                        }
+                                        let source_refs = owned_sources
+                                            .iter()
+                                            .map(Vec::as_slice)
+                                            .collect::<Vec<_>>();
+                                        let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                        moogle_formats_kh2_areascript::patch_area_script(
+                                            &original,
+                                            &source_refs,
+                                            &|| {
+                                                !(observer_cell.borrow_mut())(BuildEvent {
+                                                    phase: "patching-area-script",
+                                                    completed: 0,
+                                                    total: sources.len() as u64,
+                                                })
+                                            },
+                                        )?
                                     }
-                                    let source_refs =
-                                        owned_sources.iter().map(Vec::as_slice).collect::<Vec<_>>();
-                                    let observer_cell = std::cell::RefCell::new(&mut *observer);
-                                    moogle_formats_kh2_areascript::patch_area_script(
-                                        &original,
-                                        &source_refs,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-area-script",
-                                                completed: 0,
-                                                total: sources.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ArchiveEntryAction::Transform(nested_recipe) => {
-                                    rebuild_nested_archive_entry(
-                                        &input_path,
-                                        selector,
-                                        nested_recipe,
-                                        content,
-                                        temporary.path(),
-                                        &mut archive_sequence,
-                                        observer,
-                                    )?
-                                }
-                            };
-                            edits.push(BarReplacement { selector, bytes });
-                            check(
-                                observer,
-                                "preparing-archive-recipe",
-                                entry_index as u64 + 1,
-                                recipe.entries.len() as u64,
-                            )?;
-                        }
-                        let output_path = temporary
-                            .path()
-                            .join(format!("archive-output-{position}-{i}"));
-                        let mut input = File::open(&input_path)?;
-                        let input_length = input.metadata()?.len();
-                        {
-                            let observer_cell = std::cell::RefCell::new(&mut *observer);
-                            moogle_formats_bar::rebuild_to_new_file(
-                                &mut input,
-                                input_length,
-                                &output_path,
-                                &edits,
-                                &|| {
-                                    !(observer_cell.borrow_mut())(BuildEvent {
-                                        phase: "building-archive",
-                                        completed: 0,
-                                        total: 1,
-                                    })
-                                },
-                            )?;
-                        }
-                        let size = std::fs::metadata(&output_path)?.len();
-                        let digest = io::hash(&output_path, observer)?;
-                        BaseReplacement {
-                            path: output_path,
-                            size,
-                            sha256: *digest.as_bytes(),
+                                    ArchiveEntryAction::Transform(nested_recipe) => {
+                                        rebuild_nested_archive_entry(
+                                            &input_path,
+                                            selector,
+                                            nested_recipe,
+                                            content,
+                                            temporary.path(),
+                                            &mut archive_sequence,
+                                            observer,
+                                        )?
+                                    }
+                                };
+                                edits.push(BarReplacement { selector, bytes });
+                                check(
+                                    observer,
+                                    "preparing-archive-recipe",
+                                    entry_index as u64 + 1,
+                                    recipe.entries.len() as u64,
+                                )?;
+                            }
+                            let output_path = temporary
+                                .path()
+                                .join(format!("archive-output-{position}-{i}"));
+                            let mut input = File::open(&input_path)?;
+                            let input_length = input.metadata()?.len();
+                            {
+                                let observer_cell = std::cell::RefCell::new(&mut *observer);
+                                moogle_formats_bar::rebuild_to_new_file(
+                                    &mut input,
+                                    input_length,
+                                    &output_path,
+                                    &edits,
+                                    &|| {
+                                        !(observer_cell.borrow_mut())(BuildEvent {
+                                            phase: "building-archive",
+                                            completed: 0,
+                                            total: 1,
+                                        })
+                                    },
+                                )?;
+                            }
+                            let size = std::fs::metadata(&output_path)?.len();
+                            let digest = io::hash(&output_path, observer)?;
+                            BaseReplacement {
+                                path: output_path,
+                                size,
+                                sha256: *digest.as_bytes(),
+                            }
                         }
                     }
                 };
@@ -1812,6 +1848,11 @@ fn rebuild_archive_recipe_file(
     sequence: &mut u64,
     observer: &mut Observer<'_>,
 ) -> Result<PathBuf> {
+    if recipe.format == ArchiveFormat::Imgz {
+        return rebuild_imgz_recipe_file(
+            input_path, recipe, content, temporary, sequence, observer,
+        );
+    }
     let mut edits = Vec::with_capacity(recipe.entries.len());
     for (entry_index, entry) in recipe.entries.iter().enumerate() {
         let selector = bar_selector(&entry.selector);
@@ -1851,6 +1892,58 @@ fn rebuild_archive_recipe_file(
             },
         )?;
     }
+    Ok(output_path)
+}
+
+fn rebuild_imgz_recipe_file(
+    input_path: &Path,
+    recipe: &ArchiveRecipe,
+    content: &dyn ContentProvider,
+    temporary: &Path,
+    sequence: &mut u64,
+    observer: &mut Observer<'_>,
+) -> Result<PathBuf> {
+    let input = read_file_bounded(
+        input_path,
+        moogle_formats_kh2_image::MAX_IMGZ_BYTES,
+        "reading-imgz",
+        observer,
+    )?;
+    let mut replacements = Vec::with_capacity(recipe.entries.len());
+    for (entry_index, entry) in recipe.entries.iter().enumerate() {
+        let ArchiveEntrySelector::Position(index) = entry.selector else {
+            return Err(Error::Invalid("IMGZ selector"));
+        };
+        let ArchiveEntryAction::Replace(source) = &entry.action else {
+            return Err(Error::Invalid("IMGZ action"));
+        };
+        let mut image = Vec::with_capacity(
+            usize::try_from(source.size).map_err(|_| Error::Invalid("IMGZ payload size"))?,
+        );
+        copy_verified_content(content, source, &mut image, observer)?;
+        replacements.push((index, image));
+        check(
+            observer,
+            "preparing-imgz-recipe",
+            entry_index as u64 + 1,
+            recipe.entries.len() as u64,
+        )?;
+    }
+    let observer_cell = std::cell::RefCell::new(&mut *observer);
+    let output = match moogle_formats_kh2_image::patch_imgz(&input, &replacements, &|| {
+        !(observer_cell.borrow_mut())(BuildEvent {
+            phase: "building-imgz",
+            completed: 0,
+            total: 1,
+        })
+    }) {
+        Err(moogle_formats_kh2_image::ImageError::Cancelled) => return Err(Error::Cancelled),
+        result => result?,
+    };
+    let output_path = next_archive_path(temporary, sequence, "imgz-output")?;
+    let mut file = File::create_new(&output_path)?;
+    file.write_all(&output)?;
+    file.sync_all()?;
     Ok(output_path)
 }
 
@@ -2421,7 +2514,45 @@ fn validate_archive_recipe_at(
     if depth > MAX_ARCHIVE_RECIPE_DEPTH {
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
     }
-    if recipe.format != ArchiveFormat::BarV1 || recipe.entries.is_empty() {
+    if recipe.entries.is_empty() {
+        return Err(Error::Unsupported(format!("archive recipe: {target}")));
+    }
+    if recipe.format == ArchiveFormat::Imgz {
+        if game != KH2_GAME {
+            return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+        }
+        let mut total = 0_u64;
+        for entry in &recipe.entries {
+            *entry_count = entry_count
+                .checked_add(1)
+                .ok_or(Error::Invalid("archive recipe entry count"))?;
+            if *entry_count > MAX_ARCHIVE_RECIPE_ENTRIES {
+                return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+            }
+            let ArchiveEntrySelector::Position(position) = entry.selector else {
+                return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+            };
+            if usize::try_from(position).map_or(true, |position| {
+                position >= moogle_formats_kh2_image::MAX_IMGZ_IMAGES
+            }) {
+                return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+            }
+            let ArchiveEntryAction::Replace(content) = &entry.action else {
+                return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+            };
+            if content.size > MAX_PAYLOAD {
+                return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+            }
+            total = total
+                .checked_add(content.size)
+                .ok_or(Error::Invalid("recipe payload size"))?;
+            if total > MAX_ARCHIVE_RECIPE_PAYLOAD {
+                return Err(Error::Unsupported(format!("IMGZ recipe: {target}")));
+            }
+        }
+        return Ok(());
+    }
+    if recipe.format != ArchiveFormat::BarV1 {
         return Err(Error::Unsupported(format!("archive recipe: {target}")));
     }
     let mut total = 0_u64;

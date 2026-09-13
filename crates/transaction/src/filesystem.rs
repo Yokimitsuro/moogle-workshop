@@ -109,7 +109,8 @@ impl FileInstaller {
         self.installation
     }
 
-    /// Opens an existing installation, not a drive root, without following links.
+    /// Opens an existing installation, not a drive root. Ancestors of the
+    /// selected root are resolved once; links below that boundary are rejected.
     /// The ID must be stable across application restarts.
     pub fn open(
         installation_root: &Path,

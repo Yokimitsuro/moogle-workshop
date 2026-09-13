@@ -51,24 +51,24 @@ pub(crate) fn root(path: &Path) -> Result<PathBuf, InstallError> {
     {
         return Err(InstallError::UnsafePath(path.to_owned()));
     }
-    let mut cursor = PathBuf::new();
     for component in path.components() {
-        cursor.push(component);
         // A Windows disk prefix on its own is not an absolute directory yet.
-        if let Component::Prefix(prefix) = component {
-            if !matches!(
+        if let Component::Prefix(prefix) = component
+            && !matches!(
                 prefix.kind(),
                 std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)
-            ) {
-                return Err(InstallError::UnsafePath(path.to_owned()));
-            }
-            continue;
-        }
-        if cursor.is_absolute() {
-            node(&cursor, true)?;
+            )
+        {
+            return Err(InstallError::UnsafePath(path.to_owned()));
         }
     }
-    Ok(path.canonicalize()?)
+    // The caller-selected root is the trust boundary. System-managed ancestors
+    // may be links (notably /var on macOS), so resolve them once. Every path
+    // below the canonical root is still checked without following links.
+    node(path, true)?;
+    let canonical = path.canonicalize()?;
+    node(&canonical, true)?;
+    Ok(canonical)
 }
 
 /// Conservative, identical alias rules on Windows and Unix, including reserved DOS names.
@@ -286,4 +286,39 @@ pub(crate) fn publish(
             .parent()
             .ok_or_else(|| InstallError::UnsafePath(destination.to_owned()))?,
     )
+}
+
+#[cfg(all(test, unix))]
+mod root_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn accepts_a_real_root_below_a_linked_system_style_ancestor() {
+        let temporary = tempfile::tempdir().unwrap();
+        let real_parent = temporary.path().join("real");
+        let installation = real_parent.join("game");
+        fs::create_dir_all(&installation).unwrap();
+        let linked_parent = temporary.path().join("linked");
+        symlink(&real_parent, &linked_parent).unwrap();
+
+        assert_eq!(
+            root(&linked_parent.join("game")).unwrap(),
+            installation.canonicalize().unwrap()
+        );
+    }
+
+    #[test]
+    fn rejects_a_link_as_the_selected_root() {
+        let temporary = tempfile::tempdir().unwrap();
+        let installation = temporary.path().join("game");
+        fs::create_dir(&installation).unwrap();
+        let linked_root = temporary.path().join("linked-game");
+        symlink(&installation, &linked_root).unwrap();
+
+        assert!(matches!(
+            root(&linked_root),
+            Err(InstallError::UnsafePath(path)) if path == linked_root
+        ));
+    }
 }

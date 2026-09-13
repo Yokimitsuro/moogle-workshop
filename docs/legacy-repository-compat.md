@@ -252,7 +252,7 @@ Supported fields:
 
 The YAML reader recognizes nested source recipes and container selectors using
 `index` instead of `name`. File leaves still require a name. The accepted YAML
-tree is bounded to depth 32 and 500,000 value nodes, in addition to the 1 MiB
+tree is bounded to depth 32 and 500,000 value nodes, in addition to the 16 MiB
 source cap and 50,000 expanded destination cap. Native package recipes are
 independently bounded to depth 16 and 65,536 entries.
 

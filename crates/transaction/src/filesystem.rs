@@ -18,6 +18,23 @@ pub enum InstallControl {
     Cancel,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallerScope {
+    Profiles,
+    ExternalTools,
+    ExternalAssets,
+}
+
+impl InstallerScope {
+    fn workspace(self) -> &'static str {
+        match self {
+            Self::Profiles => WORKSPACE,
+            Self::ExternalTools => TOOLS_WORKSPACE,
+            Self::ExternalAssets => ASSETS_WORKSPACE,
+        }
+    }
+}
+
 /// Byte progress is per file. State events follow a persisted state boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstallEvent {
@@ -91,8 +108,15 @@ impl FileInstaller {
     /// Opens recovery metadata only when it already exists. Does not create or
     /// alter files. The persisted owner is the stable identity across restarts.
     pub fn open_existing(installation_root: &Path) -> Result<Option<Self>, InstallError> {
+        Self::open_existing_scoped(installation_root, InstallerScope::Profiles)
+    }
+
+    pub fn open_existing_scoped(
+        installation_root: &Path,
+        scope: InstallerScope,
+    ) -> Result<Option<Self>, InstallError> {
         let root = root(installation_root)?;
-        let workspace = root.join(WORKSPACE);
+        let workspace = root.join(scope.workspace());
         match fs::symlink_metadata(&workspace) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
@@ -102,7 +126,7 @@ impl FileInstaller {
         let marker = workspace.join("owner.json");
         node(&marker, false)?;
         let owner = serde_json::from_slice(&read_bounded(&marker, 128)?)?;
-        Self::open(&root, owner).map(Some)
+        Self::open_scoped(&root, owner, scope).map(Some)
     }
 
     pub fn installation_id(&self) -> InstallationId {
@@ -116,11 +140,19 @@ impl FileInstaller {
         installation_root: &Path,
         installation: InstallationId,
     ) -> Result<Self, InstallError> {
+        Self::open_scoped(installation_root, installation, InstallerScope::Profiles)
+    }
+
+    pub fn open_scoped(
+        installation_root: &Path,
+        installation: InstallationId,
+        scope: InstallerScope,
+    ) -> Result<Self, InstallError> {
         let root = root(installation_root)?;
         if root.parent().is_none() {
             return Err(InstallError::UnsafePath(root));
         }
-        let workspace = root.join(WORKSPACE);
+        let workspace = root.join(scope.workspace());
         let marker = workspace.join("owner.json");
         if !workspace.try_exists()? {
             // Publish initialization as a directory, never a half-written marker.
@@ -160,6 +192,42 @@ impl FileInstaller {
             #[cfg(test)]
             available_override: None,
         })
+    }
+
+    /// Moves one fully validated journal between installer-owned scopes on the
+    /// same installation. Both scopes stay locked for the atomic directory
+    /// rename, and the persisted installation identity is unchanged.
+    pub fn transfer_transaction_to(
+        &mut self,
+        id: TransactionId,
+        destination: &mut Self,
+    ) -> Result<(), InstallError> {
+        if self.root != destination.root
+            || self.installation != destination.installation
+            || self.workspace == destination.workspace
+        {
+            return Err(InstallError::Invalid("transaction scope differs"));
+        }
+        let record = self.load(id)?;
+        if record.journal.state() != TransactionState::Committed {
+            return Err(InstallError::Invalid("uncommitted transaction transfer"));
+        }
+        if destination.directory(id).try_exists()? {
+            return Err(InstallError::Invalid(
+                "transaction already exists in destination scope",
+            ));
+        }
+        if let Some(pending) = destination
+            .transactions()?
+            .iter()
+            .find(|journal| journal.state() != TransactionState::RolledBack)
+        {
+            return Err(InstallError::Pending(pending.id));
+        }
+        fs::rename(self.directory(id), destination.directory(id))?;
+        sync_directory(&self.workspace)?;
+        sync_directory(&destination.workspace)?;
+        Ok(())
     }
 
     /// Includes committed and interrupted records. Corrupt records block writes.

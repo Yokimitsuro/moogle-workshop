@@ -157,6 +157,7 @@ fn prepare_for_play_with_runtime(
         // Unsupported games must not remove a managed snapshot in the shared collection.
         return Ok(Preparation::Ready);
     }
+    crate::khmelonmix::migrate_legacy_collection_transactions(root)?;
     let state = status(root)?;
     if state
         .transactions

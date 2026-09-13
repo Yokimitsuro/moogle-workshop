@@ -4,7 +4,8 @@ use moogle_domain::{Digest, InstallPath, InstallationId, PatchPlan, TransactionI
 use moogle_external_tools::khmelonmix as tool;
 use moogle_installation_pc::validate_product_root;
 use moogle_transaction::{
-    FileInstaller, InstallControl, InstallEvent, StagedBuild, StagedChange, TransactionState,
+    FileInstaller, InstallControl, InstallEvent, InstallerScope, StagedBuild, StagedChange,
+    TransactionJournal, TransactionState,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -27,6 +28,7 @@ const PRODUCT: &str = "kh-1.5-2.5";
 const LEGACY_TARGET: &str = "melon/MelonMix.exe";
 const COLLECTION_EXECUTABLE: &str = "Image/melon/MelonMix.exe";
 const COLLECTION_ROMS_MARKER: &str = "Image/melon/roms/DELETE_ME";
+const COLLECTION_LAUNCHER_BACKUP: &str = "KINGDOM HEARTS HD 1.5+2.5 Launcher backup.exe";
 const ASSETS_DIRECTORY: &str = "assets";
 const MAX_ASSET_FILES: usize = 4_000;
 const MAX_ASSET_BYTES: u64 = 32 * 1024 * 1024 * 1024;
@@ -485,32 +487,149 @@ fn inspect_managed(
     let mut managed = false;
     let mut assets_installed = false;
     let mut issue = None;
-    if let Some(installer) =
-        FileInstaller::open_existing(root).map_err(|error| error.to_string())?
-    {
-        for transaction in installer
-            .transactions()
-            .map_err(|error| error.to_string())?
+    for scope in [
+        InstallerScope::ExternalTools,
+        InstallerScope::ExternalAssets,
+        InstallerScope::Profiles,
+    ] {
+        if let Some(installer) =
+            FileInstaller::open_existing_scoped(root, scope).map_err(|error| error.to_string())?
         {
-            let targets_tool = transaction
-                .entries
-                .iter()
-                .any(|entry| entry.destination.as_path() == Path::new(executable));
-            let targets_assets = transaction
-                .entries
-                .iter()
-                .any(|entry| entry.destination.as_path().starts_with(Path::new(assets)));
-            if transaction.state() == TransactionState::Committed {
-                managed |= targets_tool;
-                assets_installed |= targets_assets;
-            } else if transaction.state() != TransactionState::RolledBack
-                && (targets_tool || targets_assets)
+            for transaction in installer
+                .transactions()
+                .map_err(|error| error.to_string())?
             {
-                issue = Some("An interrupted KHMelonMix operation must be recovered".into());
+                let targets_tool = transaction
+                    .entries
+                    .iter()
+                    .any(|entry| entry.destination.as_path() == Path::new(executable));
+                let targets_assets = transaction
+                    .entries
+                    .iter()
+                    .any(|entry| entry.destination.as_path().starts_with(Path::new(assets)));
+                if transaction.state() == TransactionState::Committed {
+                    managed |= targets_tool;
+                    assets_installed |= targets_assets;
+                } else if transaction.state() != TransactionState::RolledBack
+                    && (targets_tool || targets_assets)
+                {
+                    issue = Some("An interrupted KHMelonMix operation must be recovered".into());
+                }
             }
         }
     }
     Ok((managed, assets_installed, issue))
+}
+
+fn standalone_tool_path(path: &Path) -> bool {
+    [
+        tool::EXECUTABLE_NAME,
+        tool::COLLECTION_LAUNCHER_NAME,
+        "MelonMix_GameSelector.bat",
+        "MelonMix_KHDays.bat",
+        "MelonMix_KHDays.ico",
+        "MelonMix_KHReCoded.bat",
+        "MelonMix_KHReCoded.ico",
+        "roms/DELETE_ME",
+    ]
+    .iter()
+    .any(|candidate| path == Path::new(candidate))
+}
+
+fn legacy_transaction_scope(
+    mode: InstallMode,
+    transaction: &TransactionJournal,
+) -> Option<InstallerScope> {
+    if transaction.entries.is_empty() || transaction.state() == TransactionState::RolledBack {
+        return None;
+    }
+    let assets = Path::new(assets_relative(mode));
+    let mut targets_tool = false;
+    let mut targets_assets = false;
+    for entry in &transaction.entries {
+        let path = entry.destination.as_path();
+        if path.starts_with(assets) {
+            targets_assets = true;
+            continue;
+        }
+        let owned = match mode {
+            InstallMode::Standalone => standalone_tool_path(path),
+            InstallMode::Collection => {
+                path == Path::new(COLLECTION_EXECUTABLE)
+                    || path == Path::new(COLLECTION_ROMS_MARKER)
+                    || path == Path::new(COLLECTION_LAUNCHER_BACKUP)
+                    || path == Path::new(tool::COLLECTION_LAUNCHER_NAME)
+            }
+        };
+        if !owned {
+            return None;
+        }
+        targets_tool = true;
+    }
+    if targets_tool {
+        Some(InstallerScope::ExternalTools)
+    } else if targets_assets {
+        Some(InstallerScope::ExternalAssets)
+    } else {
+        None
+    }
+}
+
+fn installer_identity(root: &Path) -> Result<InstallationId> {
+    for scope in [
+        InstallerScope::Profiles,
+        InstallerScope::ExternalTools,
+        InstallerScope::ExternalAssets,
+    ] {
+        if let Some(installer) =
+            FileInstaller::open_existing_scoped(root, scope).map_err(|error| error.to_string())?
+        {
+            return Ok(installer.installation_id());
+        }
+    }
+    Ok(InstallationId::new())
+}
+
+fn migrate_legacy_transactions(root: &Path, mode: InstallMode) -> Result<()> {
+    let Some(mut profiles) = FileInstaller::open_existing_scoped(root, InstallerScope::Profiles)
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+    let migrations = profiles
+        .transactions()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter_map(|transaction| {
+            legacy_transaction_scope(mode, &transaction)
+                .map(|scope| (transaction.id, transaction.state(), scope))
+        })
+        .collect::<Vec<_>>();
+    for (_, state, _) in &migrations {
+        if *state != TransactionState::Committed {
+            return Err(
+                "An interrupted external tool operation must be recovered in Settings before playing"
+                    .into(),
+            );
+        }
+    }
+    for (transaction, _, scope) in migrations {
+        let mut destination = match FileInstaller::open_existing_scoped(root, scope)
+            .map_err(|error| error.to_string())?
+        {
+            Some(installer) => installer,
+            None => FileInstaller::open_scoped(root, profiles.installation_id(), scope)
+                .map_err(|error| error.to_string())?,
+        };
+        profiles
+            .transfer_transaction_to(transaction, &mut destination)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+pub(crate) fn migrate_legacy_collection_transactions(root: &Path) -> Result<()> {
+    migrate_legacy_transactions(root, InstallMode::Collection)
 }
 
 fn empty_status() -> Status {
@@ -774,6 +893,7 @@ pub async fn install_khmelonmix(
             profile_install::require_stopped_clients()?;
         }
         recover_incomplete(&root, &job)?;
+        migrate_legacy_transactions(&root, mode)?;
         let steam = if mode == InstallMode::Collection {
             Some(moogle_store_steam::ensure_installation_idle(&root)?)
         } else {
@@ -833,7 +953,13 @@ pub async fn install_khmelonmix(
         if steam.is_some() && moogle_store_steam::ensure_installation_idle(&root).ok() != steam {
             return Err("Steam changed the installation metadata; no files were changed".into());
         }
-        install_staged_files(&root, staging.path(), changes, &job)?;
+        install_staged_files(
+            &root,
+            staging.path(),
+            changes,
+            InstallerScope::ExternalTools,
+            &job,
+        )?;
         let previous_roms = existing_config.and_then(|value| value.rom_directory);
         let installation = InstallationConfig {
             mode,
@@ -970,14 +1096,16 @@ fn install_staged_files(
     root: &Path,
     staging: &Path,
     changes: Vec<StagedChange>,
+    scope: InstallerScope,
     job: &Job,
 ) -> Result<TransactionId> {
-    let mut installer =
-        match FileInstaller::open_existing(root).map_err(|error| error.to_string())? {
-            Some(installer) => installer,
-            None => FileInstaller::open(root, InstallationId::new())
-                .map_err(|error| error.to_string())?,
-        };
+    let mut installer = match FileInstaller::open_existing_scoped(root, scope)
+        .map_err(|error| error.to_string())?
+    {
+        Some(installer) => installer,
+        None => FileInstaller::open_scoped(root, installer_identity(root)?, scope)
+            .map_err(|error| error.to_string())?,
+    };
     let plan = PatchPlan::new(installer.installation_id(), Vec::new())
         .map_err(|error| error.to_string())?;
     let build = StagedBuild {
@@ -1009,14 +1137,20 @@ fn install_staged_files(
 }
 
 fn recover_incomplete(root: &Path, job: &Job) -> Result<()> {
-    let Some(mut installer) =
-        FileInstaller::open_existing(root).map_err(|error| error.to_string())?
-    else {
-        return Ok(());
-    };
-    installer
-        .recover(&mut |event| job.event(event))
-        .map_err(|error| error.to_string())
+    for scope in [
+        InstallerScope::Profiles,
+        InstallerScope::ExternalTools,
+        InstallerScope::ExternalAssets,
+    ] {
+        if let Some(mut installer) =
+            FileInstaller::open_existing_scoped(root, scope).map_err(|error| error.to_string())?
+        {
+            installer
+                .recover(&mut |event| job.event(event))
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -1383,6 +1517,7 @@ pub async fn install_khmelonmix_assets(
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
         profile_install::require_stopped_clients()?;
         recover_incomplete(&root, &job)?;
+        migrate_legacy_transactions(&root, installation.mode)?;
         let staging = tempfile::TempDir::new_in(
             app.path()
                 .app_cache_dir()
@@ -1402,7 +1537,13 @@ pub async fn install_khmelonmix_assets(
                 stage_archive_assets(installation.mode, &root, &archive, staging.path(), &job)?
             }
         };
-        install_staged_files(&root, staging.path(), changes, &job)?;
+        install_staged_files(
+            &root,
+            staging.path(),
+            changes,
+            InstallerScope::ExternalAssets,
+            &job,
+        )?;
         status_for(&app, installation, true)
     })
     .await
@@ -1422,35 +1563,29 @@ pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> R
             .ok_or("KHMelonMix is not configured")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
         profile_install::require_stopped_clients()?;
-        let Some(mut installer) =
-            FileInstaller::open_existing(&root).map_err(|error| error.to_string())?
-        else {
-            config.active_installation = None;
-            save_config(&app, &config)?;
-            return Ok(empty_status());
-        };
-        installer
-            .recover(&mut |event| job.event(event))
-            .map_err(|error| error.to_string())?;
-        let transactions = installer
-            .transactions()
-            .map_err(|error| error.to_string())?;
-        for transaction in transactions.into_iter().rev() {
-            if transaction.state() == TransactionState::Committed
-                && transaction.entries.iter().any(|entry| {
-                    entry.destination.as_path() == Path::new(executable_relative(installation.mode))
-                        || entry
-                            .destination
-                            .as_path()
-                            .starts_with(Path::new(assets_relative(installation.mode)))
-                })
+        recover_incomplete(&root, &job)?;
+        migrate_legacy_transactions(&root, installation.mode)?;
+        for scope in [
+            InstallerScope::ExternalAssets,
+            InstallerScope::ExternalTools,
+        ] {
+            if let Some(mut installer) = FileInstaller::open_existing_scoped(&root, scope)
+                .map_err(|error| error.to_string())?
             {
-                installer
-                    .rollback(transaction.id, &mut |event| job.event(event))
+                let transactions = installer
+                    .transactions()
                     .map_err(|error| error.to_string())?;
+                for transaction in transactions.into_iter().rev() {
+                    if transaction.state() == TransactionState::Committed
+                        && legacy_transaction_scope(installation.mode, &transaction).is_some()
+                    {
+                        installer
+                            .rollback(transaction.id, &mut |event| job.event(event))
+                            .map_err(|error| error.to_string())?;
+                    }
+                }
             }
         }
-        drop(installer);
         if installation.mode == InstallMode::Collection {
             let image = image_root(&root)?;
             if let Some(mut legacy) =
@@ -1564,11 +1699,20 @@ mod tests {
         )
         .unwrap();
 
-        let transaction =
-            install_staged_files(image.path(), staging.path(), changes, &job(false)).unwrap();
+        let transaction = install_staged_files(
+            image.path(),
+            staging.path(),
+            changes,
+            InstallerScope::ExternalTools,
+            &job(false),
+        )
+        .unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"replacement");
 
-        let mut installer = FileInstaller::open_existing(image.path()).unwrap().unwrap();
+        let mut installer =
+            FileInstaller::open_existing_scoped(image.path(), InstallerScope::ExternalTools)
+                .unwrap()
+                .unwrap();
         installer
             .rollback(transaction, &mut |_| InstallControl::Continue)
             .unwrap();
@@ -1589,9 +1733,120 @@ mod tests {
             b"replacement",
         )
         .unwrap();
-        let result = install_staged_files(image.path(), staging.path(), changes, &job(true));
+        let result = install_staged_files(
+            image.path(),
+            staging.path(),
+            changes,
+            InstallerScope::ExternalTools,
+            &job(true),
+        );
         assert!(result.is_err());
         assert!(!image.path().join(LEGACY_TARGET).exists());
+    }
+
+    #[test]
+    fn legacy_tool_snapshot_is_moved_out_of_the_profile_scope() {
+        let root = tempfile::tempdir().unwrap();
+        let staging = tempfile::tempdir().unwrap();
+        let target = root.path().join(COLLECTION_EXECUTABLE);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&target, b"original").unwrap();
+        let mut changes = Vec::new();
+        add_staged_change(
+            &mut changes,
+            root.path(),
+            staging.path(),
+            COLLECTION_EXECUTABLE,
+            tool::EXECUTABLE_NAME,
+            b"replacement",
+        )
+        .unwrap();
+        let transaction = install_staged_files(
+            root.path(),
+            staging.path(),
+            changes,
+            InstallerScope::Profiles,
+            &job(false),
+        )
+        .unwrap();
+
+        migrate_legacy_transactions(root.path(), InstallMode::Collection).unwrap();
+        let profiles = FileInstaller::open_existing_scoped(root.path(), InstallerScope::Profiles)
+            .unwrap()
+            .unwrap();
+        assert!(profiles.transactions().unwrap().is_empty());
+        drop(profiles);
+        let mut tools =
+            FileInstaller::open_existing_scoped(root.path(), InstallerScope::ExternalTools)
+                .unwrap()
+                .unwrap();
+        assert_eq!(tools.transactions().unwrap()[0].id, transaction);
+        tools
+            .rollback(transaction, &mut |_| InstallControl::Continue)
+            .unwrap();
+        assert_eq!(std::fs::read(target).unwrap(), b"original");
+    }
+
+    #[test]
+    fn tool_and_optional_assets_keep_independent_recovery_snapshots() {
+        let root = tempfile::tempdir().unwrap();
+        let tool_staging = tempfile::tempdir().unwrap();
+        let asset_staging = tempfile::tempdir().unwrap();
+        let mut tool_changes = Vec::new();
+        add_staged_change(
+            &mut tool_changes,
+            root.path(),
+            tool_staging.path(),
+            COLLECTION_EXECUTABLE,
+            tool::EXECUTABLE_NAME,
+            b"tool",
+        )
+        .unwrap();
+        let tool_transaction = install_staged_files(
+            root.path(),
+            tool_staging.path(),
+            tool_changes,
+            InstallerScope::ExternalTools,
+            &job(false),
+        )
+        .unwrap();
+        let asset_path = "Image/melon/assets/audio/example.bin";
+        let mut asset_changes = Vec::new();
+        add_staged_change(
+            &mut asset_changes,
+            root.path(),
+            asset_staging.path(),
+            asset_path,
+            "asset.bin",
+            b"asset",
+        )
+        .unwrap();
+        let asset_transaction = install_staged_files(
+            root.path(),
+            asset_staging.path(),
+            asset_changes,
+            InstallerScope::ExternalAssets,
+            &job(false),
+        )
+        .unwrap();
+
+        let mut assets =
+            FileInstaller::open_existing_scoped(root.path(), InstallerScope::ExternalAssets)
+                .unwrap()
+                .unwrap();
+        assets
+            .rollback(asset_transaction, &mut |_| InstallControl::Continue)
+            .unwrap();
+        drop(assets);
+        let mut tools =
+            FileInstaller::open_existing_scoped(root.path(), InstallerScope::ExternalTools)
+                .unwrap()
+                .unwrap();
+        tools
+            .rollback(tool_transaction, &mut |_| InstallControl::Continue)
+            .unwrap();
+        assert!(!root.path().join(asset_path).exists());
+        assert!(!root.path().join(COLLECTION_EXECUTABLE).exists());
     }
 
     #[test]

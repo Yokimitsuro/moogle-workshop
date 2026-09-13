@@ -30,7 +30,7 @@ pub use script_review::ScriptReview;
 const MAX_RECEIVED_BYTES: usize = 2 * 1024 * 1024 * 1024;
 const MAX_OBJECTS: usize = 100_000;
 const MAX_ASSETS: usize = 50_000;
-const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_SOURCE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
@@ -224,7 +224,7 @@ pub enum ImportError {
     Git(#[from] git2::Error),
     #[error("El repositorio no contiene mod.yml en su raíz")]
     MissingManifest,
-    #[error("El mod.yml supera el límite de 1 MiB")]
+    #[error("mod.yml exceeds the 16 MiB safety limit")]
     ManifestTooLarge,
     #[error("El mod.yml no es compatible: {0}")]
     Manifest(String),

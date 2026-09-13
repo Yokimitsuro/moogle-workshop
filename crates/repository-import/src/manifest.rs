@@ -1329,6 +1329,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn accepts_a_manifest_larger_than_the_old_one_mibibyte_limit() {
+        let mut yaml = String::from("# ");
+        yaml.push_str(&"x".repeat(2 * 1024 * 1024));
+        yaml.push_str(
+            "\ntitle: Synthetic\nassets:\n- name: example.bin\n  method: copy\n  source:\n  - name: source.bin\n",
+        );
+        assert!(yaml.len() > 1024 * 1024);
+        assert!(parse(yaml.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn rejects_a_manifest_above_the_bounded_parser_limit() {
+        let bytes = vec![b'#'; MAX_MANIFEST_BYTES as usize + 1];
+        assert!(matches!(parse(&bytes), Err(ImportError::ManifestTooLarge)));
+    }
+
+    #[test]
     fn index_only_localset_entry_is_preserved_as_a_native_recipe() {
         let manifest = parse(b"title: Synthetic\nassets:\n- name: table.bin\n  method: binarc\n  source:\n  - index: 4\n    type: list\n    method: listpatch\n    source:\n    - name: data/table.yml\n      type: localset\n").unwrap();
         assert_eq!(manifest.assets[0].source[0].index, Some(4));

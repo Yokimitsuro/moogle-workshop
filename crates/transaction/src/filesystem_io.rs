@@ -7,6 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use tempfile::NamedTempFile;
 
 pub(crate) const WORKSPACE: &str = ".moogle-workshop-transactions";
+pub(crate) const TOOLS_WORKSPACE: &str = ".moogle-workshop-tool-transactions";
+pub(crate) const ASSETS_WORKSPACE: &str = ".moogle-workshop-asset-transactions";
 pub(crate) const MAX_FILE: u64 = 64 * 1024 * 1024 * 1024;
 pub(crate) const MAX_ENTRIES: usize = 4096;
 pub(crate) const MAX_JOURNAL: u64 = 16 * 1024 * 1024;

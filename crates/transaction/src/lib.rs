@@ -2,7 +2,7 @@
 
 mod filesystem;
 mod filesystem_io;
-pub use filesystem::{FileInstaller, InstallControl, InstallError, InstallEvent};
+pub use filesystem::{FileInstaller, InstallControl, InstallError, InstallEvent, InstallerScope};
 
 use moogle_domain::{Digest, InstallPath, InstallationId, PatchPlan, PlanId, TransactionId};
 use serde::{Deserialize, Serialize};

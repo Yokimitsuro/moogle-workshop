@@ -33,6 +33,9 @@ describe("source import availability", () => {
     }
     expect(sourceImportState({ ...ready, review: null, game: "" }).disabled).toBe(false);
     expect(sourceImportState({ ...ready, kind: "khmod", review: null, game: "" }).disabled).toBe(false);
+    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "" }).disabled).toBe(true);
+    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "kh-0.2-birth-by-sleep" }).disabled).toBe(false);
+    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "kh3-remind" }).disabled).toBe(false);
   });
   it("returns to ready after work ends or is cancelled", () => {
     expect(sourceImportState({ ...ready, downloading: true }).disabled).toBe(true);

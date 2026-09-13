@@ -23,8 +23,8 @@ describe("classifyExternalUrl", () => {
 
   it.each([
     ["https://mods.example/test.khmod", "khmod", "ready"],
-    ["https://mods.example/test.pak", "kh3-pak", "adapter-required"],
-    ["https://mods.example/test.PAK", "kh3-pak", "adapter-required"],
+    ["https://mods.example/test.pak", "unreal-pak", "ready"],
+    ["https://mods.example/test.PAK", "unreal-pak", "ready"],
     ["https://mods.example/test.kh1pcpatch", "kh1pcpatch", "adapter-required"],
     ["https://mods.example/test.kh2pcpatch", "kh2pcpatch", "adapter-required"],
     ["https://mods.example/test.compcpatch", "compcpatch", "adapter-required"],

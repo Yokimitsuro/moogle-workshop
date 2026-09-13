@@ -147,7 +147,10 @@ fn prepare_for_play_with_runtime(
     if selected.is_some_and(|p| p.game.as_ref().map(|g| g.as_str()) != Some(game)) {
         return Err("The selected profile belongs to a different game.".into());
     }
-    if !matches!(game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME | DDD_GAME) {
+    if !matches!(
+        game,
+        GAME | RECOM_GAME | KH2_GAME | BBS_GAME | DDD_GAME | BBS_02_GAME | KH3_GAME
+    ) {
         if selected.is_some_and(|p| p.mods.iter().any(|m| m.enabled)) {
             return Err("Installing mods for this game is not supported yet. The game was not started with a partial profile.".into());
         }
@@ -188,6 +191,9 @@ fn supported_snapshot_path(path: &str) -> bool {
         .iter()
         .any(|owned| owned.eq_ignore_ascii_case(&path))
     {
+        return true;
+    }
+    if moogle_adapter_unreal_pak::is_managed_install_path(&path) {
         return true;
     }
     let Some((stem, extension)) = path
@@ -263,6 +269,8 @@ mod tests {
             "DBGHELP.dll",
             "LuaBackend.toml",
             ".moogle-lua-kh1/profile.lua",
+            "KINGDOM HEARTS 0.2 Birth by Sleep/Content/Paks/~mods/Moogle_000000_test_abcd_P.pak",
+            "KINGDOM HEARTS III/Content/Paks/~mods/Moogle_000001_test_abcd_P.pak",
         ] {
             assert!(supported_snapshot_path(path), "rejected {path}");
         }
@@ -272,6 +280,7 @@ mod tests {
             "Image/en/bbs_first.pkg",
             "other/DBGHELP.dll",
             ".moogle-lua-kh1/unmanaged.lua",
+            "KINGDOM HEARTS III/Content/Paks/~mods/user_P.pak",
         ] {
             assert!(!supported_snapshot_path(path), "accepted {path}");
         }

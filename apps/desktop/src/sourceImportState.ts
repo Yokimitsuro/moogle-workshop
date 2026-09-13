@@ -14,9 +14,10 @@ interface SourceImportInput {
 /** A blocked import is not a running job: only real work may show a busy cursor. */
 export function sourceImportState(input: SourceImportInput) {
   const repository = input.kind === "git-repository" || input.kind === "legacy-archive";
+  const requiresGame = repository || input.kind === "unreal-pak";
   const unsupported = repository && input.review?.canImport === false;
   const busy = input.downloading;
   const disabled = !input.kind || !input.riskAccepted || busy || input.operationActive ||
-    input.imported || unsupported || (repository && !!input.review && !input.game);
+    input.imported || unsupported || (requiresGame && (!repository || !!input.review) && !input.game);
   return { disabled, unsupported, busy };
 }

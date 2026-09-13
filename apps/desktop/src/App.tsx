@@ -286,13 +286,13 @@ function App() {
     setSourceReview(classifyExternalUrl(previewUrl));
     setRiskAccepted(true);
     setSourceDownload({
-      kind: "kh3-pak",
-      state: "quarantined",
-      path: "C:\\Moogle Workshop\\quarantine\\a84f…9c21.pak",
+      kind: "unreal-pak",
+      state: "imported",
+      path: "C:\\Moogle Workshop\\packages\\a84f…9c21.khmod",
       sha256: "a84f5c019ac95d1b1f72cfe428af47ab7bcb9d7ec876b1de74c22f0e9c219c21",
       size: 48_318_464,
       reused: false,
-      verified: false,
+      verified: true,
       importedMod: null,
       importedDependencies: [],
     });
@@ -377,7 +377,12 @@ function App() {
       }
       const downloaded = await importOperation.run((operation) => repositoryReview
         ? importReviewedRepository(repositoryReview.token, sourceGame || null, riskAccepted, operation)
-        : downloadExternalSource(sourceReview.normalizedUrl, riskAccepted, operation));
+        : downloadExternalSource(
+            sourceReview.normalizedUrl,
+            sourceReview.kind === "unreal-pak" ? sourceGame || null : null,
+            riskAccepted,
+            operation,
+          ));
       setSourceDownload(downloaded);
       const imported = downloaded.importedMod;
       if (imported) {
@@ -1058,6 +1063,19 @@ function App() {
                       ) : (
                         <p>{t("El juego se detectará al leer el mod.")}</p>
                       )
+                    ) : sourceReview.kind === "unreal-pak" ? (
+                      <>
+                        <p>{t("Elige el juego de este mod.")}</p>
+                        <GameFilter
+                          products={data?.products ?? []}
+                          gameIds={["kh-0.2-birth-by-sleep", "kh3-remind"]}
+                          selected={sourceGame}
+                          onChange={setSourceGame}
+                          allowAll={false}
+                          disabled={sourceDownloading}
+                        />
+                        {sourceGame && <p>{t("Elegido por ti:")} {gameLabels[sourceGame] ?? sourceGame}</p>}
+                      </>
                     ) : (
                       <p>
                         {gameHintForSource(sourceReview.kind)
@@ -1072,7 +1090,7 @@ function App() {
                         ? repositoryReview
                           ? t("Repositorio ya descargado. Confirmar importará a la biblioteca sin volver a clonarlo y sin modificar el juego.")
                           : t("La lectura inicial descarga el repositorio con límites de tamaño. Todavía no lo añade a tu biblioteca.")
-                        : sourceReview.kind === "khmod"
+                        : sourceReview.kind === "khmod" || sourceReview.kind === "unreal-pak"
                           ? t("Listo para descargar, verificar íntegramente e importar a tu biblioteca.")
                           : t("Listo para descargar a cuarentena. No se escribirá nada en la instalación del juego.")
                       : t("Debes aceptar el aviso antes de descargar el contenido.")}
@@ -1103,7 +1121,9 @@ function App() {
                             ? sourceDownloading ? t("Importando…") : t("Confirmar importación")
                             : sourceReview.kind === "khmod"
                             ? t("Descargar y verificar")
-                            : t("Descargar a cuarentena")}
+                            : sourceReview.kind === "unreal-pak"
+                              ? t("Confirmar importación")
+                              : t("Descargar a cuarentena")}
                       </button>
                       <small>
                         {t("HTTPS directo · sin redirecciones · límite por formato")}

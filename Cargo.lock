@@ -2576,6 +2576,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-adapter-unreal-pak"
+version = "0.1.0"
+dependencies = [
+ "fs2",
+ "moogle-adapter-api",
+ "moogle-domain",
+ "moogle-installation-pc",
+ "moogle-transaction",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "moogle-domain"
 version = "0.1.0"
 dependencies = [
@@ -2895,6 +2909,7 @@ dependencies = [
  "base64 0.22.1",
  "moogle-adapter-api",
  "moogle-adapter-kh1-pc",
+ "moogle-adapter-unreal-pak",
  "moogle-domain",
  "moogle-external-tools",
  "moogle-formats-bbs-arc",
@@ -2924,6 +2939,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "tempfile",
+ "toml 0.9.12+spec-1.1.0",
  "zip",
 ]
 

@@ -109,7 +109,7 @@ export interface ExternalDownloadResponse {
     | "git-repository"
     | "legacy-archive"
     | "khmod"
-    | "kh3-pak"
+    | "unreal-pak"
     | "kh1pcpatch"
     | "kh2pcpatch"
     | "compcpatch"

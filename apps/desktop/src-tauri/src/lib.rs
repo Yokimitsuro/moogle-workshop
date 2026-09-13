@@ -31,6 +31,7 @@ mod panacea_download;
 mod pinned_download;
 mod plan_preview;
 mod profile_install;
+mod unreal_pak_package;
 pub fn run_worker_if_requested() -> bool {
     moogle_lua_runtime::worker::run_if_requested() || import_jobs::run_worker_if_requested()
 }
@@ -360,6 +361,7 @@ async fn import_reviewed_repository(
 async fn download_external_source(
     app: tauri::AppHandle,
     url: String,
+    selected_game: Option<String>,
     risk_accepted: bool,
     operation_id: String,
 ) -> Result<ExternalDownloadResponse, String> {
@@ -371,9 +373,11 @@ async fn download_external_source(
             "Lee primero el mod.yml y confirma el juego antes de importar el repositorio.".into(),
         );
     }
-    tauri::async_runtime::spawn_blocking(move || import_jobs::download(app, operation_id, url))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        import_jobs::download(app, operation_id, url, selected_game)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn is_git_repository_url(url: &str) -> bool {

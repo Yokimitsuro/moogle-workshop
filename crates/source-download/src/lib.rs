@@ -24,7 +24,7 @@ const PCPATCH_LIMIT: u64 = 8 * 1024 * MIB;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
     Khmod,
-    Kh3Pak,
+    UnrealPak,
     Kh1PcPatch,
     Kh2PcPatch,
     ComPcPatch,
@@ -37,7 +37,7 @@ impl SourceKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Khmod => "khmod",
-            Self::Kh3Pak => "kh3-pak",
+            Self::UnrealPak => "unreal-pak",
             Self::Kh1PcPatch => "kh1pcpatch",
             Self::Kh2PcPatch => "kh2pcpatch",
             Self::ComPcPatch => "compcpatch",
@@ -49,7 +49,7 @@ impl SourceKind {
     const fn extension(self) -> &'static str {
         match self {
             Self::Khmod => "khmod",
-            Self::Kh3Pak => "pak",
+            Self::UnrealPak => "pak",
             Self::Kh1PcPatch => "kh1pcpatch",
             Self::Kh2PcPatch => "kh2pcpatch",
             Self::ComPcPatch => "compcpatch",
@@ -61,7 +61,7 @@ impl SourceKind {
     const fn max_bytes(self) -> u64 {
         match self {
             Self::Khmod => KHMOD_LIMIT,
-            Self::Kh3Pak => PAK_LIMIT,
+            Self::UnrealPak => PAK_LIMIT,
             Self::Kh1PcPatch
             | Self::Kh2PcPatch
             | Self::ComPcPatch
@@ -144,7 +144,7 @@ pub fn review_source_url(input: &str) -> Result<ReviewedSource, DownloadError> {
     let kind = if lower_path.ends_with(".khmod") {
         SourceKind::Khmod
     } else if lower_path.ends_with(".pak") {
-        SourceKind::Kh3Pak
+        SourceKind::UnrealPak
     } else if lower_path.ends_with(".kh1pcpatch") {
         SourceKind::Kh1PcPatch
     } else if lower_path.ends_with(".kh2pcpatch") {
@@ -357,7 +357,7 @@ mod tests {
     fn recognizes_supported_direct_formats() {
         let cases = [
             ("https://mods.example/test.khmod", SourceKind::Khmod),
-            ("https://mods.example/test.PAK", SourceKind::Kh3Pak),
+            ("https://mods.example/test.PAK", SourceKind::UnrealPak),
             (
                 "https://mods.example/test.kh1pcpatch",
                 SourceKind::Kh1PcPatch,

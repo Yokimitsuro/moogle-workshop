@@ -2,7 +2,7 @@ export type ExternalSourceKind =
   | "git-repository"
   | "legacy-archive"
   | "khmod"
-  | "kh3-pak"
+  | "unreal-pak"
   | "kh1pcpatch"
   | "kh2pcpatch"
   | "compcpatch"
@@ -19,7 +19,6 @@ export interface ExternalSourceReview {
 /** A format hint is not proof that a downloaded file belongs to that game. */
 export function gameHintForSource(kind: ExternalSourceKind): string | null {
   const hints: Partial<Record<ExternalSourceKind, string>> = {
-    "kh3-pak": "kh3-remind",
     kh1pcpatch: "kh1-final-mix",
     kh2pcpatch: "kh2-final-mix",
     compcpatch: "kh-re-chain-of-memories",
@@ -43,9 +42,9 @@ const sourceExtensions: Record<
     readiness: "ready",
   },
   ".pak": {
-    kind: "kh3-pak",
-    label: "KINGDOM HEARTS III · Unreal Engine PAK",
-    readiness: "adapter-required",
+    kind: "unreal-pak",
+    label: "Unreal Engine PAK",
+    readiness: "ready",
   },
   ".kh1pcpatch": {
     kind: "kh1pcpatch",

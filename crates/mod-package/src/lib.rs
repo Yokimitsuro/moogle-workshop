@@ -42,11 +42,11 @@ pub struct PackageLimits {
 impl Default for PackageLimits {
     fn default() -> Self {
         Self {
-            max_archive_bytes: 8 * 1024 * 1024 * 1024,
+            max_archive_bytes: 17 * 1024 * 1024 * 1024,
             max_entries: 50_000,
             max_manifest_bytes: 1024 * 1024,
-            max_entry_bytes: 4 * 1024 * 1024 * 1024,
-            max_total_uncompressed_bytes: 16 * 1024 * 1024 * 1024,
+            max_entry_bytes: 16 * 1024 * 1024 * 1024,
+            max_total_uncompressed_bytes: 17 * 1024 * 1024 * 1024,
             max_compression_ratio: 500,
         }
     }

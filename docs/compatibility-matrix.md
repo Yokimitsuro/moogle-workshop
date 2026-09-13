@@ -224,12 +224,17 @@ autodetected and passed the bounded collection-executable PE validation on
 Windows. This does not change their researching status: container parsing,
 staged output validation, launch testing, and rollback testing remain pending.
 
-On 2026-08-30, public Unreal packaging documentation was recorded as behavioral
-evidence that KH3 `.pak` mods are commonly placed under
-`KINGDOM HEARTS III/Content/Paks/~mods`. Moogle Workshop currently
-downloads these files only to its own quarantine. The KH3 rows remain
-`researching` until the path and complete transactional lifecycle are validated
-against lawful Steam and Epic installations.
+On 2026-09-13, the experimental [Unreal PAK adapter](unreal-pak-adapter.md)
+connected direct HTTPS `.pak` imports to Birth by Sleep 0.2 and Kingdom Hearts
+III profiles. Import requires an explicit game choice and creates a verified,
+game-scoped native wrapper. Play stages digest-bound opaque PAKs outside the
+installation and transactionally creates only deterministic manager-owned files
+under each game's allowlisted `Content/Paks/~mods` directory. Synthetic tests
+cover both layouts, profile reuse, deterministic ordering, cancellation,
+automatic no-profile restoration, and exact rollback. Public Epic patch
+documentation supplies the `_P.pak` priority convention; ordering between
+multiple profile PAKs and retail launches remain unverified. Both product rows
+therefore remain `researching`.
 
 On 2026-09-08 the same independent PC package engine gained an experimental KH2
 adapter for complete existing base-asset and remastered-section replacements.

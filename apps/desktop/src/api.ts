@@ -235,6 +235,7 @@ export async function importModPackage(path: string, operation: ImportOperation)
 
 export async function downloadExternalSource(
   url: string,
+  selectedGame: string | null,
   riskAccepted: boolean,
   operation: ImportOperation,
 ): Promise<ExternalDownloadResponse> {
@@ -242,21 +243,22 @@ export async function downloadExternalSource(
     const isPak = new URL(url).pathname.toLowerCase().endsWith(".pak");
     const isRepository = classifyPreviewRepository(url);
     return {
-      kind: isRepository ? "git-repository" : isPak ? "kh3-pak" : "khmod",
-      state: isPak ? "quarantined" : "imported",
+      kind: isRepository ? "git-repository" : isPak ? "unreal-pak" : "khmod",
+      state: "imported",
       path: isPak
         ? "C:\\Moogle Workshop\\quarantine\\a84f…9c21.pak"
         : "C:\\Moogle Workshop\\quarantine\\a84f…9c21.khmod",
       sha256: "a84f5c019ac95d1b1f72cfe428af47ab7bcb9d7ec876b1de74c22f0e9c219c21",
       size: isPak ? 48_318_464 : 8_388_608,
       reused: false,
-      verified: !isPak,
+      verified: true,
       importedMod: null,
       importedDependencies: [],
     };
   }
   return invokeImport<ExternalDownloadResponse>("download_external_source", {
     url,
+    selectedGame,
     riskAccepted,
   }, operation);
 }

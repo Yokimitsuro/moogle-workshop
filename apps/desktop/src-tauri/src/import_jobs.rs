@@ -89,6 +89,7 @@ enum Request {
     Download {
         url: String,
         directory: PathBuf,
+        game: Option<String>,
     },
     Verify {
         path: String,
@@ -445,6 +446,7 @@ pub fn download(
     app: tauri::AppHandle,
     id: String,
     url: String,
+    game: Option<String>,
 ) -> Result<ExternalDownloadResponse, String> {
     let job = Job::start(&app, id)?;
     let directory = session(&app)?;
@@ -453,6 +455,7 @@ pub fn download(
         Request::Download {
             url,
             directory: directory.path().to_owned(),
+            game,
         },
     )?
     else {
@@ -962,22 +965,49 @@ pub fn run_worker_if_requested() -> bool {
             } => Ok(Output::Artifacts(import_repository_graph(
                 repository, &directory, game, &progress, &verify, &kind,
             )?)),
-            Request::Download { url, directory } => {
+            Request::Download {
+                url,
+                directory,
+                game,
+            } => {
                 progress("connecting", 0, None);
                 let downloaded = download_with_progress(&url, &directory, &|current, total| {
                     progress("downloading", current, total)
                 })
                 .map_err(|error| error.to_string())?;
-                let record = if downloaded.kind == SourceKind::Khmod {
-                    Some(verify(display_path(&downloaded.path))?)
-                } else {
-                    None
+                let (path, sha256, size, record) = match downloaded.kind {
+                    SourceKind::Khmod => {
+                        let record = verify(display_path(&downloaded.path))?;
+                        (
+                            downloaded.path,
+                            downloaded.sha256,
+                            downloaded.size,
+                            Some(record),
+                        )
+                    }
+                    SourceKind::UnrealPak => {
+                        let game = game.as_deref().ok_or(
+                            "Choose Birth by Sleep 0.2 or KINGDOM HEARTS III before importing this PAK.",
+                        )?;
+                        let wrapped = crate::unreal_pak_package::wrap(
+                            &downloaded.path,
+                            &downloaded.sha256,
+                            downloaded.size,
+                            &url,
+                            game,
+                            &directory,
+                            &|current, total| progress("wrapping-pak", current, Some(total)),
+                        )?;
+                        let record = verify(display_path(&wrapped.path))?;
+                        (wrapped.path, wrapped.sha256, wrapped.size, Some(record))
+                    }
+                    _ => (downloaded.path, downloaded.sha256, downloaded.size, None),
                 };
                 Ok(Output::Artifact(Artifact {
-                    path: downloaded.path,
+                    path,
                     kind: downloaded.kind.as_str().into(),
-                    sha256: downloaded.sha256,
-                    size: downloaded.size,
+                    sha256,
+                    size,
                     record,
                 }))
             }

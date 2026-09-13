@@ -40,10 +40,11 @@ preview is not yet bound to a validated installation; game installation remains
 a separate milestone.
 
 URL intake accepts arbitrary HTTPS Git repositories and classifies native
-`.khmod`, KH3 `.pak`, and KHPCPatchManager formats. Direct files can enter the
-bounded Rust-owned quarantine; only fully verified `.khmod` packages are
-promoted to the library. Repository translation and every game write remain
-disabled. See [external mod sources](external-mod-sources.md).
+`.khmod`, Unreal `.pak`, and KHPCPatchManager formats. Direct files enter the
+bounded Rust-owned quarantine first. Native packages and game-scoped Unreal PAK
+wrappers are fully verified before promotion to the library. Profile Play can
+apply supported PC HD replacements and manager-owned PAK files through the
+recoverable transaction engine. See [external mod sources](external-mod-sources.md).
 
 All app-owned controls support spatial keyboard and standard gamepad navigation.
 See [controller navigation](controller-navigation.md) for the input mapping,

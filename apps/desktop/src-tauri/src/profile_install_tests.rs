@@ -1125,6 +1125,158 @@ fn ddd_play_applies_a_direct_profile_and_no_profile_restores_it() {
     assert!(status(&f.root).unwrap().transactions.is_empty());
 }
 
+struct UnrealFixture {
+    _temp: TempDir,
+    root: PathBuf,
+    stage: PathBuf,
+    library: ModLibrary,
+    profile: ProfileId,
+    job: Job,
+    game: &'static str,
+    bytes: Vec<u8>,
+}
+
+impl UnrealFixture {
+    fn new(game: &'static str) -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir(&stage).unwrap();
+        match game {
+            BBS_02_GAME => {
+                fs::write(
+                    root.join("KINGDOM HEARTS HD 2.8 Final Chapter Prologue.exe"),
+                    pe(),
+                )
+                .unwrap();
+                let directory = root.join("KINGDOM HEARTS 0.2 Birth by Sleep");
+                fs::create_dir_all(directory.join("Binaries/Win64")).unwrap();
+                fs::create_dir_all(directory.join("Content/Paks")).unwrap();
+                fs::write(
+                    directory.join("Binaries/Win64/KINGDOM HEARTS 0.2 Birth by Sleep.exe"),
+                    pe(),
+                )
+                .unwrap();
+            }
+            KH3_GAME => {
+                let directory = root.join("KINGDOM HEARTS III");
+                fs::create_dir_all(directory.join("Binaries/Win64")).unwrap();
+                fs::create_dir_all(directory.join("Content/Paks")).unwrap();
+                fs::write(
+                    directory.join("Binaries/Win64/KINGDOM HEARTS III.exe"),
+                    pe(),
+                )
+                .unwrap();
+            }
+            _ => unreachable!(),
+        }
+        let bytes = b"synthetic desktop unreal package".to_vec();
+        let source = temp.path().join("source.pak");
+        fs::write(&source, &bytes).unwrap();
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let wrapped = crate::unreal_pak_package::wrap(
+            &source,
+            &digest,
+            bytes.len() as u64,
+            "https://mods.example/synthetic.pak",
+            game,
+            temp.path(),
+            &|_, _| {},
+        )
+        .unwrap();
+        let package = ModPackage::open(&wrapped.path, &PackageLimits::default()).unwrap();
+        package.verify_all().unwrap();
+        let record = package_record(&package);
+        let key = record.key.clone();
+        let mut library = ModLibrary::default();
+        library.import_package(record).unwrap();
+        let profile = library
+            .create_game_profile(
+                "Unreal test",
+                EditionId::new(unreal_edition_for_game(game).unwrap()).unwrap(),
+                GameId::new(game).unwrap(),
+            )
+            .unwrap();
+        library
+            .assign_mod(profile, key.clone(), "unreal-pak", 1)
+            .unwrap();
+        library.set_mod_enabled(profile, &key.mod_id, true).unwrap();
+        Self {
+            _temp: temp,
+            root,
+            stage,
+            library,
+            profile,
+            job: Job {
+                cancel: AtomicBool::new(false),
+                progress: Mutex::new(Progress {
+                    operation_id: "test".into(),
+                    phase: "checking".into(),
+                    completed: 0,
+                    total: 0,
+                    cancellable: true,
+                }),
+            },
+            game,
+            bytes,
+        }
+    }
+}
+
+#[test]
+fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
+    for game in [BBS_02_GAME, KH3_GAME] {
+        let fixture = UnrealFixture::new(game);
+        play::prepare_for_play(
+            &fixture.library,
+            Some(fixture.profile),
+            fixture.game,
+            &fixture.root,
+            &fixture.stage,
+            &fixture.job,
+            &mut || Ok(()),
+        )
+        .unwrap();
+        let first = status(&fixture.root).unwrap();
+        assert_eq!(first.transactions.len(), 1);
+        assert_eq!(first.transactions[0].files.len(), 1);
+        assert!(moogle_adapter_unreal_pak::is_managed_install_path(
+            &first.transactions[0].files[0]
+        ));
+        let installed = fixture.root.join(&first.transactions[0].files[0]);
+        assert_eq!(fs::read(&installed).unwrap(), fixture.bytes);
+
+        play::prepare_for_play(
+            &fixture.library,
+            Some(fixture.profile),
+            fixture.game,
+            &fixture.root,
+            &fixture.stage,
+            &fixture.job,
+            &mut || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            status(&fixture.root).unwrap().transactions[0].id,
+            first.transactions[0].id
+        );
+
+        play::prepare_for_play(
+            &fixture.library,
+            None,
+            fixture.game,
+            &fixture.root,
+            &fixture.stage,
+            &fixture.job,
+            &mut || Ok(()),
+        )
+        .unwrap();
+        assert!(status(&fixture.root).unwrap().transactions.is_empty());
+        assert!(!installed.exists());
+    }
+}
+
 #[test]
 fn cancellation_during_a_switch_stops_after_restoration_without_reinstalling() {
     let mut f = Fixture::new();

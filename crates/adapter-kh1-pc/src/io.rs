@@ -26,9 +26,7 @@ pub fn root(path: &Path) -> Result<PathBuf> {
     if !path.is_absolute() {
         return Err(Error::Invalid("absolute local root required"));
     }
-    let mut current = PathBuf::new();
     for part in path.components() {
-        current.push(part);
         match part {
             Component::ParentDir | Component::CurDir => return Err(Error::Invalid("unsafe root")),
             Component::Prefix(p) => {
@@ -42,14 +40,17 @@ pub fn root(path: &Path) -> Result<PathBuf> {
             }
             _ => (),
         }
-        if current.is_absolute() {
-            node(&current, true)?;
-        }
     }
+    // The supplied root is the trust boundary. Its ancestors may legitimately
+    // contain platform-managed links (for example, /var on macOS), so resolve
+    // them once instead of rejecting them. Descendants are still checked with
+    // `symlink_metadata` by `file` and may not contain links or reparse points.
+    node(path, true)?;
     let canonical = path.canonicalize()?;
     if canonical.parent().is_none() {
         return Err(Error::Invalid("drive root is not an installation"));
     }
+    node(&canonical, true)?;
     Ok(canonical)
 }
 
@@ -97,4 +98,39 @@ pub fn hash(path: &Path, observer: &mut Observer<'_>) -> Result<Digest> {
         return Err(Error::Changed);
     }
     Ok(Digest::new(bytes))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn root_accepts_a_real_directory_below_a_linked_ancestor() {
+        let temporary = tempfile::tempdir().unwrap();
+        let real_parent = temporary.path().join("real");
+        let root_directory = real_parent.join("game");
+        fs::create_dir_all(&root_directory).unwrap();
+        let linked_parent = temporary.path().join("linked");
+        symlink(&real_parent, &linked_parent).unwrap();
+
+        assert_eq!(
+            root(&linked_parent.join("game")).unwrap(),
+            root_directory.canonicalize().unwrap()
+        );
+    }
+
+    #[test]
+    fn root_rejects_a_link_as_the_trust_boundary() {
+        let temporary = tempfile::tempdir().unwrap();
+        let real_root = temporary.path().join("game");
+        fs::create_dir(&real_root).unwrap();
+        let linked_root = temporary.path().join("linked-game");
+        symlink(&real_root, &linked_root).unwrap();
+
+        assert!(matches!(
+            root(&linked_root),
+            Err(Error::Invalid("unexpected filesystem node"))
+        ));
+    }
 }

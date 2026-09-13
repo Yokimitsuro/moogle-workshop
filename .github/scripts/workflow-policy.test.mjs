@@ -6,6 +6,9 @@ const workflow = readFileSync(
   new URL("../workflows/ci-release.yml", import.meta.url),
   "utf8",
 );
+const desktopPackage = JSON.parse(
+  readFileSync(new URL("../../apps/desktop/package.json", import.meta.url), "utf8"),
+);
 
 test("develop runs CI without creating releases", () => {
   assert.match(workflow, /pull_request:\s+branches: \[main, develop\]/);
@@ -14,4 +17,9 @@ test("develop runs CI without creating releases", () => {
     workflow.match(/github\.ref == 'refs\/heads\/main'/g)?.length,
     2,
   );
+});
+
+test("every CI job activates the frontend package manager version", () => {
+  const expected = `corepack prepare ${desktopPackage.packageManager} --activate`;
+  assert.equal(workflow.split(expected).length - 1, 2);
 });

@@ -2,9 +2,9 @@ name: CI and Release
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -62,14 +62,14 @@ jobs:
         run: pnpm --dir apps/desktop test
 
       - name: Test release configuration
-        run: node --test .github/scripts/release-config.test.mjs
+        run: node --test .github/scripts/release-config.test.mjs .github/scripts/workflow-policy.test.mjs
 
       - name: Build frontend
         run: pnpm --dir apps/desktop build
 
   release:
     name: Release (${{ matrix.label }})
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
     permissions:
       contents: write
@@ -153,7 +153,7 @@ jobs:
 
   publish:
     name: Publish complete release
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: release
     runs-on: ubuntu-22.04
     permissions:

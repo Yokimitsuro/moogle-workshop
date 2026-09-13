@@ -23,3 +23,14 @@ test("every CI job activates the frontend package manager version", () => {
   const expected = `corepack prepare ${desktopPackage.packageManager} --activate`;
   assert.equal(workflow.split(expected).length - 1, 2);
 });
+
+test("the frontend exists before Tauri compile-time checks", () => {
+  const testJob = workflow.slice(
+    workflow.indexOf("  test:"),
+    workflow.indexOf("  release:"),
+  );
+  assert.ok(
+    testJob.indexOf("- name: Build frontend") <
+      testJob.indexOf("- name: Lint Rust workspace"),
+  );
+});

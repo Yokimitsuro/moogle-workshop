@@ -1,16 +1,20 @@
 # Continuous integration, releases, and client updates
 
-Every pull request and push to `main` runs `.github/workflows/ci-release.yml` on
-Windows, Linux, and macOS. The required checks are Rust formatting, strict
-Clippy, the complete Rust workspace test suite, frontend unit tests, and the
-production frontend build.
+Every pull request and every push to `main` or `develop` runs
+`.github/workflows/ci-release.yml` on Windows, Linux, and macOS. The required
+checks are the production frontend build, Rust formatting, strict Clippy, the
+complete Rust workspace test suite, frontend unit tests, and release-policy
+tests. Building the frontend before Rust compilation also supplies the embedded
+assets required by Tauri's compile-time configuration on every platform.
 
-After all three platform test jobs pass, every non-PR run builds Windows x64,
-Linux x64, macOS arm64, and macOS x64 installers. The workflow assigns the
-monotonic SemVer `0.1.<workflow run number>`, creates tag `v<version>`, and
-uploads every installer to a draft GitHub release. A final job publishes it
-only after all four installers succeed. A failed test prevents the release
-jobs, while a failed package keeps an incomplete release safely in draft.
+After all three platform test jobs pass, a push to `main` builds Windows x64,
+Linux x64, macOS arm64, and macOS x64 installers. Pushes to `develop` stop after
+validation and never create a tag, installer, or release. The release workflow
+assigns the monotonic SemVer `0.1.<workflow run number>`, creates tag
+`v<version>`, and uploads every installer to a draft GitHub release. A final job
+publishes it only after all four installers succeed. A failed test prevents the
+release jobs, while a failed package keeps an incomplete release safely in
+draft.
 
 
 ## Signed updater channel

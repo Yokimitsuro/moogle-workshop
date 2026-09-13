@@ -5546,6 +5546,105 @@ fn recom_single_pair_is_staged_installed_and_rolled_back_exactly() {
     );
 }
 
+struct DddFixture {
+    _temp: TempDir,
+    game: PathBuf,
+    stage: PathBuf,
+    id: InstallationId,
+    original: (Vec<u8>, Vec<u8>),
+}
+
+impl DddFixture {
+    fn new() -> Self {
+        let temp = TempDir::new().unwrap();
+        let game = temp.path().join("game");
+        let stage = temp.path().join("stage");
+        fs::create_dir_all(game.join("Image/dt")).unwrap();
+        fs::create_dir(&stage).unwrap();
+        for name in [
+            "KINGDOM HEARTS Dream Drop Distance.exe",
+            "KINGDOM HEARTS HD 2.8 Final Chapter Prologue.exe",
+        ] {
+            fs::write(game.join(name), fake_pe()).unwrap();
+        }
+        let mut original = None;
+        for (index, name) in DDD_PACKAGES.iter().enumerate() {
+            let pair = fixture_pair(&format!("ddd_room{index}.ard"));
+            if index == 0 {
+                original = Some(pair.clone());
+            }
+            fs::write(game.join(format!("Image/dt/{name}.hed")), &pair.0).unwrap();
+            fs::write(game.join(format!("Image/dt/{name}.pkg")), &pair.1).unwrap();
+        }
+        Self {
+            _temp: temp,
+            game,
+            stage,
+            id: InstallationId::new(),
+            original: original.unwrap(),
+        }
+    }
+
+    fn adapter(&self) -> DddPcAdapter {
+        DddPcAdapter::open(&self.game, "dt", self.id, &mut |_| true).unwrap()
+    }
+
+    fn plan(&self) -> PatchPlan {
+        PatchPlan::new(
+            self.id,
+            vec![operation(
+                "remastered/ddd_room0.ard/voice.bin",
+                b"replacement voice",
+            )],
+        )
+        .unwrap()
+    }
+}
+
+#[test]
+fn ddd_four_pairs_are_staged_installed_and_rolled_back_exactly() {
+    let fixture = DddFixture::new();
+    let adapter = fixture.adapter();
+    assert_eq!(adapter.packages().len(), 4);
+    assert!(
+        adapter
+            .fingerprint()
+            .starts_with("kh-dream-drop-distance-hd-pc-observed-")
+    );
+    let prepared = adapter
+        .prepare(
+            &fixture.plan(),
+            &Provider(b"replacement voice"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 2);
+    assert!(prepared.build().changes.iter().all(|change| {
+        change
+            .destination
+            .as_path()
+            .to_string_lossy()
+            .contains("kh3d_first")
+    }));
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(prepared);
+    let mut installer = FileInstaller::open(&fixture.game, fixture.id).unwrap();
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh3d_first.hed")).unwrap(),
+        fixture.original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh3d_first.pkg")).unwrap(),
+        fixture.original.1
+    );
+}
+
 struct Kh2Fixture {
     _temp: TempDir,
     game: PathBuf,

@@ -31,7 +31,11 @@ pub const GAME: &str = "kh1-final-mix";
 pub const RECOM_GAME: &str = "kh-re-chain-of-memories";
 pub const KH2_GAME: &str = "kh2-final-mix";
 pub const BBS_GAME: &str = "kh-birth-by-sleep-final-mix";
+pub const DDD_GAME: &str = "kh-dream-drop-distance-hd";
 pub const EDITION: &str = "pc-hd-1.5-2.5";
+pub const DDD_EDITION: &str = "pc-hd-2.8";
+const PC_15_PRODUCT: &str = "kh-1.5-2.5";
+const PC_28_PRODUCT: &str = "kh-2.8";
 const KH1_PACKAGES: [&str; 5] = [
     "kh1_first",
     "kh1_second",
@@ -49,6 +53,7 @@ const KH2_PACKAGES: [&str; 6] = [
     "kh2_sixth",
 ];
 const BBS_PACKAGES: [&str; 4] = ["bbs_first", "bbs_second", "bbs_third", "bbs_fourth"];
+const DDD_PACKAGES: [&str; 4] = ["kh3d_first", "kh3d_second", "kh3d_third", "kh3d_fourth"];
 // Explicit data directory, not the UI language. Never guess one from the host locale.
 const LANGUAGES: [&str; 7] = ["dt", "en", "fr", "gr", "it", "jp", "sp"];
 const MAX_ARCHIVE_RECIPE_PAYLOAD: u64 = 64 * 1024 * 1024;
@@ -131,6 +136,7 @@ pub struct Kh1PcAdapter {
 pub struct RecomPcAdapter(Kh1PcAdapter);
 pub struct Kh2PcAdapter(Kh1PcAdapter);
 pub struct BbsPcAdapter(Kh1PcAdapter);
+pub struct DddPcAdapter(Kh1PcAdapter);
 
 #[derive(Debug, Clone)]
 pub struct PairSummary {
@@ -382,13 +388,22 @@ impl Kh1PcAdapter {
         id: InstallationId,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        Self::open_spec(root, language, id, GAME, &KH1_PACKAGES, observer)
+        Self::open_spec(
+            root,
+            language,
+            id,
+            PC_15_PRODUCT,
+            GAME,
+            &KH1_PACKAGES,
+            observer,
+        )
     }
 
     fn open_spec(
         root: &Path,
         language: &str,
         id: InstallationId,
+        product: &'static str,
         game: &'static str,
         packages: &[&str],
         observer: &mut Observer<'_>,
@@ -397,9 +412,8 @@ impl Kh1PcAdapter {
             return Err(Error::Invalid("unsupported package language directory"));
         }
         let root = io::root(root)?;
-        let executable =
-            moogle_installation_pc::validate_game_executable("kh-1.5-2.5", game, &root)
-                .map_err(Error::Executable)?;
+        let executable = moogle_installation_pc::validate_game_executable(product, game, &root)
+            .map_err(Error::Executable)?;
         let executable = io::file(
             &root,
             executable
@@ -2018,6 +2032,7 @@ impl RecomPcAdapter {
             root,
             language,
             id,
+            PC_15_PRODUCT,
             RECOM_GAME,
             &RECOM_PACKAGES,
             observer,
@@ -2088,6 +2103,7 @@ impl Kh2PcAdapter {
             root,
             language,
             id,
+            PC_15_PRODUCT,
             KH2_GAME,
             &KH2_PACKAGES,
             observer,
@@ -2158,8 +2174,80 @@ impl BbsPcAdapter {
             root,
             language,
             id,
+            PC_15_PRODUCT,
             BBS_GAME,
             &BBS_PACKAGES,
+            observer,
+        )?))
+    }
+
+    pub fn installation_id(&self) -> InstallationId {
+        self.0.installation_id()
+    }
+
+    pub fn fingerprint(&self) -> &str {
+        self.0.fingerprint()
+    }
+
+    pub fn packages(&self) -> Vec<PairSummary> {
+        self.0.packages()
+    }
+
+    pub fn inspect_asset(&self, base_path: &str) -> Result<Bundle> {
+        self.0.inspect_asset(base_path)
+    }
+
+    pub fn inspect_decoded_asset(
+        &self,
+        base_path: &str,
+        observer: &mut Observer<'_>,
+    ) -> Result<DecodedAssetSummary> {
+        self.0.inspect_decoded_asset(base_path, observer)
+    }
+
+    pub fn executable_digest(&self) -> Digest {
+        self.0.executable_digest()
+    }
+
+    pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
+        self.0.validate_plan(plan, observer)
+    }
+
+    pub fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        observer: &mut Observer<'_>,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        self.0.partition_panacea_overlays(plan, observer)
+    }
+
+    pub fn prepare(
+        &self,
+        plan: &PatchPlan,
+        content: &dyn ContentProvider,
+        parent: &Path,
+        observer: &mut Observer<'_>,
+    ) -> Result<PreparedPcHdBuild> {
+        self.0.prepare(plan, content, parent, observer)
+    }
+}
+
+impl DddPcAdapter {
+    /// Checks Dream Drop Distance's individual executable and four explicit-language HEDs.
+    /// The supplied identity must be persisted by the calling application.
+    pub fn open(
+        root: &Path,
+        language: &str,
+        id: InstallationId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        Ok(Self(Kh1PcAdapter::open_spec(
+            root,
+            language,
+            id,
+            PC_28_PRODUCT,
+            DDD_GAME,
+            &DDD_PACKAGES,
             observer,
         )?))
     }

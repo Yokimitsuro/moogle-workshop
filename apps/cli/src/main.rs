@@ -55,6 +55,28 @@ enum Command {
         #[arg(long)]
         asset: Option<String>,
     },
+    /// Inspect Birth by Sleep HED directories; never extracts or changes installed files.
+    InspectBbs {
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+        /// Optional base asset path whose remastered entries should be listed.
+        #[arg(long)]
+        asset: Option<String>,
+    },
+    /// Inspect Dream Drop Distance HED directories; never extracts or changes installed files.
+    InspectDdd {
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+        /// Optional base asset path whose remastered entries should be listed.
+        #[arg(long)]
+        asset: Option<String>,
+    },
     /// Build/validate a KH1 .khmod in temporary staging, then discard it. No installation.
     CheckKh1Mod {
         package: PathBuf,
@@ -94,6 +116,30 @@ enum Command {
         #[arg(long)]
         variant: String,
         /// Existing directory outside the game for temporary files.
+        #[arg(long)]
+        staging_parent: PathBuf,
+    },
+    /// Build/validate a Birth by Sleep .khmod in temporary staging, then discard it.
+    CheckBbsMod {
+        package: PathBuf,
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        language: String,
+        #[arg(long)]
+        variant: String,
+        #[arg(long)]
+        staging_parent: PathBuf,
+    },
+    /// Build/validate a Dream Drop Distance .khmod in temporary staging, then discard it.
+    CheckDddMod {
+        package: PathBuf,
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        language: String,
+        #[arg(long)]
+        variant: String,
         #[arg(long)]
         staging_parent: PathBuf,
     },
@@ -159,6 +205,16 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             language,
             asset,
         } => kh1::inspect_kh2(&root, &language, asset.as_deref())?,
+        Command::InspectBbs {
+            root,
+            language,
+            asset,
+        } => kh1::inspect_bbs(&root, &language, asset.as_deref())?,
+        Command::InspectDdd {
+            root,
+            language,
+            asset,
+        } => kh1::inspect_ddd(&root, &language, asset.as_deref())?,
         Command::CheckKh1Mod {
             package,
             root,
@@ -186,6 +242,24 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         } => {
             kh1::check_kh2_mod(&package, &root, &language, &variant, &staging_parent)?;
         }
+        Command::CheckBbsMod {
+            package,
+            root,
+            language,
+            variant,
+            staging_parent,
+        } => {
+            kh1::check_bbs_mod(&package, &root, &language, &variant, &staging_parent)?;
+        }
+        Command::CheckDddMod {
+            package,
+            root,
+            language,
+            variant,
+            staging_parent,
+        } => {
+            kh1::check_ddd_mod(&package, &root, &language, &variant, &staging_parent)?;
+        }
         Command::Status => {
             println!("Moogle Workshop: installation validation milestone");
             println!("Store discovery: Steam and Epic");
@@ -196,6 +270,12 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             );
             println!(
                 "KH2 adapter: experimental direct remastered-asset staging and transactional core"
+            );
+            println!(
+                "BBS adapter: experimental ARC and remastered-asset staging and transactional core"
+            );
+            println!(
+                "Dream Drop Distance adapter: experimental remastered-asset staging and transactional core"
             );
             println!(
                 "CLI commands: inspection and dry-run validation only; installation writes disabled"

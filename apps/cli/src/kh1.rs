@@ -1,7 +1,8 @@
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::{
-    DecodedAssetSummary, EDITION, GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PairSummary,
-    PreparedPcHdBuild, RECOM_GAME, RecomPcAdapter,
+    BBS_GAME, BbsPcAdapter, DDD_EDITION, DDD_GAME, DddPcAdapter, DecodedAssetSummary, EDITION,
+    GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PairSummary, PreparedPcHdBuild, RECOM_GAME,
+    RecomPcAdapter,
 };
 use moogle_domain::{ContentRef, InstallationId, PatchOperation, PatchPlan};
 use moogle_mod_package::{ModPackage, PackageLimits};
@@ -15,6 +16,8 @@ enum Adapter {
     Kh1(Kh1PcAdapter),
     Recom(RecomPcAdapter),
     Kh2(Kh2PcAdapter),
+    Bbs(BbsPcAdapter),
+    Ddd(DddPcAdapter),
 }
 
 impl Adapter {
@@ -38,6 +41,18 @@ impl Adapter {
                 InstallationId::new(),
                 &mut |_| true,
             )?)),
+            BBS_GAME => Ok(Self::Bbs(BbsPcAdapter::open(
+                root,
+                language,
+                InstallationId::new(),
+                &mut |_| true,
+            )?)),
+            DDD_GAME => Ok(Self::Ddd(DddPcAdapter::open(
+                root,
+                language,
+                InstallationId::new(),
+                &mut |_| true,
+            )?)),
             _ => Err("Unsupported PC HD game".into()),
         }
     }
@@ -47,6 +62,8 @@ impl Adapter {
             Self::Kh1(adapter) => adapter.fingerprint(),
             Self::Recom(adapter) => adapter.fingerprint(),
             Self::Kh2(adapter) => adapter.fingerprint(),
+            Self::Bbs(adapter) => adapter.fingerprint(),
+            Self::Ddd(adapter) => adapter.fingerprint(),
         }
     }
 
@@ -55,6 +72,8 @@ impl Adapter {
             Self::Kh1(adapter) => adapter.installation_id(),
             Self::Recom(adapter) => adapter.installation_id(),
             Self::Kh2(adapter) => adapter.installation_id(),
+            Self::Bbs(adapter) => adapter.installation_id(),
+            Self::Ddd(adapter) => adapter.installation_id(),
         }
     }
 
@@ -63,6 +82,8 @@ impl Adapter {
             Self::Kh1(adapter) => adapter.packages(),
             Self::Recom(adapter) => adapter.packages(),
             Self::Kh2(adapter) => adapter.packages(),
+            Self::Bbs(adapter) => adapter.packages(),
+            Self::Ddd(adapter) => adapter.packages(),
         }
     }
 
@@ -71,6 +92,8 @@ impl Adapter {
             Self::Kh1(adapter) => Ok(adapter.inspect_asset(base)?),
             Self::Recom(adapter) => Ok(adapter.inspect_asset(base)?),
             Self::Kh2(adapter) => Ok(adapter.inspect_asset(base)?),
+            Self::Bbs(adapter) => Ok(adapter.inspect_asset(base)?),
+            Self::Ddd(adapter) => Ok(adapter.inspect_asset(base)?),
         }
     }
 
@@ -80,6 +103,8 @@ impl Adapter {
             Self::Kh1(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
             Self::Recom(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
             Self::Kh2(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
+            Self::Bbs(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
+            Self::Ddd(adapter) => Ok(adapter.inspect_decoded_asset(base, &mut observer)?),
         }
     }
 
@@ -94,6 +119,8 @@ impl Adapter {
             Self::Kh1(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
             Self::Recom(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
             Self::Kh2(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
+            Self::Bbs(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
+            Self::Ddd(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
         }
     }
 }
@@ -114,6 +141,14 @@ pub fn inspect_kh2(root: &Path, language: &str, asset: Option<&str>) -> Result<(
 
 pub fn inspect_recom(root: &Path, language: &str, asset: Option<&str>) -> Result<()> {
     inspect_game(RECOM_GAME, "Re:Chain of Memories", root, language, asset)
+}
+
+pub fn inspect_bbs(root: &Path, language: &str, asset: Option<&str>) -> Result<()> {
+    inspect_game(BBS_GAME, "Birth by Sleep FINAL MIX", root, language, asset)
+}
+
+pub fn inspect_ddd(root: &Path, language: &str, asset: Option<&str>) -> Result<()> {
+    inspect_game(DDD_GAME, "Dream Drop Distance HD", root, language, asset)
 }
 
 fn inspect_game(
@@ -220,6 +255,42 @@ pub fn check_recom_mod(
     )
 }
 
+pub fn check_bbs_mod(
+    package: &Path,
+    root: &Path,
+    language: &str,
+    variant: &str,
+    parent: &Path,
+) -> Result<()> {
+    check_game_mod(
+        BBS_GAME,
+        "Birth by Sleep PC 1.5+2.5",
+        package,
+        root,
+        language,
+        variant,
+        parent,
+    )
+}
+
+pub fn check_ddd_mod(
+    package: &Path,
+    root: &Path,
+    language: &str,
+    variant: &str,
+    parent: &Path,
+) -> Result<()> {
+    check_game_mod(
+        DDD_GAME,
+        "Dream Drop Distance PC 2.8",
+        package,
+        root,
+        language,
+        variant,
+        parent,
+    )
+}
+
 fn check_game_mod(
     game: &str,
     target_name: &str,
@@ -239,9 +310,14 @@ fn check_game_mod(
         .iter()
         .find(|v| v.id == variant)
         .ok_or("Variant not found")?;
+    let edition = if game == DDD_GAME {
+        DDD_EDITION
+    } else {
+        EDITION
+    };
     if !selected.games.iter().any(|g| g.as_str() == game)
         || (!selected.editions.is_empty()
-            && !selected.editions.iter().any(|e| e.as_str() == EDITION))
+            && !selected.editions.iter().any(|e| e.as_str() == edition))
     {
         return Err(format!("Variant does not target {target_name}").into());
     }

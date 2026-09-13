@@ -1043,6 +1043,7 @@ fn supported_game(game: &str) -> Result<&'static str> {
         RECOM_GAME => Ok(RECOM_GAME),
         KH2_GAME => Ok(KH2_GAME),
         BBS_GAME => Ok(BBS_GAME),
+        DDD_GAME => Ok(DDD_GAME),
         _ => Err(Error::Unsupported(format!(
             "LuaBackend is not configured for {game}"
         ))),
@@ -1055,6 +1056,7 @@ fn runtime_game(game: &str) -> Result<&'static str> {
         RECOM_GAME => Ok("recom"),
         KH2_GAME => Ok("kh2"),
         BBS_GAME => Ok("bbs"),
+        DDD_GAME => Ok("kh3d"),
         _ => unreachable!("supported_game returns only known games"),
     }
 }
@@ -1236,7 +1238,10 @@ impl PreparedPcHdBuild {
         _content: &dyn ContentProvider,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        if !matches!(self.game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME) || files.game != self.game
+        if !matches!(
+            self.game,
+            GAME | RECOM_GAME | KH2_GAME | BBS_GAME | DDD_GAME
+        ) || files.game != self.game
         {
             return Err(Error::Unsupported(
                 "LuaBackend configuration does not match the prepared game".into(),
@@ -1721,6 +1726,7 @@ mod tests {
             (RECOM_GAME, "recom"),
             (KH2_GAME, "kh2"),
             (BBS_GAME, "bbs"),
+            (DDD_GAME, "kh3d"),
         ] {
             let parsed: toml::Table =
                 toml::from_str(&configuration(dir.path(), game).unwrap()).unwrap();

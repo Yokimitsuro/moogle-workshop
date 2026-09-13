@@ -36,7 +36,7 @@ repository URLs before they can be installed. Synthetic tests cover ROM bounds,
 process gating, asset-tree bounds, and transactional replacement/restoration.
 No ROM or retail game was launched, so the integration remains experimental.
 
-Desktop KH1, Re:Chain of Memories, KH2 and BBS Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
+Desktop KH1, Re:Chain of Memories, KH2, BBS and Dream Drop Distance Play now offer experimental optional [LuaBackend Hook](lua-backend-integration.md)
 after explicit native-runtime consent. Pinned downloading, profile-owned script
 dispatch and transactional runtime/configuration recovery are implemented.
 This has synthetic test evidence, not a real-game run. Existing DBGHELP/configuration
@@ -185,6 +185,17 @@ Synthetic tests cover package detection, staging, Play reconciliation and
 byte-exact rollback. KH2-specific structured recipes remain rejected before
 staging, and no retail package was modified or game launched; no row is
 promoted to supported.
+
+The Dream Drop Distance adapter opens the four exact
+`Image/<language>/kh3d_{first..fourth}.hed/.pkg` pairs under the 2.8 collection.
+Desktop Play supports complete existing base-asset and remastered-section
+replacements, explicit Lua/DLL consent, transactional commit, automatic
+restoration and restart recovery. Read-only inspection of an owned Steam `dt`
+installation recognized 21,444 indexed bundles across package lengths totaling
+12,345,499,072 bytes. Synthetic tests cover package detection, single-pair
+staging, Play reconciliation, Lua consent and byte-exact rollback. DDD-specific
+structured recipes remain rejected before staging, and no retail package was
+modified or game launched; no row is promoted to supported.
 
 Legacy GitHub dependency declarations in the documented `owner/repository`
 form are retained as required, game-scoped native package constraints. Missing,

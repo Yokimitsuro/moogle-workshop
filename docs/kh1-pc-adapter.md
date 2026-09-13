@@ -196,3 +196,30 @@ this adapter. Approved BBS Lua scripts and ARC changes share one recoverable
 transaction, while every other game section in the generated runtime
 configuration remains empty. No retail game launch or rollback has been claimed. See
 [BBS ARC containers](formats/bbs-arc.md).
+
+## Experimental Dream Drop Distance direct replacements
+
+The crate exposes `DddPcAdapter` for `kh-dream-drop-distance-hd`. It validates
+the concrete `KINGDOM HEARTS Dream Drop Distance.exe` executable against the
+2.8 collection root and requires the four explicit-language
+`Image/<language>/kh3d_{first..fourth}.hed/.pkg` pairs. Existing complete base
+assets and remastered sections use the common bounded HED/PKG reconstructor,
+external staging and journaled transaction engine. Desktop Play applies a
+selected DDD profile before launch and restores its owned snapshot when playing
+without that profile. Direct Lua and DLL targets use the same explicit runtime
+consent and game-isolated configuration as the other enabled PC titles.
+
+The CLI offers read-only inspection and package dry-run validation:
+
+```powershell
+.\target\debug\moogle-workshop.exe inspect-ddd --root '<2.8 installation>' --language dt
+```
+
+On 2026-09-13 this command read the four owned Steam `dt` indexes. They contained
+4,080, 4,341, 4,344 and 8,679 indexed bundles and package lengths of
+2,982,000,752, 1,039,329,344, 5,938,127,936 and 2,386,041,040 bytes. It did not
+extract, rewrite or launch anything. Synthetic tests cover four-pair detection,
+single-pair staging, transaction commit, automatic Play restoration, Lua consent
+and byte-exact rollback. Game-specific structured recipes without an independent
+DDD format contract remain blocked. This is experimental evidence, not retail
+gameplay validation.

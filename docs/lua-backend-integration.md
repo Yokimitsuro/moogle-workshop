@@ -4,7 +4,7 @@
 
 The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
-`scripts/<name>.lua` operations in KH1, Re:Chain of Memories, KH2 or BBS FINAL MIX PC profiles to this
+`scripts/<name>.lua` operations in KH1, Re:Chain of Memories, KH2, BBS FINAL MIX or Dream Drop Distance PC profiles to this
 integration. Direct `dlls/<name>.dll` and `dll/<name>.dll` targets are also
 supported as explicitly consented native plugins. Direct copy/add targets that
 are absent from the selected game's HED/PKG indexes can use Panacea as bounded
@@ -47,7 +47,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    `LuaBackend.toml` and `.moogle-lua-kh1/profile.lua` in the same transaction as
    affected HED/PKG pairs.
    The directory name is retained for compatibility with already journaled KH1
-   snapshots. The generated config points only the selected KH1, Re:Chain of Memories, KH2 or BBS
+   snapshots. The generated config points only the selected KH1, Re:Chain of Memories, KH2, BBS or Dream Drop Distance
    executable at that absolute owned directory and specifies empty script lists
    for every other game. It does not load unrelated scripts from Documents or
    consume another manager's configuration.

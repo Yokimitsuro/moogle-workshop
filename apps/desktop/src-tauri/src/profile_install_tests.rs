@@ -202,13 +202,26 @@ impl Fixture {
         )
     }
 
+    fn new_ddd() -> Self {
+        Self::new_for(
+            DDD_GAME,
+            "KINGDOM HEARTS Dream Drop Distance.exe",
+            &["kh3d_first", "kh3d_second", "kh3d_third", "kh3d_fourth"],
+        )
+    }
+
     fn new_for(game: &'static str, executable: &str, packages: &[&str]) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("game");
         let stage = temp.path().join("stage");
         fs::create_dir_all(root.join("Image/dt")).unwrap();
         fs::create_dir(&stage).unwrap();
-        for name in [executable, "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe"] {
+        let collection_executable = if game == DDD_GAME {
+            "KINGDOM HEARTS HD 2.8 Final Chapter Prologue.exe"
+        } else {
+            "KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe"
+        };
+        for name in [executable, collection_executable] {
             fs::write(root.join(name), pe()).unwrap();
         }
         let mut original_first = None;
@@ -225,10 +238,11 @@ impl Fixture {
             fs::write(root.join(format!("Image/dt/{name}.pkg")), pair.1).unwrap();
         }
         let mut library = ModLibrary::default();
+        let edition = edition_for_game(game).unwrap();
         let profile = library
             .create_game_profile(
                 "Test",
-                EditionId::new(EDITION).unwrap(),
+                EditionId::new(edition).unwrap(),
                 GameId::new(game).unwrap(),
             )
             .unwrap();
@@ -262,6 +276,7 @@ impl Fixture {
             b"synthetic replacement".to_vec()
         };
         let hash = Digest::new(Sha256::digest(&bytes).into());
+        let edition = edition_for_game(self.game).unwrap();
         let manifest = format!(
             r#"format_version = 1
 id = "{id}"
@@ -271,7 +286,7 @@ authors = ["Moogle Workshop tests"]
 [[variants]]
 id = "default"
 games = ["{game}"]
-editions = ["{EDITION}"]
+editions = ["{edition}"]
 {restriction}
 [[variants.operations]]
 kind = "replace"
@@ -799,6 +814,30 @@ fn bbs_lua_profile_reaches_explicit_consent_without_partial_installation() {
 }
 
 #[test]
+fn ddd_lua_profile_reaches_explicit_consent_without_partial_installation() {
+    let mut f = Fixture::new_ddd();
+    f.add("script.mod", "scripts/runtime.lua", "");
+    let result = apply_with_runtime(
+        &f.library,
+        f.profile,
+        &f.root,
+        "dt",
+        &f.stage,
+        &f.job,
+        &mut || panic!("consent review must not reach a write boundary"),
+        None,
+    )
+    .unwrap();
+    let Preparation::LuaConsent { scripts, .. } = result else {
+        panic!("Dream Drop Distance Lua profile did not request explicit consent")
+    };
+    assert_eq!(scripts.len(), 1);
+    f.original();
+    assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
+    assert_eq!(fs::read_dir(&f.stage).unwrap().count(), 0);
+}
+
+#[test]
 fn changed_game_process_before_commit_leaves_originals_and_no_journal() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
@@ -1042,6 +1081,40 @@ fn bbs_play_applies_an_arc_profile_and_no_profile_restores_it() {
         &f.library,
         None,
         BBS_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    f.original();
+    assert!(status(&f.root).unwrap().transactions.is_empty());
+}
+
+#[test]
+fn ddd_play_applies_a_direct_profile_and_no_profile_restores_it() {
+    let mut f = Fixture::new_ddd();
+    f.add("ddd.voice.mod", "remastered/room0.ard/voice.bin", "");
+    play::prepare_for_play(
+        &f.library,
+        Some(f.profile),
+        DDD_GAME,
+        &f.root,
+        &f.stage,
+        &f.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    let installed = status(&f.root).unwrap();
+    assert_eq!(installed.transactions.len(), 1);
+    assert!(installed.transactions[0].files.iter().all(|path| {
+        let path = path.replace('\\', "/").to_ascii_lowercase();
+        path == "image/dt/kh3d_first.hed" || path == "image/dt/kh3d_first.pkg"
+    }));
+    play::prepare_for_play(
+        &f.library,
+        None,
+        DDD_GAME,
         &f.root,
         &f.stage,
         &f.job,

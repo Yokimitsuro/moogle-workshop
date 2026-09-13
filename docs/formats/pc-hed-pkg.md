@@ -99,6 +99,12 @@ Read-only observation of the Re:Chain of Memories `dt` pair found 12,689
 indexed bundles in `Recom.hed` and a 3,952,770,624-byte `Recom.pkg`. The
 bounded index reader accepted the pair without extracting or rewriting it.
 
+Read-only observation of the Dream Drop Distance `dt` indexes found 4,080,
+4,341, 4,344 and 8,679 bundles in `kh3d_first` through `kh3d_fourth`. Their
+package lengths were 2,982,000,752, 1,039,329,344, 5,938,127,936 and
+2,386,041,040 bytes. The bounded reader accepted all four pairs without
+extracting or rewriting them.
+
 ## Rebuild contract
 
 Existing complete base assets and existing

@@ -3,8 +3,8 @@ use super::{LibraryWrite, app_library_store};
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::lua_backend;
 use moogle_adapter_kh1_pc::{
-    BBS_GAME, BbsPcAdapter, EDITION, GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PreparedPcHdBuild,
-    RECOM_GAME, RecomPcAdapter,
+    BBS_GAME, BbsPcAdapter, DDD_EDITION, DDD_GAME, DddPcAdapter, EDITION, GAME, KH2_GAME,
+    Kh1PcAdapter, Kh2PcAdapter, PreparedPcHdBuild, RECOM_GAME, RecomPcAdapter,
 };
 use moogle_domain::{ContentRef, Digest, InstallationId, PatchPlan, ProfileId, TransactionId};
 use moogle_mod_package::{ModPackage, PackageLimits};
@@ -321,6 +321,7 @@ enum PcAdapter {
     Recom(RecomPcAdapter),
     Kh2(Kh2PcAdapter),
     Bbs(BbsPcAdapter),
+    Ddd(DddPcAdapter),
 }
 
 impl PcAdapter {
@@ -344,6 +345,9 @@ impl PcAdapter {
             BBS_GAME => BbsPcAdapter::open(root, language, id, observer)
                 .map(Self::Bbs)
                 .map_err(|error| error.to_string()),
+            DDD_GAME => DddPcAdapter::open(root, language, id, observer)
+                .map(Self::Ddd)
+                .map_err(|error| error.to_string()),
             _ => Err("Installing mods for this game is not supported yet.".into()),
         }
     }
@@ -354,6 +358,7 @@ impl PcAdapter {
             Self::Recom(adapter) => adapter.fingerprint(),
             Self::Kh2(adapter) => adapter.fingerprint(),
             Self::Bbs(adapter) => adapter.fingerprint(),
+            Self::Ddd(adapter) => adapter.fingerprint(),
         }
     }
 
@@ -363,6 +368,7 @@ impl PcAdapter {
             Self::Recom(adapter) => adapter.executable_digest(),
             Self::Kh2(adapter) => adapter.executable_digest(),
             Self::Bbs(adapter) => adapter.executable_digest(),
+            Self::Ddd(adapter) => adapter.executable_digest(),
         }
     }
 
@@ -376,6 +382,7 @@ impl PcAdapter {
             Self::Recom(adapter) => adapter.validate_plan(plan, observer),
             Self::Kh2(adapter) => adapter.validate_plan(plan, observer),
             Self::Bbs(adapter) => adapter.validate_plan(plan, observer),
+            Self::Ddd(adapter) => adapter.validate_plan(plan, observer),
         }
         .map_err(|error| error.to_string())
     }
@@ -390,6 +397,7 @@ impl PcAdapter {
             Self::Recom(adapter) => adapter.partition_panacea_overlays(plan, observer),
             Self::Kh2(adapter) => adapter.partition_panacea_overlays(plan, observer),
             Self::Bbs(adapter) => adapter.partition_panacea_overlays(plan, observer),
+            Self::Ddd(adapter) => adapter.partition_panacea_overlays(plan, observer),
         }
         .map_err(|error| error.to_string())
     }
@@ -406,8 +414,17 @@ impl PcAdapter {
             Self::Recom(adapter) => adapter.prepare(plan, content, parent, observer),
             Self::Kh2(adapter) => adapter.prepare(plan, content, parent, observer),
             Self::Bbs(adapter) => adapter.prepare(plan, content, parent, observer),
+            Self::Ddd(adapter) => adapter.prepare(plan, content, parent, observer),
         }
         .map_err(|error| error.to_string())
+    }
+}
+
+fn edition_for_game(game: &str) -> Option<&'static str> {
+    match game {
+        GAME | RECOM_GAME | KH2_GAME | BBS_GAME => Some(EDITION),
+        DDD_GAME => Some(DDD_EDITION),
+        _ => None,
     }
 }
 
@@ -447,12 +464,11 @@ fn apply_with_runtime(
         .as_ref()
         .map(|game| game.as_str())
         .ok_or("Profile has no target game.")?;
-    if !matches!(game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME)
-        || profile.edition.as_str() != EDITION
-    {
-        return Err(
-            "Installation currently supports direct PC remastered replacements for KH1, Re:Chain of Memories, KH2 and BBS FINAL MIX only.".into(),
-        );
+    let edition = edition_for_game(game).ok_or(
+        "Installation currently supports direct PC remastered replacements for KH1, Re:Chain of Memories, KH2, BBS FINAL MIX and Dream Drop Distance only.",
+    )?;
+    if profile.edition.as_str() != edition {
+        return Err("The profile edition does not match the selected game installation.".into());
     }
     if !job.report("checking", 0, 0) {
         return Err("Installation cancelled.".into());
@@ -575,7 +591,7 @@ fn apply_with_runtime(
                 root.canonicalize().map_err(|e| e.to_string())?,
                 profile_id,
                 game,
-                EDITION,
+                edition,
                 language,
                 adapter.executable_digest(),
                 outcome.plan.operations(),

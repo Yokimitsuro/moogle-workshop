@@ -1,6 +1,6 @@
 # Lua compatibility: independent runtime work
 
-Desktop KH1, Re:Chain of Memories, KH2 and BBS Play now have an experimental, explicitly consented
+Desktop KH1, Re:Chain of Memories, KH2, BBS and Dream Drop Distance Play now have an experimental, explicitly consented
 [LuaBackend Hook integration](lua-backend-integration.md). It can install the
 pinned standalone runtime or reuse a structurally validated existing Panacea and
 LuaBackend pair without replacing its DLLs. The same explicitly consented native
@@ -90,7 +90,7 @@ authored but not executed, respecting the user's test policy.
 Reference: [mlua's Lua API](https://docs.rs/mlua/0.12.0/mlua/struct.Lua.html)
 documents library selection, memory limits and instruction hooks.
 
-The manager installs KH1, Re:Chain of Memories, KH2 or BBS container changes, approved LuaBackend
+The manager installs KH1, Re:Chain of Memories, KH2, BBS or Dream Drop Distance container changes, approved LuaBackend
 profile files and approved Panacea plugin DLLs transactionally. Exactly one
 selected game's generated Lua configuration receives the profile script path;
 all other game script lists are empty. Plugins are bounded, PE-validated without

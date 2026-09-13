@@ -147,7 +147,7 @@ fn prepare_for_play_with_runtime(
     if selected.is_some_and(|p| p.game.as_ref().map(|g| g.as_str()) != Some(game)) {
         return Err("The selected profile belongs to a different game.".into());
     }
-    if !matches!(game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME) {
+    if !matches!(game, GAME | RECOM_GAME | KH2_GAME | BBS_GAME | DDD_GAME) {
         if selected.is_some_and(|p| p.mods.iter().any(|m| m.enabled)) {
             return Err("Installing mods for this game is not supported yet. The game was not started with a partial profile.".into());
         }
@@ -215,6 +215,10 @@ fn supported_snapshot_path(path: &str) -> bool {
                 | "bbs_second"
                 | "bbs_third"
                 | "bbs_fourth"
+                | "kh3d_first"
+                | "kh3d_second"
+                | "kh3d_third"
+                | "kh3d_fourth"
         )
 }
 
@@ -255,6 +259,7 @@ mod tests {
             "Image/dt/Recom.pkg",
             "image/dt/kh2_sixth.pkg",
             "IMAGE\\DT\\BBS_FOURTH.HED",
+            "image/dt/kh3d_first.pkg",
             "DBGHELP.dll",
             "LuaBackend.toml",
             ".moogle-lua-kh1/profile.lua",

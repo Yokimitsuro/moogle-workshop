@@ -1,4 +1,4 @@
-import type { ExternalSourceKind } from "./externalSources";
+import { isLegacyArchiveKind, type ExternalSourceKind } from "./externalSources";
 import type { RepositoryReview } from "./types";
 
 interface SourceImportInput {
@@ -13,7 +13,7 @@ interface SourceImportInput {
 
 /** A blocked import is not a running job: only real work may show a busy cursor. */
 export function sourceImportState(input: SourceImportInput) {
-  const repository = input.kind === "git-repository" || input.kind === "legacy-archive";
+  const repository = input.kind === "git-repository" || isLegacyArchiveKind(input.kind);
   const requiresGame = repository || input.kind === "unreal-pak";
   const unsupported = repository && input.review?.canImport === false;
   const busy = input.downloading;

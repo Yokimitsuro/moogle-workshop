@@ -20,8 +20,10 @@ or endorsed by Square Enix or Disney.
 ## Current capabilities
 
 - Detect Steam, Epic, Proton, and manually selected installation roots.
-- Import verified `.khmod` packages, compatible legacy ZIP packages, HTTPS Git
-  repositories, direct package links, and direct Unreal Engine `.pak` files.
+- Import verified `.khmod` packages, compatible legacy ZIP and
+  KHPCPatchManager archives, HTTPS Git repositories, and Unreal Engine `.pak`
+  files from HTTPS or local storage. Local ZIP bundles may contain multiple
+  PAK files in one mod.
 - Read and translate supported `mod.yml` recipes without depending on another
   mod manager at runtime.
 - Assign the same mod to multiple profiles, enable or disable profile entries,

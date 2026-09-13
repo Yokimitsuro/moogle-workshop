@@ -68,6 +68,9 @@ import {
   downloadExternalSource,
   importModPackage,
   inspectLegacyArchiveSource,
+  inspectLegacyArchiveUrlSource,
+  inspectLocalPakSource,
+  importLocalPakSource,
   inspectRepositorySource,
   importReviewedRepository,
   loadModLibrary,
@@ -90,6 +93,7 @@ import type {
   DiscoveryResponse,
   ExternalDownloadResponse,
   RepositoryReview,
+  PakSourceReview,
   InstallationCandidate,
   ModSummary,
   PatchOperationPreview,
@@ -113,6 +117,7 @@ import {
 import {
   classifyExternalUrl,
   gameHintForSource,
+  isLegacyArchiveKind,
   type ExternalSourceReview,
 } from "./externalSources";
 
@@ -167,6 +172,8 @@ function App() {
   const [sourceDownload, setSourceDownload] =
     useState<ExternalDownloadResponse | null>(null);
   const [repositoryReview, setRepositoryReview] = useState<RepositoryReview | null>(null);
+  const [localPakReview, setLocalPakReview] = useState<PakSourceReview | null>(null);
+  const [sourceLocalPath, setSourceLocalPath] = useState<string | null>(null);
   const [sourceGame, setSourceGame] = useState("");
   const sourceImport = sourceImportState({
     kind: sourceReview?.kind ?? null, review: repositoryReview, game: sourceGame,
@@ -349,6 +356,8 @@ function App() {
     setRiskAccepted(false);
     setSourceDownload(null);
     setRepositoryReview(null);
+    setLocalPakReview(null);
+    setSourceLocalPath(null);
     setSourceGame("");
     try {
       const review = classifyExternalUrl(url);
@@ -369,14 +378,24 @@ function App() {
     setSourceError(null);
     setSourceDownload(null);
     try {
-      if (sourceReview.kind === "git-repository" && !repositoryReview) {
-        const reviewed = await importOperation.run((operation) => inspectRepositorySource(sourceReview.normalizedUrl, riskAccepted, operation));
+      if ((sourceReview.kind === "git-repository" || isLegacyArchiveKind(sourceReview.kind)) && !repositoryReview) {
+        const reviewed = await importOperation.run((operation) => sourceReview.kind === "git-repository"
+          ? inspectRepositorySource(sourceReview.normalizedUrl, riskAccepted, operation)
+          : inspectLegacyArchiveUrlSource(sourceReview.normalizedUrl, riskAccepted, operation));
         setRepositoryReview(reviewed);
         setSourceGame(reviewed.detectedGame ?? "");
         return;
       }
       const downloaded = await importOperation.run((operation) => repositoryReview
         ? importReviewedRepository(repositoryReview.token, sourceGame || null, riskAccepted, operation)
+        : localPakReview && sourceLocalPath
+          ? importLocalPakSource(
+              sourceLocalPath,
+              localPakReview.sourceSha256,
+              sourceGame,
+              riskAccepted,
+              operation,
+            )
         : downloadExternalSource(
             sourceReview.normalizedUrl,
             sourceReview.kind === "unreal-pak" ? sourceGame || null : null,
@@ -561,17 +580,50 @@ function App() {
       if (!path) {
         return;
       }
-      if (path.toLowerCase().endsWith(".zip")) {
+      const lowerPath = path.toLowerCase();
+      if (lowerPath.endsWith(".pak") || lowerPath.endsWith(".zip")) {
+        try {
+          const pakReview = await importOperation.run((operation) =>
+            inspectLocalPakSource(path, operation));
+          setSourceUrl(path);
+          setSourceLocalPath(path);
+          setSourceReview({
+            normalizedUrl: path,
+            kind: "unreal-pak",
+            label: pakReview.files.length > 1
+              ? "Local Unreal Engine PAK bundle"
+              : "Local Unreal Engine PAK",
+            readiness: "ready",
+          });
+          setLocalPakReview(pakReview);
+          setRepositoryReview(null);
+          setSourceGame("");
+          setRiskAccepted(false);
+          setSourceDownload(null);
+          setSourceError(null);
+          setLuaChecks(null);
+          openView("source");
+          return;
+        } catch (reason) {
+          if (!lowerPath.endsWith(".zip") || isImportCancelled(reason)) throw reason;
+        }
+      }
+      if ([".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch"]
+        .some((extension) => lowerPath.endsWith(extension))) {
         const reviewed = await importOperation.run((operation) =>
           inspectLegacyArchiveSource(path, operation));
         setSourceUrl(path);
+        setSourceLocalPath(path);
         setSourceReview({
           normalizedUrl: path,
           kind: "legacy-archive",
-          label: "Archivo ZIP de mod tradicional",
+          label: lowerPath.endsWith(".zip")
+            ? "Local legacy mod ZIP"
+            : "Local KHPCPatchManager archive",
           readiness: "translator-required",
         });
         setRepositoryReview(reviewed);
+        setLocalPakReview(null);
         setSourceGame(reviewed.detectedGame ?? "");
         setRiskAccepted(false);
         setSourceDownload(null);
@@ -976,6 +1028,8 @@ function App() {
                       setRiskAccepted(false);
                       setSourceDownload(null);
                       setRepositoryReview(null);
+                      setLocalPakReview(null);
+                      setSourceLocalPath(null);
                       setLuaChecks(null);
                       setSourceGame("");
                       setSourceError(null);
@@ -1027,7 +1081,7 @@ function App() {
                   <div className="source-game-panel" aria-live="polite">
                     {repositoryReview && <RepositoryModSummary key={repositoryReview.token} review={repositoryReview} />}
                     <span className="source-step">{t("Juego de destino")}</span>
-                    {sourceReview.kind === "git-repository" || sourceReview.kind === "legacy-archive" ? (
+                    {sourceReview.kind === "git-repository" || isLegacyArchiveKind(sourceReview.kind) ? (
                       repositoryReview ? (
                         <>
                           {repositoryReview.detectedGame ? (
@@ -1065,6 +1119,7 @@ function App() {
                       )
                     ) : sourceReview.kind === "unreal-pak" ? (
                       <>
+                        {localPakReview && <PakSourceSummary review={localPakReview} />}
                         <p>{t("Elige el juego de este mod.")}</p>
                         <GameFilter
                           products={data?.products ?? []}
@@ -1086,10 +1141,10 @@ function App() {
                   </div>
                   {!repositoryReview && <p className="compatibility-gate">
                     {riskAccepted
-                      ? sourceReview.kind === "git-repository"
+                      ? sourceReview.kind === "git-repository" || isLegacyArchiveKind(sourceReview.kind)
                         ? repositoryReview
-                          ? t("Repositorio ya descargado. Confirmar importará a la biblioteca sin volver a clonarlo y sin modificar el juego.")
-                          : t("La lectura inicial descarga el repositorio con límites de tamaño. Todavía no lo añade a tu biblioteca.")
+                          ? t("El contenido ya está revisado. Confirmar lo importará a la biblioteca sin modificar el juego.")
+                          : t("La lectura inicial descarga el contenido con límites de tamaño. Todavía no lo añade a tu biblioteca.")
                         : sourceReview.kind === "khmod" || sourceReview.kind === "unreal-pak"
                           ? t("Listo para descargar, verificar íntegramente e importar a tu biblioteca.")
                           : t("Listo para descargar a cuarentena. No se escribirá nada en la instalación del juego.")
@@ -1113,12 +1168,10 @@ function App() {
                         )}
                         {sourceImport.unsupported && !sourceImport.busy
                           ? t("Importación no disponible")
-                          : sourceReview.kind === "git-repository"
-                          ? sourceDownloading
-                            ? repositoryReview ? t("Importando…") : t("Leyendo repositorio…")
-                            : repositoryReview ? t("Confirmar importación") : t("Leer mod.yml")
-                          : sourceReview.kind === "legacy-archive"
-                            ? sourceDownloading ? t("Importando…") : t("Confirmar importación")
+                          : sourceReview.kind === "git-repository" || isLegacyArchiveKind(sourceReview.kind)
+                            ? sourceDownloading
+                              ? repositoryReview ? t("Importando…") : t("Leyendo mod…")
+                              : repositoryReview ? t("Confirmar importación") : t("Leer mod.yml")
                             : sourceReview.kind === "khmod"
                             ? t("Descargar y verificar")
                             : sourceReview.kind === "unreal-pak"
@@ -1975,6 +2028,32 @@ function describeIssue(issue: ResolutionIssue): string {
     case "dependencyCycle":
       return t("Ciclo de dependencias: {mods}", { mods: issue.mods.join(" → ") });
   }
+}
+
+function PakSourceSummary({ review }: { review: PakSourceReview }) {
+  return <section className="repository-mod-summary" aria-label={t("PAK source summary")}>
+    <div className="repository-mod-copy">
+      <header>
+        <FileArchive size={34} aria-hidden="true" />
+        <div>
+          <h3>{review.title}</h3>
+          <p>{t("{count} PAK files · {size}", {
+            count: review.files.length,
+            size: formatBytes(review.files.reduce((total, file) => total + file.size, 0)),
+          })}</p>
+        </div>
+      </header>
+      <p>{t("All PAK files will be imported together as one mod. The game is not modified during import.")}</p>
+      <details className="repository-files">
+        <summary>{t("PAK files ({count})", { count: review.files.length })}</summary>
+        <div className="repository-files-content">
+          <ul>{review.files.map((file) => <li key={file.archivePath}>
+            <code>{file.archivePath}</code> · {formatBytes(file.size)}
+          </li>)}</ul>
+        </div>
+      </details>
+    </div>
+  </section>;
 }
 
 function RepositoryFiles({ review, luaChecks, onCheckLua, busy }: {

@@ -36,6 +36,7 @@ import type {
 } from "./types";
 
 type InstallMode = "standalone" | "collection";
+const KH_MELON_MIX_RELEASES = "https://github.com/vitor251093/KHMelonMix/releases";
 
 function progressLabel(phase: string): string {
   const labels: Record<string, string> = {
@@ -146,6 +147,9 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
           <small>{t("Juegos de Nintendo DS")}</small>
           <h2 id="khmelonmix-title">KHMelonMix</h2>
           <p>{t("Juega a 358/2 Days y Re:coded usando tus propias ROMs. Moogle Workshop nunca las descarga ni las sube.")}</p>
+          <a href={KH_MELON_MIX_RELEASES} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={14} /> {t("Versiones oficiales")}
+          </a>
         </div>
         <span className="tool-version">v{status?.version ?? "0.9.3"}</span>
       </div>

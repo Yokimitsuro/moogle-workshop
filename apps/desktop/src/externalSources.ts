@@ -16,6 +16,11 @@ export interface ExternalSourceReview {
   readiness: "ready" | "translator-required" | "adapter-required";
 }
 
+export function isLegacyArchiveKind(kind: ExternalSourceKind | null): boolean {
+  return kind === "legacy-archive" || kind === "kh1pcpatch" || kind === "kh2pcpatch" ||
+    kind === "compcpatch" || kind === "bbspcpatch" || kind === "dddpcpatch";
+}
+
 /** A format hint is not proof that a downloaded file belongs to that game. */
 export function gameHintForSource(kind: ExternalSourceKind): string | null {
   const hints: Partial<Record<ExternalSourceKind, string>> = {
@@ -49,27 +54,27 @@ const sourceExtensions: Record<
   ".kh1pcpatch": {
     kind: "kh1pcpatch",
     label: "KHPCPatchManager · Kingdom Hearts I",
-    readiness: "adapter-required",
+    readiness: "translator-required",
   },
   ".kh2pcpatch": {
     kind: "kh2pcpatch",
     label: "KHPCPatchManager · Kingdom Hearts II",
-    readiness: "adapter-required",
+    readiness: "translator-required",
   },
   ".compcpatch": {
     kind: "compcpatch",
     label: "KHPCPatchManager · Re:Chain of Memories",
-    readiness: "adapter-required",
+    readiness: "translator-required",
   },
   ".bbspcpatch": {
     kind: "bbspcpatch",
     label: "KHPCPatchManager · Birth by Sleep",
-    readiness: "adapter-required",
+    readiness: "translator-required",
   },
   ".dddpcpatch": {
     kind: "dddpcpatch",
     label: "KHPCPatchManager · Dream Drop Distance",
-    readiness: "adapter-required",
+    readiness: "translator-required",
   },
 };
 

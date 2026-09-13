@@ -80,6 +80,19 @@ enum Request {
         path: PathBuf,
         directory: PathBuf,
     },
+    InspectArchiveUrl {
+        url: String,
+        directory: PathBuf,
+    },
+    InspectPak {
+        path: PathBuf,
+    },
+    ImportPak {
+        path: PathBuf,
+        expected_sha256: String,
+        directory: PathBuf,
+        game: String,
+    },
     Import {
         repository: DetachedRepository,
         directory: PathBuf,
@@ -102,6 +115,7 @@ enum Request {
 #[derive(Serialize, Deserialize)]
 enum Output {
     Review(DetachedRepository),
+    PakReview(crate::unreal_pak_package::PakSourceReview),
     Artifact(Artifact),
     Artifacts(Vec<Artifact>),
     Record(PackageRecord),
@@ -367,13 +381,8 @@ pub fn inspect_archive(
     path: String,
 ) -> Result<RepositoryReview, String> {
     let path = PathBuf::from(path);
-    if !path.is_absolute()
-        || !path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
-    {
-        return Err("Select an absolute .zip archive path.".into());
+    if !path.is_absolute() || !is_legacy_archive_path(&path) {
+        return Err("Select an absolute ZIP or KHPCPatchManager archive path.".into());
     }
     let job = Job::start(&app, id)?;
     let directory = session(&app)?;
@@ -388,6 +397,75 @@ pub fn inspect_archive(
         return Err("Unexpected worker result".into());
     };
     retain_review(&app, &job, directory, repository, "legacy-archive")
+}
+
+fn is_legacy_archive_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "zip" | "kh1pcpatch" | "kh2pcpatch" | "compcpatch" | "bbspcpatch" | "dddpcpatch"
+            )
+        })
+}
+
+pub fn inspect_archive_url(
+    app: tauri::AppHandle,
+    id: String,
+    url: String,
+) -> Result<RepositoryReview, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Review(repository) = worker(
+        &job,
+        Request::InspectArchiveUrl {
+            url,
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    retain_review(&app, &job, directory, repository, "legacy-archive")
+}
+
+pub fn inspect_pak(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+) -> Result<crate::unreal_pak_package::PakSourceReview, String> {
+    let path = PathBuf::from(path);
+    let job = Job::start(&app, id)?;
+    let Output::PakReview(review) = worker(&job, Request::InspectPak { path })? else {
+        return Err("Unexpected worker result".into());
+    };
+    job.commit()?;
+    Ok(review)
+}
+
+pub fn import_pak(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+    expected_sha256: String,
+    game: String,
+) -> Result<ExternalDownloadResponse, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Artifact(artifact) = worker(
+        &job,
+        Request::ImportPak {
+            path: PathBuf::from(path),
+            expected_sha256,
+            directory: directory.path().to_owned(),
+            game,
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    publish(&app, &job, directory.path(), artifact)
 }
 
 pub fn import(
@@ -956,6 +1034,56 @@ pub fn run_worker_if_requested() -> bool {
                 let repository = inspect_legacy_archive_with_progress(&path, &directory, &progress)
                     .map_err(|error| error.to_string())?;
                 Ok(Output::Review(repository.detach()))
+            }
+            Request::InspectArchiveUrl { url, directory } => {
+                progress("connecting", 0, None);
+                let downloaded = download_with_progress(&url, &directory, &|current, total| {
+                    progress("downloading", current, total)
+                })
+                .map_err(|error| error.to_string())?;
+                if !matches!(
+                    downloaded.kind,
+                    SourceKind::Kh1PcPatch
+                        | SourceKind::Kh2PcPatch
+                        | SourceKind::ComPcPatch
+                        | SourceKind::BbsPcPatch
+                        | SourceKind::DddPcPatch
+                ) {
+                    return Err("The URL is not a recognized KHPCPatchManager archive.".into());
+                }
+                let repository =
+                    inspect_legacy_archive_with_progress(&downloaded.path, &directory, &progress)
+                        .map_err(|error| error.to_string())?;
+                Ok(Output::Review(repository.detach()))
+            }
+            Request::InspectPak { path } => {
+                let review =
+                    crate::unreal_pak_package::inspect_source(&path, &|current, total| {
+                        progress("inspecting-pak", current, Some(total))
+                    })?;
+                Ok(Output::PakReview(review))
+            }
+            Request::ImportPak {
+                path,
+                expected_sha256,
+                directory,
+                game,
+            } => {
+                let wrapped = crate::unreal_pak_package::wrap_local(
+                    &path,
+                    &expected_sha256,
+                    &game,
+                    &directory,
+                    &|current, total| progress("wrapping-pak", current, Some(total)),
+                )?;
+                let record = verify(display_path(&wrapped.path))?;
+                Ok(Output::Artifact(Artifact {
+                    path: wrapped.path,
+                    kind: "unreal-pak".into(),
+                    sha256: wrapped.sha256,
+                    size: wrapped.size,
+                    record: Some(record),
+                }))
             }
             Request::Import {
                 repository,

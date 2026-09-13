@@ -25,11 +25,11 @@ describe("classifyExternalUrl", () => {
     ["https://mods.example/test.khmod", "khmod", "ready"],
     ["https://mods.example/test.pak", "unreal-pak", "ready"],
     ["https://mods.example/test.PAK", "unreal-pak", "ready"],
-    ["https://mods.example/test.kh1pcpatch", "kh1pcpatch", "adapter-required"],
-    ["https://mods.example/test.kh2pcpatch", "kh2pcpatch", "adapter-required"],
-    ["https://mods.example/test.compcpatch", "compcpatch", "adapter-required"],
-    ["https://mods.example/test.bbspcpatch", "bbspcpatch", "adapter-required"],
-    ["https://mods.example/test.dddpcpatch", "dddpcpatch", "adapter-required"],
+    ["https://mods.example/test.kh1pcpatch", "kh1pcpatch", "translator-required"],
+    ["https://mods.example/test.kh2pcpatch", "kh2pcpatch", "translator-required"],
+    ["https://mods.example/test.compcpatch", "compcpatch", "translator-required"],
+    ["https://mods.example/test.bbspcpatch", "bbspcpatch", "translator-required"],
+    ["https://mods.example/test.dddpcpatch", "dddpcpatch", "translator-required"],
   ])("classifies %s", (url, kind, readiness) => {
     expect(classifyExternalUrl(url)).toMatchObject({ kind, readiness });
   });

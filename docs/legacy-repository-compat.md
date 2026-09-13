@@ -3,13 +3,15 @@
 Status: independent compatibility subset, recipe revision 50.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
-reads the public declarative `mod.yml` contract from either an HTTPS Git repository or a
-user-selected legacy ZIP archive and maps supported data into the native `.khmod` format.
+reads the public declarative `mod.yml` contract from an HTTPS Git repository, a
+user-selected legacy ZIP archive, or one of the five KHPCPatchManager archive
+extensions and maps supported data into the native `.khmod` format.
 
 ## Local legacy ZIP archives
 
-The desktop package picker accepts `.zip` in addition to native `.khmod` packages. A legacy
-archive is reviewed before consent and conversion, using the same game selection, dependency,
+The desktop package picker accepts `.zip` and the five `*pcpatch` extensions in
+addition to native `.khmod` packages. A legacy archive is reviewed before
+consent and conversion, using the same game selection, dependency,
 script inventory, artwork, and recipe review shown for a Git repository. It is never extracted
 beside the selected file or into a game installation.
 

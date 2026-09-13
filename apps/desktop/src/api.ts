@@ -18,6 +18,7 @@ import type {
   ProfileState,
   ResolutionReport,
   ProductSlot,
+  PakSourceReview,
   ProfileProductId,
 } from "./types";
 
@@ -212,7 +213,19 @@ export async function chooseModPackage(): Promise<string | null> {
     multiple: false,
     title: t("Importa un paquete o archivo de mod"),
     filters: [
-      { name: "Mod package or legacy archive", extensions: ["khmod", "zip"] },
+      {
+        name: "Mod package, legacy archive, or Unreal PAK",
+        extensions: [
+          "khmod",
+          "zip",
+          "pak",
+          "kh1pcpatch",
+          "kh2pcpatch",
+          "compcpatch",
+          "bbspcpatch",
+          "dddpcpatch",
+        ],
+      },
     ],
   });
   return typeof selected === "string" ? selected : null;
@@ -285,6 +298,41 @@ export async function inspectLegacyArchiveSource(
     throw new Error(t("La revisión de archivos ZIP requiere la aplicación de escritorio."));
   }
   return invokeImport<RepositoryReview>("inspect_legacy_archive_source", { path }, operation);
+}
+
+export async function inspectLegacyArchiveUrlSource(
+  url: string, riskAccepted: boolean, operation: ImportOperation,
+): Promise<RepositoryReview> {
+  if (!isDesktopRuntime()) {
+    throw new Error(t("La revisión de archivos legacy requiere la aplicación de escritorio."));
+  }
+  return invokeImport<RepositoryReview>("inspect_legacy_archive_url_source", {
+    url, riskAccepted,
+  }, operation);
+}
+
+export async function inspectLocalPakSource(
+  path: string, operation: ImportOperation,
+): Promise<PakSourceReview> {
+  if (!isDesktopRuntime()) {
+    throw new Error(t("La revisión de archivos PAK requiere la aplicación de escritorio."));
+  }
+  return invokeImport<PakSourceReview>("inspect_local_pak_source", { path }, operation);
+}
+
+export async function importLocalPakSource(
+  path: string,
+  expectedSha256: string,
+  selectedGame: string,
+  riskAccepted: boolean,
+  operation: ImportOperation,
+): Promise<ExternalDownloadResponse> {
+  return invokeImport<ExternalDownloadResponse>("import_local_pak_source", {
+    path,
+    expectedSha256,
+    selectedGame,
+    riskAccepted,
+  }, operation);
 }
 
 export async function importReviewedRepository(

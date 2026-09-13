@@ -153,6 +153,17 @@ export interface RepositoryReview {
   canImport: boolean;
 }
 
+export interface PakSourceReview {
+  title: string;
+  sourceSha256: string;
+  sourceSize: number;
+  files: {
+    archivePath: string;
+    size: number;
+    sha256: string;
+  }[];
+}
+
 export interface ProfileModSummary {
   id: string;
   version: string;

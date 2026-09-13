@@ -40,9 +40,10 @@ preview is not yet bound to a validated installation; game installation remains
 a separate milestone.
 
 URL intake accepts arbitrary HTTPS Git repositories and classifies native
-`.khmod`, Unreal `.pak`, and KHPCPatchManager formats. Direct files enter the
-bounded Rust-owned quarantine first. Native packages and game-scoped Unreal PAK
-wrappers are fully verified before promotion to the library. Profile Play can
+`.khmod`, Unreal `.pak`, and KHPCPatchManager formats. Direct legacy files enter
+bounded temporary staging for `mod.yml` review; local PAK files and multi-PAK
+ZIP bundles receive a game-scoped review. Native packages and generated wrappers
+are fully verified before promotion to the library. Profile Play can
 apply supported PC HD replacements and manager-owned PAK files through the
 recoverable transaction engine. See [external mod sources](external-mod-sources.md).
 

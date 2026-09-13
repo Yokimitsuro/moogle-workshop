@@ -6,12 +6,12 @@ verification, and rollback lifecycle has synthetic coverage for Birth by Sleep
 
 ## Import boundary
 
-A direct HTTPS `.pak` download is treated as opaque data. The importer requires
-the user to choose Birth by Sleep 0.2 or Kingdom Hearts III, streams the file
-under a 16 GiB limit, records its SHA-256 digest, and creates a native `.khmod`
-wrapper. The wrapper contains one verified `add` operation and the original PAK
-without recompressing it. No archive entries or executable code are inspected or
-run during import.
+A direct HTTPS or local `.pak` is treated as opaque data. The local picker also
+accepts a ZIP containing multiple PAK files. The importer requires the user to
+choose Birth by Sleep 0.2 or Kingdom Hearts III, enforces file-count and byte
+limits, records SHA-256 digests, and creates a native `.khmod` wrapper. The
+wrapper contains one verified `add` operation per PAK and stores the original
+PAK bytes without recompressing them. No executable code is run during import.
 
 The game choice is part of the generated package identity. The same bytes may be
 imported independently for both games without silently changing their target.

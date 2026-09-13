@@ -340,6 +340,53 @@ async fn inspect_legacy_archive_source(
 }
 
 #[tauri::command]
+async fn inspect_legacy_archive_url_source(
+    app: tauri::AppHandle,
+    url: String,
+    risk_accepted: bool,
+    operation_id: String,
+) -> Result<RepositoryReview, String> {
+    if !risk_accepted {
+        return Err("Accept the external content warning before downloading the archive.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        import_jobs::inspect_archive_url(app, operation_id, url)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn inspect_local_pak_source(
+    app: tauri::AppHandle,
+    path: String,
+    operation_id: String,
+) -> Result<unreal_pak_package::PakSourceReview, String> {
+    tauri::async_runtime::spawn_blocking(move || import_jobs::inspect_pak(app, operation_id, path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn import_local_pak_source(
+    app: tauri::AppHandle,
+    path: String,
+    expected_sha256: String,
+    selected_game: String,
+    risk_accepted: bool,
+    operation_id: String,
+) -> Result<ExternalDownloadResponse, String> {
+    if !risk_accepted {
+        return Err("Accept the external content warning before importing the PAK source.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        import_jobs::import_pak(app, operation_id, path, expected_sha256, selected_game)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn import_reviewed_repository(
     app: tauri::AppHandle,
     token: String,
@@ -1155,6 +1202,9 @@ pub fn run() {
             download_external_source,
             inspect_repository_source,
             inspect_legacy_archive_source,
+            inspect_legacy_archive_url_source,
+            inspect_local_pak_source,
+            import_local_pak_source,
             import_reviewed_repository,
             remove_mod_package,
             load_profile_state,

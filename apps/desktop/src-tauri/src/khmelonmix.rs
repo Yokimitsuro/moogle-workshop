@@ -35,6 +35,7 @@ const MAX_CONFIG_BYTES: u64 = 128 * 1024;
 const MAX_RELEASE_METADATA_BYTES: u64 = 256 * 1024;
 const MAX_RELEASE_ARCHIVE_BYTES: usize = 512 * 1024 * 1024;
 const RELEASE_API: &str = "https://api.github.com/repos/vitor251093/KHMelonMix/releases/latest";
+const PUBLIC_RELEASES_PAGE: &str = "https://github.com/vitor251093/KHMelonMix/releases";
 const RELEASE_ASSET_NAME: &str = "MelonMix-windows-x86_64.zip";
 const ASSETS_DOWNLOAD_URL: &str =
     "https://drive.google.com/drive/folders/1vQL7QZ0cQhjJ2TRFt_7u76yG9MGj6bkr?usp=sharing";
@@ -271,10 +272,7 @@ fn pinned_release() -> ReleaseArtifact {
         url: tool::WINDOWS_X86_64_DOWNLOAD.into(),
         size: tool::WINDOWS_X86_64_ARCHIVE_SIZE,
         sha256: tool::WINDOWS_X86_64_ARCHIVE_SHA256.into(),
-        release_url: format!(
-            "https://github.com/vitor251093/KHMelonMix/releases/tag/v{}",
-            tool::VERSION
-        ),
+        release_url: PUBLIC_RELEASES_PAGE.into(),
     }
 }
 
@@ -351,7 +349,7 @@ fn validate_release_metadata(release: GithubRelease) -> Result<ReleaseArtifact> 
         url: asset.browser_download_url,
         size: asset.size,
         sha256,
-        release_url: release.html_url,
+        release_url: PUBLIC_RELEASES_PAGE.into(),
     })
 }
 

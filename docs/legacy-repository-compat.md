@@ -235,6 +235,9 @@ Supported fields:
   32-entry KH1 ARD, changes only fixed 32-byte resource-name slots, and rejects
   insertion, deletion, non-ASCII names, duplicate indexes, malformed offsets,
   and out-of-range slots. See [KH1 ARD resources](formats/kh1-ard-resource.md);
+- top-level `method: synthpatch` with one or more plain YAML sources of a single
+  `recipe`, `condition`, or `level` type. Author order is preserved and the
+  selected table is patched as an existing KH2 root asset;
 - `multi: [{name: ...}]` expands into separate logical replacements with a shared
   verified payload; exact repeated target/source pairs are deduplicated;
 - top-level `required: true` is preserved for the primary target and every
@@ -244,6 +247,9 @@ Supported fields:
 - a normalized `source.highdef` path is accepted as legacy image metadata. It
   is not treated as a second replacement because the current portable recipe
   contract does not define an independent high-definition target;
+- root `language`, `isSwizzled`, and `index` fields are accepted because they are
+  part of the public recursive asset schema, but remain source-only metadata and
+  do not change a root recipe;
 - `package` is preserved as an explicit storage partition. The PC adapter accepts
   only the package names belonging to the selected game, searches only that
   HED/PKG pair, and rejects an unknown partition or a missing asset before staging;
@@ -263,7 +269,7 @@ dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
 
 The native PC adapters currently execute KH1 ARD resource-name patches, root `00objentry.bin`,
-`14mission.bin`, and `15jigsaw.bin` patches and bounded BAR recipe trees with direct copy leaves,
+`14mission.bin`, `15jigsaw.bin`, and KH2 synthesis-table patches, plus bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
 character level-up, event bonus, prize, battle-level, magic, limit, voice,
 enemy-parameter, system-parameter, movement-ability, party-parameter, player-parameter,

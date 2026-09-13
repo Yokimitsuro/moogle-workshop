@@ -2028,6 +2028,23 @@ fn synthesis_recipe_patch_operation(yaml: &[u8]) -> PatchOperation {
     }
 }
 
+fn root_synthesis_recipe_patch_operation(yaml: &[u8]) -> PatchOperation {
+    let content = ContentRef {
+        package: ModId::new("test.root-synthesis-recipe").unwrap(),
+        path: VirtualPath::new("content/recipe.yml").unwrap(),
+        size: yaml.len() as u64,
+        digest: Digest::new(Sha256::digest(yaml).into()),
+    };
+    PatchOperation {
+        source_mod: content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new("synthesis.bin").unwrap()),
+        action: PatchAction::ListPatch {
+            kind: ListPatchKind::Kh2SynthesisRecipe,
+            patches: vec![content],
+        },
+    }
+}
+
 fn system_params_patch_operation(path: &str, yaml: &[u8]) -> PatchOperation {
     system_params_patch_operation_from(path, "test.system-params", "content/sstm.yml", yaml)
 }
@@ -8740,6 +8757,57 @@ fn kh2_synthesis_recipe_installs_and_rolls_back_exactly() {
         &|| false,
     )
     .unwrap();
+    assert_eq!(u16::from_le_bytes(table[16..18].try_into().unwrap()), 7);
+    assert_eq!(table[18], 3);
+    assert_eq!(table[19], 9);
+    assert_eq!(u16::from_le_bytes(table[20..22].try_into().unwrap()), 321);
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn kh2_root_synthesis_recipe_installs_and_rolls_back_exactly() {
+    const YAML: &[u8] = b"- Id: 7\n  Unlock: FreeDevelopment3\n  Rank: 9\n  Item: 321\n";
+    let fixture = Kh2Fixture::new();
+    let original_table = synthesis_recipe_table_fixture();
+    let original = plaintext_pair_with_bar("synthesis.bin", &original_table);
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![root_synthesis_recipe_patch_operation(YAML)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(YAML), &fixture.stage, &mut |_| true)
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    let mut table = Vec::new();
+    bundle
+        .copy_plaintext_base(&mut pkg, &mut table, &mut |_, _| true)
+        .unwrap();
     assert_eq!(u16::from_le_bytes(table[16..18].try_into().unwrap()), 7);
     assert_eq!(table[18], 3);
     assert_eq!(table[19], 9);

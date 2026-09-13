@@ -54,6 +54,15 @@ pub(super) struct Asset {
     pub motionset_type: Option<LegacyMotionsetType>,
     #[serde(default, rename = "collectionOptional")]
     pub collection_optional: bool,
+    // The public AssetFile schema exposes these source-only fields at every
+    // level. The traditional patcher ignores them on a root asset, so retain
+    // that compatibility without letting them alter the native recipe.
+    #[serde(default, rename = "language")]
+    pub _language: Option<String>,
+    #[serde(default, rename = "isSwizzled")]
+    pub _is_swizzled: bool,
+    #[serde(default, rename = "index")]
+    pub _index: Option<u32>,
     // Type is metadata on top-level copy operations, not a transformation.
     #[serde(default, rename = "type")]
     pub _kind: Option<String>,
@@ -518,6 +527,7 @@ impl LegacyManifest {
                     | "bar"
                     | "binarc"
                     | "listpatch"
+                    | "synthpatch"
                     | "kh1ardresource"
                     | "bdscript"
                     | "imd"
@@ -1143,6 +1153,60 @@ impl LegacyManifest {
                 sources,
             })
         }
+        fn root_synthesis_patch(asset: &Asset) -> Result<NativeAction, ImportError> {
+            if asset.source.is_empty() {
+                return Err(ImportError::Manifest(
+                    "A root synthesis patch requires at least one declarative source.".into(),
+                ));
+            }
+            let mut expected = None;
+            let sources = asset
+                .source
+                .iter()
+                .map(|patch| {
+                    if patch.name.is_empty()
+                        || patch.index.is_some()
+                        || patch.method.is_some()
+                        || !patch.source.is_empty()
+                        || patch.language.is_some()
+                        || !patch.extra.is_empty()
+                        || patch.is_swizzled
+                    {
+                        return Err(ImportError::Manifest(
+                            "A root synthesis patch source must be one plain YAML file with a table type."
+                                .into(),
+                        ));
+                    }
+                    let actual = match patch
+                        .kind
+                        .as_deref()
+                        .map(str::to_ascii_lowercase)
+                        .as_deref()
+                    {
+                        Some("recipe") => NativeSynthesisPatchKind::Recipe,
+                        Some("condition") => NativeSynthesisPatchKind::Condition,
+                        Some("level") => NativeSynthesisPatchKind::Level,
+                        _ => {
+                            return Err(ImportError::Manifest(
+                                "A synthesis patch source type must be recipe, condition, or level."
+                                    .into(),
+                            ));
+                        }
+                    };
+                    if expected.is_some_and(|expected| expected != actual) {
+                        return Err(ImportError::Manifest(
+                            "A root synthesis patch cannot mix table types.".into(),
+                        ));
+                    }
+                    expected = Some(actual);
+                    Ok(patch.name.clone())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(NativeAction::SynthesisPatch {
+                kind: expected.expect("a non-empty synthesis patch has a table type"),
+                sources,
+            })
+        }
         fn entry(source: &Source) -> Result<ArchiveTreeEntry, ImportError> {
             let selector = selector(source)?;
             if !source.extra.is_empty() || source.is_swizzled {
@@ -1269,6 +1333,7 @@ impl LegacyManifest {
                         .collect::<Result<_, _>>()?,
                 }),
                 "listpatch" => root_list_patch(asset)?,
+                "synthpatch" => root_synthesis_patch(asset)?,
                 "kh1ardresource" => kh1_ard_resource(asset)?,
                 "bdscript" => NativeAction::BdScript(root_bd_script(asset)?),
                 method @ ("imd" | "imgd" | "fac") => image_action(method, &asset.source)?,
@@ -2069,6 +2134,30 @@ mod tests {
         ] {
             assert!(parse(invalid).unwrap().native_assets().is_err());
         }
+    }
+
+    #[test]
+    fn translates_root_synthesis_sources_and_accepts_public_root_metadata() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: synthesis.bin\n  method: synthpatch\n  language: en\n  isSwizzled: false\n  index: 0\n  source:\n  - name: synthesis/base.yml\n    type: recipe\n  - name: synthesis/override.yml\n    type: recipe\n",
+        )
+        .unwrap();
+        assert!(manifest.unsupported_methods().is_empty());
+        assert!(manifest.copy_blockers().is_empty());
+        let assets = manifest.native_assets().unwrap();
+        assert!(matches!(
+            &assets[0].action,
+            NativeAction::SynthesisPatch {
+                kind: NativeSynthesisPatchKind::Recipe,
+                sources
+            } if sources == &["synthesis/base.yml", "synthesis/override.yml"]
+        ));
+
+        let mixed = parse(
+            b"title: Synthetic\nassets:\n- name: synthesis.bin\n  method: synthpatch\n  source:\n  - name: synthesis/recipe.yml\n    type: recipe\n  - name: synthesis/level.yml\n    type: level\n",
+        )
+        .unwrap();
+        assert!(mixed.native_assets().is_err());
     }
 
     #[test]

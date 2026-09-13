@@ -1587,10 +1587,35 @@ fn translate_manifest_observed(
                         .collect(),
                     if_target_exists: asset.target_is_optional,
                 },
+                NativeAction::SynthesisPatch {
+                    kind,
+                    sources: patch_sources,
+                } => PackageOperation::ListPatchSet {
+                    target: PackageTarget {
+                        path: asset.target.clone(),
+                        partition: asset.package.clone(),
+                    },
+                    table: match kind {
+                        NativeSynthesisPatchKind::Recipe => "kh2_synthesis_recipe",
+                        NativeSynthesisPatchKind::Condition => "kh2_synthesis_condition",
+                        NativeSynthesisPatchKind::Level => "kh2_synthesis_level",
+                    },
+                    sources: patch_sources
+                        .iter()
+                        .map(|path| {
+                            let source = &sources[path];
+                            PackageArchiveContent {
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        })
+                        .collect(),
+                    if_target_exists: asset.target_is_optional,
+                },
                 NativeAction::MessagePatch { .. }
                 | NativeAction::SpawnPoint { .. }
-                | NativeAction::AreaDataScript { .. }
-                | NativeAction::SynthesisPatch { .. } => {
+                | NativeAction::AreaDataScript { .. } => {
                     unreachable!("structured patches are valid only inside archive recipes")
                 }
             };
@@ -3987,6 +4012,50 @@ mod tests {
             } if patches.len() == 2
                 && patches[0].path.as_str() > patches[1].path.as_str()
         ));
+    }
+
+    #[test]
+    fn root_synthesis_patch_becomes_a_verified_ordered_v2_operation() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/z-first.yml"),
+            b"- { Id: 7, Item: 100 }\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("data/a-second.yml"),
+            b"- { Id: 7, Item: 200 }\n",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Root synthesis fixture\ngame: kh2\nassets:\n- name: synthesis.bin\n  method: synthpatch\n  source:\n  - name: data/z-first.yml\n    type: recipe\n  - name: data/a-second.yml\n    type: recipe\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/root-synthesis-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::ListPatch { kind, patches } =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected ordered root synthesis patches");
+        };
+        assert_eq!(kind, moogle_domain::ListPatchKind::Kh2SynthesisRecipe);
+        assert_eq!(patches.len(), 2);
+        assert!(patches[0].path.as_str() > patches[1].path.as_str());
     }
 
     #[test]

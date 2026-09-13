@@ -285,6 +285,12 @@ pub enum ListPatchKindSpec {
     Kh2PartyParams,
     /// KH2 player-parameter table.
     Kh2PlayerParams,
+    /// KH2 synthesis recipe table.
+    Kh2SynthesisRecipe,
+    /// KH2 synthesis condition table.
+    Kh2SynthesisCondition,
+    /// KH2 synthesis level table.
+    Kh2SynthesisLevel,
 }
 
 /// Message formats available to native recipes.
@@ -528,6 +534,11 @@ impl ArchiveEntryActionSpec {
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
                     ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
                     ListPatchKindSpec::Kh2PlayerParams => ListPatchKind::Kh2PlayerParams,
+                    ListPatchKindSpec::Kh2SynthesisRecipe => ListPatchKind::Kh2SynthesisRecipe,
+                    ListPatchKindSpec::Kh2SynthesisCondition => {
+                        ListPatchKind::Kh2SynthesisCondition
+                    }
+                    ListPatchKindSpec::Kh2SynthesisLevel => ListPatchKind::Kh2SynthesisLevel,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -690,6 +701,11 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
                     ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
                     ListPatchKindSpec::Kh2PlayerParams => ListPatchKind::Kh2PlayerParams,
+                    ListPatchKindSpec::Kh2SynthesisRecipe => ListPatchKind::Kh2SynthesisRecipe,
+                    ListPatchKindSpec::Kh2SynthesisCondition => {
+                        ListPatchKind::Kh2SynthesisCondition
+                    }
+                    ListPatchKindSpec::Kh2SynthesisLevel => ListPatchKind::Kh2SynthesisLevel,
                 },
                 patches: vec![ContentRef {
                     package: package.clone(),
@@ -731,6 +747,11 @@ impl OperationSpec {
                     ListPatchKindSpec::Kh2Fmab => ListPatchKind::Kh2Fmab,
                     ListPatchKindSpec::Kh2PartyParams => ListPatchKind::Kh2PartyParams,
                     ListPatchKindSpec::Kh2PlayerParams => ListPatchKind::Kh2PlayerParams,
+                    ListPatchKindSpec::Kh2SynthesisRecipe => ListPatchKind::Kh2SynthesisRecipe,
+                    ListPatchKindSpec::Kh2SynthesisCondition => {
+                        ListPatchKind::Kh2SynthesisCondition
+                    }
+                    ListPatchKindSpec::Kh2SynthesisLevel => ListPatchKind::Kh2SynthesisLevel,
                 },
                 patches: sources
                     .iter()

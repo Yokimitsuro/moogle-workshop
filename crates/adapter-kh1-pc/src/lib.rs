@@ -623,12 +623,7 @@ impl Kh1PcAdapter {
                         (GAME, path, ListPatchKind::Kh1ArdResource) => {
                             path.to_ascii_lowercase().ends_with(".ard")
                         }
-                        (KH2_GAME, "00objentry.bin", ListPatchKind::Kh2ObjectEntry)
-                        | (KH2_GAME, "14mission.bin", ListPatchKind::Kh2Selection)
-                        | (KH2_GAME, "15jigsaw.bin", ListPatchKind::Kh2Jigsaw)
-                        | (KH2_GAME, _, ListPatchKind::Kh2SynthesisRecipe)
-                        | (KH2_GAME, _, ListPatchKind::Kh2SynthesisCondition)
-                        | (KH2_GAME, _, ListPatchKind::Kh2SynthesisLevel) => true,
+                        (KH2_GAME, _, kind) if *kind != ListPatchKind::Kh1ArdResource => true,
                         _ => false,
                     };
                     if target != RouteTarget::Base || !supported || patches.is_empty() {
@@ -1046,207 +1041,19 @@ impl Kh1PcAdapter {
                             );
                             copy_verified_content(content, patch, &mut yaml, observer)?;
                             let observer_cell = std::cell::RefCell::new(&mut *observer);
-                            bytes = match kind {
-                                ListPatchKind::Kh1ArdResource => {
-                                    moogle_formats_kh1_ard::patch_resource_names(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-ard-resources",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ListPatchKind::Kh2ObjectEntry => {
-                                    moogle_formats_kh2_list::patch_object_entry_table(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-list-table",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ListPatchKind::Kh2Command => {
-                                    return Err(Error::Unsupported(
-                                        "root command list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Skeleton => {
-                                    return Err(Error::Unsupported(
-                                        "root skeleton list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Treasure => {
-                                    return Err(Error::Unsupported(
-                                        "root treasure list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2LocalSet => {
-                                    return Err(Error::Unsupported(
-                                        "root localset list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Item => {
-                                    return Err(Error::Unsupported("root item list patch".into()));
-                                }
-                                ListPatchKind::Kh2Shop => {
-                                    return Err(Error::Unsupported("root shop list patch".into()));
-                                }
-                                ListPatchKind::Kh2Libretto => {
-                                    return Err(Error::Unsupported(
-                                        "root libretto list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Selection => {
-                                    moogle_formats_kh2_list::patch_selection_table(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-list-table",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ListPatchKind::Kh2Jigsaw => {
-                                    moogle_formats_kh2_list::patch_jigsaw_table(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-list-table",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ListPatchKind::Kh2Fmab => {
-                                    return Err(Error::Unsupported("root fmab list patch".into()));
-                                }
-                                ListPatchKind::Kh2PartyParams => {
-                                    return Err(Error::Unsupported("root prty list patch".into()));
-                                }
-                                ListPatchKind::Kh2PlayerParams => {
-                                    return Err(Error::Unsupported("root plrp list patch".into()));
-                                }
-                                ListPatchKind::Kh2FormLevel => {
-                                    return Err(Error::Unsupported(
-                                        "root form-level list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2LevelParams => {
-                                    return Err(Error::Unsupported(
-                                        "root level-parameter list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2LevelUp => {
-                                    return Err(Error::Unsupported(
-                                        "root level-up list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Bonus => {
-                                    return Err(Error::Unsupported("root bonus list patch".into()));
-                                }
-                                ListPatchKind::Kh2Prize => {
-                                    return Err(Error::Unsupported("root prize list patch".into()));
-                                }
-                                ListPatchKind::Kh2BattleLevel => {
-                                    return Err(Error::Unsupported(
-                                        "root battle-level list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Magic => {
-                                    return Err(Error::Unsupported("root magic list patch".into()));
-                                }
-                                ListPatchKind::Kh2Limit => {
-                                    return Err(Error::Unsupported("root limit list patch".into()));
-                                }
-                                ListPatchKind::Kh2Voice => {
-                                    return Err(Error::Unsupported("root voice list patch".into()));
-                                }
-                                ListPatchKind::Kh2EnemyParams => {
-                                    return Err(Error::Unsupported("root enemy list patch".into()));
-                                }
-                                ListPatchKind::Kh2SystemParams => {
-                                    return Err(Error::Unsupported(
-                                        "root system-parameter list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2AttackParams => {
-                                    return Err(Error::Unsupported(
-                                        "root attack-parameter list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2SoundInfo => {
-                                    return Err(Error::Unsupported(
-                                        "root sound-info list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Went => {
-                                    return Err(Error::Unsupported("root WENT list patch".into()));
-                                }
-                                ListPatchKind::Kh2Member => {
-                                    return Err(Error::Unsupported(
-                                        "root member list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2AreaInfo => {
-                                    return Err(Error::Unsupported(
-                                        "root area-info list patch".into(),
-                                    ));
-                                }
-                                ListPatchKind::Kh2Place => {
-                                    return Err(Error::Unsupported("root place list patch".into()));
-                                }
-                                ListPatchKind::Kh2SynthesisRecipe => {
-                                    moogle_formats_kh2_list::patch_synthesis_recipe_table(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-list-table",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ListPatchKind::Kh2SynthesisCondition => {
-                                    moogle_formats_kh2_list::patch_synthesis_condition_table(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-list-table",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
-                                ListPatchKind::Kh2SynthesisLevel => {
-                                    moogle_formats_kh2_list::patch_synthesis_level_table(
-                                        &bytes,
-                                        &yaml,
-                                        &|| {
-                                            !(observer_cell.borrow_mut())(BuildEvent {
-                                                phase: "patching-list-table",
-                                                completed: patch_index as u64,
-                                                total: patches.len() as u64,
-                                            })
-                                        },
-                                    )?
-                                }
+                            let cancelled = || {
+                                !(observer_cell.borrow_mut())(BuildEvent {
+                                    phase: "patching-list-table",
+                                    completed: patch_index as u64,
+                                    total: patches.len() as u64,
+                                })
+                            };
+                            bytes = if *kind == ListPatchKind::Kh1ArdResource {
+                                moogle_formats_kh1_ard::patch_resource_names(
+                                    &bytes, &yaml, &cancelled,
+                                )?
+                            } else {
+                                patch_kh2_list_table(kind, &bytes, &yaml, &cancelled)?
                             };
                         }
                         let output_path =
@@ -2794,6 +2601,120 @@ fn materialize_archive_entry(
             rebuild_nested_archive_entry(context, input_path, selector, recipe, sequence, observer)
         }
     }
+}
+
+fn patch_kh2_list_table(
+    kind: &ListPatchKind,
+    original: &[u8],
+    yaml: &[u8],
+    cancel: &impl Fn() -> bool,
+) -> Result<Vec<u8>> {
+    Ok(match kind {
+        ListPatchKind::Kh1ArdResource => {
+            return Err(Error::Unsupported(
+                "KH1 ARD resource is not a KH2 list table".into(),
+            ));
+        }
+        ListPatchKind::Kh2Treasure => {
+            moogle_formats_kh2_list::patch_treasure_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Command => {
+            moogle_formats_kh2_list::patch_command_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Skeleton => {
+            moogle_formats_kh2_list::patch_skeleton_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2ObjectEntry => {
+            moogle_formats_kh2_list::patch_object_entry_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2LocalSet => {
+            moogle_formats_kh2_list::patch_local_set_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Item => {
+            moogle_formats_kh2_list::patch_item_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Shop => {
+            moogle_formats_kh2_list::patch_shop_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Libretto => {
+            moogle_formats_kh2_list::patch_libretto_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Selection => {
+            moogle_formats_kh2_list::patch_selection_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Jigsaw => {
+            moogle_formats_kh2_list::patch_jigsaw_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2FormLevel => {
+            moogle_formats_kh2_list::patch_form_level_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2LevelParams => {
+            moogle_formats_kh2_list::patch_level_params_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2LevelUp => {
+            moogle_formats_kh2_list::patch_level_up_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Bonus => {
+            moogle_formats_kh2_list::patch_bonus_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Prize => {
+            moogle_formats_kh2_list::patch_prize_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2BattleLevel => {
+            moogle_formats_kh2_list::patch_battle_level_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Magic => {
+            moogle_formats_kh2_list::patch_magic_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Limit => {
+            moogle_formats_kh2_list::patch_limit_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Voice => {
+            moogle_formats_kh2_list::patch_voice_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2EnemyParams => {
+            moogle_formats_kh2_list::patch_enemy_params_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2SystemParams => {
+            moogle_formats_kh2_list::patch_system_params_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Fmab => {
+            moogle_formats_kh2_list::patch_fmab_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2PartyParams => {
+            moogle_formats_kh2_list::patch_party_params_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2PlayerParams => {
+            moogle_formats_kh2_list::patch_player_params_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2AttackParams => {
+            moogle_formats_kh2_list::patch_attack_params_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2SoundInfo => {
+            moogle_formats_kh2_list::patch_sound_info_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Went => {
+            moogle_formats_kh2_list::patch_went_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Member => {
+            moogle_formats_kh2_list::patch_member_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2AreaInfo => {
+            moogle_formats_kh2_list::patch_area_info_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2Place => {
+            moogle_formats_kh2_list::patch_place_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2SynthesisRecipe => {
+            moogle_formats_kh2_list::patch_synthesis_recipe_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2SynthesisCondition => {
+            moogle_formats_kh2_list::patch_synthesis_condition_table(original, yaml, cancel)?
+        }
+        ListPatchKind::Kh2SynthesisLevel => {
+            moogle_formats_kh2_list::patch_synthesis_level_table(original, yaml, cancel)?
+        }
+    })
 }
 
 fn patch_archive_list_entry(

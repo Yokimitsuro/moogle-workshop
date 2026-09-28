@@ -192,6 +192,10 @@ pub(super) enum NativeAction {
         kind: NativeListPatchKind,
         source: String,
     },
+    RootListPatch {
+        kind: NativeListPatchKind,
+        sources: Vec<String>,
+    },
     MessagePatch {
         language: NativeMessageLanguage,
         source: String,
@@ -823,6 +827,44 @@ impl LegacyManifest {
                 name: source.name.clone(),
             })
         }
+        fn list_patch_kind(kind: Option<&str>) -> Result<NativeListPatchKind, ImportError> {
+            match kind.map(str::to_ascii_lowercase).as_deref() {
+                Some("trsr") => Ok(NativeListPatchKind::Treasure),
+                Some("cmd") => Ok(NativeListPatchKind::Command),
+                Some("sklt") => Ok(NativeListPatchKind::Skeleton),
+                Some("objentry") => Ok(NativeListPatchKind::ObjectEntry),
+                Some("localset") => Ok(NativeListPatchKind::LocalSet),
+                Some("item") => Ok(NativeListPatchKind::Item),
+                Some("shop") => Ok(NativeListPatchKind::Shop),
+                Some("libretto") => Ok(NativeListPatchKind::Libretto),
+                Some("slct") => Ok(NativeListPatchKind::Selection),
+                Some("fmlv") => Ok(NativeListPatchKind::FormLevel),
+                Some("lvpm") => Ok(NativeListPatchKind::LevelParams),
+                Some("lvup") => Ok(NativeListPatchKind::LevelUp),
+                Some("bons") => Ok(NativeListPatchKind::Bonus),
+                Some("przt") => Ok(NativeListPatchKind::Prize),
+                Some("btlv") => Ok(NativeListPatchKind::BattleLevel),
+                Some("magc") => Ok(NativeListPatchKind::Magic),
+                Some("limt") => Ok(NativeListPatchKind::Limit),
+                Some("vtbl") => Ok(NativeListPatchKind::Voice),
+                Some("enmp") => Ok(NativeListPatchKind::EnemyParams),
+                Some("sstm") => Ok(NativeListPatchKind::SystemParams),
+                Some("atkp") => Ok(NativeListPatchKind::AttackParams),
+                Some("soundinfo") => Ok(NativeListPatchKind::SoundInfo),
+                Some("went") => Ok(NativeListPatchKind::Went),
+                Some("memt") => Ok(NativeListPatchKind::Member),
+                Some("arif") => Ok(NativeListPatchKind::AreaInfo),
+                Some("place") => Ok(NativeListPatchKind::Place),
+                Some("jigsaw") => Ok(NativeListPatchKind::Jigsaw),
+                Some("fmab") => Ok(NativeListPatchKind::Fmab),
+                Some("prty") => Ok(NativeListPatchKind::PartyParams),
+                Some("plrp") => Ok(NativeListPatchKind::PlayerParams),
+                Some(kind) => Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}"))),
+                None => Err(ImportError::Manifest(
+                    "A list patch source must declare its table type.".into(),
+                )),
+            }
+        }
         fn list_patch(source: &Source) -> Result<NativeAction, ImportError> {
             if !source
                 .kind
@@ -847,95 +889,48 @@ impl LegacyManifest {
                     "A list patch source must be one plain YAML file.".into(),
                 ));
             }
-            let kind = match patch
-                .kind
-                .as_deref()
-                .map(str::to_ascii_lowercase)
-                .as_deref()
-            {
-                Some("trsr") => NativeListPatchKind::Treasure,
-                Some("cmd") => NativeListPatchKind::Command,
-                Some("sklt") => NativeListPatchKind::Skeleton,
-                Some("localset") => NativeListPatchKind::LocalSet,
-                Some("item") => NativeListPatchKind::Item,
-                Some("shop") => NativeListPatchKind::Shop,
-                Some("libretto") => NativeListPatchKind::Libretto,
-                Some("fmlv") => NativeListPatchKind::FormLevel,
-                Some("lvpm") => NativeListPatchKind::LevelParams,
-                Some("lvup") => NativeListPatchKind::LevelUp,
-                Some("bons") => NativeListPatchKind::Bonus,
-                Some("przt") => NativeListPatchKind::Prize,
-                Some("btlv") => NativeListPatchKind::BattleLevel,
-                Some("magc") => NativeListPatchKind::Magic,
-                Some("limt") => NativeListPatchKind::Limit,
-                Some("vtbl") => NativeListPatchKind::Voice,
-                Some("enmp") => NativeListPatchKind::EnemyParams,
-                Some("sstm") => NativeListPatchKind::SystemParams,
-                Some("atkp") => NativeListPatchKind::AttackParams,
-                Some("soundinfo") => NativeListPatchKind::SoundInfo,
-                Some("went") => NativeListPatchKind::Went,
-                Some("memt") => NativeListPatchKind::Member,
-                Some("arif") => NativeListPatchKind::AreaInfo,
-                Some("place") => NativeListPatchKind::Place,
-                Some("fmab") => NativeListPatchKind::Fmab,
-                Some("prty") => NativeListPatchKind::PartyParams,
-                Some("plrp") => NativeListPatchKind::PlayerParams,
-                Some(kind) => {
-                    return Err(ImportError::UnsupportedMethod(format!("listpatch/{kind}")));
-                }
-                None => {
-                    return Err(ImportError::Manifest(
-                        "A list patch source must declare its table type.".into(),
-                    ));
-                }
-            };
+            let kind = list_patch_kind(patch.kind.as_deref())?;
             Ok(NativeAction::ListPatch {
                 kind,
                 source: patch.name.clone(),
             })
         }
         fn root_list_patch(asset: &Asset) -> Result<NativeAction, ImportError> {
-            if asset.source.len() != 1 {
+            if asset.source.is_empty() {
                 return Err(ImportError::Manifest(
-                    "A root list patch requires exactly one declarative source.".into(),
+                    "A root list patch requires at least one declarative source.".into(),
                 ));
             }
-            let patch = &asset.source[0];
-            if patch.name.is_empty()
-                || patch.index.is_some()
-                || patch.method.is_some()
-                || !patch.source.is_empty()
-                || patch.language.is_some()
-                || !patch.extra.is_empty()
-                || patch.is_swizzled
-            {
-                return Err(ImportError::Manifest(
-                    "A root list patch source must be one plain declarative file.".into(),
-                ));
-            }
-            let kind = match patch
-                .kind
-                .as_deref()
-                .map(str::to_ascii_lowercase)
-                .as_deref()
-            {
-                Some("objentry") => NativeListPatchKind::ObjectEntry,
-                Some("slct") => NativeListPatchKind::Selection,
-                Some("jigsaw") => NativeListPatchKind::Jigsaw,
-                Some(kind) => {
-                    return Err(ImportError::UnsupportedMethod(format!(
-                        "root-listpatch/{kind}"
-                    )));
-                }
-                None => {
-                    return Err(ImportError::Manifest(
-                        "A root list patch source must declare its table type.".into(),
-                    ));
-                }
-            };
-            Ok(NativeAction::ListPatch {
-                kind,
-                source: patch.name.clone(),
+            let mut expected = None;
+            let sources = asset
+                .source
+                .iter()
+                .map(|patch| {
+                    if patch.name.is_empty()
+                        || patch.index.is_some()
+                        || patch.method.is_some()
+                        || !patch.source.is_empty()
+                        || patch.language.is_some()
+                        || !patch.extra.is_empty()
+                        || patch.is_swizzled
+                    {
+                        return Err(ImportError::Manifest(
+                            "A root list patch source must be one plain declarative file.".into(),
+                        ));
+                    }
+                    let actual = list_patch_kind(patch.kind.as_deref())?;
+                    if expected.is_some_and(|expected| expected != actual) {
+                        return Err(ImportError::Manifest(
+                            "A root list patch cannot mix table types.".into(),
+                        ));
+                    }
+                    expected = Some(actual);
+                    Ok(patch.name.clone())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(NativeAction::RootListPatch {
+                kind: expected.expect("a non-empty root list patch has a table type"),
+                sources,
             })
         }
         fn kh1_ard_resource(asset: &Asset) -> Result<NativeAction, ImportError> {

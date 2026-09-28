@@ -1135,6 +1135,7 @@ fn translate_manifest_observed(
             NativeAction::Copy(_)
             | NativeAction::CopyOriginal(_)
             | NativeAction::ListPatch { .. }
+            | NativeAction::RootListPatch { .. }
             | NativeAction::MessagePatch { .. }
             | NativeAction::SpawnPoint { .. }
             | NativeAction::AreaDataScript { .. }
@@ -1171,6 +1172,9 @@ fn translate_manifest_observed(
             }
             NativeAction::ListPatch { source, .. } => {
                 output.insert(source.clone());
+            }
+            NativeAction::RootListPatch { sources, .. } => {
+                output.extend(sources.iter().cloned());
             }
             NativeAction::MessagePatch { source, .. } => {
                 output.insert(source.clone());
@@ -1268,6 +1272,41 @@ fn translate_manifest_observed(
         );
     }
 
+    fn list_patch_table(kind: &NativeListPatchKind) -> &'static str {
+        match kind {
+            NativeListPatchKind::Treasure => "kh2_treasure",
+            NativeListPatchKind::Command => "kh2_command",
+            NativeListPatchKind::Skeleton => "kh2_skeleton",
+            NativeListPatchKind::ObjectEntry => "kh2_object_entry",
+            NativeListPatchKind::LocalSet => "kh2_local_set",
+            NativeListPatchKind::Item => "kh2_item",
+            NativeListPatchKind::Shop => "kh2_shop",
+            NativeListPatchKind::Libretto => "kh2_libretto",
+            NativeListPatchKind::Selection => "kh2_selection",
+            NativeListPatchKind::FormLevel => "kh2_form_level",
+            NativeListPatchKind::LevelParams => "kh2_level_params",
+            NativeListPatchKind::LevelUp => "kh2_level_up",
+            NativeListPatchKind::Bonus => "kh2_bonus",
+            NativeListPatchKind::Prize => "kh2_prize",
+            NativeListPatchKind::BattleLevel => "kh2_battle_level",
+            NativeListPatchKind::Magic => "kh2_magic",
+            NativeListPatchKind::Limit => "kh2_limit",
+            NativeListPatchKind::Voice => "kh2_voice",
+            NativeListPatchKind::EnemyParams => "kh2_enemy_params",
+            NativeListPatchKind::SystemParams => "kh2_system_params",
+            NativeListPatchKind::AttackParams => "kh2_attack_params",
+            NativeListPatchKind::SoundInfo => "kh2_sound_info",
+            NativeListPatchKind::Went => "kh2_went",
+            NativeListPatchKind::Member => "kh2_member",
+            NativeListPatchKind::AreaInfo => "kh2_area_info",
+            NativeListPatchKind::Place => "kh2_place",
+            NativeListPatchKind::Fmab => "kh2_fmab",
+            NativeListPatchKind::PartyParams => "kh2_party_params",
+            NativeListPatchKind::PlayerParams => "kh2_player_params",
+            NativeListPatchKind::Jigsaw => "kh2_jigsaw",
+        }
+    }
+
     fn archive_recipe(
         action: &NativeAction,
         sources: &BTreeMap<String, SourceInfo>,
@@ -1341,38 +1380,7 @@ fn translate_manifest_observed(
                         NativeAction::ListPatch { kind, source } => {
                             let source = &sources[source];
                             PackageArchiveAction::ListPatch {
-                                table: match kind {
-                                    NativeListPatchKind::Treasure => "kh2_treasure",
-                                    NativeListPatchKind::Command => "kh2_command",
-                                    NativeListPatchKind::Skeleton => "kh2_skeleton",
-                                    NativeListPatchKind::ObjectEntry => "kh2_object_entry",
-                                    NativeListPatchKind::LocalSet => "kh2_local_set",
-                                    NativeListPatchKind::Item => "kh2_item",
-                                    NativeListPatchKind::Shop => "kh2_shop",
-                                    NativeListPatchKind::Libretto => "kh2_libretto",
-                                    NativeListPatchKind::Selection => "kh2_selection",
-                                    NativeListPatchKind::FormLevel => "kh2_form_level",
-                                    NativeListPatchKind::LevelParams => "kh2_level_params",
-                                    NativeListPatchKind::LevelUp => "kh2_level_up",
-                                    NativeListPatchKind::Bonus => "kh2_bonus",
-                                    NativeListPatchKind::Prize => "kh2_prize",
-                                    NativeListPatchKind::BattleLevel => "kh2_battle_level",
-                                    NativeListPatchKind::Magic => "kh2_magic",
-                                    NativeListPatchKind::Limit => "kh2_limit",
-                                    NativeListPatchKind::Voice => "kh2_voice",
-                                    NativeListPatchKind::EnemyParams => "kh2_enemy_params",
-                                    NativeListPatchKind::SystemParams => "kh2_system_params",
-                                    NativeListPatchKind::AttackParams => "kh2_attack_params",
-                                    NativeListPatchKind::SoundInfo => "kh2_sound_info",
-                                    NativeListPatchKind::Went => "kh2_went",
-                                    NativeListPatchKind::Member => "kh2_member",
-                                    NativeListPatchKind::AreaInfo => "kh2_area_info",
-                                    NativeListPatchKind::Place => "kh2_place",
-                                    NativeListPatchKind::Fmab => "kh2_fmab",
-                                    NativeListPatchKind::PartyParams => "kh2_party_params",
-                                    NativeListPatchKind::PlayerParams => "kh2_player_params",
-                                    NativeListPatchKind::Jigsaw => "kh2_jigsaw",
-                                },
+                                table: list_patch_table(kind),
                                 source: source.package_path.clone(),
                                 size: source.size,
                                 sha256: source.sha256.clone(),
@@ -1447,6 +1455,9 @@ fn translate_manifest_observed(
                         NativeAction::Kh1ArdResource { .. } => {
                             unreachable!("KH1 ARD resource patches are valid only at the root")
                         }
+                        NativeAction::RootListPatch { .. } => {
+                            unreachable!("root list patches are valid only at the root")
+                        }
                         NativeAction::BdScript(_) => {
                             unreachable!("generated actions are compiled before recipe creation")
                         }
@@ -1466,6 +1477,7 @@ fn translate_manifest_observed(
                     | NativeAction::BbsArc(_)
                     | NativeAction::Imgz(_)
                     | NativeAction::ListPatch { .. }
+                    | NativeAction::RootListPatch { .. }
                     | NativeAction::MessagePatch { .. }
                     | NativeAction::SpawnPoint { .. }
                     | NativeAction::AreaDataScript { .. }
@@ -1522,44 +1534,35 @@ fn translate_manifest_observed(
                             path: asset.target.clone(),
                             partition: asset.package.clone(),
                         },
-                        table: match kind {
-                            NativeListPatchKind::Treasure => "kh2_treasure",
-                            NativeListPatchKind::Command => "kh2_command",
-                            NativeListPatchKind::Skeleton => "kh2_skeleton",
-                            NativeListPatchKind::ObjectEntry => "kh2_object_entry",
-                            NativeListPatchKind::LocalSet => "kh2_local_set",
-                            NativeListPatchKind::Item => "kh2_item",
-                            NativeListPatchKind::Shop => "kh2_shop",
-                            NativeListPatchKind::Libretto => "kh2_libretto",
-                            NativeListPatchKind::Selection => "kh2_selection",
-                            NativeListPatchKind::FormLevel => "kh2_form_level",
-                            NativeListPatchKind::LevelParams => "kh2_level_params",
-                            NativeListPatchKind::LevelUp => "kh2_level_up",
-                            NativeListPatchKind::Bonus => "kh2_bonus",
-                            NativeListPatchKind::Prize => "kh2_prize",
-                            NativeListPatchKind::BattleLevel => "kh2_battle_level",
-                            NativeListPatchKind::Magic => "kh2_magic",
-                            NativeListPatchKind::Limit => "kh2_limit",
-                            NativeListPatchKind::Voice => "kh2_voice",
-                            NativeListPatchKind::EnemyParams => "kh2_enemy_params",
-                            NativeListPatchKind::SystemParams => "kh2_system_params",
-                            NativeListPatchKind::AttackParams => "kh2_attack_params",
-                            NativeListPatchKind::SoundInfo => "kh2_sound_info",
-                            NativeListPatchKind::Went => "kh2_went",
-                            NativeListPatchKind::Member => "kh2_member",
-                            NativeListPatchKind::AreaInfo => "kh2_area_info",
-                            NativeListPatchKind::Place => "kh2_place",
-                            NativeListPatchKind::Fmab => "kh2_fmab",
-                            NativeListPatchKind::PartyParams => "kh2_party_params",
-                            NativeListPatchKind::PlayerParams => "kh2_player_params",
-                            NativeListPatchKind::Jigsaw => "kh2_jigsaw",
-                        },
+                        table: list_patch_table(kind),
                         source: source.package_path.clone(),
                         size: source.size,
                         sha256: source.sha256.clone(),
                         if_target_exists: asset.target_is_optional,
                     }
                 }
+                NativeAction::RootListPatch {
+                    kind,
+                    sources: patch_sources,
+                } => PackageOperation::ListPatchSet {
+                    target: PackageTarget {
+                        path: asset.target.clone(),
+                        partition: asset.package.clone(),
+                    },
+                    table: list_patch_table(kind),
+                    sources: patch_sources
+                        .iter()
+                        .map(|path| {
+                            let source = &sources[path];
+                            PackageArchiveContent {
+                                source: source.package_path.clone(),
+                                size: source.size,
+                                sha256: source.sha256.clone(),
+                            }
+                        })
+                        .collect(),
+                    if_target_exists: asset.target_is_optional,
+                },
                 NativeAction::BdScript(_) => {
                     unreachable!("generated actions are compiled before operation creation")
                 }
@@ -4381,6 +4384,50 @@ mod tests {
                 patches
             } if patches.len() == 1
         ));
+    }
+
+    #[test]
+    fn root_object_entry_patch_preserves_multiple_source_order() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("data")).unwrap();
+        fs::write(
+            checkout.path().join("data/z-first.yml"),
+            b"1: { ModelName: FIRST }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("data/a-second.yml"),
+            b"1: { ModelName: SECOND }",
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: Ordered object fixture\ngame: kh2\nassets:\n- name: 00objentry.bin\n  method: listpatch\n  source:\n  - name: data/z-first.yml\n    type: objentry\n  - name: data/a-second.yml\n    type: objentry\n",
+        )
+        .unwrap();
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/ordered-object-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let moogle_domain::PatchAction::ListPatch { kind, patches } =
+            package.manifest().variants[0].operations[0].action(&package.manifest().id)
+        else {
+            panic!("expected ordered root object patches");
+        };
+        assert_eq!(kind, moogle_domain::ListPatchKind::Kh2ObjectEntry);
+        assert_eq!(patches.len(), 2);
+        assert!(patches[0].path.as_str() > patches[1].path.as_str());
     }
 
     #[test]

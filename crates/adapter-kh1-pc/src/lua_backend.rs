@@ -29,6 +29,45 @@ const MAX_OVERLAYS: usize = 50_000;
 const MAX_OVERLAY_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_TOTAL_OVERLAY_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
+/// Returns whether a transaction destination is owned by the runtime support
+/// implemented in this module. Keep this next to destination construction so
+/// recovery cannot reject files that the adapter itself installed.
+pub fn is_managed_install_path(path: &str) -> bool {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    if OWNED_FILES
+        .iter()
+        .copied()
+        .chain([PANACEA_SETTINGS, PANACEA_LUA_BACKEND])
+        .chain(moogle_external_tools::panacea::destinations())
+        .any(|owned| owned.eq_ignore_ascii_case(&path))
+    {
+        return true;
+    }
+
+    let Some(relative) = path.strip_prefix(&format!("{PANACEA_MOD_DIR}/")) else {
+        return false;
+    };
+    if relative.is_empty() || relative.len() > 4_096 {
+        return false;
+    }
+    let mut components = relative.split('/');
+    if !matches!(
+        components.next(),
+        Some("kh1" | "recom" | "kh2" | "bbs" | "kh3d")
+    ) {
+        return false;
+    }
+    let remainder = components.collect::<Vec<_>>();
+    !remainder.is_empty()
+        && remainder.iter().all(|component| {
+            !component.is_empty()
+                && *component != "."
+                && *component != ".."
+                && component.len() <= 255
+                && !component.contains(':')
+        })
+}
+
 #[cfg(test)]
 fn synthetic_amd64_dll(marker: u8) -> Vec<u8> {
     let pe_offset = 0x80_usize;

@@ -8,7 +8,44 @@ export interface InstallStatus {
   transactions: { id: string; state: string; files: string[] }[];
 }
 export interface InstallProgress {
-  operationId: string; phase: string; completed: number; total: number; cancellable: boolean;
+  operationId: string; phase: string; completed: number; total: number;
+  entry: number; entries: number; cancellable: boolean;
+}
+
+export function installProgressPercent(progress: InstallProgress | null): number | undefined {
+  if (!progress) return undefined;
+  if (progress.total <= 0) return undefined;
+  return Math.floor(Math.min(1, Math.max(0, progress.completed / progress.total)) * 100);
+}
+
+export function installProgressDetail(progress: InstallProgress | null): string | null {
+  if (!progress) return null;
+  const details = [];
+  if (progress.entries > 0) {
+    details.push(`${Math.min(progress.entry, progress.entries)}/${progress.entries}`);
+  }
+  if (progress.total > 0) {
+    details.push(`${Math.floor(progress.completed / progress.total * 100)}%`);
+  }
+  return details.length ? details.join(" · ") : null;
+}
+
+export function installPhaseLabel(phase: string): string {
+  if (phase.startsWith("downloading-")) return t("Descargando…");
+  if (phase === "verifying-packages") return t("Verificando paquetes…");
+  if (["restoring", "rollingback", "rolledback"].includes(phase)) {
+    return t("Restaurando archivos originales…");
+  }
+  if (phase === "launching") return t("Preparando el juego");
+  if (phase.includes("preparing") || phase.includes("building") || phase.includes("patching")
+    || phase.includes("reading") || phase.includes("decoding") || phase === "planned") {
+    return t("Preparando archivos…");
+  }
+  if (phase.includes("checking") || phase.includes("verifying") || phase === "staged"
+    || phase === "validated") {
+    return t("Comprobando archivos…");
+  }
+  return t("Procesando archivos…");
 }
 export function needsRecovery(status: InstallStatus): boolean {
   return status.transactions.some((entry) => entry.state !== "committed");
@@ -66,7 +103,8 @@ export function ProfileInstallation({ root, profile, onClose }: {
     setBusy(true); setError(null); setResult(null); setCancelling(false);
     const id = crypto.randomUUID();
     operationId.current = id;
-    setProgress({ operationId: id, phase: "checking", completed: 0, total: 0, cancellable: !restore });
+    setProgress({ operationId: id, phase: "checking", completed: 0, total: 0,
+      entry: 0, entries: 0, cancellable: !restore });
     try {
       setStatus(await invoke<InstallStatus>("run_profile_install", {
         root, profileId: profile?.id ?? null, language: "dt", restore, confirmed, operationId: id,
@@ -91,6 +129,8 @@ export function ProfileInstallation({ root, profile, onClose }: {
     catch (reason) { setError(String(reason)); setCancelling(false); }
   }
   const recover = status ? needsRecovery(status) : false;
+  const percent = installProgressPercent(progress);
+  const progressDetail = installProgressDetail(progress);
   return <dialog ref={dialog} className="profile-launch-dialog installation-dialog" data-controller-dialog
     aria-labelledby="installation-title" onCancel={(event) => { event.preventDefault(); if (!running.current) onClose(); }}>
     <h2 id="installation-title">{t("Recuperación de la instalación")}</h2>
@@ -114,11 +154,12 @@ export function ProfileInstallation({ root, profile, onClose }: {
     {error && <p className="installation-error" role="alert">{error}</p>}
     {result && <p className="installation-result" role="status">{result}</p>}
     {busy && <div className="installation-progress" aria-live="polite">
-      <p>{cancelling ? t("Cancelando; espera a que termine la restauración…") : t("Procesando archivos…")}
-        {progress && <small>{progress.phase}</small>}</p>
-      <progress aria-label={t("Progreso del archivo actual")}
-        max={progress?.total || 1} value={progress?.total ? progress.completed : undefined} />
-      {progress && progress.total > 0 && <small>{Math.floor(progress.completed / progress.total * 100)}% · {t("Archivo o fase actual")}</small>}
+      <div className="installation-progress-header">
+        <strong>{cancelling ? t("Cancelando; espera a que termine la restauración…")
+          : installPhaseLabel(progress?.phase ?? "checking")}</strong>
+        {progressDetail && <span>{progressDetail}</span>}
+      </div>
+      <progress aria-label={t("Procesando archivos…")} max={100} value={percent} />
       <p>{t("No cierres la aplicación ni inicies el juego hasta terminar.")}</p>
     </div>}
     {!busy && <label className="installation-consent">

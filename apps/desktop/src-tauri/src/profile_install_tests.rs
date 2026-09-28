@@ -259,8 +259,11 @@ impl Fixture {
                     phase: "checking".into(),
                     completed: 0,
                     total: 0,
+                    entry: 0,
+                    entries: 0,
                     cancellable: true,
                 }),
+                stream_completed: Mutex::new(0),
             },
             game,
             first_package: packages[0].to_owned(),
@@ -731,7 +734,28 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
             .contains(".moogle-panacea")
     );
 
-    restore_originals(&fixture.root, &mut |_| InstallControl::Continue).unwrap();
+    // Reusing and then disabling a profile must accept every path the adapter
+    // placed in its own committed journal.
+    play::prepare_for_play(
+        &fixture.library,
+        Some(fixture.profile),
+        GAME,
+        &fixture.root,
+        &fixture.stage,
+        &fixture.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
+    play::prepare_for_play(
+        &fixture.library,
+        None,
+        GAME,
+        &fixture.root,
+        &fixture.stage,
+        &fixture.job,
+        &mut || Ok(()),
+    )
+    .unwrap();
     assert!(!overlay.exists());
     assert_eq!(
         fs::read(fixture.root.join("panacea_settings.txt")).unwrap(),
@@ -1215,8 +1239,11 @@ impl UnrealFixture {
                     phase: "checking".into(),
                     completed: 0,
                     total: 0,
+                    entry: 0,
+                    entries: 0,
                     cancellable: true,
                 }),
+                stream_completed: Mutex::new(0),
             },
             game,
             bytes,

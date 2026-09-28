@@ -271,6 +271,18 @@ fn installs_validated_snapshots_and_restores_originals_after_reopen() {
         )
         .unwrap();
     f.installed();
+    assert_eq!(
+        fs::read_dir(engine.directory(id).join("staged"))
+            .unwrap()
+            .count(),
+        0
+    );
+    let (entries, rollback_bytes) = engine.estimated_rollback_work(id).unwrap();
+    assert_eq!(entries, build.changes.len());
+    assert!(rollback_bytes > 0);
+    let (entries, verify_bytes) = engine.estimated_verify_work(id).unwrap();
+    assert_eq!(entries, build.changes.len());
+    assert!(verify_bytes > 0);
     let pending = engine.install(&plan, &build, valid, &mut keep_going);
     assert!(
         matches!(pending, Err(InstallError::Pending(_))),
@@ -281,6 +293,8 @@ fn installs_validated_snapshots_and_restores_originals_after_reopen() {
     reopened.recover(&mut keep_going).unwrap(); // Committed mods are not uninstalled at startup.
     f.installed();
     reopened.rollback(id, &mut keep_going).unwrap();
+    assert_eq!(reopened.estimated_rollback_work(id).unwrap(), (3, 0));
+    assert!(reopened.estimated_verify_work(id).is_err());
     reopened.rollback(id, &mut keep_going).unwrap();
     f.original();
     assert_eq!(

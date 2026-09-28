@@ -293,7 +293,7 @@ impl FileInstaller {
         let mut directory_keys = BTreeSet::new();
         let mut required = MAX_JOURNAL;
         let mut largest = 0;
-        for (i, change) in build.changes.iter().enumerate() {
+        for change in &build.changes {
             if !keys.insert(portable(&change.destination)?) {
                 return Err(InstallError::Invalid("aliased destinations"));
             }
@@ -307,7 +307,6 @@ impl FileInstaller {
                     created_directories.push(parent);
                 }
             }
-            expect_hash(&target, change.original_digest, observer, i)?;
             if target.try_exists()? && node(&target, false)?.permissions().readonly() {
                 return Err(InstallError::Invalid("read-only destination"));
             }
@@ -315,7 +314,6 @@ impl FileInstaller {
             if node(&source, false)?.permissions().readonly() {
                 return Err(InstallError::Invalid("read-only staged output"));
             }
-            expect_hash(&source, Some(change.new_digest), observer, i)?;
             let new = node(&source, false)?.len();
             let old = if change.original_digest.is_some() {
                 node(&target, false)?.len()
@@ -425,7 +423,6 @@ impl FileInstaller {
                 &entry.destination,
                 entry.original_digest.is_none(),
             )?;
-            expect_hash(&target, entry.original_digest, observer, i)?;
             if let (Some(path), Some(digest)) = (&entry.backup_path, entry.original_digest) {
                 let backup = file_at(&directory, path)?;
                 let temporary = copy_verified(
@@ -494,6 +491,10 @@ impl FileInstaller {
                 i,
             )?;
         }
+        for entry in &record.journal.entries {
+            fs::remove_file(file_at(&directory, &entry.staged_path)?)?;
+        }
+        sync_directory(&directory.join("staged"))?;
         // No cancellation after the committed record is durable.
         record
             .journal
@@ -540,6 +541,66 @@ impl FileInstaller {
             )?;
         }
         Ok(())
+    }
+
+    /// Returns the exact byte count read by [`Self::verify_committed`].
+    /// This is a read-only estimate for a global progress indicator.
+    pub fn estimated_verify_work(&self, id: TransactionId) -> Result<(usize, u64), InstallError> {
+        let record = self.load(id)?;
+        if record.journal.state() != TransactionState::Committed {
+            return Err(InstallError::Invalid("transaction is not committed"));
+        }
+        let mut total = 0_u64;
+        for entry in &record.journal.entries {
+            let target = file_at(&self.root, &entry.destination)?;
+            total = total
+                .checked_add(node(&target, false)?.len())
+                .ok_or(InstallError::Limit)?;
+        }
+        Ok((record.journal.entries.len(), total))
+    }
+
+    /// Returns an upper-bound byte count for a rollback progress indicator.
+    /// The estimate includes validation, verified backup copies, publication
+    /// checks, and final verification. It never changes installation state.
+    pub fn estimated_rollback_work(&self, id: TransactionId) -> Result<(usize, u64), InstallError> {
+        let record = self.load(id)?;
+        if !matches!(
+            record.journal.state(),
+            TransactionState::Committing
+                | TransactionState::Committed
+                | TransactionState::RollingBack
+        ) {
+            return Ok((record.journal.entries.len(), 0));
+        }
+        let directory = self.directory(id);
+        let mut total = 0_u64;
+        for entry in &record.journal.entries {
+            let (target, _) = destination_at(
+                &self.root,
+                &entry.destination,
+                entry.original_digest.is_none(),
+            )?;
+            let current = match node(&target, false) {
+                Ok(metadata) => metadata.len(),
+                Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => 0,
+                Err(error) => return Err(error),
+            };
+            let backup = if let Some(path) = &entry.backup_path {
+                node(&file_at(&directory, path)?, false)?.len()
+            } else {
+                0
+            };
+            total = total
+                .checked_add(current.checked_mul(3).ok_or(InstallError::Limit)?)
+                .and_then(|value| {
+                    backup
+                        .checked_mul(4)
+                        .and_then(|part| value.checked_add(part))
+                })
+                .ok_or(InstallError::Limit)?;
+        }
+        Ok((record.journal.entries.len(), total))
     }
 
     /// Restores only known installed hashes. Unknown external edits stop recovery.

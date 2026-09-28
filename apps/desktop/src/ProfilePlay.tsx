@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
-import type { InstallProgress } from "./ProfileInstallation";
+import { installPhaseLabel, installProgressDetail, installProgressPercent,
+  type InstallProgress } from "./ProfileInstallation";
 import type { ProfileSummary } from "./types";
 import "./installation.css";
 
@@ -25,6 +26,8 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
   const [luaConsent, setLuaConsent] = useState<Extract<PlayResult, { status: "luaConsent" }> | null>(null);
   const [acceptedKey, setAcceptedKey] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  const percent = installProgressPercent(progress);
+  const progressDetail = installProgressDetail(progress);
   useEffect(() => {
     const origin = document.activeElement;
     const element = dialog.current;
@@ -82,10 +85,12 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     <p>{t("Los cambios de mods se aplican antes de jugar. Si el perfil no ha cambiado, no se reconstruye.")}</p>
     {luaConsent && !busy && <LuaConsentReview luaConsent={luaConsent} acknowledged={acknowledged} setAcknowledged={setAcknowledged} />}
     {busy && <div className="installation-progress" role="status">
-      <p>{cancelling ? t("Cancelando; espera a que termine la restauración…") : t("Procesando archivos…")}</p>
-      <progress aria-label={t("Progreso del archivo actual")} max={progress?.total || 1}
-        value={progress?.total ? progress.completed : undefined} />
-      {progress && progress.total > 0 && <small>{Math.floor(progress.completed / progress.total * 100)}%</small>}
+      <div className="installation-progress-header">
+        <strong>{cancelling ? t("Cancelando; espera a que termine la restauración…")
+          : installPhaseLabel(progress?.phase ?? "checking")}</strong>
+        {progressDetail && <span>{progressDetail}</span>}
+      </div>
+      <progress aria-label={t("Procesando archivos…")} max={100} value={percent} />
       <p>{t("No cierres la aplicación ni inicies el juego hasta terminar.")}</p>
     </div>}
     {error && <p className="installation-error" role="alert">{error}</p>}

@@ -12,7 +12,9 @@ use moogle_adapter_unreal_pak::{
 use moogle_domain::{ContentRef, Digest, InstallationId, PatchPlan, ProfileId, TransactionId};
 use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_profile_planner::{package_record, prepare_profile_plan_with_progress};
-use moogle_transaction::{FileInstaller, InstallControl, InstallEvent, TransactionState};
+use moogle_transaction::{
+    FileInstaller, InstallControl, InstallEvent, StagedBuild, TransactionState,
+};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 use std::io::Write;
@@ -59,11 +61,14 @@ pub struct Progress {
     phase: String,
     completed: u64,
     total: u64,
+    entry: u64,
+    entries: u64,
     cancellable: bool,
 }
 struct Job {
     cancel: AtomicBool,
     progress: Mutex<Progress>,
+    stream_completed: Mutex<u64>,
 }
 #[derive(Default)]
 pub struct Jobs(Mutex<Option<Arc<Job>>>);
@@ -73,6 +78,28 @@ impl Jobs {
     }
 }
 impl Job {
+    fn begin_work(&self, entries: usize, total: u64) {
+        if let Ok(mut stream_completed) = self.stream_completed.lock() {
+            *stream_completed = 0;
+        }
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.entry = 0;
+            progress.entries = entries as u64;
+            progress.completed = 0;
+            progress.total = total;
+        }
+    }
+
+    fn end_work(&self) {
+        if let Ok(mut stream_completed) = self.stream_completed.lock() {
+            *stream_completed = 0;
+        }
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.entry = 0;
+            progress.entries = 0;
+        }
+    }
+
     fn report(&self, phase: &str, completed: u64, total: u64) -> bool {
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
@@ -84,21 +111,92 @@ impl Job {
         }
         !self.cancel.load(Ordering::Acquire)
     }
+
+    fn stream_delta(&self, completed: u64) -> u64 {
+        if let Ok(mut previous) = self.stream_completed.lock() {
+            let delta = if completed >= *previous {
+                completed - *previous
+            } else {
+                completed
+            };
+            *previous = completed;
+            delta
+        } else {
+            0
+        }
+    }
+
+    fn report_work(&self, phase: &str, completed: u64, total: u64) -> bool {
+        let delta = self.stream_delta(completed);
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.phase = phase.into();
+            if progress.total > 0 {
+                progress.completed = progress.completed.saturating_add(delta).min(progress.total);
+            } else {
+                progress.completed = completed;
+                progress.total = total;
+            }
+        }
+        !self.cancel.load(Ordering::Acquire)
+    }
+
+    fn report_bytes(&self, phase: &str, entry: usize, completed: u64, total: u64) -> bool {
+        let delta = self.stream_delta(completed);
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.phase = phase.into();
+            if progress.entries > 0 && progress.total > 0 {
+                progress.completed = progress.completed.saturating_add(delta).min(progress.total);
+            } else {
+                progress.completed = completed;
+                progress.total = total;
+            }
+            progress.entry = Self::display_entry(phase, entry, progress.entries);
+            if phase == "restoring" {
+                progress.cancellable = false;
+            }
+        }
+        !self.cancel.load(Ordering::Acquire)
+    }
+
+    fn report_boundary(&self, phase: &str, entry: usize) -> bool {
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.phase = phase.into();
+            progress.entry = Self::display_entry(phase, entry, progress.entries);
+            if phase == "restoring" {
+                progress.cancellable = false;
+            }
+        }
+        !self.cancel.load(Ordering::Acquire)
+    }
+
+    fn display_entry(phase: &str, entry: usize, entries: u64) -> u64 {
+        if phase == "restoring" && entries > 0 {
+            entries.saturating_sub(entry as u64)
+        } else {
+            entry as u64 + 1
+        }
+    }
     fn event(&self, event: InstallEvent) -> InstallControl {
         let keep = match event {
             InstallEvent::Bytes {
                 phase,
+                entry,
                 completed,
                 total,
-                ..
-            } => self.report(phase, completed, total),
-            InstallEvent::State(TransactionState::RollingBack) => self.report("restoring", 0, 0),
-            InstallEvent::State(state) => self.report(&format!("{state:?}").to_lowercase(), 0, 0),
-            InstallEvent::BeforeRestore(_) | InstallEvent::AfterRestore(_) => {
-                self.report("restoring", 0, 0)
+            } => self.report_bytes(phase, entry, completed, total),
+            InstallEvent::State(TransactionState::RollingBack) => {
+                self.report_boundary("restoring", 0)
             }
-            InstallEvent::BeforeReplace(_) | InstallEvent::AfterReplace(_) => {
-                self.report("committing", 0, 0)
+            InstallEvent::State(TransactionState::Committed) => self.report_terminal("committed"),
+            InstallEvent::State(TransactionState::RolledBack) => self.report_terminal("restoring"),
+            InstallEvent::State(state) => {
+                self.report_boundary(&format!("{state:?}").to_lowercase(), 0)
+            }
+            InstallEvent::BeforeRestore(entry) | InstallEvent::AfterRestore(entry) => {
+                self.report_boundary("restoring", entry)
+            }
+            InstallEvent::BeforeReplace(entry) | InstallEvent::AfterReplace(entry) => {
+                self.report_boundary("committing", entry)
             }
         };
         if keep {
@@ -106,6 +204,17 @@ impl Job {
         } else {
             InstallControl::Cancel
         }
+    }
+
+    fn report_terminal(&self, phase: &str) -> bool {
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.phase = phase.into();
+            if progress.entries > 0 {
+                progress.entry = progress.entries;
+                progress.completed = progress.total;
+            }
+        }
+        !self.cancel.load(Ordering::Acquire)
     }
 }
 struct Running(tauri::AppHandle);
@@ -230,8 +339,11 @@ pub async fn run_profile_install(
             phase: "checking".into(),
             completed: 0,
             total: 0,
+            entry: 0,
+            entries: 0,
             cancellable: !restore,
         }),
+        stream_completed: Mutex::new(0),
     });
     {
         let jobs = app.state::<Jobs>();
@@ -258,10 +370,7 @@ pub async fn run_profile_install(
             Ok(())
         };
         if restore {
-            restore_originals(root, &mut |event| {
-                job.event(event);
-                InstallControl::Continue
-            })?;
+            restore_originals_for_job(root, &job)?;
         } else {
             let profile = profile_id
                 .ok_or("Select a profile first")?
@@ -301,6 +410,90 @@ fn restore_originals(
         }
     }
     Ok(())
+}
+
+fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
+    let (entries, total) = if let Some(installer) =
+        FileInstaller::open_existing(root).map_err(|error| error.to_string())?
+    {
+        let mut entries = 0_usize;
+        let mut total = 0_u64;
+        for journal in installer
+            .transactions()
+            .map_err(|error| error.to_string())?
+        {
+            if journal.state() == TransactionState::RolledBack {
+                continue;
+            }
+            let (transaction_entries, transaction_total) = installer
+                .estimated_rollback_work(journal.id)
+                .map_err(|error| error.to_string())?;
+            entries = entries
+                .checked_add(transaction_entries)
+                .ok_or("Installation progress entry count overflow")?;
+            total = total
+                .checked_add(transaction_total)
+                .ok_or("Installation progress byte count overflow")?;
+        }
+        (entries, total)
+    } else {
+        (0, 0)
+    };
+    job.begin_work(entries, total);
+    let result = restore_originals(root, &mut |event| job.event(event));
+    job.end_work();
+    result
+}
+
+fn estimated_install_work(root: &Path, build: &StagedBuild) -> Result<(usize, u64)> {
+    let mut total = 0_u64;
+    for change in &build.changes {
+        let source = build.staging_root.join(change.staged_path.as_path());
+        let source_metadata = std::fs::symlink_metadata(&source).map_err(|error| {
+            format!(
+                "Could not inspect staged output '{}': {error}",
+                source.display()
+            )
+        })?;
+        if !source_metadata.is_file() || source_metadata.file_type().is_symlink() {
+            return Err(format!(
+                "Staged output is not a regular file: {}",
+                source.display()
+            ));
+        }
+        let new_bytes = source_metadata.len();
+        let old_bytes = if change.original_digest.is_some() {
+            let target = root.join(change.destination.as_path());
+            let metadata = std::fs::symlink_metadata(&target).map_err(|error| {
+                format!(
+                    "Could not inspect installation file '{}': {error}",
+                    target.display()
+                )
+            })?;
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err(format!(
+                    "Installation target is not a regular file: {}",
+                    target.display()
+                ));
+            }
+            metadata.len()
+        } else {
+            0
+        };
+        total = total
+            .checked_add(
+                new_bytes
+                    .checked_mul(8)
+                    .ok_or("Installation progress byte count overflow")?,
+            )
+            .and_then(|value| {
+                old_bytes
+                    .checked_mul(5)
+                    .and_then(|part| value.checked_add(part))
+            })
+            .ok_or("Installation progress byte count overflow")?;
+    }
+    Ok((build.changes.len(), total))
 }
 
 struct Packages(Vec<ModPackage>);
@@ -481,7 +674,7 @@ fn apply_with_runtime(
     }
     if !profile.mods.iter().any(|m| m.enabled) {
         before_commit()?;
-        restore_originals(root, &mut |event| job.event(event))?;
+        restore_originals_for_job(root, job)?;
         return Ok(Preparation::Ready);
     }
     let id =
@@ -557,18 +750,41 @@ fn apply_with_runtime(
     } else {
         let mut managed = Vec::new();
         if let Some(installer) = FileInstaller::open_existing(root).map_err(|e| e.to_string())? {
-            for journal in installer.transactions().map_err(|e| e.to_string())? {
-                if journal.state() == TransactionState::Committed {
-                    installer
-                        .verify_committed(journal.id, &mut |e| job.event(e))
-                        .map_err(|e| e.to_string())?;
-                    managed.extend(journal.entries.into_iter().map(|entry| {
-                        (
-                            entry.destination.as_path().to_string_lossy().into_owned(),
-                            entry.original_digest,
-                        )
-                    }));
-                }
+            let journals = installer
+                .transactions()
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .filter(|journal| journal.state() == TransactionState::Committed)
+                .collect::<Vec<_>>();
+            let mut entries = 0_usize;
+            let mut total = 0_u64;
+            for journal in &journals {
+                let (journal_entries, journal_total) = installer
+                    .estimated_verify_work(journal.id)
+                    .map_err(|e| e.to_string())?;
+                entries = entries
+                    .checked_add(journal_entries)
+                    .ok_or("Installation progress entry count overflow")?;
+                total = total
+                    .checked_add(journal_total)
+                    .ok_or("Installation progress byte count overflow")?;
+            }
+            if !journals.is_empty() {
+                job.begin_work(entries, total);
+            }
+            for journal in journals {
+                installer
+                    .verify_committed(journal.id, &mut |e| job.event(e))
+                    .map_err(|e| e.to_string())?;
+                managed.extend(journal.entries.into_iter().map(|entry| {
+                    (
+                        entry.destination.as_path().to_string_lossy().into_owned(),
+                        entry.original_digest,
+                    )
+                }));
+            }
+            if !managed.is_empty() {
+                job.report_terminal("verified");
             }
         }
         Some(
@@ -616,9 +832,14 @@ fn apply_with_runtime(
         if installed.len() == 1 && installed[0].selection_key == Some(key) {
             // Native runtime ownership inspection above already verified the committed snapshot.
             if loader_state.is_none() {
+                let (entries, total) = installer
+                    .estimated_verify_work(installed[0].id)
+                    .map_err(|e| e.to_string())?;
+                job.begin_work(entries, total);
                 installer
                     .verify_committed(installed[0].id, &mut |e| job.event(e))
                     .map_err(|e| e.to_string())?;
+                job.report_terminal("verified");
             }
             before_commit()?;
             return Ok(Preparation::Ready);
@@ -712,7 +933,7 @@ fn apply_with_runtime(
     };
     before_commit()?;
     if !status(root)?.transactions.is_empty() {
-        restore_originals(root, &mut |event| job.event(event))?;
+        restore_originals_for_job(root, job)?;
         job.progress.lock().map_err(|e| e.to_string())?.cancellable = true;
     }
     if !job.report("checking", 0, 0) {
@@ -744,10 +965,12 @@ fn apply_with_runtime(
         return Err("Installation cancelled before game writes.".into());
     }
     before_commit()?;
+    let (entries, total) = estimated_install_work(root, built.build())?;
+    job.begin_work(entries, total);
     let process_error = Mutex::new(None);
     let transaction = built
         .install(
-            &mut |e| job.report(e.phase, e.completed, e.total),
+            &mut |e| job.report_work(e.phase, e.completed, e.total),
             &mut |event| {
                 if matches!(event, InstallEvent::BeforeReplace(_))
                     && let Err(error) = before_commit()
@@ -798,7 +1021,7 @@ fn apply_unreal(
     }
     if !profile.mods.iter().any(|mod_entry| mod_entry.enabled) {
         before_commit()?;
-        restore_originals(root, &mut |event| job.event(event))?;
+        restore_originals_for_job(root, job)?;
         return Ok(Preparation::Ready);
     }
     let id =
@@ -893,9 +1116,14 @@ fn apply_unreal(
             .filter(|journal| journal.state() == TransactionState::Committed)
             .collect::<Vec<_>>();
         if installed.len() == 1 && installed[0].selection_key == Some(key) {
+            let (entries, total) = installer
+                .estimated_verify_work(installed[0].id)
+                .map_err(|error| error.to_string())?;
+            job.begin_work(entries, total);
             installer
                 .verify_committed(installed[0].id, &mut |event| job.event(event))
                 .map_err(|error| error.to_string())?;
+            job.report_terminal("verified");
             before_commit()?;
             return Ok(Preparation::Ready);
         }
@@ -907,7 +1135,7 @@ fn apply_unreal(
         .map_err(|error| error.to_string())?;
     before_commit()?;
     if !status(root)?.transactions.is_empty() {
-        restore_originals(root, &mut |event| job.event(event))?;
+        restore_originals_for_job(root, job)?;
         job.progress
             .lock()
             .map_err(|error| error.to_string())?
@@ -929,10 +1157,12 @@ fn apply_unreal(
         return Err("Installation cancelled before game writes.".into());
     }
     before_commit()?;
+    let (entries, total) = estimated_install_work(root, built.build())?;
+    job.begin_work(entries, total);
     let process_error = Mutex::new(None);
     let transaction = built
         .install(
-            &mut |event| job.report(event.phase, event.completed, event.total),
+            &mut |event| job.report_work(event.phase, event.completed, event.total),
             &mut |event| {
                 if matches!(event, InstallEvent::BeforeReplace(_))
                     && let Err(error) = before_commit()
@@ -1044,13 +1274,116 @@ mod tests {
                 phase: "checking".into(),
                 completed: 0,
                 total: 0,
+                entry: 0,
+                entries: 0,
                 cancellable: true,
             }),
+            stream_completed: Mutex::new(0),
         };
         assert!(job.report("staging", 1, 2));
         job.cancel.store(true, Ordering::Release);
         assert!(!job.report("staging", 2, 2));
         job.event(InstallEvent::State(TransactionState::RollingBack));
         assert!(!job.progress.lock().unwrap().cancellable);
+    }
+
+    #[test]
+    fn transaction_progress_counts_forward_while_restore_events_run_in_reverse() {
+        let job = Job {
+            cancel: AtomicBool::new(false),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 0,
+                entry: 0,
+                entries: 0,
+                cancellable: true,
+            }),
+            stream_completed: Mutex::new(0),
+        };
+        job.begin_work(3, 300);
+        job.event(InstallEvent::BeforeRestore(2));
+        assert_eq!(job.progress.lock().unwrap().entry, 1);
+        job.event(InstallEvent::Bytes {
+            phase: "restoring",
+            entry: 2,
+            completed: 50,
+            total: 100,
+        });
+        job.event(InstallEvent::AfterRestore(0));
+        job.event(InstallEvent::State(TransactionState::RolledBack));
+        let progress = job.progress.lock().unwrap();
+        assert_eq!(progress.entry, 3);
+        assert_eq!((progress.completed, progress.total), (300, 300));
+    }
+
+    #[test]
+    fn transaction_progress_accumulates_bytes_across_files() {
+        let job = Job {
+            cancel: AtomicBool::new(false),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 0,
+                entry: 0,
+                entries: 0,
+                cancellable: true,
+            }),
+            stream_completed: Mutex::new(0),
+        };
+        job.begin_work(2, 300);
+        for completed in [0, 50, 100] {
+            job.event(InstallEvent::Bytes {
+                phase: "staging",
+                entry: 0,
+                completed,
+                total: 100,
+            });
+        }
+        for completed in [0, 100] {
+            job.event(InstallEvent::Bytes {
+                phase: "staging",
+                entry: 1,
+                completed,
+                total: 200,
+            });
+        }
+        let progress = job.progress.lock().unwrap();
+        assert_eq!((progress.completed, progress.total), (200, 300));
+        assert_eq!((progress.entry, progress.entries), (2, 2));
+    }
+
+    #[test]
+    fn transaction_progress_includes_adapter_validation_in_the_global_total() {
+        let job = Job {
+            cancel: AtomicBool::new(false),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 0,
+                entry: 0,
+                entries: 0,
+                cancellable: true,
+            }),
+            stream_completed: Mutex::new(0),
+        };
+        job.begin_work(1, 300);
+        for completed in [0, 50, 100] {
+            assert!(job.report_work("validating", completed, 100));
+        }
+        for completed in [0, 100, 200] {
+            job.event(InstallEvent::Bytes {
+                phase: "staging",
+                entry: 0,
+                completed,
+                total: 200,
+            });
+        }
+        let progress = job.progress.lock().unwrap();
+        assert_eq!((progress.completed, progress.total), (300, 300));
+        assert_eq!((progress.entry, progress.entries), (1, 1));
     }
 }

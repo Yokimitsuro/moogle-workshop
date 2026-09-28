@@ -24,8 +24,11 @@ pub async fn run_profile_launch(
             phase: "checking".into(),
             completed: 0,
             total: 0,
+            entry: 0,
+            entries: 0,
             cancellable: true,
         }),
+        stream_completed: Mutex::new(0),
     });
     {
         let jobs = app.state::<Jobs>();
@@ -181,17 +184,14 @@ fn prepare_for_play_with_runtime(
         )
     } else {
         before_write()?;
-        restore_originals(root, &mut |event| job.event(event))?;
+        restore_originals_for_job(root, job)?;
         Ok(Preparation::Ready)
     }
 }
 
 fn supported_snapshot_path(path: &str) -> bool {
     let path = path.replace('\\', "/").to_ascii_lowercase();
-    if lua_backend::OWNED_FILES
-        .iter()
-        .any(|owned| owned.eq_ignore_ascii_case(&path))
-    {
+    if lua_backend::is_managed_install_path(&path) {
         return true;
     }
     if moogle_adapter_unreal_pak::is_managed_install_path(&path) {
@@ -242,8 +242,11 @@ mod tests {
                 phase: "checking".into(),
                 completed: 0,
                 total: 0,
+                entry: 0,
+                entries: 0,
                 cancellable: true,
             }),
+            stream_completed: Mutex::new(0),
         };
         assert!(
             prepare_for_play(
@@ -270,6 +273,11 @@ mod tests {
             "DBGHELP.dll",
             "LuaBackend.toml",
             ".moogle-lua-kh1/profile.lua",
+            "panacea_settings.txt",
+            "LuaBackend.dll",
+            "dependencies/bass.dll",
+            ".moogle-panacea/kh1/remastered/aw03.ard/SP_aw03_ard3f5.binl",
+            ".moogle-panacea/kh2/dll/example.dll",
             "KINGDOM HEARTS 0.2 Birth by Sleep/Content/Paks/~mods/Moogle_000000_test_abcd_P.pak",
             "KINGDOM HEARTS III/Content/Paks/~mods/Moogle_000001_test_abcd_P.pak",
         ] {
@@ -281,6 +289,10 @@ mod tests {
             "Image/en/bbs_first.pkg",
             "other/DBGHELP.dll",
             ".moogle-lua-kh1/unmanaged.lua",
+            ".moogle-panacea/unknown/file.bin",
+            ".moogle-panacea/kh1/../outside.bin",
+            ".moogle-panacea/kh1/C:/outside.bin",
+            ".moogle-panacea/kh1/",
             "KINGDOM HEARTS III/Content/Paks/~mods/user_P.pak",
         ] {
             assert!(!supported_snapshot_path(path), "accepted {path}");

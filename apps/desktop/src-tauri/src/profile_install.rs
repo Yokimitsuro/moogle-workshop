@@ -279,6 +279,22 @@ impl Job {
         }
     }
     fn event(&self, event: InstallEvent) -> InstallControl {
+        if matches!(event, InstallEvent::State(TransactionState::Committing)) {
+            // The journal has recorded commit intent, but no destination has
+            // been replaced yet. Whichever side wins this atomic boundary is
+            // authoritative: an accepted request stops before the first game
+            // write, while a sealed job can no longer pretend to cancel.
+            let continue_commit = self.seal_cancellation();
+            if continue_commit {
+                self.set_cancellable(false);
+            }
+            self.report_boundary("committing", 0);
+            return if continue_commit {
+                InstallControl::Continue
+            } else {
+                InstallControl::Cancel
+            };
+        }
         if matches!(event, InstallEvent::State(TransactionState::RollingBack)) {
             self.force_seal_cancellation();
         }
@@ -1460,6 +1476,24 @@ mod tests {
         assert!(!job.report("staging", 2, 2));
         job.event(InstallEvent::State(TransactionState::RollingBack));
         assert!(!job.progress.lock().unwrap().cancellable);
+    }
+
+    #[test]
+    fn commit_boundary_seals_writes_or_honours_an_accepted_cancellation() {
+        let cancelled = Job::new("cancelled".into(), true);
+        assert!(cancelled.request_cancellation());
+        assert_eq!(
+            cancelled.event(InstallEvent::State(TransactionState::Committing)),
+            InstallControl::Cancel
+        );
+
+        let committed = Job::new("committed".into(), true);
+        assert_eq!(
+            committed.event(InstallEvent::State(TransactionState::Committing)),
+            InstallControl::Continue
+        );
+        assert!(!committed.request_cancellation());
+        assert!(!committed.progress.lock().unwrap().cancellable);
     }
 
     #[test]

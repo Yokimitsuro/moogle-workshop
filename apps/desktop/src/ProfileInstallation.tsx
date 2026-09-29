@@ -130,7 +130,12 @@ export function ProfileInstallation({ root, profile, onClose }: {
   async function cancel() {
     if (!operationId.current || cancelling || !progress?.cancellable) return;
     setCancelling(true);
-    try { await invoke("cancel_profile_install", { operationId: operationId.current }); }
+    try {
+      await invoke("cancel_profile_install", { operationId: operationId.current });
+      // An accepted request is guaranteed to have won before native writes.
+      // Recovery that has already crossed that boundary rejects cancellation.
+      onClose();
+    }
     catch (reason) { setError(String(reason)); setCancelling(false); }
   }
   const recover = status ? needsRecovery(status) : false;

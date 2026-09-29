@@ -73,7 +73,13 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
   async function cancel() {
     if (cancelling || progress?.cancellable === false) return;
     setCancelling(true);
-    try { await invoke("cancel_profile_install", { operationId: operationId.current }); }
+    try {
+      await invoke("cancel_profile_install", { operationId: operationId.current });
+      // Native acceptance is an atomic guarantee that the request won before
+      // the first write boundary. The worker may still unwind a read, but the
+      // user does not need to wait in a blocked dialog.
+      onClose();
+    }
     catch (reason) { setError(String(reason)); setCancelling(false); }
   }
   return <dialog ref={dialog} className="profile-launch-dialog installation-dialog" data-controller-dialog

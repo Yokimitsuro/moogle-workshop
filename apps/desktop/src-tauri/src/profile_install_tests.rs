@@ -1338,6 +1338,10 @@ fn cancellation_during_a_switch_preserves_the_previous_snapshot_and_can_retry() 
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.apply().unwrap();
     f.add("other.mod", "remastered/room1.ard/voice.bin", "");
+    // Production creates a fresh job for every launch. Reopen the synthetic
+    // fixture so this second apply represents a new cancellable operation,
+    // rather than trying to cancel the already committed first operation.
+    f.job.reopen_cancellation();
     assert!(
         apply(
             &f.library,

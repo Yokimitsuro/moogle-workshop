@@ -17,8 +17,10 @@ describe("Play preparation wiring", () => {
     expect(playSource).toContain("onClick={approveLua}");
     expect(playSource).not.toContain("onFocus={approveLua}");
   });
-  it("keeps cancellation and close behavior tied to native completion", () => {
+  it("closes immediately only after native code accepts safe cancellation", () => {
     expect(playSource).toContain('invoke("cancel_profile_install"');
+    expect(playSource).toContain('await invoke("cancel_profile_install"');
+    expect(playSource).toContain("onClose();");
     expect(playSource).toContain("data-close-installation disabled={busy}");
     expect(playSource).toContain("if (!running.current) onClose()");
     expect(playSource).toContain("value?.operationId === operationId.current");

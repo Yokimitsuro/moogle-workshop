@@ -83,7 +83,13 @@ does not stage output, change the library, restore a snapshot, install files, or
 launch the game. This command is intended to catch an unexpected HED/PKG fallback
 before a real profile transition. It also reports an active legacy container
 snapshot because that snapshot deliberately forces one native transition before
-structured overlays can be derived from validated originals.
+structured overlays can be derived from validated originals. When the profile
+needs Lua, native plugins, or data overlays, the audit also verifies every
+committed manager-owned runtime file and performs the same read-only loader
+inspection as Play. It reports whether an existing Panacea runtime is reusable,
+whether a managed runtime installation is required, which files need backup, and
+whether the profile cache is needed. Conflicting or modified runtime files fail
+the audit without changing the installation.
 
 ## Evidence and remaining work
 
@@ -102,6 +108,13 @@ Read-only CLI validation on 2026-08-31 successfully opened the five owned Steam
 build-15194255 `dt` pairs (3,759 index records) and the 193 remastered descriptors
 of `al01.ard`. No copyrighted payloads or keys were saved to the repository.
 No installed game file was modified and no game launch was attempted.
+
+Read-only profile routing validation on 2026-09-29 audited four stored profiles
+against an owned Steam installation. The three non-empty profiles contained
+3,079, 165, and 1,294 planned operations respectively. Every operation routed
+to managed overlays, Lua, or managed runtime files; none required a native
+HED/PKG rebuild and no legacy container snapshot was present. Mod identities,
+payloads, keys, and installation files were not saved or changed.
 
 The desktop now prepares profiles automatically from Play, with persisted
 transaction ownership, recovery UI and Windows game/client checks; see

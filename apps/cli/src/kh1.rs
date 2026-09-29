@@ -4,11 +4,11 @@ use moogle_adapter_kh1_pc::{
     GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, OriginalAssetProvider, PairSummary,
     PreparedPcHdBuild, RECOM_GAME, RecomPcAdapter, lua_backend,
 };
-use moogle_domain::{ContentRef, InstallationId, PatchOperation, PatchPlan, ProfileId};
+use moogle_domain::{ContentRef, Digest, InstallationId, PatchOperation, PatchPlan, ProfileId};
 use moogle_library_store::LibraryStore;
 use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_profile_planner::{package_record, prepare_profile_plan};
-use moogle_transaction::{FileInstaller, TransactionState};
+use moogle_transaction::{FileInstaller, InstallControl, TransactionState};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -278,8 +278,76 @@ pub fn audit_profile(
     } else {
         println!("Container rebuilds required: yes");
     }
+    if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
+        println!("Runtime required: no");
+    } else {
+        let managed = verified_managed_entries(root)?;
+        let runtime = lua_backend::inspect_installation_with_overlays(
+            root,
+            &managed,
+            game,
+            !scripts.is_empty(),
+            &plugins,
+            &overlays,
+            &mut |_| true,
+        )?;
+        println!("Runtime required: yes");
+        println!("Runtime mode: {}", runtime_mode(&runtime));
+        println!(
+            "Existing runtime reusable: {}",
+            yes_no(runtime.reuses_existing_runtime())
+        );
+        println!(
+            "Panacea installation required: {}",
+            yes_no(runtime.requires_panacea_install())
+        );
+        println!(
+            "Runtime files requiring backup: {}",
+            runtime.replacement_files().len()
+        );
+        println!(
+            "Profile cache required: {}",
+            yes_no(runtime.uses_profile_cache())
+        );
+    }
     println!("No game or library files changed.");
     Ok(())
+}
+
+fn verified_managed_entries(root: &Path) -> Result<Vec<(String, Option<Digest>)>> {
+    let Some(installer) = FileInstaller::open_existing(root)? else {
+        return Ok(Vec::new());
+    };
+    let journals = installer
+        .transactions()?
+        .into_iter()
+        .filter(|journal| journal.state() == TransactionState::Committed)
+        .collect::<Vec<_>>();
+    let mut managed = Vec::new();
+    for journal in journals {
+        installer.verify_committed(journal.id, &mut |_| InstallControl::Continue)?;
+        managed.extend(journal.entries.into_iter().map(|entry| {
+            (
+                entry.destination.as_path().to_string_lossy().into_owned(),
+                entry.original_digest,
+            )
+        }));
+    }
+    Ok(managed)
+}
+
+fn runtime_mode(runtime: &lua_backend::LoaderState) -> &'static str {
+    if runtime.reuses_existing_runtime() {
+        "reuse existing Panacea runtime"
+    } else if runtime.requires_panacea_install() {
+        "install managed Panacea runtime"
+    } else {
+        "install managed standalone Lua runtime"
+    }
+}
+
+fn yes_no(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
 }
 
 fn has_managed_container_snapshot(root: &Path) -> Result<bool> {

@@ -110,12 +110,17 @@ pub(super) enum OverlayContent {
         base: Option<ContentRef>,
         recipe: ArchiveRecipe,
     },
+    OriginalArchive {
+        source: AssetTarget,
+        recipe: ArchiveRecipe,
+    },
 }
 
 pub struct BackendInputs<'a> {
     scripts: &'a [Script],
     plugins: &'a [Plugin],
     overlays: &'a [Overlay],
+    originals: Option<&'a dyn OriginalAssetProvider>,
 }
 
 impl<'a> BackendInputs<'a> {
@@ -124,7 +129,13 @@ impl<'a> BackendInputs<'a> {
             scripts,
             plugins,
             overlays,
+            originals: None,
         }
+    }
+
+    pub fn with_originals(mut self, originals: &'a dyn OriginalAssetProvider) -> Self {
+        self.originals = Some(originals);
+        self
     }
 }
 
@@ -156,6 +167,22 @@ pub(super) fn archive_overlay(
     Ok(Overlay {
         destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
         content: OverlayContent::Archive { base, recipe },
+    })
+}
+
+pub(super) fn original_archive_overlay(
+    game: &str,
+    target: &str,
+    source: AssetTarget,
+    recipe: ArchiveRecipe,
+) -> Result<Overlay> {
+    let game = runtime_game(game)?;
+    if target.is_empty() || target.len() > 4_096 {
+        return Err(Error::Unsupported(target.to_owned()));
+    }
+    Ok(Overlay {
+        destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
+        content: OverlayContent::OriginalArchive { source, recipe },
     })
 }
 
@@ -1003,6 +1030,31 @@ impl BackendFiles {
                     }
                     let path = rebuild_archive_recipe_file(
                         None,
+                        &input_path,
+                        recipe,
+                        content,
+                        workspace,
+                        &mut archive_sequence,
+                        observer,
+                    )?;
+                    std::fs::remove_file(input_path)?;
+                    path
+                }
+                OverlayContent::OriginalArchive { source, recipe } => {
+                    let originals = inputs
+                        .originals
+                        .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
+                    let input_path = workspace.join(format!("overlay-{index}-original.bin"));
+                    let bytes = originals.read_original_asset(source, observer)?;
+                    if bytes.is_empty() || bytes.len() as u64 > MAX_OVERLAY_BYTES {
+                        return Err(Error::Invalid("data overlay size limit"));
+                    }
+                    let mut input = File::create_new(&input_path)?;
+                    input.write_all(&bytes)?;
+                    input.sync_all()?;
+                    drop(input);
+                    let path = rebuild_archive_recipe_file(
+                        Some(originals),
                         &input_path,
                         recipe,
                         content,

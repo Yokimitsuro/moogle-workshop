@@ -27,6 +27,10 @@ Its allowlisted loader, dependencies, settings and profile content are committed
 and restored transactionally. Independently
 constructible missing root BAR recipes are materialized and verified before the
 previous profile is restored, then committed through that same overlay transaction.
+Supported recipes for existing archives and remastered sections use the same
+bounded overlay path when the current HED/PKG containers are validated originals.
+Legacy native snapshots fall back to one native transition rather than stacking
+an overlay on modified container data.
 
 No profile or an entirely disabled supported profile restores its owned changes
 before launch. Launching an unsupported game in the collection does not restore

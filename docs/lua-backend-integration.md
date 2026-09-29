@@ -86,13 +86,16 @@ The independent restricted worker remains separate and is not enabled by Play.
    streamed into `.moogle-panacea/<game>/<virtual-path>`. Profiles launched
    through Play use that same bounded overlay tree for existing direct replacement
    targets instead of rebuilding whole game containers, including data-only
-   profiles. Structured recipes that need existing archive entries retain native
-   HED/PKG rebuilding. A missing root BAR may
+   profiles. Supported archive recipes for an existing base asset or remastered
+   section are decoded into a bounded temporary file and fully materialized as an
+   overlay when the validated containers are still original. A legacy committed
+   snapshot that owns HED/PKG files keeps the native path for that one transition,
+   preventing an overlay from being based on already-patched data. A missing root BAR may
    use the same destination when its final recipe is independently constructible
    from exact named copy leaves, compiled spawnpoints, or further constructible
    BARs. A preceding immutable replacement may also provide the verified BAR base
    for its later recipe. Overlay output is fully materialized, bounded and hashed
-   before the previous profile is restored, then rehashed into the installation
+   before installation, then rehashed into the installation
    staging transaction. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
    Same-path conflicts preserve profile precedence. A missing conditional target
    is skipped instead. Partitioned targets and root recipes

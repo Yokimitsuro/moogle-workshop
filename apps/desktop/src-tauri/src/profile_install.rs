@@ -4,7 +4,8 @@ use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::lua_backend;
 use moogle_adapter_kh1_pc::{
     BBS_GAME, BbsPcAdapter, DDD_EDITION, DDD_GAME, DddPcAdapter, EDITION, GAME, KH2_GAME,
-    Kh1PcAdapter, Kh2PcAdapter, PreparedPcHdBuild, RECOM_GAME, RecomPcAdapter,
+    Kh1PcAdapter, Kh2PcAdapter, OriginalAssetProvider, PreparedPcHdBuild, RECOM_GAME,
+    RecomPcAdapter,
 };
 use moogle_adapter_unreal_pak::{
     BBS_02_GAME, KH3_GAME, UnrealPakAdapter, edition_for_game as unreal_edition_for_game,
@@ -603,6 +604,29 @@ fn estimated_install_work(root: &Path, build: &StagedBuild) -> Result<(usize, u6
     Ok((build.changes.len(), total))
 }
 
+fn has_managed_container_snapshot(root: &Path) -> Result<bool> {
+    let Some(installer) = FileInstaller::open_existing(root).map_err(|error| error.to_string())?
+    else {
+        return Ok(false);
+    };
+    Ok(installer
+        .transactions()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|journal| journal.state() != TransactionState::RolledBack)
+        .flat_map(|journal| journal.entries)
+        .any(|entry| {
+            entry
+                .destination
+                .as_path()
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    extension.eq_ignore_ascii_case("hed") || extension.eq_ignore_ascii_case("pkg")
+                })
+        }))
+}
+
 struct Packages(Vec<ModPackage>);
 impl ContentProvider for Packages {
     fn copy_to(
@@ -694,26 +718,52 @@ impl PcAdapter {
         &self,
         plan: &PatchPlan,
         prefer_direct_overlays: bool,
+        prefer_structured_overlays: bool,
         observer: &mut moogle_adapter_kh1_pc::Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
         match self {
-            Self::Kh1(adapter) => {
-                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
-            }
-            Self::Recom(adapter) => {
-                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
-            }
-            Self::Kh2(adapter) => {
-                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
-            }
-            Self::Bbs(adapter) => {
-                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
-            }
-            Self::Ddd(adapter) => {
-                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
-            }
+            Self::Kh1(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                prefer_direct_overlays,
+                prefer_structured_overlays,
+                observer,
+            ),
+            Self::Recom(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                prefer_direct_overlays,
+                prefer_structured_overlays,
+                observer,
+            ),
+            Self::Kh2(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                prefer_direct_overlays,
+                prefer_structured_overlays,
+                observer,
+            ),
+            Self::Bbs(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                prefer_direct_overlays,
+                prefer_structured_overlays,
+                observer,
+            ),
+            Self::Ddd(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                prefer_direct_overlays,
+                prefer_structured_overlays,
+                observer,
+            ),
         }
         .map_err(|error| error.to_string())
+    }
+
+    fn original_assets(&self) -> &dyn OriginalAssetProvider {
+        match self {
+            Self::Kh1(adapter) => adapter,
+            Self::Recom(adapter) => adapter,
+            Self::Kh2(adapter) => adapter,
+            Self::Bbs(adapter) => adapter,
+            Self::Ddd(adapter) => adapter,
+        }
     }
 
     fn prepare(
@@ -871,10 +921,17 @@ fn apply_with_runtime(
     }
     let (asset_plan, scripts, plugins) =
         lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
-    let (asset_plan, overlays) =
-        adapter.partition_panacea_overlays(&asset_plan, prefer_direct_overlays, &mut |event| {
-            job.report_work(event.phase, event.completed, event.total)
-        })?;
+    // An older native snapshot may contain already-patched HED/PKG files. Keep
+    // structured recipes native for that one transition so an overlay is never
+    // derived from modified containers. Direct replacements remain safe.
+    let prefer_structured_overlays =
+        prefer_direct_overlays && !has_managed_container_snapshot(root)?;
+    let (asset_plan, overlays) = adapter.partition_panacea_overlays(
+        &asset_plan,
+        prefer_direct_overlays,
+        prefer_structured_overlays,
+        &mut |event| job.report_work(event.phase, event.completed, event.total),
+    )?;
     let loader_state = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
@@ -1034,7 +1091,8 @@ fn apply_with_runtime(
                 lua_archive.as_deref(),
                 root,
                 game,
-                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
+                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
+                    .with_originals(adapter.original_assets()),
                 &packages,
                 &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
@@ -1042,7 +1100,8 @@ fn apply_with_runtime(
             lua_backend::BackendFiles::prepare_existing_with_overlays(
                 root,
                 game,
-                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
+                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
+                    .with_originals(adapter.original_assets()),
                 &packages,
                 &mut |e| job.report_work(e.phase, e.completed, e.total),
             )

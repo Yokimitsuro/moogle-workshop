@@ -116,6 +116,19 @@ pub struct BuildEvent {
 }
 pub type Observer<'a> = dyn FnMut(BuildEvent) -> bool + 'a;
 
+/// Read-only access to decoded assets from a validated PC HD installation.
+///
+/// This is intentionally narrower than the adapter itself so runtime overlay
+/// preparation can consume original resources without gaining write access to
+/// the game directory.
+pub trait OriginalAssetProvider {
+    fn read_original_asset(
+        &self,
+        source: &AssetTarget,
+        observer: &mut Observer<'_>,
+    ) -> Result<Vec<u8>>;
+}
+
 struct Pair {
     hed: PathBuf,
     pkg: PathBuf,
@@ -759,6 +772,7 @@ impl Kh1PcAdapter {
         &self,
         plan: &PatchPlan,
         prefer_direct_overlays: bool,
+        prefer_structured_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
         if plan.installation() != self.id {
@@ -787,7 +801,11 @@ impl Kh1PcAdapter {
                 &operation.action,
                 PatchAction::Replace(_) | PatchAction::Add(_)
             );
-            if target_exists && !(prefer_direct_overlays && direct) {
+            let structured = matches!(&operation.action, PatchAction::Transform(_));
+            if target_exists
+                && !((prefer_direct_overlays && direct)
+                    || (prefer_structured_overlays && structured))
+            {
                 if plan.target_is_optional(index) {
                     optional_assets.push(assets.len());
                 }
@@ -838,7 +856,28 @@ impl Kh1PcAdapter {
                                     None
                                 }
                             }
+                            lua_backend::OverlayContent::OriginalArchive {
+                                source,
+                                recipe: lower_recipe,
+                            } => {
+                                let mut merged = lower_recipe.clone();
+                                merge_archive_recipes(&mut merged, recipe);
+                                validate_archive_recipe(&merged, path.as_str(), self.game)?;
+                                Some(lua_backend::original_archive_overlay(
+                                    self.game,
+                                    path.as_str(),
+                                    source.clone(),
+                                    merged,
+                                )?)
+                            }
                         }
+                    } else if target_exists && prefer_structured_overlays {
+                        Some(lua_backend::original_archive_overlay(
+                            self.game,
+                            path.as_str(),
+                            operation.target.clone(),
+                            recipe.clone(),
+                        )?)
                     } else if archive_recipe_can_create(recipe) {
                         Some(lua_backend::archive_overlay(
                             self.game,
@@ -1889,6 +1928,34 @@ impl Kh1PcAdapter {
     }
 }
 
+impl OriginalAssetProvider for Kh1PcAdapter {
+    fn read_original_asset(
+        &self,
+        source: &AssetTarget,
+        observer: &mut Observer<'_>,
+    ) -> Result<Vec<u8>> {
+        Kh1PcAdapter::read_original_asset(self, source, observer)
+    }
+}
+
+macro_rules! delegate_original_assets {
+    ($($adapter:ty),+ $(,)?) => {
+        $(
+            impl OriginalAssetProvider for $adapter {
+                fn read_original_asset(
+                    &self,
+                    source: &AssetTarget,
+                    observer: &mut Observer<'_>,
+                ) -> Result<Vec<u8>> {
+                    self.0.read_original_asset(source, observer)
+                }
+            }
+        )+
+    };
+}
+
+delegate_original_assets!(RecomPcAdapter, Kh2PcAdapter, BbsPcAdapter, DddPcAdapter);
+
 impl RecomPcAdapter {
     /// Checks Re:CoM's individual executable and explicit-language HED.
     /// The supplied identity must be persisted by the calling application.
@@ -1945,10 +2012,15 @@ impl RecomPcAdapter {
         &self,
         plan: &PatchPlan,
         prefer_direct_overlays: bool,
+        prefer_structured_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0
-            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+        self.0.partition_panacea_overlays(
+            plan,
+            prefer_direct_overlays,
+            prefer_structured_overlays,
+            observer,
+        )
     }
 
     pub fn prepare(
@@ -2018,10 +2090,15 @@ impl Kh2PcAdapter {
         &self,
         plan: &PatchPlan,
         prefer_direct_overlays: bool,
+        prefer_structured_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0
-            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+        self.0.partition_panacea_overlays(
+            plan,
+            prefer_direct_overlays,
+            prefer_structured_overlays,
+            observer,
+        )
     }
 
     pub fn prepare(
@@ -2091,10 +2168,15 @@ impl BbsPcAdapter {
         &self,
         plan: &PatchPlan,
         prefer_direct_overlays: bool,
+        prefer_structured_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0
-            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+        self.0.partition_panacea_overlays(
+            plan,
+            prefer_direct_overlays,
+            prefer_structured_overlays,
+            observer,
+        )
     }
 
     pub fn prepare(
@@ -2164,10 +2246,15 @@ impl DddPcAdapter {
         &self,
         plan: &PatchPlan,
         prefer_direct_overlays: bool,
+        prefer_structured_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0
-            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+        self.0.partition_panacea_overlays(
+            plan,
+            prefer_direct_overlays,
+            prefer_structured_overlays,
+            observer,
+        )
     }
 
     pub fn prepare(
@@ -2301,7 +2388,7 @@ struct PayloadWriter<'a, 'b> {
 }
 
 struct ArchiveBuildContext<'a> {
-    installation: Option<&'a Kh1PcAdapter>,
+    installation: Option<&'a dyn OriginalAssetProvider>,
     content: &'a dyn ContentProvider,
     temporary: &'a Path,
 }
@@ -2364,7 +2451,7 @@ fn rebuild_nested_archive_entry(
 }
 
 fn rebuild_archive_recipe_file(
-    installation: Option<&Kh1PcAdapter>,
+    installation: Option<&dyn OriginalAssetProvider>,
     input_path: &Path,
     recipe: &ArchiveRecipe,
     content: &dyn ContentProvider,
@@ -2439,7 +2526,7 @@ fn rebuild_archive_recipe_file(
 }
 
 fn rebuild_bbs_arc_recipe_file(
-    installation: Option<&Kh1PcAdapter>,
+    installation: Option<&dyn OriginalAssetProvider>,
     input_path: &Path,
     recipe: &ArchiveRecipe,
     content: &dyn ContentProvider,

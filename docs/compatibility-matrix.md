@@ -53,8 +53,10 @@ missing root BAR recipes can be fully materialized and verified through the same
 overlay path. Profiles launched through Play route all direct replacements through
 this tree, avoiding complete HED/PKG rebuilds and making later profile activation
 and removal proportional to the mod payload instead of the collection containers.
-The explicit native adapter remains independently tested. Structured recipes that
-need existing archive entries retain native container writes.
+The explicit native adapter remains independently tested. Supported archive
+recipes that need an existing base are materialized from validated original data
+as overlays. An active legacy snapshot that owns HED/PKG files uses the native
+container path for that transition so patched data is never used as an original.
 When Panacea is absent, Play can request explicit approval, download
 the pinned official `release2-1691` archive, verify the full archive and every
 selected runtime file, and install the allowlisted loader/dependency set in the

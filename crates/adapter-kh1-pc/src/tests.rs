@@ -1211,7 +1211,7 @@ fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skip
         PatchPlan::new(fixture.id, vec![operation("new/path/data.bin", b"overlay")]).unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&required, false, &mut |_| true)
+        .partition_panacea_overlays(&required, false, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
     assert_eq!(overlays.len(), 1);
@@ -1230,7 +1230,7 @@ fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skip
     .unwrap();
     let (_, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&precedence, false, &mut |_| true)
+        .partition_panacea_overlays(&precedence, false, false, &mut |_| true)
         .unwrap();
     assert_eq!(overlays.len(), 1);
     let lua_backend::OverlayContent::Direct(content) = &overlays[0].content else {
@@ -1246,7 +1246,7 @@ fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skip
     .unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&conditional, false, &mut |_| true)
+        .partition_panacea_overlays(&conditional, false, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
     assert!(overlays.is_empty());
@@ -1255,14 +1255,14 @@ fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skip
         PatchPlan::new(fixture.id, vec![operation("room0.ard", b"replacement")]).unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&existing, false, &mut |_| true)
+        .partition_panacea_overlays(&existing, false, false, &mut |_| true)
         .unwrap();
     assert_eq!(native.operations(), existing.operations());
     assert!(overlays.is_empty());
 
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&existing, true, &mut |_| true)
+        .partition_panacea_overlays(&existing, true, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
     assert_eq!(overlays.len(), 1);
@@ -4703,7 +4703,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
     let plan = PatchPlan::new(fixture.id, vec![operation("new/virtual/asset.bin", bytes)]).unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&plan, false, &mut |_| true)
+        .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
     let reviewed = lua_backend::inspect_installation_with_overlays(
@@ -4766,7 +4766,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
     let plan = PatchPlan::new(fixture.id, vec![operation("new/virtual/asset.bin", bytes)]).unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&plan, false, &mut |_| true)
+        .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
     let reviewed = lua_backend::inspect_installation_with_overlays(
         &fixture.game,
@@ -4885,7 +4885,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
     .unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&plan, false, &mut |_| true)
+        .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
     assert!(matches!(
@@ -4953,6 +4953,108 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
 }
 
 #[test]
+fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_packages() {
+    let fixture = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(
+        fixture.game.join("panacea_settings.txt"),
+        b"mod_path=C:\\user-mods\n",
+    )
+    .unwrap();
+
+    let original = plaintext_bar_pair("room0.ard");
+    let hed_path = fixture.game.join("Image/dt/kh1_first.hed");
+    let pkg_path = fixture.game.join("Image/dt/kh1_first.pkg");
+    fs::write(&hed_path, &original.0).unwrap();
+    fs::write(&pkg_path, &original.1).unwrap();
+    let replacement = b"overlay-two";
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![archive_operation(
+            "room0.ard",
+            ArchiveEntrySelector::Position(1),
+            replacement,
+        )],
+    )
+    .unwrap();
+    let adapter = fixture.adapter();
+    let (native, overlays) = adapter
+        .partition_panacea_overlays(&plan, true, true, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert!(matches!(
+        &overlays[0].content,
+        lua_backend::OverlayContent::OriginalArchive { .. }
+    ));
+
+    let provider = Provider(replacement);
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays).with_originals(&adapter),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = adapter
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    assert_eq!(fs::read(&hed_path).unwrap(), original.0);
+    assert_eq!(fs::read(&pkg_path).unwrap(), original.1);
+    let destination = fixture.game.join(".moogle-panacea/kh1/room0.ard");
+    let bytes = fs::read(&destination).unwrap();
+    let length = bytes.len() as u64;
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(&bytes),
+            length,
+            BarSelector::Position(0),
+            1024,
+            &|| false,
+        )
+        .unwrap(),
+        b"old1"
+    );
+    assert_eq!(
+        read_entry_bounded(
+            &mut Cursor::new(bytes),
+            length,
+            BarSelector::Position(1),
+            1024,
+            &|| false,
+        )
+        .unwrap(),
+        replacement
+    );
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert!(!destination.exists());
+    assert_eq!(fs::read(hed_path).unwrap(), original.0);
+    assert_eq!(fs::read(pkg_path).unwrap(), original.1);
+}
+
+#[test]
 fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base() {
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
@@ -4979,7 +5081,7 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
     .unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&plan, false, &mut |_| true)
+        .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
     assert!(matches!(
@@ -5067,7 +5169,7 @@ fn missing_root_bar_that_needs_an_existing_entry_fails_closed() {
     .unwrap();
     let (native, overlays) = fixture
         .adapter()
-        .partition_panacea_overlays(&plan, false, &mut |_| true)
+        .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
     assert_eq!(native.operations(), plan.operations());
     assert!(overlays.is_empty());

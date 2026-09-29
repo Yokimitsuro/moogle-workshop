@@ -1114,7 +1114,13 @@ impl BackendFiles {
                     if bytes.len() as u64 != size {
                         return Err(Error::Changed);
                     }
-                    let bytes = apply_root_list_patches(kind, patches, bytes, content, observer)?;
+                    let bytes = apply_root_list_patches(kind, patches, bytes, content, observer)
+                        .map_err(|error| {
+                            Error::Runtime(format!(
+                                "could not prepare data overlay '{}': {error}",
+                                overlay.destination
+                            ))
+                        })?;
                     let path = workspace.join(format!("overlay-{index}-list.bin"));
                     let mut file = File::create_new(&path)?;
                     file.write_all(&bytes)?;

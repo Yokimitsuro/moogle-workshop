@@ -247,6 +247,44 @@ fn parse_byte(value: &str, label: &str) -> Result<u8, MessagePatchError> {
     })
 }
 
+fn dynamic_icon_id(name: &str) -> Option<u8> {
+    Some(match name.trim() {
+        "dynamic-cross" => 218,
+        "dynamic-circle" => 219,
+        "dynamic-circle-jp" => 220,
+        "dynamic-cross-jp" => 221,
+        "dynamic-square" => 222,
+        "dynamic-triangle" => 223,
+        "dynamic-l1" => 224,
+        "dynamic-r1" => 225,
+        "dynamic-l2" => 226,
+        "dynamic-r2" => 227,
+        "dynamic-l3" => 228,
+        "dynamic-r3" => 229,
+        "dynamic-select" => 230,
+        "dynamic-start" => 231,
+        "dynamic-left-analog" => 232,
+        "dynamic-right-analog" => 233,
+        "dynamic-analog" => 234,
+        "dynamic-dpad" => 235,
+        "dynamic-dpad-up-down" => 236,
+        "dynamic-dpad-left-right" => 237,
+        "dynamic-dpad-up" => 238,
+        "dynamic-dpad-down" => 239,
+        "dynamic-dpad-left" => 240,
+        "dynamic-dpad-right" => 241,
+        "dynamic-left-analog-up" => 242,
+        "dynamic-left-analog-down" => 243,
+        "dynamic-left-analog-left" => 244,
+        "dynamic-left-analog-right" => 245,
+        "dynamic-right-analog-up" => 246,
+        "dynamic-right-analog-down" => 247,
+        "dynamic-right-analog-left" => 248,
+        "dynamic-right-analog-right" => 249,
+        _ => return None,
+    })
+}
+
 fn encode_command(command: &str, output: &mut Vec<u8>) -> Result<(), MessagePatchError> {
     let command = command.trim();
     if command == ":reset" {
@@ -291,6 +329,11 @@ fn encode_command(command: &str, output: &mut Vec<u8>) -> Result<(), MessagePatc
         output.push(0x11);
         output.extend(x.to_le_bytes());
         output.extend(y.to_le_bytes());
+    } else if let Some(value) = command.strip_prefix(":icon ") {
+        let icon = dynamic_icon_id(value).ok_or_else(|| {
+            MessagePatchError::UnsupportedText(format!("unknown dynamic icon {}", value.trim()))
+        })?;
+        output.extend([0x09, icon]);
     } else if let Some(value) = command.strip_prefix(":unk ") {
         let value = value
             .strip_prefix("0x")
@@ -299,11 +342,6 @@ fn encode_command(command: &str, output: &mut Vec<u8>) -> Result<(), MessagePatc
         let byte = u8::from_str_radix(value, 16).map_err(|_| {
             MessagePatchError::UnsupportedText("unk requires one hexadecimal byte".into())
         })?;
-        if byte < 0x20 {
-            return Err(MessagePatchError::UnsupportedText(
-                "unk cannot inject control commands".into(),
-            ));
-        }
         output.push(byte);
     } else {
         return Err(MessagePatchError::UnsupportedText(command.into()));
@@ -324,6 +362,9 @@ fn encode_character(character: char) -> Option<u8> {
     Some(match character {
         ' ' => 0x01,
         '\n' => 0x02,
+        '+' => 0x2b,
+        '−' => 0x2c,
+        'ₓ' => 0x2d,
         '!' => 0x48,
         '?' => 0x49,
         '%' => 0x4a,
@@ -357,6 +398,19 @@ fn encode_character(character: char) -> Option<u8> {
         '⇽' => 0x6b,
         '◯' => 0x6c,
         '✕' => 0x6d,
+        'α' => 0x7f,
+        'β' => 0x80,
+        'γ' => 0x81,
+        '⭑' => 0x82,
+        '⭒' => 0x83,
+        '&' => 0x86,
+        '#' => 0x87,
+        '®' => 0x88,
+        '▴' => 0x89,
+        '▾' => 0x8a,
+        '▸' => 0x8b,
+        '◂' => 0x8c,
+        '°' => 0x8d,
         'Æ' => 0xb4,
         'æ' => 0xb5,
         'ß' => 0xb6,
@@ -468,6 +522,14 @@ fn encode_text(text: &str, language: MessageLanguage) -> Result<Vec<u8>, Message
         }
     }
     output.push(0);
+    let end = message_end(&output, 0, language).map_err(|_| {
+        MessagePatchError::UnsupportedText("raw command sequence is truncated".into())
+    })?;
+    if end != output.len() {
+        return Err(MessagePatchError::UnsupportedText(
+            "raw command sequence terminates the message before its text ends".into(),
+        ));
+    }
     Ok(output)
 }
 
@@ -529,6 +591,9 @@ pub fn patch_system_messages(
         return Err(MessagePatchError::PatchTooLarge);
     }
     let mut messages = parse_messages(original, language, cancel)?;
+    let patch_yaml = patch_yaml
+        .strip_prefix(&[0xef, 0xbb, 0xbf])
+        .unwrap_or(patch_yaml);
     let edits: Vec<MessageEdit> = serde_yaml_ng::from_slice(patch_yaml)
         .map_err(|error| MessagePatchError::InvalidPatch(error.to_string()))?;
     if edits.is_empty() || edits.len() > MAX_PATCH_MESSAGES {

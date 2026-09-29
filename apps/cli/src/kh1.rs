@@ -1,8 +1,8 @@
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::{
     BBS_GAME, BbsPcAdapter, DDD_EDITION, DDD_GAME, DddPcAdapter, DecodedAssetSummary, EDITION,
-    GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PairSummary, PreparedPcHdBuild, RECOM_GAME,
-    RecomPcAdapter, lua_backend,
+    GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, OriginalAssetProvider, PairSummary,
+    PreparedPcHdBuild, RECOM_GAME, RecomPcAdapter, lua_backend,
 };
 use moogle_domain::{ContentRef, InstallationId, PatchOperation, PatchPlan, ProfileId};
 use moogle_library_store::LibraryStore;
@@ -145,6 +145,16 @@ impl Adapter {
             Self::Ddd(adapter) => adapter.validate_plan(plan, &mut |_| true)?,
         }
         Ok(())
+    }
+
+    fn original_assets(&self) -> &dyn OriginalAssetProvider {
+        match self {
+            Self::Kh1(adapter) => adapter,
+            Self::Recom(adapter) => adapter,
+            Self::Kh2(adapter) => adapter,
+            Self::Bbs(adapter) => adapter,
+            Self::Ddd(adapter) => adapter,
+        }
     }
 
     fn partition_panacea_overlays(
@@ -519,15 +529,40 @@ fn check_game_mod(
             })
             .collect(),
     )?;
-    let prepared = adapter.prepare(&plan, &PackageContent(package), parent, &mut report)?;
+    let (asset_plan, scripts, plugins) = lua_backend::partition(&plan, game)?;
+    let legacy_container_snapshot = has_managed_container_snapshot(root)?;
+    let (native, overlays) =
+        adapter.partition_panacea_overlays(&asset_plan, !legacy_container_snapshot)?;
+    adapter.validate_plan(&native)?;
+
+    let content = PackageContent(package);
+    if !scripts.is_empty() || !plugins.is_empty() || !overlays.is_empty() {
+        // Validate every runtime payload and fully materialize overlays in an
+        // isolated temporary workspace. This deliberately does not inspect,
+        // download, install or execute a native runtime.
+        drop(lua_backend::BackendFiles::prepare_existing_with_overlays(
+            root,
+            game,
+            lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
+                .with_originals(adapter.original_assets()),
+            &content,
+            &mut report,
+        )?);
+    }
+    let prepared = adapter.prepare(&native, &content, parent, &mut report)?;
     println!(
-        "Dry run passed: {} staged files structurally validated.",
-        prepared.build().changes.len()
+        "Dry run passed: {} native files, {} data overlays, {} Lua scripts and {} runtime files structurally validated.",
+        prepared.build().changes.len(),
+        overlays.len(),
+        scripts.len(),
+        plugins.len(),
     );
     for change in &prepared.build().changes {
         println!("  {}", change.destination.as_path().display());
     }
     drop(prepared);
-    println!("Temporary staging removed. No game files changed; nothing installed or launched.");
+    println!(
+        "Temporary staging removed. No runtime was downloaded or executed; no game files changed, installed or launched."
+    );
     Ok(())
 }

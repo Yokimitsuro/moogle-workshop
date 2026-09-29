@@ -1,7 +1,9 @@
 //! Independent, bounded compilation of documented KH2 spawnpoint YAML.
 //! This crate accepts declarative data only and never opens game files.
 
-use serde::Deserialize;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use std::fmt;
 use thiserror::Error;
 
 /// Maximum accepted declarative spawnpoint source size.
@@ -33,31 +35,76 @@ pub enum SpawnPointError {
     Cancelled,
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "PascalCase", deny_unknown_fields)]
+#[derive(Debug, Default)]
 struct Group {
-    #[serde(default)]
     r#type: u8,
-    #[serde(default)]
     flag: u8,
-    #[serde(default)]
     id: i16,
-    #[serde(default)]
     teleport: Teleport,
-    #[serde(default)]
     unk20: u32,
-    #[serde(default)]
     unk24: u32,
-    #[serde(default)]
     entities: Vec<Entity>,
-    #[serde(default)]
     event_activators: Vec<EventActivator>,
-    #[serde(default)]
     walk_path: Vec<WalkPath>,
-    #[serde(default)]
     return_parameters: Vec<ReturnParameter>,
-    #[serde(default)]
     signals: Vec<Signal>,
+}
+
+impl<'de> Deserialize<'de> for Group {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "Type",
+            "Flag",
+            "Id",
+            "Teleport",
+            "Unk20",
+            "Unk24",
+            "Entities",
+            "EventActivators",
+            "WalkPath",
+            "ReturnParameters",
+            "Signals",
+        ];
+
+        struct GroupVisitor;
+
+        impl<'de> Visitor<'de> for GroupVisitor {
+            type Value = Group;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a spawnpoint group mapping")
+            }
+
+            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
+            where
+                M: MapAccess<'de>,
+            {
+                let mut group = Group::default();
+                while let Some(field) = map.next_key::<String>()? {
+                    match field.as_str() {
+                        "Type" => group.r#type = map.next_value()?,
+                        "Flag" => group.flag = map.next_value()?,
+                        "Id" => group.id = map.next_value()?,
+                        "Teleport" => group.teleport = map.next_value()?,
+                        "Unk20" => group.unk20 = map.next_value()?,
+                        "Unk24" => group.unk24 = map.next_value()?,
+                        "Entities" => group.entities = map.next_value()?,
+                        "EventActivators" => group.event_activators = map.next_value()?,
+                        "WalkPath" => group.walk_path = map.next_value()?,
+                        "ReturnParameters" => group.return_parameters = map.next_value()?,
+                        "Signals" => group.signals = map.next_value()?,
+                        _ => return Err(serde::de::Error::unknown_field(&field, FIELDS)),
+                    }
+                }
+                Ok(group)
+            }
+        }
+
+        deserializer.deserialize_map(GroupVisitor)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]

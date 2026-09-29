@@ -48,6 +48,83 @@ fn selects_language_and_encodes_documented_commands() {
 }
 
 #[test]
+fn encodes_dynamic_controller_icons_and_rejects_unknown_icons() {
+    let output = patch_system_messages(
+        &golden(),
+        b"- id: 16\n  en: '{:icon dynamic-cross}{:icon dynamic-l1}{:icon dynamic-right-analog-right}'\n",
+        MessageLanguage::English,
+        &|| false,
+    )
+    .unwrap();
+    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(messages[&16], vec![0x09, 218, 0x09, 224, 0x09, 249, 0]);
+
+    assert!(matches!(
+        patch_system_messages(
+            &golden(),
+            b"- id: 16\n  en: '{:icon unknown}'\n",
+            MessageLanguage::English,
+            &|| false
+        ),
+        Err(MessagePatchError::UnsupportedText(_))
+    ));
+}
+
+#[test]
+fn encodes_documented_international_symbols() {
+    let output = patch_system_messages(
+        &golden(),
+        "- id: 16\n  en: '+−ₓ&®'\n".as_bytes(),
+        MessageLanguage::English,
+        &|| false,
+    )
+    .unwrap();
+    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(messages[&16], vec![0x2b, 0x2c, 0x2d, 0x86, 0x88, 0]);
+}
+
+#[test]
+fn accepts_a_single_utf8_bom_at_the_start_of_a_patch() {
+    let mut patch = vec![0xef, 0xbb, 0xbf];
+    patch.extend_from_slice(b"- id: 16\r\n  en: 'BOM'\r\n");
+    let output =
+        patch_system_messages(&golden(), &patch, MessageLanguage::English, &|| false).unwrap();
+    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(messages[&16], vec![0x2f, 0x3c, 0x3a, 0]);
+}
+
+#[test]
+fn validates_complete_raw_command_sequences() {
+    let output = patch_system_messages(
+        &golden(),
+        b"- id: 16\n  en: '{:unk 08}{:unk 02}{:unk 00}{:unk 06}Ready?{:unk 15}{:unk 00}{:unk 13}Yes'\n",
+        MessageLanguage::English,
+        &|| false,
+    )
+    .unwrap();
+    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(&messages[&16][..4], &[0x08, 0x02, 0x00, 0x06]);
+    assert!(
+        messages[&16]
+            .windows(3)
+            .any(|bytes| bytes == [0x15, 0x00, 0x13])
+    );
+
+    for text in ["{:unk 00}hidden", "{:unk 08}{:unk 01}"] {
+        let patch = format!("- id: 16\n  en: '{text}'\n");
+        assert!(matches!(
+            patch_system_messages(
+                &golden(),
+                patch.as_bytes(),
+                MessageLanguage::English,
+                &|| false
+            ),
+            Err(MessagePatchError::UnsupportedText(_))
+        ));
+    }
+}
+
+#[test]
 fn rejects_truncation_offsets_overlap_and_unterminated_commands() {
     for length in 0..golden().len() {
         assert!(parse_messages(&golden()[..length], MessageLanguage::English, &|| false).is_err());

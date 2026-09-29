@@ -268,8 +268,11 @@ action = { kind = "list_patch", table = "kh2_treasure", source = "content/treasu
 ```
 
 The YAML maps an existing treasure ID to one or more optional fields:
-`ItemId`, `Type`, `WorldId`, `RoomIndex`, `RoomChestIndex`, `EventId`, and
-`OverallChestIndex`. Missing fields preserve their original bytes. IDs may not
+`Id`, `ItemId`, `Type`, `World`/`WorldId`, `Room`/`RoomIndex`,
+`RoomChestIndex`, `EventId`, and `OverallChestIndex`. `Id`, when present, must
+match the numeric map key. Missing fields preserve their original bytes. A new
+record requires an explicit matching `Id` and is appended with zero defaults.
+IDs may not
 be added or duplicated.
 
 A KH2 command patch is restricted to the exact `cmd` list entry of

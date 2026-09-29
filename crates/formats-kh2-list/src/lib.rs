@@ -96,6 +96,14 @@ pub enum ListPatchError {
     MissingId(u16),
     #[error("invalid object-entry table: {0}")]
     InvalidObjectTable(&'static str),
+    #[error(
+        "invalid object-entry table: header declares {count} records ({expected} aligned bytes), but the decoded asset contains {actual} bytes"
+    )]
+    InvalidObjectTableLength {
+        count: usize,
+        expected: usize,
+        actual: usize,
+    },
     #[error("invalid object-entry patch: {0}")]
     InvalidObjectPatch(String),
     #[error("invalid localset table: {0}")]
@@ -482,22 +490,44 @@ impl<'de> Deserialize<'de> for ObjectEntryPatch {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum TreasureTypePatch {
+    Number(u8),
+    Name(String),
+}
+
+impl TreasureTypePatch {
+    fn value(&self) -> Result<u8, ListPatchError> {
+        match self {
+            Self::Number(value) => Ok(*value),
+            Self::Name(value) if value.eq_ignore_ascii_case("chest") => Ok(0),
+            Self::Name(value) if value.eq_ignore_ascii_case("event") => Ok(1),
+            Self::Name(value) => Err(ListPatchError::InvalidPatch(format!(
+                "unknown treasure type {value}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct TreasureEdit {
+    #[serde(default, rename = "Id")]
+    id: Option<u16>,
     #[serde(default)]
     item_id: Option<u16>,
     #[serde(default, rename = "Type")]
-    treasure_type: Option<u8>,
-    #[serde(default)]
+    treasure_type: Option<TreasureTypePatch>,
+    #[serde(default, alias = "World")]
     world_id: Option<u8>,
-    #[serde(default)]
+    #[serde(default, alias = "Room")]
     room_index: Option<u8>,
     #[serde(default)]
     room_chest_index: Option<u8>,
     #[serde(default)]
-    event_id: Option<u16>,
+    event_id: Option<i16>,
     #[serde(default)]
-    overall_chest_index: Option<u16>,
+    overall_chest_index: Option<i16>,
 }
 
 impl TreasureEdit {
@@ -592,9 +622,10 @@ fn set_flag(flags: &mut u16, bit: u16, value: Option<bool>) {
 
 /// Applies a partial YAML patch to an existing, validated treasure table.
 ///
-/// The original input is borrowed and never modified. Every selected ID must
-/// already exist exactly once. The returned table has the exact original size,
-/// entry order, IDs, and untouched fields.
+/// The original input is borrowed and never modified. Existing IDs are patched
+/// in place. A missing ID is appended only when its edit repeats the same `Id`
+/// explicitly, preventing misspelled map keys from silently creating records.
+/// Existing order and untouched fields are preserved.
 pub fn patch_treasure_table(
     original: &[u8],
     patch_yaml: &[u8],
@@ -638,6 +669,15 @@ pub fn patch_treasure_table(
             "treasure id {id} does not change any field"
         )));
     }
+    if let Some((id, declared)) = patch.0.iter().find_map(|(id, edit)| {
+        edit.id
+            .filter(|declared| declared != id)
+            .map(|value| (*id, value))
+    }) {
+        return Err(ListPatchError::InvalidPatch(format!(
+            "treasure id {id} does not match its Id field {declared}"
+        )));
+    }
 
     let mut offsets = BTreeMap::new();
     let mut ids = BTreeSet::new();
@@ -650,13 +690,41 @@ pub fn patch_treasure_table(
         }
         offsets.insert(id, offset);
     }
-    for id in patch.0.keys() {
-        if !offsets.contains_key(id) {
-            return Err(ListPatchError::MissingId(*id));
-        }
+    let added_ids = patch
+        .0
+        .iter()
+        .filter_map(|(id, edit)| (!offsets.contains_key(id)).then_some((*id, edit)))
+        .map(|(id, edit)| {
+            if edit.id == Some(id) {
+                Ok(id)
+            } else {
+                Err(ListPatchError::MissingId(id))
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let output_count = count
+        .checked_add(added_ids.len())
+        .ok_or(ListPatchError::TableTooLarge)?;
+    if output_count > u16::MAX as usize {
+        return Err(ListPatchError::TableTooLarge);
+    }
+    let output_len = output_count
+        .checked_mul(TREASURE_ENTRY_BYTES)
+        .and_then(|bytes| bytes.checked_add(TREASURE_HEADER_BYTES))
+        .ok_or(ListPatchError::TableTooLarge)?;
+    if output_len > MAX_TABLE_BYTES {
+        return Err(ListPatchError::TableTooLarge);
     }
 
-    let mut output = original.to_vec();
+    let mut output = vec![0; output_len];
+    output[..original.len()].copy_from_slice(original);
+    write_u16(&mut output, 2, output_count as u16);
+    let mut next = original.len();
+    for id in added_ids {
+        write_u16(&mut output, next, id);
+        offsets.insert(id, next);
+        next += TREASURE_ENTRY_BYTES;
+    }
     for (id, edit) in patch.0 {
         cancelled(cancel)?;
         let offset = offsets[&id];
@@ -664,7 +732,7 @@ pub fn patch_treasure_table(
             write_u16(&mut output, offset + 2, value);
         }
         if let Some(value) = edit.treasure_type {
-            output[offset + 4] = value;
+            output[offset + 4] = value.value()?;
         }
         if let Some(value) = edit.world_id {
             output[offset + 5] = value;
@@ -676,10 +744,10 @@ pub fn patch_treasure_table(
             output[offset + 7] = value;
         }
         if let Some(value) = edit.event_id {
-            write_u16(&mut output, offset + 8, value);
+            output[offset + 8..offset + 10].copy_from_slice(&value.to_le_bytes());
         }
         if let Some(value) = edit.overall_chest_index {
-            write_u16(&mut output, offset + 10, value);
+            output[offset + 10..offset + 12].copy_from_slice(&value.to_le_bytes());
         }
     }
     cancelled(cancel)?;
@@ -689,9 +757,10 @@ pub fn patch_treasure_table(
 /// Applies partial YAML edits to a validated KH2 object-entry table.
 ///
 /// Existing records retain their order and undeclared bytes. New IDs are
-/// appended in ascending order with zero defaults, then the table is padded to
-/// its original 16-byte alignment. The caller receives a new buffer only after
-/// every input, identity, range, string and cancellation check succeeds.
+/// appended in ascending order with zero defaults, then the table retains its
+/// original opaque 16-byte alignment tail. The caller receives a new buffer
+/// only after every input, identity, range, string and cancellation check
+/// succeeds.
 pub fn patch_object_entry_table(
     original: &[u8],
     patch_yaml: &[u8],
@@ -721,11 +790,14 @@ pub fn patch_object_entry_table(
         .checked_add(15)
         .map(|value| value & !15)
         .ok_or(ListPatchError::InvalidObjectTable("length overflow"))?;
-    if original.len() != aligned_end || original[records_end..].iter().any(|byte| *byte != 0) {
-        return Err(ListPatchError::InvalidObjectTable(
-            "entry count, alignment or trailing data",
-        ));
+    if original.len() != aligned_end {
+        return Err(ListPatchError::InvalidObjectTableLength {
+            count,
+            expected: aligned_end,
+            actual: original.len(),
+        });
     }
+    let alignment_tail = &original[records_end..];
 
     let patch: ObjectEntryPatch = serde_yaml_ng::from_slice(patch_yaml)
         .map_err(|error| ListPatchError::InvalidObjectPatch(error.to_string()))?;
@@ -807,6 +879,7 @@ pub fn patch_object_entry_table(
 
     let mut output = vec![0; output_len];
     output[..records_end].copy_from_slice(&original[..records_end]);
+    output[output_records_end..].copy_from_slice(alignment_tail);
     write_u32(&mut output, 4, output_count as u32);
     let mut next = records_end;
     for id in added_ids {

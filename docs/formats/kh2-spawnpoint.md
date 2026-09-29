@@ -48,8 +48,10 @@ Records follow in this order:
   bytes.
 
 The YAML uses the PascalCase names above. Missing documented fields default to
-zero. Unknown fields, out-of-range integers, non-finite floats and malformed
-YAML are rejected.
+zero. Repeated known fields in a top-level group use the last value, matching
+legacy manifests that override an earlier group identifier in place. Nested
+records remain strict: duplicate nested fields, unknown fields, out-of-range
+integers, non-finite floats and malformed YAML are rejected.
 
 ## Safety limits
 

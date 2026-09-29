@@ -77,8 +77,18 @@ pub enum Error {
     ListPatch(#[from] moogle_formats_kh2_list::ListPatchError),
     #[error(transparent)]
     MessagePatch(#[from] moogle_formats_kh2_message::MessagePatchError),
+    #[error("message patch '{path}' failed: {source}")]
+    MessagePatchAt {
+        path: String,
+        source: moogle_formats_kh2_message::MessagePatchError,
+    },
     #[error(transparent)]
     SpawnPoint(#[from] moogle_formats_kh2_spawnpoint::SpawnPointError),
+    #[error("spawnpoint '{path}' failed: {source}")]
+    SpawnPointAt {
+        path: String,
+        source: moogle_formats_kh2_spawnpoint::SpawnPointError,
+    },
     #[error(transparent)]
     AreaDataScript(#[from] moogle_formats_kh2_areascript::AreaScriptError),
     #[error(transparent)]
@@ -1749,7 +1759,11 @@ impl Kh1PcAdapter {
                                                             total: patches.len() as u64,
                                                         })
                                                     },
-                                                )?;
+                                                )
+                                                .map_err(|source| Error::MessagePatchAt {
+                                                    path: patch.path.as_str().to_owned(),
+                                                    source,
+                                                })?;
                                         }
                                         bytes
                                     }
@@ -1771,6 +1785,12 @@ impl Kh1PcAdapter {
                                                     completed: 0,
                                                     total: 1,
                                                 })
+                                            },
+                                        )
+                                        .map_err(
+                                            |error| Error::SpawnPointAt {
+                                                path: source.path.as_str().to_owned(),
+                                                source: error,
                                             },
                                         )?
                                     }
@@ -2793,16 +2813,19 @@ fn materialize_archive_entry(
             );
             copy_verified_content(context.content, source, &mut yaml, observer)?;
             let observer_cell = std::cell::RefCell::new(&mut *observer);
-            Ok(moogle_formats_kh2_spawnpoint::compile_spawnpoint(
-                &yaml,
-                &|| {
+            Ok(
+                moogle_formats_kh2_spawnpoint::compile_spawnpoint(&yaml, &|| {
                     !(observer_cell.borrow_mut())(BuildEvent {
                         phase: "compiling-spawnpoint",
                         completed: 0,
                         total: 1,
                     })
-                },
-            )?)
+                })
+                .map_err(|error| Error::SpawnPointAt {
+                    path: source.path.as_str().to_owned(),
+                    source: error,
+                })?,
+            )
         }
         ArchiveEntryAction::AreaDataScript { sources } => {
             patch_archive_area_script(input_path, selector, sources, context.content, observer)
@@ -3333,14 +3356,17 @@ fn patch_archive_message_entry(
         );
         copy_verified_content(content, patch, &mut yaml, observer)?;
         let observer_cell = std::cell::RefCell::new(&mut *observer);
-        bytes =
-            moogle_formats_kh2_message::patch_system_messages(&bytes, &yaml, language, &|| {
-                !(observer_cell.borrow_mut())(BuildEvent {
-                    phase: "patching-message-list",
-                    completed: patch_index as u64,
-                    total: patches.len() as u64,
-                })
-            })?;
+        bytes = moogle_formats_kh2_message::patch_system_messages(&bytes, &yaml, language, &|| {
+            !(observer_cell.borrow_mut())(BuildEvent {
+                phase: "patching-message-list",
+                completed: patch_index as u64,
+                total: patches.len() as u64,
+            })
+        })
+        .map_err(|source| Error::MessagePatchAt {
+            path: patch.path.as_str().to_owned(),
+            source,
+        })?;
     }
     Ok(bytes)
 }

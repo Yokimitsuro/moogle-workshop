@@ -30,6 +30,44 @@ fn patches_only_declared_fields_and_preserves_layout() {
 }
 
 #[test]
+fn treasure_patch_accepts_documented_legacy_names_and_signed_indexes() {
+    let original = golden();
+    let output = patch_treasure_table(
+        &original,
+        b"2: { Id: 2, ItemId: 347, Type: Event, World: 4, Room: 5, EventId: -1, OverallChestIndex: -2 }",
+        &|| false,
+    )
+    .unwrap();
+
+    assert_eq!(u16::from_le_bytes(output[6..8].try_into().unwrap()), 347);
+    assert_eq!(&output[..6], &original[..6]);
+    assert_eq!(&output[8..11], &[1, 4, 5]);
+    assert_eq!(&output[11..12], &original[11..12]);
+    assert_eq!(&output[12..14], &(-1_i16).to_le_bytes());
+    assert_eq!(&output[14..16], &(-2_i16).to_le_bytes());
+    assert_eq!(&output[16..], &original[16..]);
+}
+
+#[test]
+fn treasure_patch_appends_only_an_explicit_matching_new_identity() {
+    let original = golden();
+    let output = patch_treasure_table(
+        &original,
+        b"593: { Id: 593, ItemId: 7, Type: Event, World: 4, Room: 9 }",
+        &|| false,
+    )
+    .unwrap();
+
+    assert_eq!(u16::from_le_bytes(output[2..4].try_into().unwrap()), 3);
+    assert_eq!(&output[4..original.len()], &original[4..]);
+    assert_eq!(output.len(), original.len() + 12);
+    assert_eq!(&output[28..30], &593_u16.to_le_bytes());
+    assert_eq!(&output[30..32], &7_u16.to_le_bytes());
+    assert_eq!(&output[32..36], &[1, 4, 9, 0]);
+    assert_eq!(&output[36..40], &[0; 4]);
+}
+
+#[test]
 fn rejects_every_truncation_wrong_headers_trailing_data_and_duplicate_ids() {
     let original = golden();
     for length in 0..original.len() {
@@ -51,10 +89,14 @@ fn rejects_missing_duplicate_empty_unknown_and_out_of_range_edits() {
     let original = golden();
     for yaml in [
         "99: { ItemId: 1 }",
+        "99: { Id: 98, ItemId: 1 }",
         "2: { ItemId: 1 }\n2: { ItemId: 2 }",
         "2: {}",
         "2: { UnknownField: 1 }",
         "2: { Type: 256 }",
+        "2: { Type: Unknown }",
+        "2: { Id: 7, ItemId: 1 }",
+        "2: { Id: 2 }",
         "{}",
     ] {
         assert!(
@@ -114,7 +156,8 @@ fn object_table() -> Vec<u8> {
 
 #[test]
 fn object_patch_updates_partial_fields_and_appends_new_ids() {
-    let original = object_table();
+    let mut original = object_table();
+    original[200..].copy_from_slice(&[0x83, 0x10, 0x02, 0xE7, 0x40, 0x55, 0xA1, 0x0C]);
     let output = patch_object_entry_table(
         &original,
         br#"
@@ -158,7 +201,11 @@ fn object_patch_updates_partial_fields_and_appends_new_ids() {
         f32::from_le_bytes(output[added + 80..added + 84].try_into().unwrap()),
         100.0
     );
-    assert_eq!(&original, &object_table());
+    assert_eq!(&output[296..], &original[200..]);
+    assert_eq!(
+        &original[200..],
+        &[0x83, 0x10, 0x02, 0xE7, 0x40, 0x55, 0xA1, 0x0C]
+    );
 }
 
 #[test]
@@ -173,9 +220,6 @@ fn object_patch_rejects_invalid_tables_and_edits() {
     let mut duplicate = original.clone();
     duplicate[104..108].copy_from_slice(&1_u32.to_le_bytes());
     assert!(patch_object_entry_table(&duplicate, b"1: { ModelName: VALID }", &|| false).is_err());
-    let mut trailing = original.clone();
-    *trailing.last_mut().unwrap() = 1;
-    assert!(patch_object_entry_table(&trailing, b"1: { ModelName: VALID }", &|| false).is_err());
     for yaml in [
         "{}",
         "1: {}",

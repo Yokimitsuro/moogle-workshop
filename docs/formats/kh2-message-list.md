@@ -35,22 +35,26 @@ range is rejected.
 The bounded YAML input is a sequence. Each item has a numeric or `0x`-prefixed
 `id` and one or more language columns (`en`, `fr`, `gr`, `it`, `sp`, `jp`). The
 recipe chooses exactly one column. IDs may replace existing messages or add new
-ones; untouched message byte strings are preserved.
+ones; untouched message byte strings are preserved. A single UTF-8 byte-order
+mark is accepted only at the beginning of the YAML document.
 
-International system text currently supports the documented Latin letters,
-digits, punctuation and accented characters plus these explicit commands:
+International system text supports the documented Latin letters, digits,
+punctuation, symbols and accented characters plus these explicit commands:
 
 - `{:reset}` and `{:clear}`
 - `{:color #RRGGBBAA}`
 - `{:scale N}` and `{:width N}`
 - `{:position X,Y}` where each coordinate fits a signed 16-bit integer
-- `{:unk XX}` for a non-control encoded byte
+- `{:icon NAME}` for the documented dynamic controller icons
+- `{:unk XX}` for one hexadecimal encoded byte; complete raw control commands
+  are accepted only when the final message framing validates exactly
 
 Japanese system text supports the independently verified single-byte glyphs
 and the four populated double-byte character tables. Prefix bytes `0x19` to
 `0x1f` consume their following table index while parsing, including index zero.
-Unknown glyphs, placeholder table cells, multi-character icon aliases, and
-unverified named icon commands remain fail-closed.
+Unknown glyphs, placeholder table cells, static icon aliases, and unverified
+named icon commands remain fail-closed. Dynamic controller icons are preferred
+for the PC release because they follow the active input device.
 
 ## Safety limits
 

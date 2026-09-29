@@ -65,9 +65,13 @@ Steam/Epic layout claims.
 
 `check-kh1-mod <file.khmod> --root <game-root> --language dt --variant <id>
 --staging-parent <existing-directory>` builds and validates the selected mod,
-then deletes its temporary output. It never installs or launches. Staging must
-be in a separate directory outside the game, preferably on the same volume.
-This can copy gigabytes: only run it when a full staged dry run is wanted.
+then deletes its temporary output. Asset operations use the same native/overlay
+routing as desktop Play. Data overlays are fully materialized in temporary
+storage, Lua sources are syntax-checked, and managed DLLs are PE-validated.
+The command never downloads or executes a runtime, installs files, or launches
+the game. Staging must be in a separate directory outside the game, preferably
+on the same volume. This can copy gigabytes: only run it when a full staged dry
+run is wanted.
 It refuses unresolved dependencies, unsupported store/build restrictions and
 wrong-game variants rather than guessing compatibility.
 

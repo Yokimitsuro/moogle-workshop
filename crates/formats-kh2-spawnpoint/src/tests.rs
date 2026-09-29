@@ -142,6 +142,17 @@ fn group_id_uses_the_documented_signed_16_bit_field() {
 }
 
 #[test]
+fn repeated_legacy_group_fields_use_the_last_declared_value() {
+    let output = compile_spawnpoint(
+        b"- Id: 0x0186\n  Type: 1\n  Id: 0\n  Entities: []\n",
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(output[8], 1);
+    assert_eq!(&output[10..12], &0_i16.to_le_bytes());
+}
+
+#[test]
 fn rejects_unknown_fields_non_finite_and_invalid_ranges() {
     for yaml in [
         "- Unknown: 1\n",

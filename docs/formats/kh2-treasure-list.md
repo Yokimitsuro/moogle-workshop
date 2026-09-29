@@ -22,9 +22,9 @@ Each record is exactly 12 bytes:
 |---|---:|---|
 | 0 | 2 | Record ID; lookup key, never changed |
 | 2 | 2 | `ItemId` |
-| 4 | 1 | `Type` |
-| 5 | 1 | `WorldId` |
-| 6 | 1 | `RoomIndex` |
+| 4 | 1 | `Type` (`Chest`, `Event`, or a byte) |
+| 5 | 1 | `World` (`WorldId` is also accepted) |
+| 6 | 1 | `Room` (`RoomIndex` is also accepted) |
 | 7 | 1 | `RoomChestIndex` |
 | 8 | 2 | `EventId` |
 | 10 | 2 | `OverallChestIndex` |
@@ -37,11 +37,18 @@ The YAML document maps an existing numeric record ID to one or more fields:
   EventId: 4660
 ```
 
+`Id` may repeat the numeric map key and must match it. `EventId` and
+`OverallChestIndex` accept signed 16-bit values. The numeric map key remains
+the immutable treasure record identity, while `ItemId` selects the awarded
+item.
+
 Unknown fields, duplicate YAML keys, duplicate IDs in the original table,
-missing IDs, empty edits, trailing binary bytes and out-of-range values are
-rejected. A patch never changes record order, count, size, IDs, or undeclared
-fields. When several mods patch the same record, profile order is applied from
-low to high precedence and the later declaration wins only for fields it names.
+implicit new IDs, empty edits, trailing binary bytes and out-of-range values
+are rejected. A missing map key creates a zero-default record only when `Id`
+is present and matches it exactly. New records are appended in numeric order;
+existing record order, IDs, and undeclared fields stay unchanged. When several
+mods patch the same record, profile order is applied from low to high
+precedence and the later declaration wins only for fields it names.
 
 The binary table is limited to 8 MiB and each YAML patch to 1 MiB. Aggregate
 patch data for one archive action is limited to 64 MiB. Reads and patch

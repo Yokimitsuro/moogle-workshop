@@ -16,7 +16,11 @@ shape used here:
 - little-endian `u32` version, required to be `3`;
 - little-endian `u32` record count;
 - fixed 96-byte records;
-- zero padding to the next 16-byte boundary.
+- an opaque alignment tail up to the next 16-byte boundary.
+
+The alignment bytes are not interpreted. Retail PC data can contain non-zero
+values there, so the patcher preserves the complete tail byte-for-byte and
+moves it to the new aligned end when records are appended.
 
 Each record contains the documented object ID, type and subtype, draw priority,
 weapon joint, fixed 32-byte model and animation names, flags, target type,
@@ -43,7 +47,7 @@ Existing records retain their input order.
 
 The implementation rejects unknown YAML fields and enum values, duplicate
 source or patch IDs, mismatched `ObjectId`, non-finite weights, malformed
-headers, non-zero trailing bytes, invalid alignment, and overlong names.
+headers, unexpected total lengths, invalid alignment, and overlong names.
 Tables are limited to 8 MiB, patches to 1 MiB, and patches to 4,096 IDs.
 Cancellation is checked throughout and returns no partial output.
 

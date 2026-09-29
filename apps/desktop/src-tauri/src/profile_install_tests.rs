@@ -985,6 +985,14 @@ fn changed_profile_is_reconciled_and_disabling_all_mods_restores_originals() {
     f.apply().unwrap();
     f.original();
     assert!(status(&f.root).unwrap().transactions.is_empty());
+    assert!(
+        FileInstaller::open_existing(&f.root)
+            .unwrap()
+            .unwrap()
+            .transactions()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -1336,6 +1344,14 @@ fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
         )
         .unwrap();
         assert!(status(&fixture.root).unwrap().transactions.is_empty());
+        assert!(
+            FileInstaller::open_existing(&fixture.root)
+                .unwrap()
+                .unwrap()
+                .transactions()
+                .unwrap()
+                .is_empty()
+        );
         assert!(!installed.exists());
     }
 }

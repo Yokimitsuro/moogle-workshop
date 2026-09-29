@@ -28,6 +28,8 @@ back interrupted operations; it preserves successfully committed profiles.
 `rollback(id, observer)` explicitly restores an installed transaction. A second
 install is blocked until the preceding one is restored; nested profile stacks
 and incremental profile switching are deliberately not supported yet.
+`prune_rolled_back()` reclaims snapshots and backups only after rollback has
+durably reached `RolledBack`; a new install invokes it before disk-space checks.
 
 ## Files written
 
@@ -64,6 +66,13 @@ files whose current hashes still match. Original files are never patched in plac
 7. **RollingBack:** persist restoration intent before restoring any destination.
    This state also makes an interrupted explicit uninstall recoverable.
 8. **RolledBack:** original contents/existence have been restored.
+
+After `RolledBack`, cleanup first atomically renames the UUID directory to an
+ignored `.discard-<uuid>` tombstone. Deletion then accepts only the flat owned
+`staged/`, `backups/`, `working/`, and `journal.json` layout and rejects links,
+unexpected entries, nested directories, or excessive contents. A process exit
+during deletion leaves an ignored tombstone that the next cleanup retries; it
+cannot be mistaken for an interrupted game transaction.
 
 Each journal update uses a flushed temporary file and atomic replacement.
 Working files are hash-verified while copied, and their published destinations
@@ -107,9 +116,10 @@ desktop integration must call the engine in a supervised background worker.
   filesystem durability. Do not advertise power-loss safety until verified.
 - Restore file contents, existence, and copied basic permissions. Exact inode,
   hard-link identity, timestamps, ACLs and alternate streams are not preserved.
-- Journals, backups, snapshots and crash-leftover working files are retained in
-  the owned workspace for diagnosis. Automatic pruning/storage management is
-  not implemented. Rolled-back records do not block a later transaction.
+- Committed and interrupted journals retain their backups and snapshots for
+  exact recovery. Successfully rolled-back payloads are pruned atomically, so
+  multi-GiB container copies do not accumulate. Cleanup never runs before
+  original contents and existence have been verified.
 
 ## Evidence and next integration
 

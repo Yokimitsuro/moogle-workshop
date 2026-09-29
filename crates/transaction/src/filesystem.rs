@@ -105,6 +105,8 @@ pub struct FileInstaller {
 }
 
 impl FileInstaller {
+    const DISCARD_PREFIX: &'static str = ".discard-";
+
     /// Opens recovery metadata only when it already exists. Does not create or
     /// alter files. The persisted owner is the stable identity across restarts.
     pub fn open_existing(installation_root: &Path) -> Result<Option<Self>, InstallError> {
@@ -243,7 +245,10 @@ impl FileInstaller {
             let name = name
                 .to_str()
                 .ok_or(InstallError::Invalid("transaction directory name"))?;
-            if matches!(name, "owner.json" | "lock") || name.starts_with(".prepare-") {
+            if matches!(name, "owner.json" | "lock")
+                || name.starts_with(".prepare-")
+                || Self::discarded_id(name).is_some()
+            {
                 continue;
             }
             let id = name
@@ -275,6 +280,9 @@ impl FileInstaller {
         if build.changes.is_empty() || build.changes.len() > MAX_ENTRIES {
             return Err(InstallError::Limit);
         }
+        // Completed rollback payloads can be many GiB. Reclaim them before
+        // calculating free space for a new snapshot.
+        self.prune_rolled_back()?;
         if let Some(pending) = self
             .transactions()?
             .iter()
@@ -768,6 +776,64 @@ impl FileInstaller {
         Ok(())
     }
 
+    /// Atomically retires recovery payloads whose rollback has completed.
+    ///
+    /// The transaction directory is first renamed to an ignored tombstone, so
+    /// a process interruption during deletion can never turn safe cleanup into
+    /// a malformed active journal. Tombstones are retried on the next call.
+    pub fn prune_rolled_back(&mut self) -> Result<usize, InstallError> {
+        self.prune_discarded()?;
+        let rolled_back = self
+            .transactions()?
+            .into_iter()
+            .filter(|journal| journal.state() == TransactionState::RolledBack)
+            .map(|journal| journal.id)
+            .collect::<Vec<_>>();
+        for id in &rolled_back {
+            let source = self.directory(*id);
+            let discarded = self
+                .workspace
+                .join(format!("{}{}", Self::DISCARD_PREFIX, id));
+            if discarded.try_exists()? {
+                return Err(InstallError::Invalid("duplicate discarded transaction"));
+            }
+            fs::rename(source, &discarded)?;
+            sync_directory(&self.workspace)?;
+            remove_discarded_transaction(&discarded)?;
+            sync_directory(&self.workspace)?;
+        }
+        Ok(rolled_back.len())
+    }
+
+    fn discarded_id(name: &str) -> Option<TransactionId> {
+        let value = name.strip_prefix(Self::DISCARD_PREFIX)?;
+        let id = value.parse::<TransactionId>().ok()?;
+        (value == id.to_string()).then_some(id)
+    }
+
+    fn prune_discarded(&self) -> Result<(), InstallError> {
+        node(&self.workspace, true)?;
+        let mut discarded = Vec::new();
+        for (count, entry) in fs::read_dir(&self.workspace)?.enumerate() {
+            if count >= MAX_ENTRIES {
+                return Err(InstallError::Limit);
+            }
+            let entry = entry?;
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| InstallError::Invalid("transaction directory name"))?;
+            if Self::discarded_id(&name).is_some() {
+                discarded.push(entry.path());
+            }
+        }
+        for directory in discarded {
+            remove_discarded_transaction(&directory)?;
+            sync_directory(&self.workspace)?;
+        }
+        Ok(())
+    }
+
     fn directory(&self, id: TransactionId) -> PathBuf {
         self.workspace.join(id.to_string())
     }
@@ -854,6 +920,67 @@ impl FileInstaller {
         }
         Ok(record)
     }
+}
+
+/// Removes only the flat, installer-owned transaction layout. Links,
+/// unexpected names, nested directories and excessive entries fail closed.
+fn remove_discarded_transaction(directory: &Path) -> Result<(), InstallError> {
+    match node(directory, true) {
+        Ok(_) => (),
+        Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    }
+    let mut children = Vec::new();
+    for (count, entry) in fs::read_dir(directory)?.enumerate() {
+        if count >= 4 {
+            return Err(InstallError::Limit);
+        }
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| InstallError::Invalid("discarded transaction entry"))?;
+        if name != "journal.json" && !matches!(name.as_str(), "staged" | "backups" | "working") {
+            return Err(InstallError::Invalid("discarded transaction entry"));
+        }
+        children.push((name, entry.path()));
+    }
+    for (name, path) in children {
+        if name == "journal.json" {
+            node(&path, false)?;
+            fs::remove_file(path)?;
+        } else {
+            remove_flat_directory(&path)?;
+        }
+    }
+    fs::remove_dir(directory)?;
+    Ok(())
+}
+
+fn remove_flat_directory(directory: &Path) -> Result<(), InstallError> {
+    match node(directory, true) {
+        Ok(_) => (),
+        Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    }
+    let mut files = Vec::new();
+    for (count, entry) in fs::read_dir(directory)?.enumerate() {
+        if count >= MAX_ENTRIES {
+            return Err(InstallError::Limit);
+        }
+        let entry = entry?;
+        node(&entry.path(), false)?;
+        files.push(entry.path());
+    }
+    for file in files {
+        fs::remove_file(file)?;
+    }
+    fs::remove_dir(directory)?;
+    Ok(())
 }
 
 fn relative(value: String) -> crate::InstallPath {

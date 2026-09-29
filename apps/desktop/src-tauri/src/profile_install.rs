@@ -433,6 +433,9 @@ fn restore_originals(
                 .map_err(|e| e.to_string())?;
         }
     }
+    installer
+        .prune_rolled_back()
+        .map_err(|e| format!("Original files were restored, but recovery cleanup failed: {e}"))?;
     Ok(())
 }
 

@@ -13,10 +13,13 @@ moogle-adapter-kh1-pc = { path = "../../crates/adapter-kh1-pc" }
 moogle-domain = { path = "../../crates/domain" }
 moogle-formats-pc-package = { path = "../../crates/formats-pc-package" }
 moogle-installation-pc = { path = "../../crates/installation-pc" }
+moogle-library-store = { path = "../../crates/library-store" }
 moogle-mod-package = { path = "../../crates/mod-package" }
+moogle-profile-planner = { path = "../../crates/profile-planner" }
 moogle-product-catalog = { path = "../../crates/product-catalog" }
 moogle-store-epic = { path = "../../crates/store-epic" }
 moogle-store-steam = { path = "../../crates/store-steam" }
+moogle-transaction = { path = "../../crates/transaction" }
 
 [[bin]]
 name = "moogle-workshop"

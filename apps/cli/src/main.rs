@@ -143,6 +143,21 @@ enum Command {
         #[arg(long)]
         staging_parent: PathBuf,
     },
+    /// Audits a saved PC HD profile and reports its installation routes without writing.
+    AuditProfile {
+        /// Absolute path to the Moogle Workshop library.json file.
+        #[arg(long)]
+        library: PathBuf,
+        /// Stable profile UUID stored in the library.
+        #[arg(long)]
+        profile: String,
+        /// Existing game collection installation directory.
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+    },
     /// Prints the current private-development milestone.
     Status,
     /// Inspects manifest metadata without extracting or hashing package content.
@@ -260,6 +275,12 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         } => {
             kh1::check_ddd_mod(&package, &root, &language, &variant, &staging_parent)?;
         }
+        Command::AuditProfile {
+            library,
+            profile,
+            root,
+            language,
+        } => kh1::audit_profile(&library, &profile, &root, &language)?,
         Command::Status => {
             println!("Moogle Workshop: installation validation milestone");
             println!("Store discovery: Steam and Epic");
@@ -474,5 +495,40 @@ fn display_path(path: &Path) -> String {
             .unwrap_or(windows)
     } else {
         display.into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audit_profile_requires_explicit_library_profile_root_and_language() {
+        let parsed = Cli::try_parse_from([
+            "moogle-workshop",
+            "audit-profile",
+            "--library",
+            r"C:\app\library.json",
+            "--profile",
+            "00000000-0000-4000-8000-000000000000",
+            "--root",
+            r"C:\games\collection",
+            "--language",
+            "dt",
+        ])
+        .expect("valid audit arguments");
+
+        assert!(matches!(
+            parsed.command,
+            Command::AuditProfile {
+                library,
+                profile,
+                root,
+                language,
+            } if library == Path::new(r"C:\app\library.json")
+                && profile == "00000000-0000-4000-8000-000000000000"
+                && root == Path::new(r"C:\games\collection")
+                && language == "dt"
+        ));
     }
 }

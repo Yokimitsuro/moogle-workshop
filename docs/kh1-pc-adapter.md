@@ -71,6 +71,16 @@ This can copy gigabytes: only run it when a full staged dry run is wanted.
 It refuses unresolved dependencies, unsupported store/build restrictions and
 wrong-game variants rather than guessing compatibility.
 
+`audit-profile --library <absolute-library.json> --profile <profile-uuid>
+--root <game-root> --language dt` verifies the saved profile and reports how
+many operations route to managed overlays, scripts, plugins, or native container
+rebuilds. It uses the same profile planner and PC adapter routing as Play, but it
+does not stage output, change the library, restore a snapshot, install files, or
+launch the game. This command is intended to catch an unexpected HED/PKG fallback
+before a real profile transition. It also reports an active legacy container
+snapshot because that snapshot deliberately forces one native transition before
+structured overlays can be derived from validated originals.
+
 ## Evidence and remaining work
 
 Synthetic tests cover changed-size and empty payloads, unmodified data retention,

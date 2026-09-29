@@ -2896,10 +2896,13 @@ dependencies = [
  "moogle-domain",
  "moogle-formats-pc-package",
  "moogle-installation-pc",
+ "moogle-library-store",
  "moogle-mod-package",
  "moogle-product-catalog",
+ "moogle-profile-planner",
  "moogle-store-epic",
  "moogle-store-steam",
+ "moogle-transaction",
 ]
 
 [[package]]

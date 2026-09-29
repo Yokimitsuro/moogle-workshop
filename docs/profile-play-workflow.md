@@ -65,5 +65,4 @@ External edits are never overwritten to force recovery.
 
 Regression cases were added for receipt reuse, profile changes, disable-all,
 no-profile, wrong-game isolation, unsupported switches, cancellation and Steam
-manifest gates. Test code is compilation-checked but tests are not run without
-the user's request. No real game files were modified during development.
+manifest gates. No real game files were modified during development.

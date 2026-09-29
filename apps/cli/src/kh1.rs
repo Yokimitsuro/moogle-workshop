@@ -2,10 +2,13 @@ use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::{
     BBS_GAME, BbsPcAdapter, DDD_EDITION, DDD_GAME, DddPcAdapter, DecodedAssetSummary, EDITION,
     GAME, KH2_GAME, Kh1PcAdapter, Kh2PcAdapter, PairSummary, PreparedPcHdBuild, RECOM_GAME,
-    RecomPcAdapter,
+    RecomPcAdapter, lua_backend,
 };
-use moogle_domain::{ContentRef, InstallationId, PatchOperation, PatchPlan};
+use moogle_domain::{ContentRef, InstallationId, PatchOperation, PatchPlan, ProfileId};
+use moogle_library_store::LibraryStore;
 use moogle_mod_package::{ModPackage, PackageLimits};
+use moogle_profile_planner::{package_record, prepare_profile_plan};
+use moogle_transaction::{FileInstaller, TransactionState};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -22,35 +25,44 @@ enum Adapter {
 
 impl Adapter {
     fn open(game: &str, root: &Path, language: &str) -> Result<Self> {
+        Self::open_with_id(game, root, language, InstallationId::new())
+    }
+
+    fn open_with_id(
+        game: &str,
+        root: &Path,
+        language: &str,
+        installation: InstallationId,
+    ) -> Result<Self> {
         match game {
             GAME => Ok(Self::Kh1(Kh1PcAdapter::open(
                 root,
                 language,
-                InstallationId::new(),
+                installation,
                 &mut |_| true,
             )?)),
             RECOM_GAME => Ok(Self::Recom(RecomPcAdapter::open(
                 root,
                 language,
-                InstallationId::new(),
+                installation,
                 &mut |_| true,
             )?)),
             KH2_GAME => Ok(Self::Kh2(Kh2PcAdapter::open(
                 root,
                 language,
-                InstallationId::new(),
+                installation,
                 &mut |_| true,
             )?)),
             BBS_GAME => Ok(Self::Bbs(BbsPcAdapter::open(
                 root,
                 language,
-                InstallationId::new(),
+                installation,
                 &mut |_| true,
             )?)),
             DDD_GAME => Ok(Self::Ddd(DddPcAdapter::open(
                 root,
                 language,
-                InstallationId::new(),
+                installation,
                 &mut |_| true,
             )?)),
             _ => Err("Unsupported PC HD game".into()),
@@ -123,6 +135,162 @@ impl Adapter {
             Self::Ddd(adapter) => Ok(adapter.prepare(plan, content, parent, observer)?),
         }
     }
+
+    fn validate_plan(&self, plan: &PatchPlan) -> Result<()> {
+        match self {
+            Self::Kh1(adapter) => adapter.validate_plan(plan, &mut |_| true)?,
+            Self::Recom(adapter) => adapter.validate_plan(plan, &mut |_| true)?,
+            Self::Kh2(adapter) => adapter.validate_plan(plan, &mut |_| true)?,
+            Self::Bbs(adapter) => adapter.validate_plan(plan, &mut |_| true)?,
+            Self::Ddd(adapter) => adapter.validate_plan(plan, &mut |_| true)?,
+        }
+        Ok(())
+    }
+
+    fn partition_panacea_overlays(
+        &self,
+        plan: &PatchPlan,
+        prefer_structured_overlays: bool,
+    ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
+        let result = match self {
+            Self::Kh1(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                true,
+                prefer_structured_overlays,
+                &mut |_| true,
+            ),
+            Self::Recom(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                true,
+                prefer_structured_overlays,
+                &mut |_| true,
+            ),
+            Self::Kh2(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                true,
+                prefer_structured_overlays,
+                &mut |_| true,
+            ),
+            Self::Bbs(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                true,
+                prefer_structured_overlays,
+                &mut |_| true,
+            ),
+            Self::Ddd(adapter) => adapter.partition_panacea_overlays(
+                plan,
+                true,
+                prefer_structured_overlays,
+                &mut |_| true,
+            ),
+        }?;
+        Ok(result)
+    }
+}
+
+pub fn audit_profile(
+    library_path: &Path,
+    profile_id: &str,
+    root: &Path,
+    language: &str,
+) -> Result<()> {
+    let library = LibraryStore::new(library_path.to_path_buf())?.load()?;
+    let profile_id = profile_id.parse::<ProfileId>()?;
+    let profile = library
+        .profiles
+        .iter()
+        .find(|profile| profile.id == profile_id)
+        .ok_or("Profile not found")?;
+    let game = profile
+        .game
+        .as_ref()
+        .map(|game| game.as_str())
+        .ok_or("Legacy collection-wide profiles cannot be audited")?;
+    let installation = InstallationId::new();
+    let adapter = Adapter::open_with_id(game, root, language, installation)?;
+    let prepared = prepare_profile_plan(
+        &library,
+        profile_id,
+        installation,
+        &PackageLimits::default(),
+    )?;
+    let outcome = prepared
+        .outcome
+        .ok_or("Profile has blocking dependency or conflict issues")?;
+
+    for selection in &prepared.resolution.ordered {
+        let record = library
+            .packages
+            .iter()
+            .find(|record| record.key == selection.package)
+            .ok_or("Resolved package missing")?;
+        let package = ModPackage::open(&record.path, &PackageLimits::default())?;
+        if package_record(&package) != *record {
+            return Err("Package changed since import".into());
+        }
+        let variant = package
+            .manifest()
+            .variants
+            .iter()
+            .find(|variant| variant.id == selection.variant_id)
+            .ok_or("Variant missing")?;
+        if !variant.stores.is_empty() {
+            return Err("Store-restricted mods require verified store evidence".into());
+        }
+        if !variant.builds.is_empty()
+            && !variant
+                .builds
+                .iter()
+                .any(|build| build == adapter.fingerprint())
+        {
+            return Err("Mod does not match this installation fingerprint".into());
+        }
+    }
+
+    let planned = outcome.plan.operations().len();
+    let legacy_container_snapshot = has_managed_container_snapshot(root)?;
+    let (assets, scripts, plugins) = lua_backend::partition(&outcome.plan, game)?;
+    let (native, overlays) =
+        adapter.partition_panacea_overlays(&assets, !legacy_container_snapshot)?;
+    adapter.validate_plan(&native)?;
+
+    println!("Profile audit — read only");
+    println!("Game: {game}");
+    println!("Verified packages: {}", prepared.verified_packages);
+    println!("Planned operations: {planned}");
+    println!("Managed overlays: {}", overlays.len());
+    println!("Runtime scripts: {}", scripts.len());
+    println!("Runtime plugins: {}", plugins.len());
+    println!("Legacy container snapshot: {legacy_container_snapshot}");
+    println!("Native container operations: {}", native.operations().len());
+    if native.operations().is_empty() {
+        println!("Container rebuilds required: no");
+    } else {
+        println!("Container rebuilds required: yes");
+    }
+    println!("No game or library files changed.");
+    Ok(())
+}
+
+fn has_managed_container_snapshot(root: &Path) -> Result<bool> {
+    let Some(installer) = FileInstaller::open_existing(root)? else {
+        return Ok(false);
+    };
+    Ok(installer
+        .transactions()?
+        .into_iter()
+        .filter(|journal| journal.state() != TransactionState::RolledBack)
+        .flat_map(|journal| journal.entries)
+        .any(|entry| {
+            entry
+                .destination
+                .as_path()
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    extension.eq_ignore_ascii_case("hed") || extension.eq_ignore_ascii_case("pkg")
+                })
+        }))
 }
 
 pub fn inspect(root: &Path, language: &str, asset: Option<&str>) -> Result<()> {

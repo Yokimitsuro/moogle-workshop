@@ -121,6 +121,12 @@ recipes, scripts, native
 binaries and unknown flags fail the entire plan before installation. Missing or
 ambiguous targets are errors.
 
+Adapter-level regression coverage includes a KH2 system-message recipe applied
+to an encoded base asset and a BAR recipe applied to an encoded zlib remastered
+section. Both are staged without changing the installation, installed through
+the journaled pair transaction and rolled back to the exact original HED/PKG
+bytes. This complements the independent encoded and compressed decoder vectors.
+
 Write a new pair in staging: stream unchanged spans and gaps byte-for-byte,
 keep an unchanged base payload in its original storage form, update remastered decoded
 sizes/storage codes/logical offsets, and use `-2` for supplied plaintext

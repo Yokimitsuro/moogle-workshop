@@ -1031,6 +1031,37 @@ fn plaintext_pair_with_bar(base: &str, bar: &[u8]) -> (Vec<u8>, Vec<u8>) {
     (hed, pkg)
 }
 
+fn encoded_pair_with_bar(base: &str, bar: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let padded_base = (bar.len() + 15) & !15;
+    let mut pkg = vec![0; 16 + padded_base];
+    put(&mut pkg, 0, bar.len() as u32);
+    put(&mut pkg, 4, 0);
+    put(&mut pkg, 8, u32::MAX);
+    put(&mut pkg, 12, 0x91827364);
+    let mut hed = vec![0; 32];
+    hed[..16].copy_from_slice(&path_hash(base));
+    put(&mut hed, 24, pkg.len() as u32);
+    put(&mut hed, 28, bar.len() as u32);
+
+    // Decoding an all-zero synthetic payload exposes the exact XOR stream for
+    // this header. Independent format vectors verify the stream derivation;
+    // this helper only builds an adapter-level encoded fixture.
+    let index = Index::read(&mut Cursor::new(&hed), pkg.len() as u64).unwrap();
+    let bundle = Bundle::read(&mut Cursor::new(&pkg), &index.entries()[0]).unwrap();
+    let mut xor_stream = Vec::new();
+    bundle
+        .copy_decoded_base(&mut Cursor::new(&pkg), &mut xor_stream, &mut |_, _| true)
+        .unwrap();
+    assert_eq!(xor_stream.len(), bar.len());
+    for (encoded, (plain, mask)) in pkg[16..16 + bar.len()]
+        .iter_mut()
+        .zip(bar.iter().zip(xor_stream))
+    {
+        *encoded = plain ^ mask;
+    }
+    (hed, pkg)
+}
+
 fn kh1_ard_fixture() -> Vec<u8> {
     let mut bytes = vec![0xCC; 512];
     put(&mut bytes, 0, 32);
@@ -3772,6 +3803,77 @@ fn message_patch_is_staged_inside_bar_and_never_changes_game_before_install() {
         .unwrap();
     assert_eq!(
         fs::read(f.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn message_patch_decodes_encoded_base_and_restores_exact_originals() {
+    let fixture = Kh2Fixture::new();
+    let original = encoded_pair_with_bar("msg/us/sys.bar", &message_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), &original.1).unwrap();
+    let yaml = b"- id: 0x10\n  en: Encoded\n- id: 0x20\n  en: Added\n";
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![message_patch_operation("msg/us/sys.bar", yaml)],
+    )
+    .unwrap();
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &Provider(yaml), &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
+        original.1
+    );
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let hed = fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap();
+    let mut pkg = File::open(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap();
+    let index = Index::read(&mut Cursor::new(hed), pkg.metadata().unwrap().len()).unwrap();
+    let bundle = Bundle::read(&mut pkg, &index.entries()[0]).unwrap();
+    assert_eq!(bundle.base_storage_code(), -2);
+    let mut rebuilt = Vec::new();
+    bundle
+        .copy_decoded_base(&mut pkg, &mut rebuilt, &mut |_, _| true)
+        .unwrap();
+    let messages = read_entry_bounded(
+        &mut Cursor::new(&rebuilt),
+        rebuilt.len() as u64,
+        BarSelector::Named {
+            kind: 2,
+            name: *b"sys\0",
+        },
+        moogle_formats_kh2_message::MAX_MESSAGE_FILE_BYTES,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(u32::from_le_bytes(messages[4..8].try_into().unwrap()), 2);
+    assert_eq!(
+        u32::from_le_bytes(messages[8..12].try_into().unwrap()),
+        0x10
+    );
+    assert_eq!(
+        u32::from_le_bytes(messages[16..20].try_into().unwrap()),
+        0x20
+    );
+    drop(pkg);
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/kh2_first.pkg")).unwrap(),
         original.1
     );
 }

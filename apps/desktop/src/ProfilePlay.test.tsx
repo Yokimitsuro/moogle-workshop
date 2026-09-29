@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BackgroundRestoration, LuaConsentReview, isExpectedCancellation } from "./ProfilePlay";
+import { BackgroundRestoration, LuaConsentReview, isExpectedCancellation,
+  profilePreparationExitAction } from "./ProfilePlay";
 import { setLocalePreference } from "./i18n";
 
 const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook",
@@ -74,6 +75,14 @@ describe("background cancellation", () => {
     expect(html).toContain("2/8 · 25%");
     expect(html).toContain("Keep the app open");
     expect(html).not.toContain(">Close<");
+  });
+
+  it("dismisses preparation instead of trying to interrupt a mandatory restoration", () => {
+    expect(profilePreparationExitAction(null)).toBe("cancel");
+    expect(profilePreparationExitAction({ operationId: "operation", phase: "checking",
+      completed: 0, total: 0, entry: 0, entries: 0, cancellable: true })).toBe("cancel");
+    expect(profilePreparationExitAction({ operationId: "operation", phase: "restoring",
+      completed: 25, total: 100, entry: 2, entries: 8, cancellable: false })).toBe("background");
   });
 
   it("keeps a recovery failure visible after background work stops", () => {

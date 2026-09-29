@@ -52,6 +52,7 @@ export const portuguese: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "Existem alterações instaladas. Restaura antes de mudar de perfil.",
   "No hay cambios instalados por Moogle Workshop.": "Não existem alterações instaladas pelo Moogle Workshop.",
   "Cancelando; espera a que termine la restauración…": "A cancelar; aguarda o fim da restauração…",
+  "Continuar en segundo plano": "Continuar em segundo plano",
   "La restauración segura continúa en segundo plano": "A restauração segura continua em segundo plano",
   "La restauración necesita atención": "A restauração requer atenção",
   "Restauración completada": "Restauração concluída",

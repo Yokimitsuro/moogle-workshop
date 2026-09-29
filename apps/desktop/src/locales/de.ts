@@ -52,6 +52,7 @@ export const german: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "Änderungen sind installiert. Vor dem Profilwechsel wiederherstellen.",
   "No hay cambios instalados por Moogle Workshop.": "Keine von Moogle Workshop installierten Änderungen.",
   "Cancelando; espera a que termine la restauración…": "Abbruch läuft; auf die Wiederherstellung warten…",
+  "Continuar en segundo plano": "Im Hintergrund fortsetzen",
   "La restauración segura continúa en segundo plano": "Die sichere Wiederherstellung läuft im Hintergrund weiter",
   "La restauración necesita atención": "Die Wiederherstellung erfordert Aufmerksamkeit",
   "Restauración completada": "Wiederherstellung abgeschlossen",

@@ -28,6 +28,8 @@ describe("Play preparation wiring", () => {
     expect(playSource).toContain("data-close-installation disabled={busy}");
     expect(playSource).toContain("if (!running.current) onClose()");
     expect(playSource).toContain("value?.operationId === operationId.current");
+    expect(playSource).toContain('profilePreparationExitAction(progress) === "background"');
+    expect(playSource).not.toContain("disabled={cancelling || !progress?.cancellable}");
     expect(playSource).not.toContain("onMouseEnter");
   });
 

@@ -52,6 +52,7 @@ export const italian: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "Ci sono modifiche installate. Ripristina prima di cambiare profilo.",
   "No hay cambios instalados por Moogle Workshop.": "Nessuna modifica installata da Moogle Workshop.",
   "Cancelando; espera a que termine la restauración…": "Annullamento; attendi il completamento del ripristino…",
+  "Continuar en segundo plano": "Continua in background",
   "La restauración segura continúa en segundo plano": "Il ripristino sicuro continua in background",
   "La restauración necesita atención": "Il ripristino richiede attenzione",
   "Restauración completada": "Ripristino completato",

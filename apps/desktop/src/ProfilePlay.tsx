@@ -10,6 +10,10 @@ type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; ver
   panaceaVersion: string | null; installPanacea: boolean; scripts: string[]; plugins: string[];
   replacementFiles: string[]; existingRuntime: boolean };
 
+export function profilePreparationExitAction(progress: InstallProgress | null): "cancel" | "background" {
+  return progress?.cancellable === false ? "background" : "cancel";
+}
+
 /** One Play request, including under React Strict Mode. Native code owns preparation and launch. */
 export function ProfilePlay({ root, productId, gameId, gameName, profile, onClose }: {
   root: string; productId: string; gameId: string; gameName: string;
@@ -76,14 +80,16 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     setAcceptedKey(luaConsent.key); setLuaConsent(null);
   }
   async function cancel() {
-    if (cancelling || progress?.cancellable === false) return;
-    setCancelling(true);
-    // Cancellation is cooperative, but it must never trap the user inside a
-    // modal while mandatory rollback finishes. Keep this component mounted so
-    // progress and failures remain visible in the non-modal status panel.
+    if (cancelling) return;
+    // A rollback that already crossed its write boundary cannot be stopped
+    // safely, but it must never trap the user inside a modal.
+    // Keep this component mounted so progress and failures remain visible in the
+    // non-modal status panel.
     backgroundedRef.current = true;
     dialog.current?.close();
     setBackgrounded(true);
+    if (profilePreparationExitAction(progress) === "background") return;
+    setCancelling(true);
     try {
       await invoke("cancel_profile_install", { operationId: operationId.current });
     }
@@ -95,7 +101,11 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
   }
   return <dialog ref={dialog} className="profile-launch-dialog installation-dialog" data-controller-dialog
     aria-labelledby="prepare-play-title"
-    onCancel={(event) => { event.preventDefault(); if (!running.current) onClose(); }}>
+    onCancel={(event) => {
+      event.preventDefault();
+      if (!running.current) onClose();
+      else void cancel();
+    }}>
     <h2 id="prepare-play-title">{t("Preparando el juego")}</h2>
     <p>{gameName}</p>
     <p>{t("Perfil")}: <strong>{profile?.name ?? t("Sin perfil")}</strong></p>
@@ -116,7 +126,9 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
       {luaConsent && !busy && <button type="button" className="primary-button" disabled={!acknowledged}
         onClick={approveLua}>{luaConsent.replacementFiles.length > 0 ? t("Guardar copia y jugar") : t("Autorizar y jugar")}</button>}
       {busy && <button type="button" className="secondary-button" autoFocus
-        disabled={cancelling || !progress?.cancellable} onClick={() => void cancel()}>{t("Cancelar")}</button>}
+        disabled={cancelling} onClick={() => void cancel()}>
+        {t(profilePreparationExitAction(progress) === "background" ? "Continuar en segundo plano" : "Cancelar")}
+      </button>}
       <button type="button" className="secondary-button" data-close-installation disabled={busy}
         onClick={onClose}>{t("Cerrar")}</button>
     </div>

@@ -52,6 +52,7 @@ export const japanese: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "変更がインストールされています。プロファイルを切り替える前に復元してください。",
   "No hay cambios instalados por Moogle Workshop.": "Moogle Workshopによる変更はインストールされていません。",
   "Cancelando; espera a que termine la restauración…": "キャンセル中です。復元が完了するまでお待ちください…",
+  "Continuar en segundo plano": "バックグラウンドで続行",
   "La restauración segura continúa en segundo plano": "安全な復元をバックグラウンドで続行しています",
   "La restauración necesita atención": "復元を確認する必要があります",
   "Restauración completada": "復元が完了しました",

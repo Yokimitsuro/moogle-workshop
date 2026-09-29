@@ -83,11 +83,11 @@ The independent restricted worker remains separate and is not enabled by Play.
    plugin files. A plugin profile never silently falls back to standalone
    LuaBackend.
 9. Required direct copy/add targets missing from the native HED/PKG indexes are
-   streamed into `.moogle-panacea/<game>/<virtual-path>`. When a profile already
-   needs Panacea for Lua scripts or native plugins, existing direct replacement
-   targets use that same bounded overlay tree instead of rebuilding whole game
-   containers. Profiles without a runtime requirement retain native HED/PKG
-   rebuilding. A missing root BAR may
+   streamed into `.moogle-panacea/<game>/<virtual-path>`. Profiles launched
+   through Play use that same bounded overlay tree for existing direct replacement
+   targets instead of rebuilding whole game containers, including data-only
+   profiles. Structured recipes that need existing archive entries retain native
+   HED/PKG rebuilding. A missing root BAR may
    use the same destination when its final recipe is independently constructible
    from exact named copy leaves, compiled spawnpoints, or further constructible
    BARs. A preceding immutable replacement may also provide the verified BAR base

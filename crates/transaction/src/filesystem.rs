@@ -67,7 +67,7 @@ pub enum InstallError {
     Busy,
     #[error("restore or recover transaction {0} before applying another profile")]
     Pending(TransactionId),
-    #[error("installation cancelled; original files restored")]
+    #[error("installation operation cancelled safely")]
     Cancelled,
     #[error("installation resource limit exceeded")]
     Limit,
@@ -561,8 +561,8 @@ impl FileInstaller {
     }
 
     /// Returns an upper-bound byte count for a rollback progress indicator.
-    /// The estimate includes validation, verified backup copies, publication
-    /// checks, and final verification. It never changes installation state.
+    /// The estimate includes cancellable preflight, backup copies, the final
+    /// overwrite guard, and publication verification. It never changes state.
     pub fn estimated_rollback_work(&self, id: TransactionId) -> Result<(usize, u64), InstallError> {
         let record = self.load(id)?;
         if !matches!(
@@ -592,10 +592,10 @@ impl FileInstaller {
                 0
             };
             total = total
-                .checked_add(current.checked_mul(3).ok_or(InstallError::Limit)?)
+                .checked_add(current.checked_mul(2).ok_or(InstallError::Limit)?)
                 .and_then(|value| {
                     backup
-                        .checked_mul(4)
+                        .checked_mul(3)
                         .and_then(|part| value.checked_add(part))
                 })
                 .ok_or(InstallError::Limit)?;
@@ -604,7 +604,8 @@ impl FileInstaller {
     }
 
     /// Restores only known installed hashes. Unknown external edits stop recovery.
-    /// Cancellation is ignored during restoration so it cannot leave a half-rollback.
+    /// A committed snapshot has a cancellable read-only preflight. Cancellation
+    /// is ignored after `RollingBack` is durable so restoration cannot stop halfway.
     pub fn rollback(
         &mut self,
         id: TransactionId,
@@ -622,36 +623,64 @@ impl FileInstaller {
                 | TransactionState::Committed
                 | TransactionState::RollingBack
         ) {
+            let cancellable_preflight = state == TransactionState::Committed;
+            let needs_restore = {
+                let mut preflight = |event| {
+                    let control = observer(event);
+                    if cancellable_preflight {
+                        control
+                    } else {
+                        InstallControl::Continue
+                    }
+                };
+                let mut needs_restore = Vec::with_capacity(record.journal.entries.len());
+                // Validate every current file and recovery source before
+                // changing state or restoring any destination.
+                for (i, entry) in record.journal.entries.iter().enumerate() {
+                    let current = hash(
+                        &destination_at(
+                            &self.root,
+                            &entry.destination,
+                            entry.original_digest.is_none(),
+                        )?
+                        .0,
+                        &mut preflight,
+                        i,
+                    )?;
+                    if current != entry.original_digest && current != Some(entry.new_digest) {
+                        return Err(InstallError::Changed(
+                            self.root.join(entry.destination.as_path()),
+                        ));
+                    }
+                    needs_restore.push(current != entry.original_digest);
+                    if current != entry.original_digest
+                        && let Some(path) = &entry.backup_path
+                    {
+                        expect_hash(
+                            &file_at(&directory, path)?,
+                            entry.original_digest,
+                            &mut preflight,
+                            i,
+                        )?;
+                    }
+                }
+                // Catch cancellation requested after the last streamed block but
+                // before the point where rollback becomes non-cancellable.
+                emit(
+                    &mut preflight,
+                    InstallEvent::Bytes {
+                        phase: "restore-ready",
+                        entry: 0,
+                        completed: 0,
+                        total: 0,
+                    },
+                )?;
+                needs_restore
+            };
             let mut never_cancel = |event| {
                 observer(event);
                 InstallControl::Continue
             };
-            // Validate every recovery source before restoring any file.
-            for (i, entry) in record.journal.entries.iter().enumerate() {
-                if let Some(path) = &entry.backup_path {
-                    expect_hash(
-                        &file_at(&directory, path)?,
-                        entry.original_digest,
-                        &mut never_cancel,
-                        i,
-                    )?;
-                }
-                let current = hash(
-                    &destination_at(
-                        &self.root,
-                        &entry.destination,
-                        entry.original_digest.is_none(),
-                    )?
-                    .0,
-                    &mut never_cancel,
-                    i,
-                )?;
-                if current != entry.original_digest && current != Some(entry.new_digest) {
-                    return Err(InstallError::Changed(
-                        self.root.join(entry.destination.as_path()),
-                    ));
-                }
-            }
             if state != TransactionState::RollingBack {
                 self.transition(
                     &mut record,
@@ -666,41 +695,36 @@ impl FileInstaller {
                     &entry.destination,
                     entry.original_digest.is_none(),
                 )?;
-                let current = hash(&target, &mut never_cancel, i)?;
-                if current != entry.original_digest {
-                    if current != Some(entry.new_digest) {
-                        return Err(InstallError::Changed(target));
-                    }
-                    if let (Some(path), Some(digest)) = (&entry.backup_path, entry.original_digest)
-                    {
-                        let backup = file_at(&directory, path)?;
-                        self.check_space(
-                            node(&backup, false)?
-                                .len()
-                                .checked_add(MAX_JOURNAL)
-                                .ok_or(InstallError::Limit)?,
-                        )?;
-                        let temporary = copy_verified(
-                            &backup,
-                            &directory.join("working"),
-                            digest,
-                            &mut never_cancel,
-                            "restoring",
-                            i,
-                        )?;
-                        expect_hash(
-                            &file_at(&self.root, &entry.destination)?,
-                            Some(entry.new_digest),
-                            &mut never_cancel,
-                            i,
-                        )?;
-                        publish(temporary, &target, true)?;
-                    } else {
-                        // Only the exact file introduced by this transaction is removed.
-                        expect_hash(&target, Some(entry.new_digest), &mut never_cancel, i)?;
-                        fs::remove_file(&target)?;
-                        sync_directory(target.parent().unwrap())?;
-                    }
+                if !needs_restore[i] {
+                    // The final verification below closes the preflight race.
+                } else if let (Some(path), Some(digest)) =
+                    (&entry.backup_path, entry.original_digest)
+                {
+                    // Copy first, then recheck the live target immediately
+                    // before the atomic publication. This closes the external
+                    // edit window without an extra full read before the copy.
+                    let backup = file_at(&directory, path)?;
+                    self.check_space(
+                        node(&backup, false)?
+                            .len()
+                            .checked_add(MAX_JOURNAL)
+                            .ok_or(InstallError::Limit)?,
+                    )?;
+                    let temporary = copy_verified(
+                        &backup,
+                        &directory.join("working"),
+                        digest,
+                        &mut never_cancel,
+                        "restoring",
+                        i,
+                    )?;
+                    expect_hash(&target, Some(entry.new_digest), &mut never_cancel, i)?;
+                    publish(temporary, &target, true)?;
+                } else {
+                    // Only the exact file introduced by this transaction is removed.
+                    expect_hash(&target, Some(entry.new_digest), &mut never_cancel, i)?;
+                    fs::remove_file(&target)?;
+                    sync_directory(target.parent().unwrap())?;
                 }
                 never_cancel(InstallEvent::AfterRestore(i));
                 expect_hash(&target, entry.original_digest, &mut never_cancel, i)?;

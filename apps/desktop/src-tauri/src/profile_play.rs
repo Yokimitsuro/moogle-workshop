@@ -75,6 +75,7 @@ pub async fn run_profile_launch(
             &stage,
             &job,
             &mut before_write,
+            true,
             lua_consent_key.as_deref(),
         )?;
         if let Preparation::LuaConsent { .. } = prepared {
@@ -116,6 +117,7 @@ pub(super) fn prepare_for_play(
         stage,
         job,
         before_write,
+        false,
         None,
     )? {
         Preparation::Ready => Ok(()),
@@ -132,6 +134,7 @@ fn prepare_for_play_with_runtime(
     stage: &Path,
     job: &Job,
     before_write: &mut dyn FnMut() -> Result<()>,
+    prefer_direct_overlays: bool,
     lua_consent_key: Option<&str>,
 ) -> Result<Preparation> {
     if !job.report("checking", 0, 0) {
@@ -180,6 +183,7 @@ fn prepare_for_play_with_runtime(
             stage,
             job,
             before_write,
+            prefer_direct_overlays,
             lua_consent_key,
         )
     } else {

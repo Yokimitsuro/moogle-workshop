@@ -86,7 +86,10 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     {luaConsent && !busy && <LuaConsentReview luaConsent={luaConsent} acknowledged={acknowledged} setAcknowledged={setAcknowledged} />}
     {busy && <div className="installation-progress" role="status">
       <div className="installation-progress-header">
-        <strong>{cancelling ? t("Cancelando; espera a que termine la restauración…")
+        <strong>{cancelling
+          ? t(progress?.cancellable === false
+            ? "Cancelación solicitada; restaurando los cambios ya iniciados…"
+            : "Deteniendo antes de modificar más archivos…")
           : installPhaseLabel(progress?.phase ?? "checking")}</strong>
         {progressDetail && <span>{progressDetail}</span>}
       </div>

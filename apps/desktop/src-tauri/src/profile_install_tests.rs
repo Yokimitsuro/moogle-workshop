@@ -476,6 +476,7 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
             &f.stage,
             &f.job,
             &mut || panic!("review must not reach a write boundary"),
+            false,
             consent,
         )
         .unwrap()
@@ -554,6 +555,7 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         &f.stage,
         &f.job,
         &mut || panic!("review must not write"),
+        true,
         None,
     )
     .unwrap()
@@ -575,6 +577,7 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
             &f.stage,
             &f.job,
             &mut || Ok(()),
+            true,
             Some(&key),
         )
         .unwrap(),
@@ -650,6 +653,7 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
         &f.stage,
         &f.job,
         &mut || panic!("consent review must not write"),
+        false,
         None,
     )
     .unwrap()
@@ -675,6 +679,7 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
             &f.stage,
             &f.job,
             &mut || Ok(()),
+            false,
             Some(&key),
         )
         .unwrap(),
@@ -719,6 +724,7 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
         &fixture.stage,
         &fixture.job,
         &mut || panic!("consent review must not write"),
+        false,
         None,
     )
     .unwrap()
@@ -803,6 +809,7 @@ fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
         &f.stage,
         &f.job,
         &mut || panic!("consent review must not reach a write boundary"),
+        false,
         None,
     )
     .unwrap();
@@ -827,6 +834,7 @@ fn recom_lua_profile_reaches_explicit_consent_without_partial_installation() {
         &f.stage,
         &f.job,
         &mut || panic!("consent review must not reach a write boundary"),
+        false,
         None,
     )
     .unwrap();
@@ -851,6 +859,7 @@ fn bbs_lua_profile_reaches_explicit_consent_without_partial_installation() {
         &f.stage,
         &f.job,
         &mut || panic!("consent review must not reach a write boundary"),
+        false,
         None,
     )
     .unwrap();
@@ -875,6 +884,7 @@ fn ddd_lua_profile_reaches_explicit_consent_without_partial_installation() {
         &f.stage,
         &f.job,
         &mut || panic!("consent review must not reach a write boundary"),
+        false,
         None,
     )
     .unwrap();
@@ -1331,7 +1341,7 @@ fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
 }
 
 #[test]
-fn cancellation_during_a_switch_stops_after_restoration_without_reinstalling() {
+fn cancellation_during_a_switch_preserves_the_previous_snapshot_and_can_retry() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.apply().unwrap();
@@ -1351,6 +1361,19 @@ fn cancellation_during_a_switch_stops_after_restoration_without_reinstalling() {
         )
         .is_err()
     );
+    let installer = FileInstaller::open_existing(&f.root).unwrap().unwrap();
+    let installed = installer.transactions().unwrap();
+    assert_eq!(installed.len(), 1);
+    assert_eq!(installed[0].state(), TransactionState::Committed);
+    installer
+        .verify_committed(installed[0].id, &mut |_| InstallControl::Continue)
+        .unwrap();
+    drop(installed);
+    drop(installer);
+
+    f.job.cancel.store(false, Ordering::Release);
+    f.apply().unwrap();
+    assert_eq!(status(&f.root).unwrap().transactions.len(), 1);
+    restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
     f.original();
-    assert!(status(&f.root).unwrap().transactions.is_empty());
 }

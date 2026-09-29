@@ -53,6 +53,8 @@ export const english: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "Changes are installed. Restore before switching profiles.",
   "No hay cambios instalados por Moogle Workshop.": "No changes are installed by Moogle Workshop.",
   "Cancelando; espera a que termine la restauración…": "Cancelling; wait for restoration to finish…",
+  "Deteniendo antes de modificar más archivos…": "Stopping before changing any more files…",
+  "Cancelación solicitada; restaurando los cambios ya iniciados…": "Cancellation requested; restoring changes already started…",
   "Procesando archivos…": "Processing files…",
   "Progreso del archivo actual": "Current file progress",
   "Archivo o fase actual": "Current file or stage",

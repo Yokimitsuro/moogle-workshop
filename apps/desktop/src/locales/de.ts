@@ -52,6 +52,8 @@ export const german: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "Änderungen sind installiert. Vor dem Profilwechsel wiederherstellen.",
   "No hay cambios instalados por Moogle Workshop.": "Keine von Moogle Workshop installierten Änderungen.",
   "Cancelando; espera a que termine la restauración…": "Abbruch läuft; auf die Wiederherstellung warten…",
+  "Deteniendo antes de modificar más archivos…": "Wird angehalten, bevor weitere Dateien geändert werden…",
+  "Cancelación solicitada; restaurando los cambios ya iniciados…": "Abbruch angefordert; bereits begonnene Änderungen werden wiederhergestellt…",
   "Procesando archivos…": "Dateien werden verarbeitet…",
   "Progreso del archivo actual": "Fortschritt der aktuellen Datei",
   "Archivo o fase actual": "Aktuelle Datei oder Phase",

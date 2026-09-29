@@ -265,7 +265,10 @@ pub(crate) fn copy_verified(
     }
     temporary.as_file().set_permissions(permissions)?;
     temporary.as_file().sync_all()?;
-    expect_hash(temporary.path(), Some(expected), observer, entry)?;
+    // `stream` hashes the exact bytes passed to `write_all`, and `sync_all`
+    // makes that temporary durable. Callers verify the published destination
+    // at their transaction boundary, so reading the temporary a second time
+    // only doubles multi-GiB container I/O without adding another trust check.
     Ok(temporary)
 }
 

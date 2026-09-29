@@ -78,6 +78,12 @@ impl Jobs {
     }
 }
 impl Job {
+    fn set_cancellable(&self, cancellable: bool) {
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.cancellable = cancellable;
+        }
+    }
+
     fn begin_work(&self, entries: usize, total: u64) {
         if let Ok(mut stream_completed) = self.stream_completed.lock() {
             *stream_completed = (String::new(), 0);
@@ -419,11 +425,13 @@ fn restore_originals(
 }
 
 fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
-    let (entries, total) = if let Some(installer) =
+    let (entries, total, cancellable) = if let Some(installer) =
         FileInstaller::open_existing(root).map_err(|error| error.to_string())?
     {
         let mut entries = 0_usize;
         let mut total = 0_u64;
+        let mut cancellable = true;
+        let mut found = false;
         for journal in installer
             .transactions()
             .map_err(|error| error.to_string())?
@@ -431,6 +439,8 @@ fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
             if journal.state() == TransactionState::RolledBack {
                 continue;
             }
+            found = true;
+            cancellable &= journal.state() == TransactionState::Committed;
             let (transaction_entries, transaction_total) = installer
                 .estimated_rollback_work(journal.id)
                 .map_err(|error| error.to_string())?;
@@ -441,10 +451,11 @@ fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
                 .checked_add(transaction_total)
                 .ok_or("Installation progress byte count overflow")?;
         }
-        (entries, total)
+        (entries, total, found && cancellable)
     } else {
-        (0, 0)
+        (0, 0, false)
     };
+    job.set_cancellable(cancellable);
     job.begin_work(entries, total);
     let result = restore_originals(root, &mut |event| job.event(event));
     job.end_work();
@@ -650,7 +661,17 @@ fn apply(
     job: &Job,
     before_commit: &mut dyn FnMut() -> Result<()>,
 ) -> Result<()> {
-    match apply_with_runtime(library, profile_id, root, language, stage, job, before_commit, None)? {
+    match apply_with_runtime(
+        library,
+        profile_id,
+        root,
+        language,
+        stage,
+        job,
+        before_commit,
+        false,
+        None,
+    )? {
         Preparation::Ready => Ok(()),
         Preparation::LuaConsent { .. } => Err("Native runtime installation or external code requires explicit consent. Use Play to review and approve this profile.".into()),
     }
@@ -665,6 +686,7 @@ fn apply_with_runtime(
     stage: &Path,
     job: &Job,
     before_commit: &mut dyn FnMut() -> Result<()>,
+    prefer_direct_overlays: bool,
     lua_consent_key: Option<&str>,
 ) -> Result<Preparation> {
     let profile = library
@@ -759,7 +781,6 @@ fn apply_with_runtime(
     }
     let (asset_plan, scripts, plugins) =
         lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
-    let prefer_direct_overlays = !scripts.is_empty() || !plugins.is_empty();
     let (asset_plan, overlays) =
         adapter.partition_panacea_overlays(&asset_plan, prefer_direct_overlays, &mut |event| {
             job.report_work(event.phase, event.completed, event.total)
@@ -824,7 +845,7 @@ fn apply_with_runtime(
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v9",
+                "pc-hd-selection-v10",
                 lua_backend::ARCHIVE_SHA256,
                 moogle_external_tools::panacea::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
@@ -833,6 +854,7 @@ fn apply_with_runtime(
                 profile_id,
                 game,
                 edition,
+                prefer_direct_overlays,
                 language,
                 adapter.executable_digest(),
                 outcome.plan.operations(),

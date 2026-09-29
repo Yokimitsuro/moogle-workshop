@@ -52,6 +52,8 @@ export const japanese: Record<string, string> = {
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "変更がインストールされています。プロファイルを切り替える前に復元してください。",
   "No hay cambios instalados por Moogle Workshop.": "Moogle Workshopによる変更はインストールされていません。",
   "Cancelando; espera a que termine la restauración…": "キャンセル中です。復元が完了するまでお待ちください…",
+  "Deteniendo antes de modificar más archivos…": "これ以上ファイルを変更する前に停止しています…",
+  "Cancelación solicitada; restaurando los cambios ya iniciados…": "キャンセルが要求されました。開始済みの変更を復元しています…",
   "Procesando archivos…": "ファイルを処理中…",
   "Progreso del archivo actual": "現在のファイルの進行状況",
   "Archivo o fase actual": "現在のファイルまたは段階",

@@ -407,10 +407,18 @@ fn interrupted_rollback_resumes_and_ignores_cancellation() {
         let id = engine
             .install(&plan, &build, valid, &mut keep_going)
             .unwrap();
+        let mut rolling_back = false;
         assert!(
             catch_unwind(AssertUnwindSafe(|| engine.rollback(id, &mut |event| {
+                if event == InstallEvent::State(TransactionState::RollingBack) {
+                    rolling_back = true;
+                }
                 assert_ne!(event, stop, "interrupted restoration");
-                InstallControl::Cancel
+                if rolling_back {
+                    InstallControl::Cancel
+                } else {
+                    InstallControl::Continue
+                }
             })))
             .is_err()
         );
@@ -418,6 +426,39 @@ fn interrupted_rollback_resumes_and_ignores_cancellation() {
         f.open().recover(&mut |_| InstallControl::Cancel).unwrap();
         f.original();
     }
+}
+
+#[test]
+fn committed_rollback_can_cancel_during_read_only_preflight_and_retry() {
+    let f = Fixture::new();
+    let (plan, build) = f.build();
+    let mut engine = f.open();
+    let id = engine
+        .install(&plan, &build, valid, &mut keep_going)
+        .unwrap();
+
+    let result = engine.rollback(id, &mut |event| {
+        if matches!(
+            event,
+            InstallEvent::Bytes {
+                phase: "checking",
+                ..
+            }
+        ) {
+            InstallControl::Cancel
+        } else {
+            InstallControl::Continue
+        }
+    });
+    assert!(matches!(result, Err(InstallError::Cancelled)));
+    f.installed();
+    assert_eq!(
+        engine.transactions().unwrap()[0].state(),
+        TransactionState::Committed
+    );
+
+    engine.rollback(id, &mut keep_going).unwrap();
+    f.original();
 }
 
 #[test]

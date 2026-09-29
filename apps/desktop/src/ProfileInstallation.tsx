@@ -155,7 +155,10 @@ export function ProfileInstallation({ root, profile, onClose }: {
     {result && <p className="installation-result" role="status">{result}</p>}
     {busy && <div className="installation-progress" aria-live="polite">
       <div className="installation-progress-header">
-        <strong>{cancelling ? t("Cancelando; espera a que termine la restauración…")
+        <strong>{cancelling
+          ? t(progress?.cancellable === false
+            ? "Cancelación solicitada; restaurando los cambios ya iniciados…"
+            : "Deteniendo antes de modificar más archivos…")
           : installPhaseLabel(progress?.phase ?? "checking")}</strong>
         {progressDetail && <span>{progressDetail}</span>}
       </div>

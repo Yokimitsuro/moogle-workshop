@@ -66,16 +66,18 @@ files whose current hashes still match. Original files are never patched in plac
 8. **RolledBack:** original contents/existence have been restored.
 
 Each journal update uses a flushed temporary file and atomic replacement.
-Working files are verified before publication, and originals are checked again
-immediately before replacement. Recovery checks all backups and current targets
-before making changes. It accepts only the recorded original or installed hash;
-an unknown external edit stops recovery and preserves the recovery data.
+Working files are hash-verified while copied, and their published destinations
+are verified at the transaction boundary. Originals are checked again immediately
+before replacement. Recovery checks all backups and current targets before making
+changes. It accepts only the recorded original or installed hash; an unknown
+external edit stops recovery and preserves the recovery data.
 
 Ordinary errors and cancellation automatically attempt rollback. Failure to
 restore returns `RecoveryRequired` with the transaction ID and both errors;
-the journal and backups remain available. Cancellation is ignored once rollback
-starts, so the same cancel signal cannot interrupt restoration. Cancellation
-after the committed journal is persisted is too late and returns success.
+the journal and backups remain available. Explicit removal of a committed snapshot
+has a cancellable read-only preflight. After the durable `RollingBack` transition,
+cancellation is ignored so restoration cannot stop halfway. Cancellation after
+the committed journal is persisted is too late and returns success.
 
 The observer receives persisted state boundaries, file-level byte progress, and
 before/after replacement/restoration events. It runs synchronously; the eventual
@@ -84,7 +86,7 @@ desktop integration must call the engine in a supervised background worker.
 ## Bounds and threat model
 
 - 4,096 targets, 64 GiB per file, 16 MiB per journal; all copy/hash I/O uses
-  256 KiB buffers and checks cancellation between chunks.
+  1 MiB buffers and checks cancellation between chunks while still read-only.
 - Space preflight includes snapshot copies, backups, the largest working copy
   and journal allowance. Free space is checked again before commit/restore
   copies. This is a check, not a reservation against other processes consuming

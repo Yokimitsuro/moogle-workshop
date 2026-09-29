@@ -117,11 +117,8 @@ path also follows the public per-asset platform selection: absent, empty,
 assets are omitted consistently. Unknown platform values and manifests without
 any applicable PC assets fail before package publication. The PC adapters
 execute a deliberately bounded subset: recursive decoded BAR levels
-with positional or exact native selectors, direct copy leaves, KH2 treasure,
-command, skeleton, form-level, enemy level-parameter, character level-up,
-event bonus, prize, battle-level, magic, limit, voice, enemy-parameter,
-attack-parameter, sound-info, and weapon-entity table list patches, the nested
-KH2 system-parameter table, KH2 international and Japanese
+with positional or exact native selectors, direct copy leaves, every
+independently documented KH2 `listpatch` table, KH2 international and Japanese
 system-message patches, KH2
 spawnpoint compilation, the verified KH2 area-script command subset, the three
 bounded synthesis tables in `mixdata.bar`, and
@@ -156,19 +153,14 @@ words.
 The exact top-level `went` entry of `03system.bin` supports typed indexed
 weapon-entity edits. Sequential additions rebuild all word-offset pointers
 while preserving aliases and every omitted weapon set.
-Multiple patches for the same object table, selection table, local-set table,
-item table, shop table, libretto table, treasure table, form-level table, enemy
-level-parameter table, character level-up table, event bonus table, prize table,
-battle-level table, magic table, limit table, voice table, enemy-parameter
-table, system-parameter table, attack-parameter table, sound-info table,
-weapon-entity table, synthesis table, KH1 ARD resource table, message list, or
-area-script program
+Multiple patches for the same documented list table, synthesis table, KH1 ARD
+resource table, message list, or area-script program
 compose from low to high precedence while preserving fields or programs not
 mentioned by later patches. Synthetic
 tests cover installation, composition, cancellation, invalid/opaque input
-rejection, exact rollback, and unchanged entry preservation. Other list tables,
-unverified area-script commands and other recipe
-methods remain blocked, so no title/build row
+rejection, exact rollback, and unchanged entry preservation. List tables outside
+the documented grammar, area-script commands outside the documented command set,
+and other recipe methods remain blocked, so no title/build row
 is promoted.
 
 Direct KH2 `imd`/`imgd`, indexed `imz`/`imgz` and ordered `fac` recipes are now compiled during
@@ -281,7 +273,7 @@ event bonus, prize-table, battle-level-table, magic-table, limit-table,
 voice-table, enemy-parameter-table, system-parameter-table, attack-parameter-table,
 weapon-entity-table, and sound-info-table patches compose
 by profile priority and preserve
-undeclared fields. Other list tables,
-unverified area-script commands,
+undeclared fields. List tables outside the documented grammar,
+area-script commands outside the documented command set,
 complex overhaul profiles, and networked randomizers remain
 blocked. No row is promoted to supported.

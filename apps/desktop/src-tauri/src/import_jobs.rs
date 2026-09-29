@@ -16,7 +16,7 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
     mpsc,
 };
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::Emitter;
 use tempfile::{NamedTempFile, TempDir};
 
@@ -25,6 +25,7 @@ const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
 const WORKER_ARGUMENT: &str = "--moogle-import-worker";
 const MAX_DEPENDENCY_REPOSITORIES: usize = 64;
 const MAX_DEPENDENCY_DEPTH: usize = 16;
+const STALE_STAGING_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 type RepositoryLoader<'a> = dyn Fn(&str, &Path) -> Result<DetachedRepository, String> + 'a;
 
@@ -322,6 +323,61 @@ fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
         .prefix("job-")
         .tempdir_in(root)
         .map_err(|error| error.to_string())
+}
+
+fn is_owned_staging_name(name: &str) -> bool {
+    name.len() == 10
+        && name.starts_with("job-")
+        && name[4..].bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+fn cleanup_stale_staging_root(root: &Path, now: SystemTime) -> Result<usize, String> {
+    let metadata = match fs::symlink_metadata(root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error.to_string()),
+    };
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("Import staging root is not a regular directory".into());
+    }
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+
+    let mut removed = 0;
+    for entry in fs::read_dir(root).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !is_owned_staging_name(name) {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            continue;
+        }
+        let canonical_path = path.canonicalize().map_err(|error| error.to_string())?;
+        if canonical_path.parent() != Some(canonical_root.as_path()) {
+            continue;
+        }
+        let modified = metadata.modified().map_err(|error| error.to_string())?;
+        if now.duration_since(modified).unwrap_or_default() < STALE_STAGING_AGE {
+            continue;
+        }
+        fs::remove_dir_all(&path).map_err(|error| error.to_string())?;
+        removed += 1;
+    }
+    Ok(removed)
+}
+
+pub fn cleanup_stale_staging(app: &tauri::AppHandle) -> Result<usize, String> {
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("import-staging");
+    cleanup_stale_staging_root(&root, SystemTime::now())
 }
 
 fn retain_review(
@@ -1175,6 +1231,53 @@ pub fn run_worker_if_requested() -> bool {
 mod tests {
     use super::*;
     use moogle_repository_import::{RepositoryDependencyReview, RepositoryReview};
+
+    #[test]
+    fn stale_staging_cleanup_is_scoped_to_owned_old_directories() {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("job-Ab12cd");
+        let unrelated = root.path().join("repository-cache");
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir_all(&unrelated).unwrap();
+        fs::write(old.join("payload.bin"), b"old").unwrap();
+
+        let after_retention = SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1);
+
+        assert_eq!(
+            cleanup_stale_staging_root(root.path(), after_retention).unwrap(),
+            1
+        );
+        assert!(!old.exists());
+        assert!(unrelated.exists());
+    }
+
+    #[test]
+    fn stale_staging_cleanup_preserves_recent_jobs() {
+        let root = tempfile::tempdir().unwrap();
+        let recent = root.path().join("job-Ef34gh");
+        fs::create_dir_all(&recent).unwrap();
+        fs::write(recent.join("payload.bin"), b"recent").unwrap();
+
+        assert_eq!(
+            cleanup_stale_staging_root(root.path(), SystemTime::now()).unwrap(),
+            0
+        );
+        assert!(recent.exists());
+    }
+
+    #[test]
+    fn staging_cleanup_rejects_non_owned_names() {
+        for name in [
+            "job-short",
+            "job-abcdefg",
+            "job-abc_de",
+            "other-Ab12cd",
+            "JOB-Ab12cd",
+        ] {
+            assert!(!is_owned_staging_name(name), "accepted {name}");
+        }
+        assert!(is_owned_staging_name("job-Ab12cd"));
+    }
 
     fn write_repository(root: &Path, dependencies: &[&str]) {
         fs::create_dir_all(root).unwrap();

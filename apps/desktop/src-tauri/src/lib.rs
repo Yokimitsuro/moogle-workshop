@@ -1160,6 +1160,10 @@ pub fn run() {
         .manage(plan_preview::PreviewCache::default())
         .manage(profile_install::Jobs::default())
         .manage(khmelonmix::Jobs::default())
+        .setup(|app| {
+            let _ = import_jobs::cleanup_stale_staging(app.handle());
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && (window.state::<profile_install::Jobs>().busy()

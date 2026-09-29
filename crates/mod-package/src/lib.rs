@@ -44,7 +44,11 @@ impl Default for PackageLimits {
         Self {
             max_archive_bytes: 17 * 1024 * 1024 * 1024,
             max_entries: 50_000,
-            max_manifest_bytes: 1024 * 1024,
+            // A translated legacy manifest can expand substantially because
+            // every normalized operation records its target, size and digest.
+            // Keep this bounded, but large enough for the importer's existing
+            // 50,000-asset budget instead of rejecting valid inventories.
+            max_manifest_bytes: 64 * 1024 * 1024,
             max_entry_bytes: 16 * 1024 * 1024 * 1024,
             max_total_uncompressed_bytes: 17 * 1024 * 1024 * 1024,
             max_compression_ratio: 500,

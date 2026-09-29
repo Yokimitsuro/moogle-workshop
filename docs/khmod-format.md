@@ -769,16 +769,18 @@ The current reader defaults are:
 
 | Limit | Value |
 | --- | ---: |
-| Archive file size | 8 GiB |
+| Archive file size | 17 GiB |
 | Archive entries | 50,000 |
-| Manifest size | 1 MiB |
-| One uncompressed entry | 4 GiB |
-| Total uncompressed data | 16 GiB |
+| Manifest size | 64 MiB |
+| One uncompressed entry | 16 GiB |
+| Total uncompressed data | 17 GiB |
 | Compression ratio | 500:1 |
 
-Limits are defense-in-depth against resource exhaustion and ZIP bombs. They
-may become configurable later, but relaxing them must remain an explicit user
-or policy decision.
+Limits are defense-in-depth against resource exhaustion and ZIP bombs. The
+manifest allowance accounts for normalized packages with thousands of explicit
+operations: each operation carries a target, size and digest even when the
+source manifest was much smaller. They may become configurable later, but
+relaxing them must remain an explicit user or policy decision.
 
 Only stored and Deflate-compressed ZIP entries are accepted in all current
 versions.

@@ -176,6 +176,53 @@ fn write_package(directory: &TempDir, manifest_text: &str, entries: &[(&str, &[u
     path
 }
 
+#[test]
+fn default_limits_accept_large_normalized_operation_inventories() {
+    let directory = TempDir::new().unwrap();
+    let expected_digest = digest(CONTENT);
+    let mut text = r#"format_version = 1
+id = "example.large-inventory"
+name = "Large inventory fixture"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh2-pc"
+games = ["kh2"]
+editions = ["pc"]
+stores = ["steam", "epic"]
+"#
+    .to_owned();
+    for index in 0..5_000 {
+        text.push_str(&format!(
+            r#"
+[[variants.operations]]
+kind = "replace"
+target = {{ path = "obj/large-inventory-{index:05}.bin" }}
+source = "content/example.bin"
+size = {}
+sha256 = "{}"
+"#,
+            CONTENT.len(),
+            expected_digest
+        ));
+    }
+    assert!(text.len() > 1024 * 1024);
+
+    let path = write_package(&directory, &text, &[("content/example.bin", CONTENT)]);
+    let package = ModPackage::open(&path, &PackageLimits::default()).unwrap();
+    assert_eq!(package.manifest().variants[0].operations.len(), 5_000);
+
+    let one_mib_limit = PackageLimits {
+        max_manifest_bytes: 1024 * 1024,
+        ..PackageLimits::default()
+    };
+    assert!(matches!(
+        ModPackage::open(path, &one_mib_limit),
+        Err(PackageError::ManifestTooLarge { .. })
+    ));
+}
+
 fn first_content(manifest: &ModManifest) -> ContentRef {
     match manifest.variants[0].operations[0].action(&manifest.id) {
         PatchAction::Replace(content) => content,

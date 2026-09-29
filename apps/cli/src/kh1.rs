@@ -447,6 +447,143 @@ impl ContentProvider for PackageContent {
     }
 }
 
+struct ProfileContent(Vec<ModPackage>);
+impl ContentProvider for ProfileContent {
+    fn copy_to(
+        &self,
+        content: &ContentRef,
+        writer: &mut dyn Write,
+    ) -> std::result::Result<(), AdapterError> {
+        self.0
+            .iter()
+            .find(|package| package.manifest().id == content.package)
+            .ok_or_else(|| AdapterError::Other("Resolved package missing".into()))?
+            .copy_content_to(content, writer)
+            .map_err(|error| AdapterError::Other(error.to_string()))
+    }
+}
+
+pub fn check_profile(
+    library_path: &Path,
+    profile_id: &str,
+    root: &Path,
+    language: &str,
+    staging_parent: &Path,
+) -> Result<()> {
+    let library = LibraryStore::new(library_path.to_path_buf())?.load()?;
+    let profile_id = profile_id.parse::<ProfileId>()?;
+    let profile = library
+        .profiles
+        .iter()
+        .find(|profile| profile.id == profile_id)
+        .ok_or("Profile not found")?;
+    let game = profile
+        .game
+        .as_ref()
+        .map(|game| game.as_str())
+        .ok_or("Legacy collection-wide profiles cannot be checked")?;
+    let installation = InstallationId::new();
+    let adapter = Adapter::open_with_id(game, root, language, installation)?;
+    let prepared = prepare_profile_plan(
+        &library,
+        profile_id,
+        installation,
+        &PackageLimits::default(),
+    )?;
+    let outcome = prepared
+        .outcome
+        .ok_or("Profile has blocking dependency or conflict issues")?;
+
+    let mut packages = Vec::with_capacity(prepared.resolution.ordered.len());
+    for selection in &prepared.resolution.ordered {
+        let record = library
+            .packages
+            .iter()
+            .find(|record| record.key == selection.package)
+            .ok_or("Resolved package missing")?;
+        let package = ModPackage::open(&record.path, &PackageLimits::default())?;
+        if package_record(&package) != *record {
+            return Err("Package changed since import".into());
+        }
+        let variant = package
+            .manifest()
+            .variants
+            .iter()
+            .find(|variant| variant.id == selection.variant_id)
+            .ok_or("Variant missing")?;
+        if !variant.stores.is_empty() {
+            return Err("Store-restricted mods require verified store evidence".into());
+        }
+        if !variant.builds.is_empty()
+            && !variant
+                .builds
+                .iter()
+                .any(|build| build == adapter.fingerprint())
+        {
+            return Err("Mod does not match this installation fingerprint".into());
+        }
+        packages.push(package);
+    }
+
+    let mut last = Instant::now() - Duration::from_secs(1);
+    let mut report = |event: moogle_adapter_kh1_pc::BuildEvent| {
+        if last.elapsed() >= Duration::from_secs(1) {
+            eprintln!(
+                "{}: {} / {} bytes or entries",
+                event.phase, event.completed, event.total
+            );
+            last = Instant::now();
+        }
+        true
+    };
+    let legacy_container_snapshot = has_managed_container_snapshot(root)?;
+    let (assets, scripts, plugins) = lua_backend::partition(&outcome.plan, game)?;
+    let (native, overlays) =
+        adapter.partition_panacea_overlays(&assets, !legacy_container_snapshot)?;
+    adapter.validate_plan(&native)?;
+    let content = ProfileContent(packages);
+
+    if !scripts.is_empty() || !plugins.is_empty() || !overlays.is_empty() {
+        let managed = verified_managed_entries(root)?;
+        let runtime = lua_backend::inspect_installation_with_overlays(
+            root,
+            &managed,
+            game,
+            !scripts.is_empty(),
+            &plugins,
+            &overlays,
+            &mut report,
+        )?;
+        drop(lua_backend::BackendFiles::prepare_existing_with_overlays(
+            root,
+            game,
+            lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
+                .with_originals(adapter.original_assets()),
+            &content,
+            &mut report,
+        )?);
+        println!("Runtime mode: {}", runtime_mode(&runtime));
+    }
+
+    let materialized = adapter.prepare(&native, &content, staging_parent, &mut report)?;
+    println!("Profile dry run passed — read only");
+    println!("Game: {game}");
+    println!("Verified packages: {}", prepared.verified_packages);
+    println!("Planned operations: {}", outcome.plan.operations().len());
+    println!(
+        "Native staged files: {}",
+        materialized.build().changes.len()
+    );
+    println!("Managed overlays: {}", overlays.len());
+    println!("Runtime scripts: {}", scripts.len());
+    println!("Managed runtime files: {}", plugins.len());
+    drop(materialized);
+    println!(
+        "Temporary staging removed. No runtime was downloaded or executed; no game or library files changed, installed or launched."
+    );
+    Ok(())
+}
+
 pub fn check_mod(
     package: &Path,
     root: &Path,

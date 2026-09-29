@@ -158,6 +158,24 @@ enum Command {
         #[arg(long)]
         language: String,
     },
+    /// Fully materializes a saved PC HD profile in isolated staging, then discards it.
+    CheckProfile {
+        /// Absolute path to the Moogle Workshop library.json file.
+        #[arg(long)]
+        library: PathBuf,
+        /// Stable profile UUID stored in the library.
+        #[arg(long)]
+        profile: String,
+        /// Existing game collection installation directory.
+        #[arg(long)]
+        root: PathBuf,
+        /// Explicit package directory below Image (e.g. dt); not the UI language.
+        #[arg(long)]
+        language: String,
+        /// Existing directory outside the game for temporary files.
+        #[arg(long)]
+        staging_parent: PathBuf,
+    },
     /// Prints the current private-development milestone.
     Status,
     /// Inspects manifest metadata without extracting or hashing package content.
@@ -281,6 +299,13 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             root,
             language,
         } => kh1::audit_profile(&library, &profile, &root, &language)?,
+        Command::CheckProfile {
+            library,
+            profile,
+            root,
+            language,
+            staging_parent,
+        } => kh1::check_profile(&library, &profile, &root, &language, &staging_parent)?,
         Command::Status => {
             println!("Moogle Workshop: installation validation milestone");
             println!("Store discovery: Steam and Epic");
@@ -529,6 +554,40 @@ mod tests {
                 && profile == "00000000-0000-4000-8000-000000000000"
                 && root == Path::new(r"C:\games\collection")
                 && language == "dt"
+        ));
+    }
+
+    #[test]
+    fn check_profile_requires_an_isolated_staging_parent() {
+        let parsed = Cli::try_parse_from([
+            "moogle-workshop",
+            "check-profile",
+            "--library",
+            r"C:\app\library.json",
+            "--profile",
+            "00000000-0000-4000-8000-000000000000",
+            "--root",
+            r"C:\games\collection",
+            "--language",
+            "dt",
+            "--staging-parent",
+            r"D:\staging",
+        ])
+        .expect("valid profile check arguments");
+
+        assert!(matches!(
+            parsed.command,
+            Command::CheckProfile {
+                library,
+                profile,
+                root,
+                language,
+                staging_parent,
+            } if library == Path::new(r"C:\app\library.json")
+                && profile == "00000000-0000-4000-8000-000000000000"
+                && root == Path::new(r"C:\games\collection")
+                && language == "dt"
+                && staging_parent == Path::new(r"D:\staging")
         ));
     }
 }

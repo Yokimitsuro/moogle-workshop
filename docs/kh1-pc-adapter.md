@@ -91,6 +91,16 @@ whether a managed runtime installation is required, which files need backup, and
 whether the profile cache is needed. Conflicting or modified runtime files fail
 the audit without changing the installation.
 
+`check-profile --library <absolute-library.json> --profile <profile-uuid>
+--root <game-root> --language dt --staging-parent <existing-directory>` performs
+the heavier end-to-end profile dry run. It resolves the complete dependency
+graph and profile priority order, reopens every package, materializes all data
+overlays and native recipes, validates Lua and native runtime payloads, and then
+deletes its isolated staging output. It also performs the read-only runtime
+inspection above. The staging parent must be outside the game, preferably on the
+same volume. It never downloads or executes a runtime, installs files, changes
+the library, or launches the game.
+
 ## Evidence and remaining work
 
 Synthetic tests cover changed-size and empty payloads, unmodified data retention,
@@ -115,6 +125,13 @@ against an owned Steam installation. The three non-empty profiles contained
 to managed overlays, Lua, or managed runtime files; none required a native
 HED/PKG rebuild and no legacy container snapshot was present. Mod identities,
 payloads, keys, and installation files were not saved or changed.
+
+Isolated materialization on the same date validated the three non-empty stored
+profiles against the owned installation: one produced 3,078 overlays plus one
+Lua script, another produced 165 overlays, and the third produced 1,286 overlays
+plus eight managed runtime files. All temporary output was removed; no game or
+library file was installed, changed, or launched. Mod identities and payloads
+were not recorded in the repository.
 
 The desktop now prepares profiles automatically from Play, with persisted
 transaction ownership, recovery UI and Windows game/client checks; see

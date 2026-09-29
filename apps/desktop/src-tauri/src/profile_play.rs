@@ -219,6 +219,7 @@ fn supported_snapshot_path(path: &str) -> bool {
                 | "kh3d_second"
                 | "kh3d_third"
                 | "kh3d_fourth"
+                | "theater"
         )
 }
 
@@ -260,6 +261,8 @@ mod tests {
             "image/dt/kh2_sixth.pkg",
             "IMAGE\\DT\\BBS_FOURTH.HED",
             "image/dt/kh3d_first.pkg",
+            "Image/dt/Theater.hed",
+            "Image/dt/theater.pkg",
             "DBGHELP.dll",
             "LuaBackend.toml",
             ".moogle-lua-kh1/profile.lua",

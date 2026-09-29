@@ -99,6 +99,13 @@ Read-only observation of the Re:Chain of Memories `dt` pair found 12,689
 indexed bundles in `Recom.hed` and a 3,952,770,624-byte `Recom.pkg`. The
 bounded index reader accepted the pair without extracting or rewriting it.
 
+The 1.5+2.5 collection may also expose the shared `Theater.hed/.pkg` pair.
+The adapter validates and fingerprints that pair when both files are present,
+but never includes it in an unpartitioned lookup. A recipe must name the
+`Theater` package explicitly; package matching is ASCII case-insensitive because
+normalized legacy manifests use lowercase identifiers. A missing half of the
+pair rejects the installation before staging.
+
 Read-only observation of the Dream Drop Distance `dt` indexes found 4,080,
 4,341, 4,344 and 8,679 bundles in `kh3d_first` through `kh3d_fourth`. Their
 package lengths were 2,982,000,752, 1,039,329,344, 5,938,127,936 and

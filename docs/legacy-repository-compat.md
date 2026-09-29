@@ -256,7 +256,10 @@ Supported fields:
   do not change a root recipe;
 - `package` is preserved as an explicit storage partition. The PC adapter accepts
   only the package names belonging to the selected game, searches only that
-  HED/PKG pair, and rejects an unknown partition or a missing asset before staging;
+  HED/PKG pair, and rejects an unknown partition or a missing asset before staging.
+  Package matching is ASCII case-insensitive. The optional shared `Theater` pair
+  in the 1.5+2.5 collection is available only through this explicit field and
+  never participates in ordinary unpartitioned lookup;
 - backslashes in repository and logical paths are normalized to `/` before
   traversal, absolute-path and case-collision checks; `platform: pc` is accepted.
 

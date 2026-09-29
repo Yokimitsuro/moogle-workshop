@@ -1428,6 +1428,83 @@ fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
     );
 }
 
+#[test]
+fn shared_theater_package_requires_an_explicit_case_insensitive_partition() {
+    let fixture = Fixture::new();
+    let original = fixture_pair("shared/movie.bin");
+    fs::write(fixture.game.join("Image/dt/Theater.hed"), &original.0).unwrap();
+    fs::write(fixture.game.join("Image/dt/Theater.pkg"), &original.1).unwrap();
+
+    let adapter = fixture.adapter();
+    assert_eq!(adapter.packages().len(), KH1_PACKAGES.len() + 1);
+
+    let implicit = PatchPlan::new(
+        fixture.id,
+        vec![operation(
+            "remastered/shared/movie.bin/voice.bin",
+            b"shared replacement",
+        )],
+    )
+    .unwrap();
+    assert!(matches!(
+        adapter.validate_plan(&implicit, &mut |_| true),
+        Err(Error::Missing(_))
+    ));
+
+    let explicit = PatchPlan::new(
+        fixture.id,
+        vec![partitioned_operation(
+            "theater",
+            "remastered/shared/movie.bin/voice.bin",
+            b"shared replacement",
+        )],
+    )
+    .unwrap();
+    adapter.validate_plan(&explicit, &mut |_| true).unwrap();
+    let prepared = adapter
+        .prepare(
+            &explicit,
+            &Provider(b"shared replacement"),
+            &fixture.stage,
+            &mut |_| true,
+        )
+        .unwrap();
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_ne!(
+        fs::read(fixture.game.join("Image/dt/Theater.pkg")).unwrap(),
+        original.1
+    );
+    drop(prepared);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/Theater.hed")).unwrap(),
+        original.0
+    );
+    assert_eq!(
+        fs::read(fixture.game.join("Image/dt/Theater.pkg")).unwrap(),
+        original.1
+    );
+}
+
+#[test]
+fn incomplete_shared_theater_package_fails_before_opening_the_installation() {
+    let fixture = Fixture::new();
+    let (hed, _) = fixture_pair("shared/movie.bin");
+    fs::write(fixture.game.join("Image/dt/Theater.hed"), hed).unwrap();
+
+    assert!(matches!(
+        Kh1PcAdapter::open(&fixture.game, "dt", fixture.id, &mut |_| true),
+        Err(Error::Missing(message)) if message.contains("incomplete storage partition Theater")
+    ));
+}
+
 fn archive_operation(path: &str, selector: ArchiveEntrySelector, bytes: &[u8]) -> PatchOperation {
     let content = ContentRef {
         package: ModId::new("test.archive").unwrap(),

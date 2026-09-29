@@ -201,6 +201,12 @@ byte-exact rollback. KH2-specific structured recipes remain rejected before
 staging, and no retail package was modified or game launched; no row is
 promoted to supported.
 
+When a complete `Image/<language>/Theater.hed/.pkg` pair is present in the
+1.5+2.5 collection, it is validated as a shared explicit-only storage partition.
+Legacy `package` names select it case-insensitively; unpartitioned operations do
+not search it. An incomplete pair fails closed before staging, and its files are
+included in the same recoverable snapshot scope as the game-specific pairs.
+
 The Dream Drop Distance adapter opens the four exact
 `Image/<language>/kh3d_{first..fourth}.hed/.pkg` pairs under the 2.8 collection.
 Desktop Play supports complete existing base-asset and remastered-section

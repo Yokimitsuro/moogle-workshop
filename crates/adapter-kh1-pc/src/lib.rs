@@ -21,7 +21,7 @@ use moogle_transaction::{
 };
 use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -54,6 +54,7 @@ const KH2_PACKAGES: [&str; 6] = [
 ];
 const BBS_PACKAGES: [&str; 4] = ["bbs_first", "bbs_second", "bbs_third", "bbs_fourth"];
 const DDD_PACKAGES: [&str; 4] = ["kh3d_first", "kh3d_second", "kh3d_third", "kh3d_fourth"];
+const SHARED_THEATER_PACKAGE: &str = "Theater";
 // Explicit data directory, not the UI language. Never guess one from the host locale.
 const LANGUAGES: [&str; 7] = ["dt", "en", "fr", "gr", "it", "jp", "sp"];
 const MAX_ARCHIVE_RECIPE_PAYLOAD: u64 = 64 * 1024 * 1024;
@@ -146,6 +147,28 @@ struct Pair {
     pkg: PathBuf,
     index: Index,
     hed_digest: Digest,
+    implicit: bool,
+}
+
+impl Pair {
+    fn matches_partition(&self, partition: &str) -> bool {
+        self.pkg
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case(partition))
+    }
+
+    fn selected(&self, partition: Option<&str>) -> bool {
+        partition.map_or(self.implicit, |partition| self.matches_partition(partition))
+    }
+}
+
+fn file_exists(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub struct Kh1PcAdapter {
@@ -360,11 +383,7 @@ impl Kh1PcAdapter {
             .pairs
             .iter()
             .enumerate()
-            .filter(|(_, pair)| {
-                partition.is_none_or(|partition| {
-                    pair.pkg.file_stem().and_then(|name| name.to_str()) == Some(partition.as_str())
-                })
-            })
+            .filter(|(_, pair)| pair.selected(partition.map(|partition| partition.as_str())))
             .filter_map(|(pair, value)| value.index.find(base).map(|bundle| (pair, bundle)))
             .collect::<Vec<_>>();
         let [(pair, bundle)] = found.as_slice() else {
@@ -449,13 +468,30 @@ impl Kh1PcAdapter {
         let mut fingerprint = Sha256::new();
         fingerprint.update(executable_digest.as_bytes());
         fingerprint.update(language.as_bytes());
+        let mut package_specs = packages
+            .iter()
+            .map(|name| (*name, true))
+            .collect::<Vec<_>>();
+        if product == PC_15_PRODUCT {
+            let hed = root.join(format!("Image/{language}/{SHARED_THEATER_PACKAGE}.hed"));
+            let pkg = root.join(format!("Image/{language}/{SHARED_THEATER_PACKAGE}.pkg"));
+            match (file_exists(&hed)?, file_exists(&pkg)?) {
+                (true, true) => package_specs.push((SHARED_THEATER_PACKAGE, false)),
+                (false, false) => {}
+                _ => {
+                    return Err(Error::Missing(format!(
+                        "incomplete storage partition {SHARED_THEATER_PACKAGE}"
+                    )));
+                }
+            }
+        }
         let mut pairs = Vec::new();
-        for name in packages {
+        for (name, implicit) in &package_specs {
             check(
                 observer,
                 "reading-index",
                 pairs.len() as u64,
-                packages.len() as u64,
+                package_specs.len() as u64,
             )?;
             let hed = PathBuf::from(format!("Image/{language}/{name}.hed"));
             let pkg = PathBuf::from(format!("Image/{language}/{name}.pkg"));
@@ -464,6 +500,7 @@ impl Kh1PcAdapter {
             let pkg_size = std::fs::metadata(&pkg_path)?.len();
             let index = Index::read(&mut File::open(&hed_path)?, pkg_size)?;
             let hed_digest = io::hash(&hed_path, observer)?;
+            fingerprint.update(name.as_bytes());
             fingerprint.update(hed_digest.as_bytes());
             fingerprint.update(pkg_size.to_le_bytes());
             pairs.push(Pair {
@@ -471,6 +508,7 @@ impl Kh1PcAdapter {
                 pkg,
                 index,
                 hed_digest,
+                implicit: *implicit,
             });
         }
         Ok(Self {
@@ -509,6 +547,7 @@ impl Kh1PcAdapter {
         let found: Vec<_> = self
             .pairs
             .iter()
+            .filter(|pair| pair.implicit)
             .filter_map(|p| p.index.find(base_path).map(|i| (p, i)))
             .collect();
         let [(pair, position)] = found.as_slice() else {
@@ -531,6 +570,7 @@ impl Kh1PcAdapter {
         let found: Vec<_> = self
             .pairs
             .iter()
+            .filter(|pair| pair.implicit)
             .filter_map(|pair| pair.index.find(base_path).map(|position| (pair, position)))
             .collect();
         let [(pair, position)] = found.as_slice() else {
@@ -650,9 +690,10 @@ impl Kh1PcAdapter {
                 RouteAction::CopyOriginal(_) => {}
             }
             if let Some(partition) = partition
-                && !self.pairs.iter().any(|pair| {
-                    pair.pkg.file_stem().and_then(|name| name.to_str()) == Some(partition.as_str())
-                })
+                && !self
+                    .pairs
+                    .iter()
+                    .any(|pair| pair.matches_partition(partition.as_str()))
             {
                 return Err(Error::Unsupported(format!(
                     "storage partition {partition} for {}",
@@ -663,12 +704,7 @@ impl Kh1PcAdapter {
                 .pairs
                 .iter()
                 .enumerate()
-                .filter(|(_, pair)| {
-                    partition.is_none_or(|partition| {
-                        pair.pkg.file_stem().and_then(|name| name.to_str())
-                            == Some(partition.as_str())
-                    })
-                })
+                .filter(|(_, pair)| pair.selected(partition.map(|partition| partition.as_str())))
                 .filter_map(|(i, p)| p.index.find(base).map(|b| (i, b)))
                 .collect();
             let [(pair, bundle)] = found.as_slice() else {
@@ -809,10 +845,10 @@ impl Kh1PcAdapter {
                         && partitioned_direct
                             .get(&path.as_str().to_ascii_lowercase())
                             .is_some_and(Option::is_some)
-                        && self.pairs.iter().any(|pair| {
-                            pair.pkg.file_stem().and_then(|name| name.to_str())
-                                == Some(partition.as_str())
-                        }) =>
+                        && self
+                            .pairs
+                            .iter()
+                            .any(|pair| pair.matches_partition(partition.as_str())) =>
                 {
                     path
                 }
@@ -1017,6 +1053,7 @@ impl Kh1PcAdapter {
             .pairs
             .iter()
             .enumerate()
+            .filter(|(_, pair)| pair.implicit)
             .filter_map(|(pair, value)| value.index.find(base).map(|position| (pair, position)))
             .collect::<Vec<_>>();
         // Direct replacements can be served by the runtime overlay without

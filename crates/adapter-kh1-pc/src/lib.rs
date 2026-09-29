@@ -749,13 +749,16 @@ impl Kh1PcAdapter {
         self.routes(plan, observer).map(|_| ())
     }
 
-    /// Routes absent direct files and independently constructible root BARs to
-    /// manager-owned Panacea overlays. Conditional missing targets are skipped;
+    /// Routes direct files and independently constructible root BARs to
+    /// manager-owned Panacea overlays. Existing direct targets stay in the
+    /// native plan unless `prefer_direct_overlays` is enabled by a profile that
+    /// already requires the runtime. Conditional missing targets are skipped;
     /// partitioned operations and recipes that need an unavailable base remain
     /// in the native plan so strict validation rejects them before any write.
     pub fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
+        prefer_direct_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
         if plan.installation() != self.id {
@@ -779,14 +782,19 @@ impl Kh1PcAdapter {
                 assets.push(operation.clone());
                 continue;
             };
-            if self.direct_target_exists(path.as_str(), &mut bundles)? {
+            let target_exists = self.direct_target_exists(path.as_str(), &mut bundles)?;
+            let direct = matches!(
+                &operation.action,
+                PatchAction::Replace(_) | PatchAction::Add(_)
+            );
+            if target_exists && !(prefer_direct_overlays && direct) {
                 if plan.target_is_optional(index) {
                     optional_assets.push(assets.len());
                 }
                 assets.push(operation.clone());
                 continue;
             }
-            if plan.target_is_optional(index) {
+            if !target_exists && plan.target_is_optional(index) {
                 continue;
             }
             let key = path.as_str().to_ascii_lowercase();
@@ -1936,9 +1944,11 @@ impl RecomPcAdapter {
     pub fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
+        prefer_direct_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0.partition_panacea_overlays(plan, observer)
+        self.0
+            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
     }
 
     pub fn prepare(
@@ -2007,9 +2017,11 @@ impl Kh2PcAdapter {
     pub fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
+        prefer_direct_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0.partition_panacea_overlays(plan, observer)
+        self.0
+            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
     }
 
     pub fn prepare(
@@ -2078,9 +2090,11 @@ impl BbsPcAdapter {
     pub fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
+        prefer_direct_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0.partition_panacea_overlays(plan, observer)
+        self.0
+            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
     }
 
     pub fn prepare(
@@ -2149,9 +2163,11 @@ impl DddPcAdapter {
     pub fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
+        prefer_direct_overlays: bool,
         observer: &mut Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
-        self.0.partition_panacea_overlays(plan, observer)
+        self.0
+            .partition_panacea_overlays(plan, prefer_direct_overlays, observer)
     }
 
     pub fn prepare(

@@ -530,6 +530,7 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
 #[test]
 fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     let mut f = Fixture::new();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.add("script.mod", "scripts/runtime.lua", "");
     let panacea = pe_dll(0x31);
     let backend = pe_dll(0x62);
@@ -560,7 +561,10 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         panic!("existing runtime review missing")
     };
     assert!(existing_runtime);
-    assert_eq!(replacement_files, ["LuaBackend.toml"]);
+    assert_eq!(
+        replacement_files,
+        ["LuaBackend.toml", "panacea_settings.txt"]
+    );
 
     assert!(matches!(
         apply_with_runtime(
@@ -578,13 +582,30 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     ));
     assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
     assert_eq!(fs::read(f.root.join("LuaBackend.dll")).unwrap(), backend);
-    assert_eq!(
+    assert_ne!(
         fs::read(f.root.join("panacea_settings.txt")).unwrap(),
         settings
     );
     assert_ne!(
         fs::read(f.root.join("LuaBackend.toml")).unwrap(),
         original_config
+    );
+    f.original();
+    let installed = status(&f.root).unwrap();
+    assert_eq!(installed.transactions.len(), 1);
+    assert!(
+        installed.transactions[0]
+            .files
+            .iter()
+            .all(|path| !path.replace('\\', "/").starts_with("Image/dt/"))
+    );
+    assert_eq!(
+        fs::read(
+            f.root
+                .join(".moogle-panacea/kh1/remastered/room0.ard/voice.bin")
+        )
+        .unwrap(),
+        b"synthetic replacement"
     );
     restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
     assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
@@ -596,6 +617,11 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     assert_eq!(
         fs::read(f.root.join("LuaBackend.toml")).unwrap(),
         original_config
+    );
+    assert!(
+        !f.root
+            .join(".moogle-panacea/kh1/remastered/room0.ard/voice.bin")
+            .exists()
     );
     assert!(!f.root.join(lua_backend::SCRIPT_DIR).exists());
 }

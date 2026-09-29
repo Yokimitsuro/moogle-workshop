@@ -50,7 +50,10 @@ Required direct copy/add targets absent from the HED/PKG indexes are now streame
 to bounded, manager-owned Panacea data overlays and committed in that same
 transaction; conditional absent targets are skipped. Independently constructible
 missing root BAR recipes can be fully materialized and verified through the same
-overlay path. When Panacea is absent, Play can request explicit approval, download
+overlay path. Profiles that already require Panacea for Lua or native plugins also
+route existing direct replacements through this tree, avoiding complete HED/PKG
+rebuilds; profiles without a runtime requirement retain native container writes.
+When Panacea is absent, Play can request explicit approval, download
 the pinned official `release2-1691` archive, verify the full archive and every
 selected runtime file, and install the allowlisted loader/dependency set in the
 same recoverable transaction. Scripts add the separately pinned LuaBackend DLL

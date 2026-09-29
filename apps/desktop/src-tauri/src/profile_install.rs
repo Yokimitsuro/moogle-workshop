@@ -592,14 +592,25 @@ impl PcAdapter {
     fn partition_panacea_overlays(
         &self,
         plan: &PatchPlan,
+        prefer_direct_overlays: bool,
         observer: &mut moogle_adapter_kh1_pc::Observer<'_>,
     ) -> Result<(PatchPlan, Vec<lua_backend::Overlay>)> {
         match self {
-            Self::Kh1(adapter) => adapter.partition_panacea_overlays(plan, observer),
-            Self::Recom(adapter) => adapter.partition_panacea_overlays(plan, observer),
-            Self::Kh2(adapter) => adapter.partition_panacea_overlays(plan, observer),
-            Self::Bbs(adapter) => adapter.partition_panacea_overlays(plan, observer),
-            Self::Ddd(adapter) => adapter.partition_panacea_overlays(plan, observer),
+            Self::Kh1(adapter) => {
+                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+            }
+            Self::Recom(adapter) => {
+                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+            }
+            Self::Kh2(adapter) => {
+                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+            }
+            Self::Bbs(adapter) => {
+                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+            }
+            Self::Ddd(adapter) => {
+                adapter.partition_panacea_overlays(plan, prefer_direct_overlays, observer)
+            }
         }
         .map_err(|error| error.to_string())
     }
@@ -748,9 +759,11 @@ fn apply_with_runtime(
     }
     let (asset_plan, scripts, plugins) =
         lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
-    let (asset_plan, overlays) = adapter.partition_panacea_overlays(&asset_plan, &mut |event| {
-        job.report_work(event.phase, event.completed, event.total)
-    })?;
+    let prefer_direct_overlays = !scripts.is_empty() || !plugins.is_empty();
+    let (asset_plan, overlays) =
+        adapter.partition_panacea_overlays(&asset_plan, prefer_direct_overlays, &mut |event| {
+            job.report_work(event.phase, event.completed, event.total)
+        })?;
     let loader_state = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
@@ -811,7 +824,7 @@ fn apply_with_runtime(
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v8",
+                "pc-hd-selection-v9",
                 lua_backend::ARCHIVE_SHA256,
                 moogle_external_tools::panacea::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),

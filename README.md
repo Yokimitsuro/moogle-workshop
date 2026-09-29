@@ -88,7 +88,8 @@ The project follows an independent clean-room policy: public specifications and
 observable file behavior may be studied, while third-party mod-manager source
 code is not copied, translated, or reused. See the [architecture](docs/architecture.md),
 [filesystem transactions](docs/filesystem-transactions.md),
-[profile Play workflow](docs/profile-play-workflow.md), and
+[profile Play workflow](docs/profile-play-workflow.md),
+[external-tool integration contract](docs/external-tool-integrations.md), and
 [clean-room policy](docs/clean-room-policy.md).
 
 ## Development

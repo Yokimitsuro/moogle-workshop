@@ -12,6 +12,8 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+use crate::{Access, CONTRACT_VERSION, Capability, IntegrationDescriptor, IntegrationKind};
+
 pub const VERSION: &str = "0.9.3";
 pub const WINDOWS_X86_64_DOWNLOAD: &str = "https://github.com/vitor251093/KHMelonMix/releases/download/v0.9.3/MelonMix-windows-x86_64.zip";
 pub const WINDOWS_X86_64_ARCHIVE_SIZE: usize = 18_015_566;
@@ -25,6 +27,31 @@ pub const COLLECTION_LAUNCHER_NAME: &str = "KINGDOM HEARTS HD 1.5+2.5 Launcher.e
 pub const INSTALL_DIRECTORY: &str = "Image/melon";
 pub const DAYS_ROM_NAME: &str = "days.nds";
 pub const RECODED_ROM_NAME: &str = "recoded.nds";
+
+pub const DESCRIPTOR: IntegrationDescriptor = IntegrationDescriptor {
+    contract_version: CONTRACT_VERSION,
+    id: "khmelonmix",
+    name: "KHMelonMix",
+    version: VERSION,
+    project_url: "https://github.com/vitor251093/KHMelonMix",
+    releases_url: "https://github.com/vitor251093/KHMelonMix/releases",
+    kind: IntegrationKind::GameBridge,
+    capabilities: &[
+        Capability::Install,
+        Capability::Update,
+        Capability::Launch,
+        Capability::OptionalAssets,
+        Capability::UserSelectedContent,
+    ],
+    access: &[
+        Access::WriteInstallation,
+        Access::ReadUserSelectedFiles,
+        Access::ExecuteNativeCode,
+        Access::DownloadMetadata,
+        Access::DownloadPayloads,
+    ],
+    game_ids: &["days", "recoded"],
+};
 
 const MAX_ROM_BYTES: u64 = 1024 * 1024 * 1024;
 const NDS_HEADER_BYTES: usize = 0x200;

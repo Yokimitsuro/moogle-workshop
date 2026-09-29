@@ -6,11 +6,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
 use thiserror::Error;
 
+use crate::{Access, CONTRACT_VERSION, Capability, IntegrationDescriptor, IntegrationKind};
+
 pub const VERSION: &str = "release2-1691";
 pub const DOWNLOAD: &str =
     "https://github.com/OpenKH/OpenKh/releases/download/release2-1691/openkh.zip";
 pub const ARCHIVE_SIZE: usize = 80_524_149;
 pub const ARCHIVE_SHA256: &str = "6e88976744a0fba13f605357238e88285e86ce8c092d2434b935d3feb4ac6eb2";
+
+pub const DESCRIPTOR: IntegrationDescriptor = IntegrationDescriptor {
+    contract_version: CONTRACT_VERSION,
+    id: "panacea",
+    name: "Panacea",
+    version: VERSION,
+    project_url: "https://github.com/OpenKH/OpenKh",
+    releases_url: "https://github.com/OpenKH/OpenKh/releases",
+    kind: IntegrationKind::ProfileRuntime,
+    capabilities: &[Capability::Install, Capability::ProfileRuntime],
+    access: &[Access::WriteInstallation, Access::ExecuteNativeCode],
+    game_ids: &[
+        "kh1-final-mix",
+        "re-chain-of-memories",
+        "kh2-final-mix",
+        "birth-by-sleep-final-mix",
+        "dream-drop-distance-hd",
+    ],
+};
 
 const MAX_ARCHIVE_ENTRIES: usize = 16_384;
 const MAX_SELECTED_BYTES: u64 = 32 * 1024 * 1024;

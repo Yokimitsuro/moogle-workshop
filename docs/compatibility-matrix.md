@@ -26,6 +26,15 @@ supported claim. The required hardware and SteamOS checks are tracked in
 
 ## Current development evidence
 
+On 2026-09-29, optional native integrations gained a versioned, data-only
+[external-tool contract](external-tool-integrations.md). The built-in Panacea
+and KHMelonMix adapters now declare identity, upstream release pages, game
+scope, capabilities, and sensitive host access in one validated registry. The
+contract reserves process-memory and remote-session capabilities for future
+randomizer bridges without exposing a generic executable launcher or allowing
+imported packages to register code. This is an architectural boundary only; it
+does not advertise randomizer compatibility.
+
 On 2026-09-09, the optional [KHMelonMix integration](khmelonmix-integration.md)
 added official collection-integrated and standalone layouts, bounded official
 release update discovery, transactional optional assets, individual Library

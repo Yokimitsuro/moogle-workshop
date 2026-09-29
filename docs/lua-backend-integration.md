@@ -88,8 +88,11 @@ The independent restricted worker remains separate and is not enabled by Play.
    targets instead of rebuilding whole game containers, including data-only
    profiles. Supported archive recipes for an existing base asset or remastered
    section are decoded into a bounded temporary file and fully materialized as an
-   overlay when the validated containers are still original. A legacy committed
-   snapshot that owns HED/PKG files keeps the native path for that one transition,
+   overlay when the validated containers are still original. Supported root list
+   patches are compiled against that validated original and same-table patches
+   compose in low-to-high profile order. Exact copy-original operations likewise
+   copy the resolved decoded source into the overlay. A legacy committed snapshot
+   that owns HED/PKG files keeps the native path for that one transition,
    preventing an overlay from being based on already-patched data. A missing root BAR may
    use the same destination when its final recipe is independently constructible
    from exact named copy leaves, compiled spawnpoints, or further constructible

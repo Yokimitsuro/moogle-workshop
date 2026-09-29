@@ -106,6 +106,12 @@ pub struct Overlay {
 #[derive(Debug, Clone)]
 pub(super) enum OverlayContent {
     Direct(ContentRef),
+    Original(AssetTarget),
+    OriginalListPatch {
+        source: AssetTarget,
+        kind: ListPatchKind,
+        patches: Vec<ContentRef>,
+    },
     Archive {
         base: Option<ContentRef>,
         recipe: ArchiveRecipe,
@@ -167,6 +173,38 @@ pub(super) fn archive_overlay(
     Ok(Overlay {
         destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
         content: OverlayContent::Archive { base, recipe },
+    })
+}
+
+pub(super) fn original_overlay(game: &str, target: &str, source: AssetTarget) -> Result<Overlay> {
+    let game = runtime_game(game)?;
+    if target.is_empty() || target.len() > 4_096 {
+        return Err(Error::Unsupported(target.to_owned()));
+    }
+    Ok(Overlay {
+        destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
+        content: OverlayContent::Original(source),
+    })
+}
+
+pub(super) fn original_list_patch_overlay(
+    game: &str,
+    target: &str,
+    source: AssetTarget,
+    kind: ListPatchKind,
+    patches: Vec<ContentRef>,
+) -> Result<Overlay> {
+    let game = runtime_game(game)?;
+    if target.is_empty() || target.len() > 4_096 || patches.is_empty() {
+        return Err(Error::Unsupported(target.to_owned()));
+    }
+    Ok(Overlay {
+        destination: format!("{PANACEA_MOD_DIR}/{game}/{target}"),
+        content: OverlayContent::OriginalListPatch {
+            source,
+            kind,
+            patches,
+        },
     })
 }
 
@@ -1004,6 +1042,47 @@ impl BackendFiles {
                     file.sync_all()?;
                     path
                 }
+                OverlayContent::Original(source) => {
+                    let originals = inputs
+                        .originals
+                        .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
+                    let size = originals.original_asset_size(source)?;
+                    if size == 0 || size > MAX_OVERLAY_BYTES {
+                        return Err(Error::Invalid("data overlay size limit"));
+                    }
+                    let bytes = originals.read_original_asset(source, observer)?;
+                    if bytes.len() as u64 != size {
+                        return Err(Error::Changed);
+                    }
+                    let path = workspace.join(format!("overlay-{index}-original.bin"));
+                    let mut file = File::create_new(&path)?;
+                    file.write_all(&bytes)?;
+                    file.sync_all()?;
+                    path
+                }
+                OverlayContent::OriginalListPatch {
+                    source,
+                    kind,
+                    patches,
+                } => {
+                    let originals = inputs
+                        .originals
+                        .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
+                    let size = originals.original_asset_size(source)?;
+                    if size == 0 || size > MAX_OVERLAY_BYTES {
+                        return Err(Error::Invalid("data overlay size limit"));
+                    }
+                    let bytes = originals.read_original_asset(source, observer)?;
+                    if bytes.len() as u64 != size {
+                        return Err(Error::Changed);
+                    }
+                    let bytes = apply_root_list_patches(kind, patches, bytes, content, observer)?;
+                    let path = workspace.join(format!("overlay-{index}-list.bin"));
+                    let mut file = File::create_new(&path)?;
+                    file.write_all(&bytes)?;
+                    file.sync_all()?;
+                    path
+                }
                 OverlayContent::Archive { base, recipe } => {
                     if base.is_none() && !archive_recipe_can_create(recipe) {
                         return Err(Error::Invalid("new BAR recipe needs an existing base"));
@@ -1044,10 +1123,14 @@ impl BackendFiles {
                     let originals = inputs
                         .originals
                         .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
+                    let size = originals.original_asset_size(source)?;
+                    if size == 0 || size > MAX_OVERLAY_BYTES {
+                        return Err(Error::Invalid("data overlay size limit"));
+                    }
                     let input_path = workspace.join(format!("overlay-{index}-original.bin"));
                     let bytes = originals.read_original_asset(source, observer)?;
-                    if bytes.is_empty() || bytes.len() as u64 > MAX_OVERLAY_BYTES {
-                        return Err(Error::Invalid("data overlay size limit"));
+                    if bytes.len() as u64 != size {
+                        return Err(Error::Changed);
                     }
                     let mut input = File::create_new(&input_path)?;
                     input.write_all(&bytes)?;

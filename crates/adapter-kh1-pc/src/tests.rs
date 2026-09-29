@@ -5055,6 +5055,200 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
 }
 
 #[test]
+fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding_packages() {
+    const YAML: &[u8] = b"- Id: 7\n  Unlock: FreeDevelopment3\n  Rank: 9\n  Item: 321\n";
+    let fixture = Kh2Fixture::new();
+    fs::write(fixture.game.join("DBGHELP.dll"), synthetic_amd64_dll(0x31)).unwrap();
+    fs::write(
+        fixture.game.join("panacea_settings.txt"),
+        b"mod_path=C:\\user-mods\n",
+    )
+    .unwrap();
+
+    let original = plaintext_pair_with_bar("synthesis.bin", &synthesis_recipe_table_fixture());
+    let hed_path = fixture.game.join("Image/dt/kh2_first.hed");
+    let pkg_path = fixture.game.join("Image/dt/kh2_first.pkg");
+    fs::write(&hed_path, &original.0).unwrap();
+    fs::write(&pkg_path, &original.1).unwrap();
+    let operation = root_synthesis_recipe_patch_operation(YAML);
+    let plan = PatchPlan::new(fixture.id, vec![operation.clone(), operation]).unwrap();
+    let adapter = fixture.adapter();
+    let (native, overlays) = adapter
+        .partition_panacea_overlays(&plan, true, true, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert!(matches!(
+        &overlays[0].content,
+        lua_backend::OverlayContent::OriginalListPatch { patches, .. } if patches.len() == 2
+    ));
+
+    let provider = Provider(YAML);
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        KH2_GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        KH2_GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays).with_originals(&adapter),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = adapter
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    assert_eq!(fs::read(&hed_path).unwrap(), original.0);
+    assert_eq!(fs::read(&pkg_path).unwrap(), original.1);
+    let destination = fixture.game.join(".moogle-panacea/kh2/synthesis.bin");
+    let table = fs::read(&destination).unwrap();
+    assert_eq!(u16::from_le_bytes(table[16..18].try_into().unwrap()), 7);
+    assert_eq!(table[18], 3);
+    assert_eq!(table[19], 9);
+    assert_eq!(u16::from_le_bytes(table[20..22].try_into().unwrap()), 321);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert!(!destination.exists());
+    assert_eq!(fs::read(hed_path).unwrap(), original.0);
+    assert_eq!(fs::read(pkg_path).unwrap(), original.1);
+}
+
+#[test]
+fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
+    let fixture = Fixture::new();
+    fs::write(fixture.game.join("DBGHELP.dll"), synthetic_amd64_dll(0x31)).unwrap();
+    fs::write(
+        fixture.game.join("panacea_settings.txt"),
+        b"mod_path=C:\\user-mods\n",
+    )
+    .unwrap();
+    let source_pkg = fixture.game.join("Image/dt/kh1_second.pkg");
+    let mut source_bytes = fs::read(&source_pkg).unwrap();
+    source_bytes[64..68].fill(0xc3);
+    fs::write(&source_pkg, &source_bytes).unwrap();
+    let target_hed = fixture.game.join("Image/dt/kh1_first.hed");
+    let target_pkg = fixture.game.join("Image/dt/kh1_first.pkg");
+    let original_hed = fs::read(&target_hed).unwrap();
+    let original_pkg = fs::read(&target_pkg).unwrap();
+
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![PatchOperation {
+            source_mod: ModId::new("test.original-overlay").unwrap(),
+            target: AssetTarget::Path(VirtualPath::new("room0.ard").unwrap()),
+            action: PatchAction::CopyOriginal(AssetTarget::Path(
+                VirtualPath::new("room1.ard").unwrap(),
+            )),
+        }],
+    )
+    .unwrap();
+    let adapter = fixture.adapter();
+    let expected = adapter
+        .read_original_asset(
+            &AssetTarget::Path(VirtualPath::new("room1.ard").unwrap()),
+            &mut |_| true,
+        )
+        .unwrap();
+    let (native, overlays) = adapter
+        .partition_panacea_overlays(&plan, true, true, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    assert!(matches!(
+        &overlays[0].content,
+        lua_backend::OverlayContent::Original(_)
+    ));
+
+    let provider = Provider(b"");
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays).with_originals(&adapter),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let built = adapter
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .unwrap();
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    assert_eq!(fs::read(&target_hed).unwrap(), original_hed);
+    assert_eq!(fs::read(&target_pkg).unwrap(), original_pkg);
+    assert_eq!(fs::read(&source_pkg).unwrap(), source_bytes);
+    let destination = fixture.game.join(".moogle-panacea/kh1/room0.ard");
+    assert_eq!(fs::read(&destination).unwrap(), expected);
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert!(!destination.exists());
+    assert_eq!(fs::read(target_hed).unwrap(), original_hed);
+    assert_eq!(fs::read(target_pkg).unwrap(), original_pkg);
+    assert_eq!(fs::read(source_pkg).unwrap(), source_bytes);
+}
+
+#[test]
+fn legacy_container_snapshots_keep_derived_operations_in_the_native_plan() {
+    let fixture = Fixture::new();
+    let copy = PatchOperation {
+        source_mod: ModId::new("test.original-native").unwrap(),
+        target: AssetTarget::Path(VirtualPath::new("room0.ard").unwrap()),
+        action: PatchAction::CopyOriginal(AssetTarget::Path(
+            VirtualPath::new("room1.ard").unwrap(),
+        )),
+    };
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            copy,
+            ard_resource_patch_operation(
+                "test.ard-native",
+                &[("content/resources.yml", b"- Index: 0\n  Name: new.mdls\n")],
+            ),
+        ],
+    )
+    .unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, true, false, &mut |_| true)
+        .unwrap();
+    assert_eq!(native.operations().len(), 2);
+    assert!(overlays.is_empty());
+}
+
+#[test]
 fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base() {
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);

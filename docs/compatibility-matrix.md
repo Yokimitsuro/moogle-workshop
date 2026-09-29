@@ -55,8 +55,11 @@ this tree, avoiding complete HED/PKG rebuilds and making later profile activatio
 and removal proportional to the mod payload instead of the collection containers.
 The explicit native adapter remains independently tested. Supported archive
 recipes that need an existing base are materialized from validated original data
-as overlays. An active legacy snapshot that owns HED/PKG files uses the native
-container path for that transition so patched data is never used as an original.
+as overlays. Supported root list patches and exact copy-original operations use
+the same path, composing same-table patches in profile order without rewriting
+HED/PKG containers. An active legacy snapshot that owns HED/PKG files uses the
+native container path for that transition so patched data is never used as an
+original.
 When Panacea is absent, Play can request explicit approval, download
 the pinned official `release2-1691` archive, verify the full archive and every
 selected runtime file, and install the allowlisted loader/dependency set in the

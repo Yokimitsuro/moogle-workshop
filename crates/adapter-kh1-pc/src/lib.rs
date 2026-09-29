@@ -122,6 +122,8 @@ pub type Observer<'a> = dyn FnMut(BuildEvent) -> bool + 'a;
 /// preparation can consume original resources without gaining write access to
 /// the game directory.
 pub trait OriginalAssetProvider {
+    fn original_asset_size(&self, source: &AssetTarget) -> Result<u64>;
+
     fn read_original_asset(
         &self,
         source: &AssetTarget,
@@ -632,31 +634,7 @@ impl Kh1PcAdapter {
                     validate_archive_recipe(recipe, base, self.game)?;
                 }
                 RouteAction::ListPatch { kind, patches } => {
-                    let supported = match (self.game, raw, kind) {
-                        (GAME, path, ListPatchKind::Kh1ArdResource) => {
-                            path.to_ascii_lowercase().ends_with(".ard")
-                        }
-                        (KH2_GAME, path, ListPatchKind::Kh2ObjectEntry) => {
-                            path.eq_ignore_ascii_case("00objentry.bin")
-                        }
-                        (KH2_GAME, path, ListPatchKind::Kh2Selection) => {
-                            path.eq_ignore_ascii_case("14mission.bin")
-                        }
-                        (KH2_GAME, path, ListPatchKind::Kh2Jigsaw) => {
-                            path.eq_ignore_ascii_case("15jigsaw.bin")
-                        }
-                        (
-                            KH2_GAME,
-                            path,
-                            ListPatchKind::Kh2SynthesisRecipe
-                            | ListPatchKind::Kh2SynthesisCondition
-                            | ListPatchKind::Kh2SynthesisLevel,
-                        ) => path.eq_ignore_ascii_case("synthesis.bin"),
-                        _ => false,
-                    };
-                    if target != RouteTarget::Base || !supported || patches.is_empty() {
-                        return Err(Error::Unsupported(format!("root list patch: {path}")));
-                    }
+                    validate_root_list_patch(self.game, raw, &target, kind, patches)?;
                 }
                 RouteAction::Replace(_) => {}
                 RouteAction::CopyOriginal(_) => {}
@@ -801,7 +779,12 @@ impl Kh1PcAdapter {
                 &operation.action,
                 PatchAction::Replace(_) | PatchAction::Add(_)
             );
-            let structured = matches!(&operation.action, PatchAction::Transform(_));
+            let structured = matches!(
+                &operation.action,
+                PatchAction::CopyOriginal(_)
+                    | PatchAction::ListPatch { .. }
+                    | PatchAction::Transform(_)
+            );
             if target_exists
                 && !((prefer_direct_overlays && direct)
                     || (prefer_structured_overlays && structured))
@@ -819,6 +802,54 @@ impl Kh1PcAdapter {
             match &operation.action {
                 PatchAction::Replace(content) | PatchAction::Add(content) => {
                     let overlay = lua_backend::overlay(self.game, path.as_str(), content.clone())?;
+                    overlays.insert(key, (index, overlay));
+                }
+                PatchAction::CopyOriginal(source)
+                    if target_exists && prefer_structured_overlays =>
+                {
+                    self.resolve_original_target(source)?;
+                    let overlay =
+                        lua_backend::original_overlay(self.game, path.as_str(), source.clone())?;
+                    overlays.insert(key, (index, overlay));
+                }
+                PatchAction::ListPatch { kind, patches }
+                    if target_exists && prefer_structured_overlays =>
+                {
+                    let route_target = path
+                        .as_str()
+                        .strip_prefix("remastered/")
+                        .and_then(|value| value.rsplit_once('/'))
+                        .map_or(RouteTarget::Base, |(_, section)| {
+                            RouteTarget::Section(section.to_owned())
+                        });
+                    validate_root_list_patch(
+                        self.game,
+                        path.as_str(),
+                        &route_target,
+                        kind,
+                        patches,
+                    )?;
+                    let patches = if let Some((_, lower)) = overlays.get(&key)
+                        && let lua_backend::OverlayContent::OriginalListPatch {
+                            kind: lower_kind,
+                            patches: lower_patches,
+                            ..
+                        } = &lower.content
+                        && lower_kind == kind
+                    {
+                        let mut merged = lower_patches.clone();
+                        merged.extend(patches.iter().cloned());
+                        merged
+                    } else {
+                        patches.clone()
+                    };
+                    let overlay = lua_backend::original_list_patch_overlay(
+                        self.game,
+                        path.as_str(),
+                        operation.target.clone(),
+                        *kind,
+                        patches,
+                    )?;
                     overlays.insert(key, (index, overlay));
                 }
                 PatchAction::Transform(recipe)
@@ -868,6 +899,15 @@ impl Kh1PcAdapter {
                                     path.as_str(),
                                     source.clone(),
                                     merged,
+                                )?)
+                            }
+                            lua_backend::OverlayContent::Original(_)
+                            | lua_backend::OverlayContent::OriginalListPatch { .. } => {
+                                Some(lua_backend::original_archive_overlay(
+                                    self.game,
+                                    path.as_str(),
+                                    operation.target.clone(),
+                                    recipe.clone(),
                                 )?)
                             }
                         }
@@ -1096,28 +1136,8 @@ impl Kh1PcAdapter {
                             "reading-list-table",
                             observer,
                         )?;
-                        for (patch_index, patch) in patches.iter().enumerate() {
-                            let mut yaml = Vec::with_capacity(
-                                usize::try_from(patch.size)
-                                    .map_err(|_| Error::Invalid("list patch payload size"))?,
-                            );
-                            copy_verified_content(content, patch, &mut yaml, observer)?;
-                            let observer_cell = std::cell::RefCell::new(&mut *observer);
-                            let cancelled = || {
-                                !(observer_cell.borrow_mut())(BuildEvent {
-                                    phase: "patching-list-table",
-                                    completed: patch_index as u64,
-                                    total: patches.len() as u64,
-                                })
-                            };
-                            bytes = if *kind == ListPatchKind::Kh1ArdResource {
-                                moogle_formats_kh1_ard::patch_resource_names(
-                                    &bytes, &yaml, &cancelled,
-                                )?
-                            } else {
-                                patch_kh2_list_table(kind, &bytes, &yaml, &cancelled)?
-                            };
-                        }
+                        let bytes =
+                            apply_root_list_patches(kind, patches, bytes, content, observer)?;
                         let output_path =
                             temporary.path().join(format!("list-output-{position}-{i}"));
                         let mut output = File::create_new(&output_path)?;
@@ -1929,6 +1949,10 @@ impl Kh1PcAdapter {
 }
 
 impl OriginalAssetProvider for Kh1PcAdapter {
+    fn original_asset_size(&self, source: &AssetTarget) -> Result<u64> {
+        self.original_decoded_size(source)
+    }
+
     fn read_original_asset(
         &self,
         source: &AssetTarget,
@@ -1942,6 +1966,10 @@ macro_rules! delegate_original_assets {
     ($($adapter:ty),+ $(,)?) => {
         $(
             impl OriginalAssetProvider for $adapter {
+                fn original_asset_size(&self, source: &AssetTarget) -> Result<u64> {
+                    self.0.original_decoded_size(source)
+                }
+
                 fn read_original_asset(
                     &self,
                     source: &AssetTarget,
@@ -2855,6 +2883,71 @@ fn patch_kh2_list_table(
             moogle_formats_kh2_list::patch_synthesis_level_table(original, yaml, cancel)?
         }
     })
+}
+
+pub(crate) fn apply_root_list_patches(
+    kind: &ListPatchKind,
+    patches: &[ContentRef],
+    mut bytes: Vec<u8>,
+    content: &dyn ContentProvider,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<u8>> {
+    let maximum = match kind {
+        ListPatchKind::Kh1ArdResource => moogle_formats_kh1_ard::MAX_ARD_BYTES,
+        _ => moogle_formats_kh2_list::MAX_TABLE_BYTES,
+    };
+    if bytes.len() > maximum {
+        return Err(Error::Invalid("list table size"));
+    }
+    for (patch_index, patch) in patches.iter().enumerate() {
+        let mut yaml = Vec::with_capacity(
+            usize::try_from(patch.size).map_err(|_| Error::Invalid("list patch payload size"))?,
+        );
+        copy_verified_content(content, patch, &mut yaml, observer)?;
+        let observer_cell = std::cell::RefCell::new(&mut *observer);
+        let cancelled = || {
+            !(observer_cell.borrow_mut())(BuildEvent {
+                phase: "patching-list-table",
+                completed: patch_index as u64,
+                total: patches.len() as u64,
+            })
+        };
+        bytes = if *kind == ListPatchKind::Kh1ArdResource {
+            moogle_formats_kh1_ard::patch_resource_names(&bytes, &yaml, &cancelled)?
+        } else {
+            patch_kh2_list_table(kind, &bytes, &yaml, &cancelled)?
+        };
+    }
+    Ok(bytes)
+}
+
+fn validate_root_list_patch(
+    game: &str,
+    path: &str,
+    target: &RouteTarget,
+    kind: &ListPatchKind,
+    patches: &[ContentRef],
+) -> Result<()> {
+    let supported = match (game, path, kind) {
+        (GAME, path, ListPatchKind::Kh1ArdResource) => path.to_ascii_lowercase().ends_with(".ard"),
+        (KH2_GAME, path, ListPatchKind::Kh2ObjectEntry) => {
+            path.eq_ignore_ascii_case("00objentry.bin")
+        }
+        (KH2_GAME, path, ListPatchKind::Kh2Selection) => path.eq_ignore_ascii_case("14mission.bin"),
+        (KH2_GAME, path, ListPatchKind::Kh2Jigsaw) => path.eq_ignore_ascii_case("15jigsaw.bin"),
+        (
+            KH2_GAME,
+            path,
+            ListPatchKind::Kh2SynthesisRecipe
+            | ListPatchKind::Kh2SynthesisCondition
+            | ListPatchKind::Kh2SynthesisLevel,
+        ) => path.eq_ignore_ascii_case("synthesis.bin"),
+        _ => false,
+    };
+    if *target != RouteTarget::Base || !supported || patches.is_empty() {
+        return Err(Error::Unsupported(format!("root list patch: {path}")));
+    }
+    Ok(())
 }
 
 fn patch_archive_list_entry(

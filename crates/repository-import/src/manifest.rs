@@ -450,11 +450,6 @@ fn normalize_path(path: &str) -> Result<String, ImportError> {
 fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
     if let Some(method) = &source.method {
         validate_text("method", method)?;
-        if source.name.is_empty() && source.index.is_none() {
-            return Err(ImportError::Manifest(
-                "a container entry requires name or index".into(),
-            ));
-        }
         if source.source.is_empty() {
             return Err(ImportError::Manifest("a transform requires source".into()));
         }
@@ -754,8 +749,14 @@ impl LegacyManifest {
                 }
                 return Ok(NativeSelector::Position(position));
             }
-            if source.name.is_empty()
-                || source.name.len() > 4
+            // The established AssetFile schema initializes an omitted signed
+            // index to zero. Existing recipes can therefore address the first
+            // BAR entry by omitting both selector fields. Preserve that data
+            // contract explicitly instead of depending on a language default.
+            if source.name.is_empty() {
+                return Ok(NativeSelector::Position(0));
+            }
+            if source.name.len() > 4
                 || !source.name.bytes().all(|byte| byte.is_ascii_graphic())
                 || source.name.contains('/')
             {
@@ -1634,6 +1635,20 @@ mod tests {
             panic!("expected archive tree");
         };
         assert_eq!(tree.entries[0].selector, NativeSelector::Position(2));
+        assert!(matches!(
+            &tree.entries[0].action,
+            NativeAction::Copy(path) if path == "files/replacement.bin"
+        ));
+    }
+
+    #[test]
+    fn translates_an_omitted_archive_selector_to_position_zero() {
+        let manifest = parse(b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - method: copy\n    source:\n    - name: files/replacement.bin\n").unwrap();
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Archive(tree) = &assets[0].action else {
+            panic!("expected archive tree");
+        };
+        assert_eq!(tree.entries[0].selector, NativeSelector::Position(0));
         assert!(matches!(
             &tree.entries[0].action,
             NativeAction::Copy(path) if path == "files/replacement.bin"

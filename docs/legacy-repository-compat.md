@@ -47,6 +47,10 @@ Supported fields:
 - `method: binarc` or its `method: bar` alias containing bounded positional `index` selectors or exact
   symbolic `(type, name)` selectors and `copy` leaves. These become native
   version-2 archive recipes rather than flattened whole-file replacements.
+  The established manifest schema initializes an omitted archive-entry `index`
+  to zero, so an entry with neither `name` nor an explicit `index` is translated
+  deterministically as position zero. Named entries and explicit positions keep
+  their existing precedence and duplicate checks.
   Every named value in the published BAR type table has a verified numeric
   selector mapping; the unassigned values 26, 27, and 35 are not guessed. See
   [KH2 BAR](formats/kh2-bar.md) for the complete list. These identities permit
@@ -353,7 +357,7 @@ root or inside media/. Root takes precedence.
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. Declared paths cannot escape
 the checkout, no network image fetch occurs, and an explicit logo is not duplicated
-as a preview. Previously generated packages require reimport. The recipe48 cache
+as a preview. Previously generated packages require reimport. The recipe49 cache
 suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,

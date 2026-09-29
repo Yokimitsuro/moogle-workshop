@@ -155,6 +155,18 @@ impl Job {
     fn report_bytes(&self, phase: &str, entry: usize, completed: u64, total: u64) -> bool {
         let delta = self.stream_delta(phase, completed);
         if let Ok(mut progress) = self.progress.lock() {
+            // `restore-ready` is the last read-only rollback checkpoint. Share
+            // the progress lock with `cancel_profile_install` so either an
+            // accepted cancellation wins here, or the UI is made
+            // non-cancellable before rollback can modify the first file.
+            // This closes the polling race where Cancel could be accepted
+            // immediately before the durable RollingBack transition.
+            if phase == "restore-ready" {
+                if self.cancel.load(Ordering::Acquire) {
+                    return false;
+                }
+                progress.cancellable = false;
+            }
             progress.phase = phase.into();
             if progress.entries > 0 && progress.total > 0 {
                 progress.completed = progress.completed.saturating_add(delta).min(progress.total);
@@ -1357,6 +1369,64 @@ mod tests {
         let progress = job.progress.lock().unwrap();
         assert_eq!(progress.entry, 3);
         assert_eq!((progress.completed, progress.total), (300, 300));
+    }
+
+    #[test]
+    fn restore_boundary_serializes_accepted_cancellation_before_any_write() {
+        let job = Job {
+            cancel: AtomicBool::new(true),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 100,
+                entry: 0,
+                entries: 1,
+                cancellable: true,
+            }),
+            stream_completed: Mutex::new((String::new(), 0)),
+        };
+
+        assert_eq!(
+            job.event(InstallEvent::Bytes {
+                phase: "restore-ready",
+                entry: 0,
+                completed: 0,
+                total: 0,
+            }),
+            InstallControl::Cancel
+        );
+        assert!(job.progress.lock().unwrap().cancellable);
+    }
+
+    #[test]
+    fn restore_boundary_disables_cancellation_before_any_write() {
+        let job = Job {
+            cancel: AtomicBool::new(false),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 100,
+                entry: 0,
+                entries: 1,
+                cancellable: true,
+            }),
+            stream_completed: Mutex::new((String::new(), 0)),
+        };
+
+        assert_eq!(
+            job.event(InstallEvent::Bytes {
+                phase: "restore-ready",
+                entry: 0,
+                completed: 0,
+                total: 0,
+            }),
+            InstallControl::Continue
+        );
+        let progress = job.progress.lock().unwrap();
+        assert_eq!(progress.phase, "restore-ready");
+        assert!(!progress.cancellable);
     }
 
     #[test]

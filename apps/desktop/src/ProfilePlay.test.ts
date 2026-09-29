@@ -17,18 +17,24 @@ describe("Play preparation wiring", () => {
     expect(playSource).toContain("onClick={approveLua}");
     expect(playSource).not.toContain("onFocus={approveLua}");
   });
-  it("closes immediately only after native code accepts safe cancellation", () => {
+  it("dismisses the modal immediately while native cancellation continues", () => {
     expect(playSource).toContain('invoke("cancel_profile_install"');
     expect(playSource).toContain('await invoke("cancel_profile_install"');
-    expect(playSource).toContain("onClose();");
+    expect(playSource).toContain("dialog.current?.close()");
+    expect(playSource).toContain("setBackgrounded(true)");
+    expect(playSource.indexOf("dialog.current?.close()")).toBeLessThan(
+      playSource.indexOf('await invoke("cancel_profile_install"'),
+    );
     expect(playSource).toContain("data-close-installation disabled={busy}");
     expect(playSource).toContain("if (!running.current) onClose()");
     expect(playSource).toContain("value?.operationId === operationId.current");
     expect(playSource).not.toContain("onMouseEnter");
   });
 
-  it("documents that accepted late cancellation suppresses launch during cleanup", () => {
-    expect(playSource).toContain("Native acceptance guarantees that the game will not launch");
-    expect(playSource).toContain("mandatory rollback may finish safely");
+  it("keeps mandatory cleanup visible and blocks another launch", () => {
+    expect(playSource).toContain("Keep this component mounted");
+    expect(playSource).toContain("data-background-installation");
+    expect(appSource).toContain('document.querySelector("[data-background-installation]")');
+    expect(appSource).toContain("profileBusy || pendingLaunch");
   });
 });

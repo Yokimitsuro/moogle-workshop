@@ -19,10 +19,12 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
   const execution = useRef<Promise<PlayResult> | null>(null);
   const operationId = useRef(crypto.randomUUID());
   const running = useRef(true);
+  const backgroundedRef = useRef(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [backgrounded, setBackgrounded] = useState(false);
   const [luaConsent, setLuaConsent] = useState<Extract<PlayResult, { status: "luaConsent" }> | null>(null);
   const [acceptedKey, setAcceptedKey] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -43,7 +45,10 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
       if (result.status === "luaConsent") { setLuaConsent(result); setAcknowledged(false); }
       else onClose();
     }, (reason) => {
-      if (alive) setError(String(reason));
+      if (!alive) return;
+      const message = String(reason);
+      if (backgroundedRef.current && isExpectedCancellation(message)) onClose();
+      else setError(message);
     }).finally(() => {
       running.current = false;
       if (alive) { setBusy(false); setProgress(null); }
@@ -73,14 +78,20 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
   async function cancel() {
     if (cancelling || progress?.cancellable === false) return;
     setCancelling(true);
+    // Cancellation is cooperative, but it must never trap the user inside a
+    // modal while mandatory rollback finishes. Keep this component mounted so
+    // progress and failures remain visible in the non-modal status panel.
+    backgroundedRef.current = true;
+    dialog.current?.close();
+    setBackgrounded(true);
     try {
       await invoke("cancel_profile_install", { operationId: operationId.current });
-      // Native acceptance guarantees that the game will not launch. Read-only
-      // work stops cooperatively; mandatory rollback may finish safely in the
-      // background without keeping this dialog open.
-      onClose();
     }
     catch (reason) { setError(String(reason)); setCancelling(false); }
+  }
+  if (backgrounded) {
+    return <BackgroundRestoration gameName={gameName} busy={busy} error={error}
+      progress={progress} onClose={onClose} />;
   }
   return <dialog ref={dialog} className="profile-launch-dialog installation-dialog" data-controller-dialog
     aria-labelledby="prepare-play-title"
@@ -110,6 +121,38 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
         onClick={onClose}>{t("Cerrar")}</button>
     </div>
   </dialog>;
+}
+
+export function isExpectedCancellation(message: string): boolean {
+  return /\bcancel(?:led|ed|lation)\b/i.test(message);
+}
+
+export function BackgroundRestoration({ gameName, busy, error, progress, onClose }: {
+  gameName: string; busy: boolean; error: string | null; progress: InstallProgress | null;
+  onClose: () => void;
+}) {
+  const percent = installProgressPercent(progress);
+  const detail = installProgressDetail(progress);
+  return <aside className="background-restoration" data-background-installation
+    role={error ? "alert" : "status"}
+    aria-live="polite" aria-labelledby="background-restoration-title">
+    <div className="background-restoration-copy">
+      <strong id="background-restoration-title">
+        {busy ? t("La restauración segura continúa en segundo plano")
+          : error ? t("La restauración necesita atención") : t("Restauración completada")}
+      </strong>
+      <span>{gameName}</span>
+      {busy && <small>{t("Puedes seguir usando Moogle Workshop. Mantén la aplicación abierta y no inicies ningún juego hasta que termine.")}</small>}
+      {!busy && error && <small>{t("No se pudo completar la restauración. Abre Recuperación en Ajustes antes de volver a jugar.")}</small>}
+    </div>
+    {busy && <div className="background-restoration-progress">
+      <div><span>{cancellationProgressLabel(progress)}</span>{detail && <span>{detail}</span>}</div>
+      <progress aria-label={t("Procesando archivos…")} max={100} value={percent} />
+    </div>}
+    {!busy && error && <p className="installation-error">{error}</p>}
+    {!busy && <button type="button" className="secondary-button" data-close-installation
+      onClick={onClose}>{t("Cerrar")}</button>}
+  </aside>;
 }
 
 export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: {

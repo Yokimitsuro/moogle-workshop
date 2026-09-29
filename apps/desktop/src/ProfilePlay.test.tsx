@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LuaConsentReview } from "./ProfilePlay";
+import { BackgroundRestoration, LuaConsentReview, isExpectedCancellation } from "./ProfilePlay";
 import { setLocalePreference } from "./i18n";
 
 const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook",
@@ -59,5 +59,35 @@ describe("Lua replacement review", () => {
     expect(html).toContain("Panacea release2-1691 will be downloaded");
     expect(html).toContain("single recoverable transaction");
     expect(html).not.toContain('checked=""');
+  });
+});
+
+describe("background cancellation", () => {
+  beforeEach(() => setLocalePreference("en"));
+
+  it("shows overall restoration progress without blocking the library", () => {
+    const html = renderToStaticMarkup(<BackgroundRestoration gameName="KINGDOM HEARTS FINAL MIX"
+      busy error={null} onClose={() => undefined}
+      progress={{ operationId: "operation", phase: "restoring", completed: 25, total: 100,
+        entry: 2, entries: 8, cancellable: false }} />);
+    expect(html).toContain("Safe restoration continues in the background");
+    expect(html).toContain("2/8 · 25%");
+    expect(html).toContain("Keep the app open");
+    expect(html).not.toContain(">Close<");
+  });
+
+  it("keeps a recovery failure visible after background work stops", () => {
+    const html = renderToStaticMarkup(<BackgroundRestoration gameName="KINGDOM HEARTS FINAL MIX"
+      busy={false} error="Backup verification failed" progress={null} onClose={() => undefined} />);
+    expect(html).toContain("Restoration needs attention");
+    expect(html).toContain("Backup verification failed");
+    expect(html).toContain("Recovery in Settings");
+    expect(html).toContain(">Close<");
+  });
+
+  it("only treats explicit cancellation results as expected", () => {
+    expect(isExpectedCancellation("Preparation cancelled; the game was not started.")).toBe(true);
+    expect(isExpectedCancellation("installation operation canceled safely")).toBe(true);
+    expect(isExpectedCancellation("Original file verification failed")).toBe(false);
   });
 });

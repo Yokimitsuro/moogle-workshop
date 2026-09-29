@@ -200,6 +200,7 @@ function App() {
     if (installClose) { installClose.click(); return; }
     const searchClose = document.querySelector<HTMLButtonElement>("[data-close-search]");
     if (searchClose) { searchClose.click(); return; }
+    if (document.querySelector("[data-background-installation]")) return;
     if (profileModTargetId) { if (!profileWriteLock.current) setProfileModTargetId(null); return; }
     if (modAction) { if (!profileWriteLock.current) setModAction(null); return; }
     if (pendingLaunch) { setPendingLaunch(null); return; }
@@ -486,12 +487,12 @@ function App() {
   }, [gameProfileChoices]);
 
   function requestGameLaunch(product: ProductSlot, gameId: string, profile: ProfileSummary | null) {
-    if (launchLock.current || profileBusy) return;
+    if (launchLock.current || profileBusy || pendingLaunch) return;
     void launchProduct(product, gameId, profile?.id ?? null);
   }
 
   async function launchProduct(product: ProductSlot, gameId: string, profileId: string | null) {
-    if (launchLock.current || profileBusy) return;
+    if (launchLock.current || profileBusy || pendingLaunch) return;
     const installation = preferredInstallation(product);
     if (!installation) {
       setError(t("Configura y valida primero la instalación de esta colección"));
@@ -522,7 +523,7 @@ function App() {
   }
 
   async function launchDsGame(gameId: string, profileId: string | null) {
-    if (launchLock.current || profileBusy) return;
+    if (launchLock.current || profileBusy || pendingLaunch) return;
     const launchId = khMelonMixLaunchId(gameId);
     if (!launchId) {
       setError(t("Este juego no se puede iniciar con KHMelonMix"));
@@ -907,7 +908,7 @@ function App() {
                       </small>
                     </div>
                     <GameProfilePicker gameName={gameLabels[gameId] ?? gameId}
-                      profiles={gameProfiles} selected={launchProfile} disabled={profileBusy || launchingGame !== null}
+                      profiles={gameProfiles} selected={launchProfile} disabled={profileBusy || launchingGame !== null || pendingLaunch !== null}
                       onSelect={(id) => rememberGameProfile(gameId, id)} />
                     <div className="library-game-actions">
                       <button
@@ -929,7 +930,7 @@ function App() {
                             ? requestGameLaunch(product, gameId, launchProfile)
                             : openView("settings")
                         }
-                        disabled={launchingGame !== null || profileBusy}
+                        disabled={launchingGame !== null || profileBusy || pendingLaunch !== null}
                       >
                         {launchingGame === gameId ? (
                           <RefreshCw className="spinning" size={16} />
@@ -953,7 +954,7 @@ function App() {
               profiles={profileState.profiles}
               selectedGame={isKhMelonMixGame(libraryCollection) ? libraryCollection : null}
               selectedProfile={(gameId) => profileForGame(khMelonMixProduct, gameId)}
-              launchingGame={launchingGame}
+              launchingGame={pendingLaunch ? "profile-preparation" : launchingGame}
               onSelectProfile={rememberGameProfile}
               onPlay={(gameId, profileId) => void launchDsGame(gameId, profileId)}
               onConfigure={() => openView("settings")}
@@ -1321,7 +1322,7 @@ function App() {
                     mod={mod}
                     selected={mod === detailMod}
                     onSelect={() => setFocusedMod(mod.id + "@" + mod.version)}
-                    busy={profileBusy || launchingGame !== null}
+                    busy={profileBusy || launchingGame !== null || pendingLaunch !== null}
                     onAssign={() => void openModAction("assign", mod)}
                     onRemove={() => void openModAction("remove", mod)}
                   />
@@ -1403,7 +1404,7 @@ function App() {
                       setProfileModTargetId(profile.id);
                       void changeProfiles(() => activateModProfile(profile.id));
                     }}
-                    busy={profileBusy || launchingGame !== null}
+                    busy={profileBusy || launchingGame !== null || pendingLaunch !== null}
                     launching={launchingGame === profile.gameId}
                     canPlay={isKhMelonMixGame(profile.gameId)
                       ? khMelonMixGames.includes(profile.gameId ?? "")

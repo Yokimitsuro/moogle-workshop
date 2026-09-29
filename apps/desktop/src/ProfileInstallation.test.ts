@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canApply, installProgressDetail, installProgressPercent, needsRecovery } from "./ProfileInstallation";
+import { cancellationProgressLabel, canApply, installProgressDetail, installProgressPercent, needsRecovery } from "./ProfileInstallation";
+import { t } from "./i18n";
 import type { ProfileSummary } from "./types";
 const profile: ProfileSummary = {
   id: "p", name: "Voice", productId: "kh-1.5-2.5", edition: "pc-hd-1.5-2.5", gameId: "kh1-final-mix",
@@ -27,5 +28,12 @@ describe("installation controls", () => {
     expect(installProgressDetail(progress)).toBe("3/10 · 50%");
     expect(installProgressPercent({ ...progress, entry: 10, completed: 100 })).toBe(100);
     expect(installProgressPercent({ ...progress, entry: 0, entries: 0 })).toBe(50);
+  });
+  it("does not claim restoration started while a read-only cancellation is stopping", () => {
+    const progress = { operationId: "op", phase: "cancelling", completed: 50, total: 100,
+      entry: 3, entries: 10, cancellable: false };
+    expect(cancellationProgressLabel(progress)).toBe(t("Deteniendo antes de modificar más archivos…"));
+    expect(cancellationProgressLabel({ ...progress, phase: "restoring" }))
+      .toBe(t("Cancelación solicitada; restaurando los cambios ya iniciados…"));
   });
 });

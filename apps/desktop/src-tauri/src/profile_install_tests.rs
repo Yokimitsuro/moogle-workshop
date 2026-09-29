@@ -252,19 +252,7 @@ impl Fixture {
             stage,
             library,
             profile,
-            job: Job {
-                cancel: AtomicBool::new(false),
-                progress: Mutex::new(Progress {
-                    operation_id: "test".into(),
-                    phase: "checking".into(),
-                    completed: 0,
-                    total: 0,
-                    entry: 0,
-                    entries: 0,
-                    cancellable: true,
-                }),
-                stream_completed: Mutex::new((String::new(), 0)),
-            },
+            job: Job::new("test".into(), true),
             game,
             first_package: packages[0].to_owned(),
             original_first: original_first.unwrap(),
@@ -923,7 +911,7 @@ fn cancellation_and_variant_restrictions_block_writes() {
         let mut f = Fixture::new();
         f.add("voice.mod", "remastered/room0.ard/voice.bin", restriction);
         if restriction.is_empty() {
-            f.job.cancel.store(true, Ordering::Release);
+            assert!(f.job.request_cancellation());
         }
         assert!(f.apply().is_err());
         f.original();
@@ -1276,19 +1264,7 @@ impl UnrealFixture {
             stage,
             library,
             profile,
-            job: Job {
-                cancel: AtomicBool::new(false),
-                progress: Mutex::new(Progress {
-                    operation_id: "test".into(),
-                    phase: "checking".into(),
-                    completed: 0,
-                    total: 0,
-                    entry: 0,
-                    entries: 0,
-                    cancellable: true,
-                }),
-                stream_completed: Mutex::new((String::new(), 0)),
-            },
+            job: Job::new("test".into(), true),
             game,
             bytes,
         }
@@ -1371,7 +1347,7 @@ fn cancellation_during_a_switch_preserves_the_previous_snapshot_and_can_retry() 
             &f.stage,
             &f.job,
             &mut || {
-                f.job.cancel.store(true, Ordering::Release);
+                assert!(f.job.request_cancellation());
                 Ok(())
             }
         )
@@ -1387,7 +1363,7 @@ fn cancellation_during_a_switch_preserves_the_previous_snapshot_and_can_retry() 
     drop(installed);
     drop(installer);
 
-    f.job.cancel.store(false, Ordering::Release);
+    f.job.reopen_cancellation();
     f.apply().unwrap();
     assert_eq!(status(&f.root).unwrap().transactions.len(), 1);
     restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();

@@ -23,7 +23,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicU8, Ordering},
 };
 use tauri::Manager;
 
@@ -66,10 +66,14 @@ pub struct Progress {
     cancellable: bool,
 }
 struct Job {
-    cancel: AtomicBool,
+    operation_id: String,
+    cancellation: AtomicU8,
     progress: Mutex<Progress>,
     stream_completed: Mutex<(String, u64)>,
 }
+const CANCELLATION_OPEN: u8 = 0;
+const CANCELLATION_REQUESTED: u8 = 1;
+const CANCELLATION_SEALED: u8 = 2;
 #[derive(Default)]
 pub struct Jobs(Mutex<Option<Arc<Job>>>);
 impl Jobs {
@@ -78,7 +82,83 @@ impl Jobs {
     }
 }
 impl Job {
+    fn new(operation_id: String, cancellable: bool) -> Self {
+        Self {
+            operation_id: operation_id.clone(),
+            cancellation: AtomicU8::new(if cancellable {
+                CANCELLATION_OPEN
+            } else {
+                CANCELLATION_SEALED
+            }),
+            progress: Mutex::new(Progress {
+                operation_id,
+                phase: "checking".into(),
+                completed: 0,
+                total: 0,
+                entry: 0,
+                entries: 0,
+                cancellable,
+            }),
+            stream_completed: Mutex::new((String::new(), 0)),
+        }
+    }
+
+    fn cancellation_requested(&self) -> bool {
+        self.cancellation.load(Ordering::Acquire) == CANCELLATION_REQUESTED
+    }
+
+    /// Atomically accepts cancellation while the operation is still read-only.
+    /// This never waits for the progress mutex, so a fast stream of progress
+    /// callbacks cannot starve the UI command that requests cancellation.
+    fn request_cancellation(&self) -> bool {
+        match self.cancellation.compare_exchange(
+            CANCELLATION_OPEN,
+            CANCELLATION_REQUESTED,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) | Err(CANCELLATION_REQUESTED) => true,
+            Err(_) => false,
+        }
+    }
+
+    /// Closes the last read-only cancellation boundary. A request that won the
+    /// race is observed before any destination can be restored or launched.
+    fn seal_cancellation(&self) -> bool {
+        match self.cancellation.compare_exchange(
+            CANCELLATION_OPEN,
+            CANCELLATION_SEALED,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) | Err(CANCELLATION_SEALED) => true,
+            Err(CANCELLATION_REQUESTED) => false,
+            Err(_) => false,
+        }
+    }
+
+    fn force_seal_cancellation(&self) {
+        self.cancellation
+            .store(CANCELLATION_SEALED, Ordering::Release);
+    }
+
+    fn reopen_cancellation(&self) {
+        self.cancellation
+            .store(CANCELLATION_OPEN, Ordering::Release);
+        self.set_cancellable(true);
+    }
+
     fn set_cancellable(&self, cancellable: bool) {
+        if cancellable {
+            let _ = self.cancellation.compare_exchange(
+                CANCELLATION_SEALED,
+                CANCELLATION_OPEN,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
+        } else if !self.cancellation_requested() {
+            self.force_seal_cancellation();
+        }
         if let Ok(mut progress) = self.progress.lock() {
             progress.cancellable = cancellable;
         }
@@ -118,7 +198,7 @@ impl Job {
                 progress.cancellable = false;
             }
         }
-        !self.cancel.load(Ordering::Acquire)
+        !self.cancellation_requested()
     }
 
     fn stream_delta(&self, phase: &str, completed: u64) -> u64 {
@@ -149,20 +229,17 @@ impl Job {
                 progress.total = 0;
             }
         }
-        !self.cancel.load(Ordering::Acquire)
+        !self.cancellation_requested()
     }
 
     fn report_bytes(&self, phase: &str, entry: usize, completed: u64, total: u64) -> bool {
         let delta = self.stream_delta(phase, completed);
         if let Ok(mut progress) = self.progress.lock() {
-            // `restore-ready` is the last read-only rollback checkpoint. Share
-            // the progress lock with `cancel_profile_install` so either an
-            // accepted cancellation wins here, or the UI is made
-            // non-cancellable before rollback can modify the first file.
-            // This closes the polling race where Cancel could be accepted
-            // immediately before the durable RollingBack transition.
+            // `restore-ready` is the last read-only rollback checkpoint. The
+            // atomic gate decides whether cancellation or restoration won,
+            // without making the UI command contend on this progress lock.
             if phase == "restore-ready" {
-                if self.cancel.load(Ordering::Acquire) {
+                if !self.seal_cancellation() {
                     return false;
                 }
                 progress.cancellable = false;
@@ -179,7 +256,7 @@ impl Job {
                 progress.cancellable = false;
             }
         }
-        !self.cancel.load(Ordering::Acquire)
+        !self.cancellation_requested()
     }
 
     fn report_boundary(&self, phase: &str, entry: usize) -> bool {
@@ -190,7 +267,7 @@ impl Job {
                 progress.cancellable = false;
             }
         }
-        !self.cancel.load(Ordering::Acquire)
+        !self.cancellation_requested()
     }
 
     fn display_entry(phase: &str, entry: usize, entries: u64) -> u64 {
@@ -201,6 +278,9 @@ impl Job {
         }
     }
     fn event(&self, event: InstallEvent) -> InstallControl {
+        if matches!(event, InstallEvent::State(TransactionState::RollingBack)) {
+            self.force_seal_cancellation();
+        }
         let keep = match event {
             InstallEvent::Bytes {
                 phase,
@@ -238,7 +318,7 @@ impl Job {
                 progress.completed = progress.total;
             }
         }
-        !self.cancel.load(Ordering::Acquire)
+        !self.cancellation_requested()
     }
 }
 struct Running(tauri::AppHandle);
@@ -324,14 +404,18 @@ pub fn profile_install_progress(jobs: tauri::State<'_, Jobs>) -> Result<Option<P
 pub fn cancel_profile_install(jobs: tauri::State<'_, Jobs>, operation_id: String) -> Result<()> {
     let slot = jobs.0.lock().map_err(|e| e.to_string())?;
     let job = slot.as_ref().ok_or("No installation is running")?;
-    let progress = job.progress.lock().map_err(|e| e.to_string())?;
-    if progress.operation_id != operation_id {
+    if job.operation_id != operation_id {
         return Err("Operation changed".into());
     }
-    if !progress.cancellable {
+    if !job.request_cancellation() {
         return Err("Restoration must finish before closing".into());
     }
-    job.cancel.store(true, Ordering::Release);
+    // Progress is advisory. Never make the cancellation command wait behind a
+    // worker that is publishing frequent byte updates.
+    if let Ok(mut progress) = job.progress.try_lock() {
+        progress.phase = "cancelling".into();
+        progress.cancellable = false;
+    }
     Ok(())
 }
 
@@ -356,19 +440,7 @@ pub async fn run_profile_install(
     operation_id
         .parse::<TransactionId>()
         .map_err(|e| e.to_string())?;
-    let job = Arc::new(Job {
-        cancel: AtomicBool::new(false),
-        progress: Mutex::new(Progress {
-            operation_id,
-            phase: "checking".into(),
-            completed: 0,
-            total: 0,
-            entry: 0,
-            entries: 0,
-            cancellable: !restore,
-        }),
-        stream_completed: Mutex::new((String::new(), 0)),
-    });
+    let job = Arc::new(Job::new(operation_id, !restore));
     {
         let jobs = app.state::<Jobs>();
         let mut slot = jobs.0.lock().map_err(|e| e.to_string())?;
@@ -470,6 +542,9 @@ fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
     } else {
         (0, 0, false)
     };
+    if !cancellable && job.cancellation_requested() {
+        return Err("Preparation cancelled before recovery started.".into());
+    }
     job.set_cancellable(cancellable);
     job.begin_work(entries, total);
     let result = restore_originals(root, &mut |event| job.event(event));
@@ -990,7 +1065,7 @@ fn apply_with_runtime(
     before_commit()?;
     if !status(root)?.transactions.is_empty() {
         restore_originals_for_job(root, job)?;
-        job.progress.lock().map_err(|e| e.to_string())?.cancellable = true;
+        job.reopen_cancellation();
     }
     if !job.report("checking", 0, 0) {
         return Err("Installation cancelled; the game will not start.".into());
@@ -1192,10 +1267,7 @@ fn apply_unreal(
     before_commit()?;
     if !status(root)?.transactions.is_empty() {
         restore_originals_for_job(root, job)?;
-        job.progress
-            .lock()
-            .map_err(|error| error.to_string())?
-            .cancellable = true;
+        job.reopen_cancellation();
     }
     if !job.report("checking", 0, 0) {
         return Err("Installation cancelled; the game will not start.".into());
@@ -1323,41 +1395,31 @@ mod tests {
     }
     #[test]
     fn cancellation_is_cooperative_and_restore_is_not_cancellable() {
-        let job = Job {
-            cancel: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 0,
-                entry: 0,
-                entries: 0,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
         assert!(job.report("staging", 1, 2));
-        job.cancel.store(true, Ordering::Release);
+        assert!(job.request_cancellation());
         assert!(!job.report("staging", 2, 2));
         job.event(InstallEvent::State(TransactionState::RollingBack));
         assert!(!job.progress.lock().unwrap().cancellable);
     }
 
     #[test]
-    fn transaction_progress_counts_forward_while_restore_events_run_in_reverse() {
-        let job = Job {
-            cancel: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 0,
-                entry: 0,
-                entries: 0,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
+    fn cancellation_request_does_not_wait_for_the_progress_mutex() {
+        let job = Arc::new(Job::new("test".into(), true));
+        let progress = job.progress.lock().unwrap();
+        let request = {
+            let job = job.clone();
+            std::thread::spawn(move || job.request_cancellation())
         };
+        assert!(request.join().unwrap());
+        drop(progress);
+        assert!(job.cancellation_requested());
+        assert!(!job.report("checking", 1, 2));
+    }
+
+    #[test]
+    fn transaction_progress_counts_forward_while_restore_events_run_in_reverse() {
+        let job = Job::new("test".into(), true);
         job.begin_work(3, 300);
         job.event(InstallEvent::BeforeRestore(2));
         assert_eq!(job.progress.lock().unwrap().entry, 1);
@@ -1376,19 +1438,9 @@ mod tests {
 
     #[test]
     fn restore_boundary_serializes_accepted_cancellation_before_any_write() {
-        let job = Job {
-            cancel: AtomicBool::new(true),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 100,
-                entry: 0,
-                entries: 1,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
+        job.begin_work(1, 100);
+        assert!(job.request_cancellation());
 
         assert_eq!(
             job.event(InstallEvent::Bytes {
@@ -1404,19 +1456,8 @@ mod tests {
 
     #[test]
     fn restore_boundary_disables_cancellation_before_any_write() {
-        let job = Job {
-            cancel: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 100,
-                entry: 0,
-                entries: 1,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
+        job.begin_work(1, 100);
 
         assert_eq!(
             job.event(InstallEvent::Bytes {
@@ -1434,19 +1475,7 @@ mod tests {
 
     #[test]
     fn transaction_progress_accumulates_bytes_across_files() {
-        let job = Job {
-            cancel: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 0,
-                entry: 0,
-                entries: 0,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
         job.begin_work(2, 300);
         for completed in [0, 50, 100] {
             job.event(InstallEvent::Bytes {
@@ -1471,19 +1500,7 @@ mod tests {
 
     #[test]
     fn transaction_progress_includes_adapter_validation_in_the_global_total() {
-        let job = Job {
-            cancel: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 0,
-                entry: 0,
-                entries: 0,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
         job.begin_work(1, 300);
         for completed in [0, 50, 100] {
             assert!(job.report_work("validating", completed, 100));
@@ -1503,19 +1520,7 @@ mod tests {
 
     #[test]
     fn preparation_progress_never_resets_for_a_new_stream_or_phase() {
-        let job = Job {
-            cancel: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 0,
-                entry: 0,
-                entries: 0,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
         for completed in [0, 50, 100] {
             assert!(job.report_work("verifying", completed, 100));
         }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
-import { installPhaseLabel, installProgressDetail, installProgressPercent,
+import { cancellationProgressLabel, installPhaseLabel, installProgressDetail, installProgressPercent,
   type InstallProgress } from "./ProfileInstallation";
 import type { ProfileSummary } from "./types";
 import "./installation.css";
@@ -87,9 +87,7 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     {busy && <div className="installation-progress" role="status">
       <div className="installation-progress-header">
         <strong>{cancelling
-          ? t(progress?.cancellable === false
-            ? "Cancelación solicitada; restaurando los cambios ya iniciados…"
-            : "Deteniendo antes de modificar más archivos…")
+          ? cancellationProgressLabel(progress)
           : installPhaseLabel(progress?.phase ?? "checking")}</strong>
         {progressDetail && <span>{progressDetail}</span>}
       </div>

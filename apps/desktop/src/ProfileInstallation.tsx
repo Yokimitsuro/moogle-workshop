@@ -47,6 +47,11 @@ export function installPhaseLabel(phase: string): string {
   }
   return t("Procesando archivos…");
 }
+export function cancellationProgressLabel(progress: InstallProgress | null): string {
+  return t(progress?.phase === "restoring"
+    ? "Cancelación solicitada; restaurando los cambios ya iniciados…"
+    : "Deteniendo antes de modificar más archivos…");
+}
 export function needsRecovery(status: InstallStatus): boolean {
   return status.transactions.some((entry) => entry.state !== "committed");
 }
@@ -156,9 +161,7 @@ export function ProfileInstallation({ root, profile, onClose }: {
     {busy && <div className="installation-progress" aria-live="polite">
       <div className="installation-progress-header">
         <strong>{cancelling
-          ? t(progress?.cancellable === false
-            ? "Cancelación solicitada; restaurando los cambios ya iniciados…"
-            : "Deteniendo antes de modificar más archivos…")
+          ? cancellationProgressLabel(progress)
           : installPhaseLabel(progress?.phase ?? "checking")}</strong>
         {progressDetail && <span>{progressDetail}</span>}
       </div>

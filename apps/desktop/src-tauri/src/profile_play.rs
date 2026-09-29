@@ -17,19 +17,7 @@ pub async fn run_profile_launch(
     operation_id
         .parse::<TransactionId>()
         .map_err(|e| e.to_string())?;
-    let job = Arc::new(Job {
-        cancel: AtomicBool::new(false),
-        progress: Mutex::new(Progress {
-            operation_id,
-            phase: "checking".into(),
-            completed: 0,
-            total: 0,
-            entry: 0,
-            entries: 0,
-            cancellable: true,
-        }),
-        stream_completed: Mutex::new((String::new(), 0)),
-    });
+    let job = Arc::new(Job::new(operation_id, true));
     {
         let jobs = app.state::<Jobs>();
         let mut slot = jobs.0.lock().map_err(|e| e.to_string())?;
@@ -84,9 +72,10 @@ pub async fn run_profile_launch(
         before_write()?;
         ensure_launchable(root)?;
         {
-            // Cancellation and the final launch hand-off share this lock.
+            // The atomic cancellation gate decides the final launch hand-off;
+            // the progress lock only publishes the resulting UI state.
             let mut progress = job.progress.lock().map_err(|e| e.to_string())?;
-            if job.cancel.load(Ordering::Acquire) {
+            if !job.seal_cancellation() {
                 return Err("Preparation cancelled; the game was not started.".into());
             }
             progress.cancellable = false;
@@ -239,19 +228,8 @@ mod tests {
     // Integration coverage uses only generated temporary installations.
     #[test]
     fn cancellation_prevents_even_a_vanilla_launch_preparation() {
-        let job = Job {
-            cancel: AtomicBool::new(true),
-            progress: Mutex::new(Progress {
-                operation_id: "test".into(),
-                phase: "checking".into(),
-                completed: 0,
-                total: 0,
-                entry: 0,
-                entries: 0,
-                cancellable: true,
-            }),
-            stream_completed: Mutex::new((String::new(), 0)),
-        };
+        let job = Job::new("test".into(), true);
+        assert!(job.request_cancellation());
         assert!(
             prepare_for_play(
                 &moogle_library::ModLibrary::default(),

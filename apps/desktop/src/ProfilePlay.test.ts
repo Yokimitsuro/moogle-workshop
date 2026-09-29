@@ -26,4 +26,9 @@ describe("Play preparation wiring", () => {
     expect(playSource).toContain("value?.operationId === operationId.current");
     expect(playSource).not.toContain("onMouseEnter");
   });
+
+  it("documents that accepted late cancellation suppresses launch during cleanup", () => {
+    expect(playSource).toContain("Native acceptance guarantees that the game will not launch");
+    expect(playSource).toContain("mandatory rollback may finish safely");
+  });
 });

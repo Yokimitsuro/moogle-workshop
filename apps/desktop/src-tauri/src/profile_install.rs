@@ -68,7 +68,12 @@ pub struct Progress {
 }
 struct Job {
     operation_id: String,
+    /// Controls cooperative work cancellation before the first game write.
     cancellation: AtomicU8,
+    /// Independently prevents the final game-launch hand-off. This remains
+    /// open while mandatory rollback is running, so Cancel can dismiss the UI
+    /// without ever starting the game after a late request.
+    launch_cancellation: AtomicU8,
     progress: Mutex<Progress>,
     stream_completed: Mutex<(String, u64)>,
 }
@@ -91,6 +96,7 @@ impl Job {
             } else {
                 CANCELLATION_SEALED
             }),
+            launch_cancellation: AtomicU8::new(CANCELLATION_OPEN),
             progress: Mutex::new(Progress {
                 operation_id,
                 phase: "checking".into(),
@@ -123,10 +129,44 @@ impl Job {
         }
     }
 
+    fn request_launch_cancellation(&self) -> bool {
+        match self.launch_cancellation.compare_exchange(
+            CANCELLATION_OPEN,
+            CANCELLATION_REQUESTED,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) | Err(CANCELLATION_REQUESTED) => true,
+            Err(_) => false,
+        }
+    }
+
+    /// Requests both an early cooperative stop and suppression of the final
+    /// launch. A rollback that has already started must finish, but the request
+    /// is still accepted while the launch hand-off remains open.
+    fn request_stop(&self) -> bool {
+        let launch = self.request_launch_cancellation();
+        let work = self.request_cancellation();
+        launch || work
+    }
+
     /// Closes the last read-only cancellation boundary. A request that won the
     /// race is observed before any destination can be restored or launched.
     fn seal_cancellation(&self) -> bool {
         match self.cancellation.compare_exchange(
+            CANCELLATION_OPEN,
+            CANCELLATION_SEALED,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) | Err(CANCELLATION_SEALED) => true,
+            Err(CANCELLATION_REQUESTED) => false,
+            Err(_) => false,
+        }
+    }
+
+    fn seal_launch(&self) -> bool {
+        match self.launch_cancellation.compare_exchange(
             CANCELLATION_OPEN,
             CANCELLATION_SEALED,
             Ordering::AcqRel,
@@ -424,8 +464,8 @@ pub fn cancel_profile_install(jobs: tauri::State<'_, Jobs>, operation_id: String
     if job.operation_id != operation_id {
         return Err("Operation changed".into());
     }
-    if !job.request_cancellation() {
-        return Err("Restoration must finish before closing".into());
+    if !job.request_stop() {
+        return Err("The game is already starting".into());
     }
     // Progress is advisory. Never make the cancellation command wait behind a
     // worker that is publishing frequent byte updates.

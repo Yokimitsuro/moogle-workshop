@@ -75,9 +75,9 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     setCancelling(true);
     try {
       await invoke("cancel_profile_install", { operationId: operationId.current });
-      // Native acceptance is an atomic guarantee that the request won before
-      // the first write boundary. The worker may still unwind a read, but the
-      // user does not need to wait in a blocked dialog.
+      // Native acceptance guarantees that the game will not launch. Read-only
+      // work stops cooperatively; mandatory rollback may finish safely in the
+      // background without keeping this dialog open.
       onClose();
     }
     catch (reason) { setError(String(reason)); setCancelling(false); }

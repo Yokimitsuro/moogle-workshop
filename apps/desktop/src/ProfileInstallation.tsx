@@ -132,8 +132,9 @@ export function ProfileInstallation({ root, profile, onClose }: {
     setCancelling(true);
     try {
       await invoke("cancel_profile_install", { operationId: operationId.current });
-      // An accepted request is guaranteed to have won before native writes.
-      // Recovery that has already crossed that boundary rejects cancellation.
+      // Read-only work stops cooperatively. If rollback already crossed its
+      // write boundary, it finishes safely in the background without keeping
+      // this dialog open.
       onClose();
     }
     catch (reason) { setError(String(reason)); setCancelling(false); }

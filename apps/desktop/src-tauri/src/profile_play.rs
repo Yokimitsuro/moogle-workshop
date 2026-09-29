@@ -75,7 +75,7 @@ pub async fn run_profile_launch(
             // The atomic cancellation gate decides the final launch hand-off;
             // the progress lock only publishes the resulting UI state.
             let mut progress = job.progress.lock().map_err(|e| e.to_string())?;
-            if !job.seal_cancellation() {
+            if !job.seal_cancellation() || !job.seal_launch() {
                 return Err("Preparation cancelled; the game was not started.".into());
             }
             progress.cancellable = false;
@@ -242,6 +242,14 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn late_cancellation_suppresses_launch_after_write_cancellation_is_sealed() {
+        let job = Job::new("test".into(), true);
+        assert!(job.seal_cancellation());
+        assert!(job.request_stop());
+        assert!(!job.seal_launch());
     }
 
     #[test]

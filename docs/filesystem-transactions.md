@@ -64,7 +64,12 @@ files whose current hashes still match. Original files are never patched in plac
    Publish each verified working file, then verify the installed hash.
 6. **Committed:** all destinations match and the committed journal is persisted.
 7. **RollingBack:** persist restoration intent before restoring any destination.
-   This state also makes an interrupted explicit uninstall recoverable.
+   This state also makes an interrupted explicit uninstall recoverable. Each
+   replacement is restored with two same-volume renames: the installed file is
+   retained in `working/restore-<index>.bin`, then the verified backup is
+   published at the target path. The displaced installed file is removed only
+   after the restored target has been verified. Recovery recognizes either
+   intermediate rename state and resumes without another full container copy.
 8. **RolledBack:** original contents/existence have been restored.
 
 After `RolledBack`, cleanup first atomically renames the UUID directory to an
@@ -96,10 +101,11 @@ desktop integration must call the engine in a supervised background worker.
 
 - 4,096 targets, 64 GiB per file, 16 MiB per journal; all copy/hash I/O uses
   1 MiB buffers and checks cancellation between chunks while still read-only.
-- Space preflight includes snapshot copies, backups, the largest working copy
-  and journal allowance. Free space is checked again before commit/restore
-  copies. This is a check, not a reservation against other processes consuming
-  disk space; an I/O failure still triggers recovery.
+- Space preflight includes snapshot copies, backups, the largest installation
+  working copy and journal allowance. Rollback reuses the installed file and
+  backup through same-volume atomic renames, so it does not require another
+  full-sized restoration copy. This is a check, not a reservation against
+  other processes consuming disk space; an I/O failure still triggers recovery.
 - Reject absolute/escaping targets, case aliases, alternate data streams, DOS
   device names, trailing dot/space aliases, non-ASCII relative paths, links,
   Windows reparse points/junctions, and Unix nested filesystem crossings.
@@ -123,26 +129,27 @@ desktop integration must call the engine in a supervised background worker.
 
 ## Evidence and next integration
 
-On 2026-08-31 all 19 transaction tests passed on Windows, including the existing
+On 2026-09-29 all 29 transaction tests passed on Windows, including the existing
 state tests and the subprocess test entry point. Coverage includes cancellation
 at every observed checkpoint, interrupted state/commit/rollback boundaries,
 large-file cancellation, disk-space rejection, corrupt inputs/backup/journal,
 external edits, ownership/lock checks, and Windows junction/sharing failures.
 Six child-process exit cases bypass destructors while staging, backing up,
 copying an installation file, committing, removing an added file during rollback,
-and copying a restoration file. Reopening the engine restores original contents.
-Rust formatting and strict Clippy checks also pass. Linux/Steam Deck behavior
-has not been executed on hardware in this milestone.
+and verifying a restoration. Additional recovery tests cover interruption after
+either rename in the atomic restore swap. Reopening the engine restores original
+contents. Rust formatting and strict Clippy checks also pass. Linux/Steam Deck
+behavior has not been executed on hardware in this milestone.
 
 The KH1 PC adapter and explicit desktop workflow now use this engine; see
 [desktop installation](desktop-installation.md). Pending journals block launch.
 The desktop now reconciles profiles from Play. A controlled real-game
 install/play/restore cycle remains pending; the implementation is experimental.
 Optional [LuaBackend Hook](lua-backend-integration.md) files now use the same
-transaction. On 2026-09-05 all 23 transaction tests passed, including the added
-parent-directory cancellation/interruption regressions. Adapter tests additionally
-cover backup and restoration of pre-existing loader/configuration files before
-and after every replacement boundary. KH2 structured recipes remain pending.
+transaction. Parent-directory cancellation/interruption regressions and adapter
+tests additionally cover backup and restoration of pre-existing loader/configuration
+files before and after every replacement boundary. KH2 structured recipes remain
+pending.
 
 ### Selection receipts
 

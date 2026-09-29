@@ -229,8 +229,17 @@ pub(crate) fn hash(
     observer: &mut Observer<'_>,
     entry: usize,
 ) -> Result<Option<Digest>, InstallError> {
+    hash_phase(path, observer, "checking", entry)
+}
+
+pub(crate) fn hash_phase(
+    path: &Path,
+    observer: &mut Observer<'_>,
+    phase: &'static str,
+    entry: usize,
+) -> Result<Option<Digest>, InstallError> {
     match node(path, false) {
-        Ok(_) => stream(path, &mut io::sink(), observer, "checking", entry).map(Some),
+        Ok(_) => stream(path, &mut io::sink(), observer, phase, entry).map(Some),
         Err(InstallError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -242,7 +251,17 @@ pub(crate) fn expect_hash(
     observer: &mut Observer<'_>,
     entry: usize,
 ) -> Result<(), InstallError> {
-    if hash(path, observer, entry)? != expected {
+    expect_hash_phase(path, expected, observer, "checking", entry)
+}
+
+pub(crate) fn expect_hash_phase(
+    path: &Path,
+    expected: Option<Digest>,
+    observer: &mut Observer<'_>,
+    phase: &'static str,
+    entry: usize,
+) -> Result<(), InstallError> {
+    if hash_phase(path, observer, phase, entry)? != expected {
         return Err(InstallError::Changed(path.to_owned()));
     }
     Ok(())

@@ -104,6 +104,15 @@ pub struct FileInstaller {
     available_override: Option<u64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RollbackAction {
+    Done,
+    RemoveAdded,
+    RestoreReplacement,
+    ResumeReplacement,
+    FinishReplacement,
+}
+
 impl FileInstaller {
     const DISCARD_PREFIX: &'static str = ".discard-";
 
@@ -569,8 +578,8 @@ impl FileInstaller {
     }
 
     /// Returns an upper-bound byte count for a rollback progress indicator.
-    /// The estimate includes cancellable preflight, backup copies, the final
-    /// overwrite guard, and publication verification. It never changes state.
+    /// The estimate includes cancellable preflight, the final overwrite guard,
+    /// atomic-swap verification, and interrupted-swap recovery. It never changes state.
     pub fn estimated_rollback_work(&self, id: TransactionId) -> Result<(usize, u64), InstallError> {
         let record = self.load(id)?;
         if !matches!(
@@ -583,7 +592,7 @@ impl FileInstaller {
         }
         let directory = self.directory(id);
         let mut total = 0_u64;
-        for entry in &record.journal.entries {
+        for (index, entry) in record.journal.entries.iter().enumerate() {
             let (target, _) = destination_at(
                 &self.root,
                 &entry.destination,
@@ -594,16 +603,36 @@ impl FileInstaller {
                 Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => 0,
                 Err(error) => return Err(error),
             };
-            let backup = if let Some(path) = &entry.backup_path {
-                node(&file_at(&directory, path)?, false)?.len()
-            } else {
-                0
+            let backup = match entry.backup_path.as_ref() {
+                Some(path) => match node(&file_at(&directory, path)?, false) {
+                    Ok(metadata) => metadata.len(),
+                    Err(InstallError::Io(error))
+                        if error.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        0
+                    }
+                    Err(error) => return Err(error),
+                },
+                None => 0,
+            };
+            let working = match node(
+                &directory.join(format!("working/restore-{index}.bin")),
+                false,
+            ) {
+                Ok(metadata) => metadata.len(),
+                Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => 0,
+                Err(error) => return Err(error),
             };
             total = total
                 .checked_add(current.checked_mul(2).ok_or(InstallError::Limit)?)
                 .and_then(|value| {
                     backup
-                        .checked_mul(3)
+                        .checked_mul(2)
+                        .and_then(|part| value.checked_add(part))
+                })
+                .and_then(|value| {
+                    working
+                        .checked_mul(2)
                         .and_then(|part| value.checked_add(part))
                 })
                 .ok_or(InstallError::Limit)?;
@@ -632,7 +661,7 @@ impl FileInstaller {
                 | TransactionState::RollingBack
         ) {
             let cancellable_preflight = state == TransactionState::Committed;
-            let needs_restore = {
+            let actions = {
                 let mut preflight = |event| {
                     let control = observer(event);
                     if cancellable_preflight {
@@ -641,36 +670,77 @@ impl FileInstaller {
                         InstallControl::Continue
                     }
                 };
-                let mut needs_restore = Vec::with_capacity(record.journal.entries.len());
+                let mut actions = Vec::with_capacity(record.journal.entries.len());
                 // Validate every current file and recovery source before
                 // changing state or restoring any destination.
                 for (i, entry) in record.journal.entries.iter().enumerate() {
-                    let current = hash(
-                        &destination_at(
-                            &self.root,
-                            &entry.destination,
-                            entry.original_digest.is_none(),
-                        )?
-                        .0,
-                        &mut preflight,
-                        i,
-                    )?;
-                    if current != entry.original_digest && current != Some(entry.new_digest) {
-                        return Err(InstallError::Changed(
-                            self.root.join(entry.destination.as_path()),
-                        ));
-                    }
-                    needs_restore.push(current != entry.original_digest);
-                    if current != entry.original_digest
-                        && let Some(path) = &entry.backup_path
-                    {
-                        expect_hash(
-                            &file_at(&directory, path)?,
-                            entry.original_digest,
-                            &mut preflight,
-                            i,
-                        )?;
-                    }
+                    let target = destination_at(
+                        &self.root,
+                        &entry.destination,
+                        entry.original_digest.is_none(),
+                    )?
+                    .0;
+                    let current = hash(&target, &mut preflight, i)?;
+                    let working = directory.join(format!("working/restore-{i}.bin"));
+                    let held = hash(&working, &mut preflight, i)?;
+                    let action = match entry.original_digest {
+                        None => match (current, held) {
+                            (Some(current), None) if current == entry.new_digest => {
+                                RollbackAction::RemoveAdded
+                            }
+                            (None, None) => RollbackAction::Done,
+                            _ => return Err(InstallError::Changed(target)),
+                        },
+                        Some(original) if current == Some(original) => match held {
+                            None => RollbackAction::Done,
+                            Some(held) if held == entry.new_digest => {
+                                let backup = entry
+                                    .backup_path
+                                    .as_ref()
+                                    .ok_or(InstallError::Invalid("replacement backup mapping"))?;
+                                if hash(&file_at(&directory, backup)?, &mut preflight, i)?.is_some()
+                                {
+                                    return Err(InstallError::Changed(working));
+                                }
+                                RollbackAction::FinishReplacement
+                            }
+                            _ => return Err(InstallError::Changed(working)),
+                        },
+                        Some(original) if current == Some(entry.new_digest) => {
+                            if held.is_some() {
+                                return Err(InstallError::Changed(working));
+                            }
+                            let backup = entry
+                                .backup_path
+                                .as_ref()
+                                .ok_or(InstallError::Invalid("replacement backup mapping"))?;
+                            expect_hash(
+                                &file_at(&directory, backup)?,
+                                Some(original),
+                                &mut preflight,
+                                i,
+                            )?;
+                            RollbackAction::RestoreReplacement
+                        }
+                        Some(original) if current.is_none() => {
+                            if held != Some(entry.new_digest) {
+                                return Err(InstallError::Changed(working));
+                            }
+                            let backup = entry
+                                .backup_path
+                                .as_ref()
+                                .ok_or(InstallError::Invalid("replacement backup mapping"))?;
+                            expect_hash(
+                                &file_at(&directory, backup)?,
+                                Some(original),
+                                &mut preflight,
+                                i,
+                            )?;
+                            RollbackAction::ResumeReplacement
+                        }
+                        _ => return Err(InstallError::Changed(target)),
+                    };
+                    actions.push(action);
                 }
                 // Catch cancellation requested after the last streamed block but
                 // before the point where rollback becomes non-cancellable.
@@ -683,7 +753,7 @@ impl FileInstaller {
                         total: 0,
                     },
                 )?;
-                needs_restore
+                actions
             };
             let mut never_cancel = |event| {
                 observer(event);
@@ -703,39 +773,158 @@ impl FileInstaller {
                     &entry.destination,
                     entry.original_digest.is_none(),
                 )?;
-                if !needs_restore[i] {
-                    // The final verification below closes the preflight race.
-                } else if let (Some(path), Some(digest)) =
-                    (&entry.backup_path, entry.original_digest)
-                {
-                    // Copy first, then recheck the live target immediately
-                    // before the atomic publication. This closes the external
-                    // edit window without an extra full read before the copy.
-                    let backup = file_at(&directory, path)?;
-                    self.check_space(
-                        node(&backup, false)?
-                            .len()
-                            .checked_add(MAX_JOURNAL)
-                            .ok_or(InstallError::Limit)?,
-                    )?;
-                    let temporary = copy_verified(
-                        &backup,
-                        &directory.join("working"),
-                        digest,
+                let working = directory.join(format!("working/restore-{i}.bin"));
+                match actions[i] {
+                    RollbackAction::Done => {}
+                    RollbackAction::RemoveAdded => {
+                        // Only the exact file introduced by this transaction is removed.
+                        expect_hash_phase(
+                            &target,
+                            Some(entry.new_digest),
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        )?;
+                        fs::remove_file(&target)?;
+                        sync_directory(target.parent().unwrap())?;
+                    }
+                    RollbackAction::RestoreReplacement => {
+                        let backup = file_at(
+                            &directory,
+                            entry
+                                .backup_path
+                                .as_ref()
+                                .ok_or(InstallError::Invalid("replacement backup mapping"))?,
+                        )?;
+                        let original = entry
+                            .original_digest
+                            .ok_or(InstallError::Invalid("replacement original digest"))?;
+                        // A second current-target check closes the cancellable
+                        // preflight race. Both renames remain on the installation
+                        // volume, so no multi-GiB restoration copy is required.
+                        expect_hash_phase(
+                            &target,
+                            Some(entry.new_digest),
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        )?;
+                        fs::rename(&target, &working)?;
+                        sync_directory(target.parent().unwrap())?;
+                        sync_directory(working.parent().unwrap())?;
+                        fs::rename(&backup, &target)?;
+                        sync_directory(backup.parent().unwrap())?;
+                        sync_directory(target.parent().unwrap())?;
+                        if let Err(cause) = expect_hash_phase(
+                            &target,
+                            Some(original),
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        ) {
+                            let recovery = (|| -> Result<(), InstallError> {
+                                fs::rename(&target, &backup)?;
+                                fs::rename(&working, &target)?;
+                                sync_directory(backup.parent().unwrap())?;
+                                sync_directory(target.parent().unwrap())?;
+                                Ok(())
+                            })();
+                            return match recovery {
+                                Ok(()) => Err(cause),
+                                Err(recovery) => Err(InstallError::RecoveryRequired {
+                                    id,
+                                    cause: cause.to_string(),
+                                    recovery: recovery.to_string(),
+                                }),
+                            };
+                        }
+                        fs::remove_file(&working)?;
+                        sync_directory(working.parent().unwrap())?;
+                    }
+                    RollbackAction::ResumeReplacement => {
+                        let backup = file_at(
+                            &directory,
+                            entry
+                                .backup_path
+                                .as_ref()
+                                .ok_or(InstallError::Invalid("replacement backup mapping"))?,
+                        )?;
+                        let original = entry
+                            .original_digest
+                            .ok_or(InstallError::Invalid("replacement original digest"))?;
+                        // Verify the displaced installed file so it remains a
+                        // trustworthy fallback until publication succeeds.
+                        expect_hash_phase(
+                            &working,
+                            Some(entry.new_digest),
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        )?;
+                        fs::rename(&backup, &target)?;
+                        sync_directory(backup.parent().unwrap())?;
+                        sync_directory(target.parent().unwrap())?;
+                        if let Err(cause) = expect_hash_phase(
+                            &target,
+                            Some(original),
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        ) {
+                            let recovery = (|| -> Result<(), InstallError> {
+                                fs::rename(&target, &backup)?;
+                                fs::rename(&working, &target)?;
+                                sync_directory(backup.parent().unwrap())?;
+                                sync_directory(target.parent().unwrap())?;
+                                Ok(())
+                            })();
+                            return match recovery {
+                                Ok(()) => Err(cause),
+                                Err(recovery) => Err(InstallError::RecoveryRequired {
+                                    id,
+                                    cause: cause.to_string(),
+                                    recovery: recovery.to_string(),
+                                }),
+                            };
+                        }
+                        fs::remove_file(&working)?;
+                        sync_directory(working.parent().unwrap())?;
+                    }
+                    RollbackAction::FinishReplacement => {
+                        // Publication was already verified before the process
+                        // stopped. Revalidate both sides before discarding the
+                        // displaced installed bytes.
+                        expect_hash_phase(
+                            &target,
+                            entry.original_digest,
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        )?;
+                        expect_hash_phase(
+                            &working,
+                            Some(entry.new_digest),
+                            &mut never_cancel,
+                            "restoring",
+                            i,
+                        )?;
+                        fs::remove_file(&working)?;
+                        sync_directory(working.parent().unwrap())?;
+                    }
+                }
+                never_cancel(InstallEvent::AfterRestore(i));
+                if matches!(
+                    actions[i],
+                    RollbackAction::Done | RollbackAction::RemoveAdded
+                ) {
+                    expect_hash_phase(
+                        &target,
+                        entry.original_digest,
                         &mut never_cancel,
                         "restoring",
                         i,
                     )?;
-                    expect_hash(&target, Some(entry.new_digest), &mut never_cancel, i)?;
-                    publish(temporary, &target, true)?;
-                } else {
-                    // Only the exact file introduced by this transaction is removed.
-                    expect_hash(&target, Some(entry.new_digest), &mut never_cancel, i)?;
-                    fs::remove_file(&target)?;
-                    sync_directory(target.parent().unwrap())?;
                 }
-                never_cancel(InstallEvent::AfterRestore(i));
-                expect_hash(&target, entry.original_digest, &mut never_cancel, i)?;
             }
             for parent in record.created_directories.iter().rev() {
                 let target = self.root.join(parent.as_path());

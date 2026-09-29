@@ -473,6 +473,54 @@ fn interrupted_rollback_resumes_and_ignores_cancellation() {
 }
 
 #[test]
+fn rollback_resumes_after_the_installed_file_was_displaced() {
+    let f = Fixture::new();
+    let (plan, build) = f.build();
+    let mut engine = f.open();
+    let id = engine
+        .install(&plan, &build, valid, &mut keep_going)
+        .unwrap();
+    let transaction = engine.directory(id);
+    let displaced = transaction.join("working/restore-0.bin");
+    fs::rename(f.game().join("a.bin"), &displaced).unwrap();
+
+    assert!(engine.estimated_rollback_work(id).unwrap().1 > 0);
+    engine.rollback(id, &mut keep_going).unwrap();
+
+    f.original();
+    assert!(!displaced.exists());
+    assert_eq!(
+        fs::read_dir(transaction.join("backups")).unwrap().count(),
+        0
+    );
+}
+
+#[test]
+fn rollback_finishes_after_the_backup_was_published() {
+    let f = Fixture::new();
+    let (plan, build) = f.build();
+    let mut engine = f.open();
+    let id = engine
+        .install(&plan, &build, valid, &mut keep_going)
+        .unwrap();
+    let transaction = engine.directory(id);
+    let target = f.game().join("a.bin");
+    let displaced = transaction.join("working/restore-0.bin");
+    fs::rename(&target, &displaced).unwrap();
+    fs::rename(transaction.join("backups/0.bin"), &target).unwrap();
+
+    assert!(engine.estimated_rollback_work(id).unwrap().1 > 0);
+    engine.rollback(id, &mut keep_going).unwrap();
+
+    f.original();
+    assert!(!displaced.exists());
+    assert_eq!(
+        fs::read_dir(transaction.join("backups")).unwrap().count(),
+        0
+    );
+}
+
+#[test]
 fn committed_rollback_can_cancel_during_read_only_preflight_and_retry() {
     let f = Fixture::new();
     let (plan, build) = f.build();

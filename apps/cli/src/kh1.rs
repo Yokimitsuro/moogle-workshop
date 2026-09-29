@@ -260,7 +260,7 @@ pub fn audit_profile(
     println!("Planned operations: {planned}");
     println!("Managed overlays: {}", overlays.len());
     println!("Runtime scripts: {}", scripts.len());
-    println!("Runtime plugins: {}", plugins.len());
+    println!("Managed runtime files: {}", plugins.len());
     println!("Legacy container snapshot: {legacy_container_snapshot}");
     println!("Native container operations: {}", native.operations().len());
     if native.operations().is_empty() {

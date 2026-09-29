@@ -24,6 +24,7 @@ const MAX_SCRIPTS: usize = 128;
 const MAX_TOTAL_SOURCE: u64 = 4 * 1024 * 1024;
 const MAX_PLUGINS: usize = 64;
 const MAX_PLUGIN_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_PLUGIN_COMPANION_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_TOTAL_PLUGIN_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_OVERLAYS: usize = 50_000;
 const MAX_OVERLAY_BYTES: u64 = 512 * 1024 * 1024;
@@ -95,6 +96,13 @@ pub struct Plugin {
     pub target: String,
     pub destination: String,
     pub content: ContentRef,
+    kind: PluginFileKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PluginFileKind {
+    Dll,
+    Companion,
 }
 
 #[derive(Debug, Clone)]
@@ -255,13 +263,32 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
             return Err(Error::Unsupported(path.to_string()));
         };
         if let Some(filename) = plugin_name {
+            let leaf = filename.rsplit('/').next().unwrap_or_default();
+            let extension = leaf.rsplit_once('.').map(|(_, extension)| extension);
+            let kind = match extension {
+                Some("dll") => PluginFileKind::Dll,
+                Some("cfg" | "ini" | "json" | "toml" | "txt") => PluginFileKind::Companion,
+                _ => return Err(Error::Unsupported(path.to_string())),
+            };
+            let size_limit = match kind {
+                PluginFileKind::Dll => MAX_PLUGIN_BYTES,
+                PluginFileKind::Companion => MAX_PLUGIN_COMPANION_BYTES,
+            };
             if filename.is_empty()
-                || filename.contains('/')
-                || !filename.ends_with(".dll")
-                || filename.strip_suffix(".dll").is_none_or(str::is_empty)
-                || filename.len() > 255
+                || filename.len() > 4_096
+                || filename.split('/').any(|component| {
+                    component.is_empty()
+                        || component == "."
+                        || component == ".."
+                        || component.starts_with('.')
+                        || component.len() > 255
+                        || component.contains(':')
+                })
+                || leaf
+                    .rsplit_once('.')
+                    .is_none_or(|(stem, _)| stem.is_empty())
                 || content.size == 0
-                || content.size > MAX_PLUGIN_BYTES
+                || content.size > size_limit
             {
                 return Err(Error::Unsupported(path.to_string()));
             }
@@ -273,6 +300,7 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
                         target: path.to_string(),
                         destination: format!("{PANACEA_MOD_DIR}/{runtime_game}/dll/{filename}"),
                         content: content.clone(),
+                        kind,
                     },
                 ),
             );
@@ -993,18 +1021,23 @@ impl BackendFiles {
             {
                 return Err(Error::Changed);
             }
-            let header = inspect_pe(&mut Cursor::new(&bytes.bytes), DEFAULT_MAX_PE_OFFSET)
-                .map_err(|error| {
-                    Error::Executable(format!("{} is not a valid PE file: {error}", plugin.target))
-                })?;
-            if header.machine != Machine::Amd64
-                || header.kind != PeKind::Pe32Plus
-                || !header.is_dll()
-            {
-                return Err(Error::Executable(format!(
-                    "{} is not an AMD64 Windows DLL",
-                    plugin.target
-                )));
+            if plugin.kind == PluginFileKind::Dll {
+                let header = inspect_pe(&mut Cursor::new(&bytes.bytes), DEFAULT_MAX_PE_OFFSET)
+                    .map_err(|error| {
+                        Error::Executable(format!(
+                            "{} is not a valid PE file: {error}",
+                            plugin.target
+                        ))
+                    })?;
+                if header.machine != Machine::Amd64
+                    || header.kind != PeKind::Pe32Plus
+                    || !header.is_dll()
+                {
+                    return Err(Error::Executable(format!(
+                        "{} is not an AMD64 Windows DLL",
+                        plugin.target
+                    )));
+                }
             }
             prepared_plugins.push((plugin.destination.clone(), bytes.bytes));
         }
@@ -1711,7 +1744,22 @@ mod tests {
         assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0].content.package.as_str(), "high-plugin");
         assert_eq!(plugins[0].destination, ".moogle-panacea/kh2/dll/shared.dll");
-        for target in ["dlls/nested/plugin.dll", "dll/plugin.bin", "dlls/.dll"] {
+        let nested = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation(
+                "dlls/modules/plugin.dll",
+                "nested-plugin",
+                &low,
+            )],
+        )
+        .unwrap();
+        let (_, _, nested_plugins) = partition(&nested, GAME).unwrap();
+        assert_eq!(
+            nested_plugins[0].destination,
+            ".moogle-panacea/kh1/dll/modules/plugin.dll"
+        );
+
+        for target in ["dll/plugin.bin", "dlls/.dll"] {
             let plan = PatchPlan::new(
                 InstallationId::new(),
                 vec![plugin_operation(target, "bad-plugin", &low)],
@@ -1719,6 +1767,36 @@ mod tests {
             .unwrap();
             assert!(partition(&plan, GAME).is_err());
         }
+    }
+
+    #[test]
+    fn partition_accepts_bounded_plugin_companion_files() {
+        let config = b"enabled=true\n";
+        let plan = PatchPlan::new(
+            InstallationId::new(),
+            vec![plugin_operation("dll/Plugin.CFG", "plugin-config", config)],
+        )
+        .unwrap();
+        let (assets, scripts, plugins) = partition(&plan, KH2_GAME).unwrap();
+        assert!(assets.operations().is_empty());
+        assert!(scripts.is_empty());
+        assert_eq!(plugins.len(), 1);
+        assert_eq!(plugins[0].kind, PluginFileKind::Companion);
+        assert_eq!(plugins[0].destination, ".moogle-panacea/kh2/dll/plugin.cfg");
+
+        let prepared = BackendFiles::prepare_existing(
+            tempfile::tempdir().unwrap().path(),
+            KH2_GAME,
+            &[],
+            &plugins,
+            &Bytes(config.to_vec()),
+            &mut |_| true,
+        )
+        .unwrap();
+        assert_eq!(
+            prepared.plugins,
+            vec![(".moogle-panacea/kh2/dll/plugin.cfg".into(), config.to_vec())]
+        );
     }
 
     #[test]

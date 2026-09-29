@@ -760,6 +760,25 @@ impl Kh1PcAdapter {
         let mut optional_assets = Vec::new();
         let mut overlays = BTreeMap::<String, (usize, lua_backend::Overlay)>::new();
         let mut bundles = BTreeMap::new();
+        let mut partitioned_direct = BTreeMap::<String, Option<ContentRef>>::new();
+        for operation in plan.operations() {
+            let AssetTarget::PartitionedPath { path, .. } = &operation.target else {
+                continue;
+            };
+            let (PatchAction::Replace(content) | PatchAction::Add(content)) = &operation.action
+            else {
+                continue;
+            };
+            let key = path.as_str().to_ascii_lowercase();
+            partitioned_direct
+                .entry(key)
+                .and_modify(|selected| {
+                    if selected.as_ref() != Some(content) {
+                        *selected = None;
+                    }
+                })
+                .or_insert_with(|| Some(content.clone()));
+        }
         for (index, operation) in plan.operations().iter().enumerate() {
             check(
                 observer,
@@ -767,18 +786,35 @@ impl Kh1PcAdapter {
                 index as u64,
                 plan.operations().len() as u64,
             )?;
-            let AssetTarget::Path(path) = &operation.target else {
-                if plan.target_is_optional(index) {
-                    optional_assets.push(assets.len());
-                }
-                assets.push(operation.clone());
-                continue;
-            };
-            let target_exists = self.direct_target_exists(path.as_str(), &mut bundles)?;
             let direct = matches!(
                 &operation.action,
                 PatchAction::Replace(_) | PatchAction::Add(_)
             );
+            let path = match &operation.target {
+                AssetTarget::Path(path) => path,
+                AssetTarget::PartitionedPath { partition, path }
+                    if prefer_direct_overlays
+                        && direct
+                        && !plan.target_is_optional(index)
+                        && partitioned_direct
+                            .get(&path.as_str().to_ascii_lowercase())
+                            .is_some_and(Option::is_some)
+                        && self.pairs.iter().any(|pair| {
+                            pair.pkg.file_stem().and_then(|name| name.to_str())
+                                == Some(partition.as_str())
+                        }) =>
+                {
+                    path
+                }
+                _ => {
+                    if plan.target_is_optional(index) {
+                        optional_assets.push(assets.len());
+                    }
+                    assets.push(operation.clone());
+                    continue;
+                }
+            };
+            let target_exists = self.direct_target_exists(path.as_str(), &mut bundles)?;
             let structured = matches!(
                 &operation.action,
                 PatchAction::CopyOriginal(_)
@@ -973,6 +1009,12 @@ impl Kh1PcAdapter {
             .enumerate()
             .filter_map(|(pair, value)| value.index.find(base).map(|position| (pair, position)))
             .collect::<Vec<_>>();
+        // Direct replacements can be served by the runtime overlay without
+        // choosing a backing package. Presence is enough here; native routes
+        // still reject an unpartitioned target that resolves to several HEDs.
+        if section.is_none() {
+            return Ok(!found.is_empty());
+        }
         let [] = found.as_slice() else {
             let [(pair, position)] = found.as_slice() else {
                 return Err(Error::Missing(raw.to_owned()));

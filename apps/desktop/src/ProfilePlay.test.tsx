@@ -46,7 +46,7 @@ describe("Lua replacement review", () => {
     const html = renderToStaticMarkup(<LuaConsentReview
       luaConsent={{ ...review, scripts: [], plugins: ["example — dlls/example.dll"], existingRuntime: true, replacementFiles: ["panacea_settings.txt"] }}
       acknowledged={false} setAcknowledged={() => undefined} />);
-    expect(html).toContain("DLL plugins that will load (1)");
+    expect(html).toContain("Native profile files (1)");
     expect(html).toContain("dlls/example.dll");
     expect(html).toContain("external code");
     expect(html).not.toContain('checked=""');

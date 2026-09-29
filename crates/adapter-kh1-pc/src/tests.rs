@@ -1284,6 +1284,12 @@ fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
         vec![operation("shared.bin", b"partition replacement")],
     )
     .unwrap();
+    let (overlay_native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&ambiguous, true, false, &mut |_| true)
+        .unwrap();
+    assert!(overlay_native.operations().is_empty());
+    assert_eq!(overlays.len(), 1);
     assert!(matches!(
         fixture.adapter().validate_plan(&ambiguous, &mut |_| true),
         Err(Error::Missing(_))
@@ -1324,6 +1330,28 @@ fn explicit_partition_disambiguates_install_and_rolls_back_exactly() {
         )],
     )
     .unwrap();
+    let (overlay_native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, true, false, &mut |_| true)
+        .unwrap();
+    assert!(overlay_native.operations().is_empty());
+    assert_eq!(overlays.len(), 1);
+
+    let conflicting = PatchPlan::new(
+        fixture.id,
+        vec![
+            partitioned_operation("kh1_first", "shared.bin", b"first replacement"),
+            partitioned_operation("kh1_second", "shared.bin", b"second replacement"),
+        ],
+    )
+    .unwrap();
+    let (conflicting_native, conflicting_overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&conflicting, true, false, &mut |_| true)
+        .unwrap();
+    assert_eq!(conflicting_native.operations(), conflicting.operations());
+    assert!(conflicting_overlays.is_empty());
+
     let prepared = fixture
         .adapter()
         .prepare(
@@ -4593,6 +4621,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     let f = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
     let plugin_bytes = synthetic_amd64_dll(0x72);
+    let companion_bytes = b"enabled=true\r\n";
     let settings = b"mod_path=C:\\user-mods\r\n\r\nenable_cache=True\r\n";
     fs::write(f.game.join("DBGHELP.dll"), &panacea).unwrap();
     fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
@@ -4609,13 +4638,28 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
         target: AssetTarget::Path(VirtualPath::new("dlls/Example.DLL").unwrap()),
         action: PatchAction::Replace(plugin_content),
     });
+    let companion_content = ContentRef {
+        package: ModId::new("test.native-plugin").unwrap(),
+        path: VirtualPath::new("content/plugin.cfg").unwrap(),
+        size: companion_bytes.len() as u64,
+        digest: Digest::new(Sha256::digest(companion_bytes).into()),
+    };
+    operations.push(PatchOperation {
+        source_mod: companion_content.package.clone(),
+        target: AssetTarget::Path(VirtualPath::new("dlls/config/Example.CFG").unwrap()),
+        action: PatchAction::Replace(companion_content),
+    });
     let plan = PatchPlan::new(f.id, operations).unwrap();
     let (asset_plan, scripts, plugins) = lua_backend::partition(&plan, GAME).unwrap();
     assert!(scripts.is_empty());
-    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins.len(), 2);
     assert_eq!(
         plugins[0].destination,
         ".moogle-panacea/kh1/dll/example.dll"
+    );
+    assert_eq!(
+        plugins[1].destination,
+        ".moogle-panacea/kh1/dll/config/example.cfg"
     );
 
     let reviewed =
@@ -4626,6 +4670,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     let provider = MapProvider(vec![
         ("content/voice".into(), b"replacement voice".to_vec()),
         ("content/plugin.dll".into(), plugin_bytes.clone()),
+        ("content/plugin.cfg".into(), companion_bytes.to_vec()),
     ]);
     let runtime = lua_backend::BackendFiles::prepare_existing(
         &f.game,
@@ -4646,7 +4691,9 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
         .unwrap();
     let plugin_path = f.game.join(".moogle-panacea/kh1/dll/example.dll");
+    let companion_path = f.game.join(".moogle-panacea/kh1/dll/config/example.cfg");
     assert_eq!(fs::read(&plugin_path).unwrap(), plugin_bytes);
+    assert_eq!(fs::read(&companion_path).unwrap(), companion_bytes);
     assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
     let active_settings = fs::read_to_string(f.game.join("panacea_settings.txt")).unwrap();
     assert!(active_settings.contains(".moogle-panacea"));
@@ -4688,6 +4735,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
         settings
     );
     assert!(!plugin_path.exists());
+    assert!(!companion_path.exists());
     assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
 }
 

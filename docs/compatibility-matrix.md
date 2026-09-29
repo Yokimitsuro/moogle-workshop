@@ -43,8 +43,9 @@ This has synthetic test evidence, not a real-game run. Existing DBGHELP/configur
 replacement now requires explicit backup consent and preserves recoverable originals.
 An existing structurally valid Panacea installation can instead be reused: its
 runtime DLLs remain untouched and their hashes bind consent and precommit
-validation. Direct, one-level `dlls/` or `dll/` AMD64 plugins are now validated
-without loading, staged under the selected game's manager-owned Panacea tree, and
+validation. Direct `dlls/` or `dll/` AMD64 plugins, nested modules and bounded
+configuration companions are now validated without loading, staged under the
+selected game's manager-owned Panacea tree, and
 committed with the settings and package changes in one recoverable transaction.
 Required direct copy/add targets absent from the HED/PKG indexes are now streamed
 to bounded, manager-owned Panacea data overlays and committed in that same
@@ -60,6 +61,9 @@ the same path, composing same-table patches in profile order without rewriting
 HED/PKG containers. An active legacy snapshot that owns HED/PKG files uses the
 native container path for that transition so patched data is never used as an
 original.
+Equivalent direct replacements scoped to a known physical package partition use
+the same logical overlay path. Conflicting per-partition payloads remain on the
+strict native route instead of being collapsed.
 When Panacea is absent, Play can request explicit approval, download
 the pinned official `release2-1691` archive, verify the full archive and every
 selected runtime file, and install the allowlisted loader/dependency set in the

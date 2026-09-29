@@ -5,16 +5,16 @@
 The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, Re:Chain of Memories, KH2, BBS FINAL MIX or Dream Drop Distance PC profiles to this
-integration. Direct `dlls/<name>.dll` and `dll/<name>.dll` targets are also
-supported as explicitly consented native plugins. Direct copy/add targets that
+integration. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
+explicitly consented native profile files: AMD64 DLL plugins plus bounded `.cfg`,
+`.ini`, `.json`, `.toml` and `.txt` companions. Direct copy/add targets that
 are absent from the selected game's HED/PKG indexes can use Panacea as bounded
 manager-owned data overlays. A compatible existing installation is reused;
 otherwise Play offers to install a pinned official Panacea payload as part of
 the profile transaction.
 Existing remastered replacements and Lua can share a profile; a script-only,
 plugin-only or data-overlay-only profile is also accepted. Other games, nested
-script/plugin
-resources, other native targets and recipe types outside the documented adapter
+script resources, other native targets and recipe types outside the documented adapter
 subset remain unsupported.
 No partial profile is launched to hide an unsupported operation.
 
@@ -71,11 +71,14 @@ The independent restricted worker remains separate and is not enabled by Play.
    transaction. A changed or incomplete loader state fails before restoration.
    Playing without the profile restores the prior files and removes manager-added
    files. The full upstream archive is cached but not bundled or redistributed.
-8. Approved plugin payloads are copied into
-   `.moogle-panacea/<game>/dll/<name>.dll`; both legacy `dlls/` and runtime `dll/`
-   manifest prefixes normalize to that single owned destination. Names cannot be
-   nested. The manager verifies the reviewed size/hash and AMD64 PE32+ DLL header
-   without loading the file. Bounds are 64 plugins, 64 MiB each and 256 MiB total.
+8. Approved native profile files are copied into
+   `.moogle-panacea/<game>/dll/<relative-path>`; both legacy `dlls/` and runtime
+   `dll/` manifest prefixes normalize to that single owned tree. Every relative
+   component is validated and traversal is rejected. The manager verifies the
+   reviewed size/hash and every DLL's AMD64 PE32+ header without loading it.
+   Companion configuration files are restricted to `.cfg`, `.ini`, `.json`,
+   `.toml` and `.txt` and 4 MiB each. Bounds are 64 files, 64 MiB per DLL and
+   256 MiB total.
    It transactionally changes only `mod_path` in `panacea_settings.txt`, preserving
    the other lines, so Panacea reads the selected game's owned plugin set. Settings,
    plugins and HED/PKG changes commit or roll back together. Returning to vanilla
@@ -101,8 +104,11 @@ The independent restricted worker remains separate and is not enabled by Play.
    before installation, then rehashed into the installation
    staging transaction. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
    Same-path conflicts preserve profile precedence. A missing conditional target
-   is skipped instead. Partitioned targets and root recipes
-   that need an unavailable entry retain strict adapter validation. Data-only
+   is skipped instead. Equivalent required direct replacements scoped to known
+   physical package partitions use the same logical overlay; conflicting
+   per-partition payloads retain strict native validation. Optional partitioned
+   targets and root recipes that need an unavailable entry also retain strict
+   adapter validation. Data-only
    overlays request runtime authorization only when Panacea must be installed.
    Settings, overlays
    and HED/PKG changes commit or roll back as one transaction. Existing unmanaged

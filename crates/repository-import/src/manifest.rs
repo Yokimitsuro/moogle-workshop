@@ -919,6 +919,17 @@ impl LegacyManifest {
                         ));
                     }
                     let actual = list_patch_kind(patch.kind.as_deref())?;
+                    if !matches!(
+                        actual,
+                        NativeListPatchKind::ObjectEntry
+                            | NativeListPatchKind::Selection
+                            | NativeListPatchKind::Jigsaw
+                    ) {
+                        return Err(ImportError::UnsupportedMethod(format!(
+                            "root-listpatch/{}",
+                            patch.kind.as_deref().unwrap_or("unknown")
+                        )));
+                    }
                     if expected.is_some_and(|expected| expected != actual) {
                         return Err(ImportError::Manifest(
                             "A root list patch cannot mix table types.".into(),
@@ -2002,6 +2013,18 @@ mod tests {
                 kind: NativeListPatchKind::SystemParams,
                 source
             } if source == "data/system.yml"
+        ));
+    }
+
+    #[test]
+    fn rejects_nested_only_tables_as_root_list_patches() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: msg/us/place.bin\n  method: listpatch\n  source:\n  - name: data/place.yml\n    type: place\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            manifest.native_assets(),
+            Err(ImportError::UnsupportedMethod(method)) if method == "root-listpatch/place"
         ));
     }
 

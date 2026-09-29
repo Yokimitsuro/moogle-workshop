@@ -623,7 +623,22 @@ impl Kh1PcAdapter {
                         (GAME, path, ListPatchKind::Kh1ArdResource) => {
                             path.to_ascii_lowercase().ends_with(".ard")
                         }
-                        (KH2_GAME, _, kind) if *kind != ListPatchKind::Kh1ArdResource => true,
+                        (KH2_GAME, path, ListPatchKind::Kh2ObjectEntry) => {
+                            path.eq_ignore_ascii_case("00objentry.bin")
+                        }
+                        (KH2_GAME, path, ListPatchKind::Kh2Selection) => {
+                            path.eq_ignore_ascii_case("14mission.bin")
+                        }
+                        (KH2_GAME, path, ListPatchKind::Kh2Jigsaw) => {
+                            path.eq_ignore_ascii_case("15jigsaw.bin")
+                        }
+                        (
+                            KH2_GAME,
+                            path,
+                            ListPatchKind::Kh2SynthesisRecipe
+                            | ListPatchKind::Kh2SynthesisCondition
+                            | ListPatchKind::Kh2SynthesisLevel,
+                        ) => path.eq_ignore_ascii_case("synthesis.bin"),
                         _ => false,
                     };
                     if target != RouteTarget::Base || !supported || patches.is_empty() {

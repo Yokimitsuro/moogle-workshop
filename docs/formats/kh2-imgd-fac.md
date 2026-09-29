@@ -27,6 +27,9 @@ only on an image source.
 
 `method: imz` and `method: imgz` patch an existing IMGZ container. Each source
 may declare `index`; following sources without an index continue sequentially.
+The established manifest schema serializes an omitted index as zero, so an
+explicit zero also continues at the current cursor. A positive index moves the
+cursor before that image is patched.
 Recipes work at the manifest root and inside a supported BAR recipe. Every PNG
 is compiled to immutable IMGD package content before installation. A nested
 legacy recipe uses the published `type: Imgz` selector identity (29); it is not

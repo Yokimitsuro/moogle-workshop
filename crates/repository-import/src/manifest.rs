@@ -716,7 +716,14 @@ impl LegacyManifest {
                             .into(),
                     ));
                 }
-                let index = source.index.unwrap_or(next_index);
+                // The established image-patch data contract treats zero like
+                // an omitted index: only a positive value moves the cursor.
+                // This matters when generated manifests serialize the default
+                // zero explicitly after an earlier image.
+                let index = source
+                    .index
+                    .filter(|index| *index > 0)
+                    .unwrap_or(next_index);
                 if index >= max_images {
                     return Err(ImportError::Manifest(
                         "An IMGZ image index exceeds the supported safety limit.".into(),
@@ -2285,5 +2292,21 @@ mod tests {
                 .and_then(|manifest| manifest.native_assets())
                 .is_err());
         }
+    }
+
+    #[test]
+    fn imgz_zero_and_omitted_indices_continue_the_source_cursor() {
+        let manifest = parse(
+            b"title: Synthetic\nassets:\n- name: image/example.imz\n  method: imgz\n  source:\n  - name: images/first.png\n  - name: images/second.png\n    index: 0\n  - name: images/fifth.png\n    index: 4\n  - name: images/sixth.png\n",
+        )
+        .unwrap();
+        let assets = manifest.native_assets().unwrap();
+        let NativeAction::Imgz(images) = &assets[0].action else {
+            panic!("expected IMGZ recipe");
+        };
+        assert_eq!(
+            images.iter().map(|image| image.index).collect::<Vec<_>>(),
+            [0, 1, 4, 5]
+        );
     }
 }

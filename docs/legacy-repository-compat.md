@@ -357,7 +357,7 @@ root or inside media/. Root takes precedence.
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. Declared paths cannot escape
 the checkout, no network image fetch occurs, and an explicit logo is not duplicated
-as a preview. Previously generated packages require reimport. The recipe49 cache
+as a preview. Previously generated packages require reimport. The recipe50 cache
 suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,

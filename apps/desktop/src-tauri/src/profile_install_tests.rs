@@ -590,14 +590,70 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
             .iter()
             .all(|path| !path.replace('\\', "/").starts_with("Image/dt/"))
     );
-    assert_eq!(
-        fs::read(
-            f.root
-                .join(".moogle-panacea/kh1/remastered/room0.ard/voice.bin")
+    let cached_selection = f
+        .stage
+        .parent()
+        .unwrap()
+        .join("pc-hd-profile-cache")
+        .join(&key);
+    let cached_overlay = cached_selection.join("content/kh1/remastered/room0.ard/voice.bin");
+    assert_eq!(fs::read(&cached_overlay).unwrap(), b"synthetic replacement");
+    assert!(
+        !f.root
+            .join(".moogle-panacea/kh1/remastered/room0.ard/voice.bin")
+            .exists()
+    );
+    assert!(matches!(
+        apply_with_runtime(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || Ok(()),
+            true,
+            Some(&key),
         )
         .unwrap(),
-        b"synthetic replacement"
+        Preparation::Ready
+    ));
+    fs::remove_dir_all(&cached_selection).unwrap();
+    assert!(matches!(
+        apply_with_runtime(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || Ok(()),
+            true,
+            Some(&key),
+        )
+        .unwrap(),
+        Preparation::Ready
+    ));
+    assert_eq!(fs::read(&cached_overlay).unwrap(), b"synthetic replacement");
+    let mut changed_cache = fs::read(&cached_overlay).unwrap();
+    changed_cache[0] ^= 0xff;
+    fs::write(&cached_overlay, &changed_cache).unwrap();
+    assert!(
+        apply_with_runtime(
+            &f.library,
+            f.profile,
+            &f.root,
+            "dt",
+            &f.stage,
+            &f.job,
+            &mut || Ok(()),
+            true,
+            Some(&key),
+        )
+        .unwrap_err()
+        .contains("changed")
     );
+    fs::write(&cached_overlay, b"synthetic replacement").unwrap();
     restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
     assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
     assert_eq!(fs::read(f.root.join("LuaBackend.dll")).unwrap(), backend);
@@ -614,6 +670,7 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
             .join(".moogle-panacea/kh1/remastered/room0.ard/voice.bin")
             .exists()
     );
+    assert_eq!(fs::read(cached_overlay).unwrap(), b"synthetic replacement");
     assert!(!f.root.join(lua_backend::SCRIPT_DIR).exists());
 }
 

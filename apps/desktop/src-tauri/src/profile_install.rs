@@ -1026,6 +1026,10 @@ fn apply_with_runtime(
         )
         .into(),
     );
+    let profile_cache = stage
+        .parent()
+        .ok_or("Profile staging directory has no parent")?
+        .join("pc-hd-profile-cache");
     if let Some(installer) = FileInstaller::open_existing(root).map_err(|e| e.to_string())? {
         let installed = installer
             .transactions()
@@ -1034,19 +1038,35 @@ fn apply_with_runtime(
             .filter(|j| j.state() == TransactionState::Committed)
             .collect::<Vec<_>>();
         if installed.len() == 1 && installed[0].selection_key == Some(key) {
-            // Native runtime ownership inspection above already verified the committed snapshot.
-            if loader_state.is_none() {
-                let (entries, total) = installer
-                    .estimated_verify_work(installed[0].id)
-                    .map_err(|e| e.to_string())?;
-                job.begin_work(entries, total);
-                installer
-                    .verify_committed(installed[0].id, &mut |e| job.event(e))
-                    .map_err(|e| e.to_string())?;
-                job.report_terminal("verified");
+            let cache_ready = if prefer_direct_overlays
+                && loader_state
+                    .as_ref()
+                    .is_some_and(lua_backend::LoaderState::uses_profile_cache)
+            {
+                lua_backend::verify_profile_cache(&profile_cache, key, &mut |event| {
+                    job.report_work(event.phase, event.completed, event.total)
+                })
+                .map_err(|error| error.to_string())?
+            } else {
+                true
+            };
+            if !cache_ready {
+                job.report("rebuilding-profile-cache", 0, 0);
+            } else {
+                // Native runtime ownership inspection above already verified the committed snapshot.
+                if loader_state.is_none() {
+                    let (entries, total) = installer
+                        .estimated_verify_work(installed[0].id)
+                        .map_err(|e| e.to_string())?;
+                    job.begin_work(entries, total);
+                    installer
+                        .verify_committed(installed[0].id, &mut |e| job.event(e))
+                        .map_err(|e| e.to_string())?;
+                    job.report_terminal("verified");
+                }
+                before_commit()?;
+                return Ok(Preparation::Ready);
             }
-            before_commit()?;
-            return Ok(Preparation::Ready);
         }
     }
     // Reject unsupported/absent targets before restoring the user's current profile.
@@ -1155,14 +1175,21 @@ fn apply_with_runtime(
         })
         .map_err(|e| e.to_string())?;
     if let Some(files) = backend_files {
-        built = built
-            .with_lua_backend_and_overlays(
+        let reviewed = loader_state.as_ref().ok_or("Lua review missing")?;
+        built = if prefer_direct_overlays {
+            built.with_cached_lua_backend_and_overlays(
                 files,
-                loader_state.as_ref().ok_or("Lua review missing")?,
-                &packages,
+                reviewed,
+                &profile_cache,
+                key,
                 &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
-            .map_err(|e| e.to_string())?;
+        } else {
+            built.with_lua_backend_and_overlays(files, reviewed, &packages, &mut |e| {
+                job.report_work(e.phase, e.completed, e.total)
+            })
+        }
+        .map_err(|e| e.to_string())?;
     }
     if built.build().changes.is_empty() {
         return Ok(Preparation::Ready);

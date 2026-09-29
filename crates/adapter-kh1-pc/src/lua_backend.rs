@@ -409,6 +409,11 @@ impl LoaderState {
         !self.plugins.is_empty() || !self.overlays.is_empty()
     }
 
+    #[must_use]
+    pub fn uses_profile_cache(&self) -> bool {
+        self.needs_panacea()
+    }
+
     fn has_lua_backend(&self) -> bool {
         matches!(
             self.runtime,
@@ -1268,7 +1273,18 @@ fn runtime_game(game: &str) -> Result<&'static str> {
     }
 }
 
-fn panacea_configuration(root: &Path) -> Result<Vec<u8>> {
+fn normalized_panacea_path(path: &Path) -> Result<&str> {
+    let path = path
+        .to_str()
+        .ok_or(Error::Invalid("non-Unicode Panacea mod path"))?;
+    let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
+    if path.contains(['\r', '\n']) {
+        return Err(Error::Invalid("invalid Panacea mod path"));
+    }
+    Ok(path)
+}
+
+fn panacea_configuration_for(root: &Path, mod_root: &Path) -> Result<Vec<u8>> {
     let root = io::root(root)?;
     let settings = io::file(&root, Path::new(PANACEA_SETTINGS))?;
     let metadata = std::fs::metadata(&settings)?;
@@ -1277,14 +1293,7 @@ fn panacea_configuration(root: &Path) -> Result<Vec<u8>> {
     }
     let text = std::fs::read_to_string(settings)
         .map_err(|_| Error::Invalid("Panacea settings must be UTF-8 text"))?;
-    let path = root.join(PANACEA_MOD_DIR);
-    let path = path
-        .to_str()
-        .ok_or(Error::Invalid("non-Unicode Panacea mod path"))?;
-    let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
-    if path.contains(['\r', '\n']) {
-        return Err(Error::Invalid("invalid Panacea mod path"));
-    }
+    let path = normalized_panacea_path(mod_root)?;
     let mut replacements = 0_usize;
     let mut output = String::with_capacity(text.len().saturating_add(path.len()));
     for line in text.split_inclusive('\n') {
@@ -1317,16 +1326,8 @@ fn panacea_configuration(root: &Path) -> Result<Vec<u8>> {
     Ok(output.into_bytes())
 }
 
-fn new_panacea_configuration(root: &Path) -> Result<Vec<u8>> {
-    let root = io::root(root)?;
-    let path = root.join(PANACEA_MOD_DIR);
-    let path = path
-        .to_str()
-        .ok_or(Error::Invalid("non-Unicode Panacea mod path"))?;
-    let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
-    if path.contains(['\r', '\n']) {
-        return Err(Error::Invalid("invalid Panacea mod path"));
-    }
+fn new_panacea_configuration_for(mod_root: &Path) -> Result<Vec<u8>> {
+    let path = normalized_panacea_path(mod_root)?;
     Ok(format!(
         "# Managed by Moogle Workshop. Restored by its transaction journal.\nmod_path={path}\n"
     )
@@ -1413,6 +1414,334 @@ struct SourceBytes {
     bytes: Vec<u8>,
     limit: usize,
 }
+
+const PROFILE_CACHE_MARKER: &str = "manifest-v1.txt";
+const PROFILE_CACHE_CONTENT: &str = "content";
+
+enum CacheSource<'a> {
+    Bytes(&'a [u8]),
+    Overlay(&'a PreparedOverlay),
+}
+
+struct CacheEntry<'a> {
+    relative: String,
+    size: u64,
+    digest: Digest,
+    source: CacheSource<'a>,
+}
+
+fn cache_relative(destination: &str) -> Result<String> {
+    let destination = destination.replace('\\', "/");
+    let value = destination
+        .strip_prefix(&format!("{PANACEA_MOD_DIR}/"))
+        .ok_or(Error::Invalid("profile cache destination"))?;
+    if value.is_empty()
+        || value.len() > 4_096
+        || value.split('/').any(|component| {
+            component.is_empty()
+                || component == "."
+                || component == ".."
+                || component.len() > 255
+                || component.contains(':')
+                || component.chars().any(char::is_control)
+        })
+    {
+        return Err(Error::Invalid("profile cache destination"));
+    }
+    Ok(value.to_owned())
+}
+
+fn cache_entries(files: &BackendFiles) -> Result<Vec<CacheEntry<'_>>> {
+    let mut entries = Vec::with_capacity(files.plugins.len() + files.overlays.len());
+    for (destination, bytes) in &files.plugins {
+        entries.push(CacheEntry {
+            relative: cache_relative(destination)?,
+            size: bytes.len() as u64,
+            digest: Digest::new(Sha256::digest(bytes).into()),
+            source: CacheSource::Bytes(bytes),
+        });
+    }
+    for overlay in &files.overlays {
+        entries.push(CacheEntry {
+            relative: cache_relative(&overlay.destination)?,
+            size: overlay.size,
+            digest: overlay.digest,
+            source: CacheSource::Overlay(overlay),
+        });
+    }
+    entries.sort_by(|left, right| left.relative.cmp(&right.relative));
+    if entries
+        .windows(2)
+        .any(|pair| pair[0].relative.eq_ignore_ascii_case(&pair[1].relative))
+    {
+        return Err(Error::Invalid("duplicate profile cache destination"));
+    }
+    Ok(entries)
+}
+
+fn cache_manifest(selection: Digest, entries: &[CacheEntry<'_>]) -> Vec<u8> {
+    let mut manifest = format!("moogle-profile-cache-v1\nselection={selection}\n");
+    for entry in entries {
+        manifest.push_str(&format!(
+            "{}\t{}\t{}\n",
+            entry.digest, entry.size, entry.relative
+        ));
+    }
+    manifest.into_bytes()
+}
+
+fn ensure_cache_node(path: &Path, directory: bool) -> Result<std::fs::Metadata> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(Error::Invalid("profile cache contains a reparse point"));
+        }
+    }
+    if metadata.file_type().is_symlink()
+        || (directory && !metadata.is_dir())
+        || (!directory && !metadata.is_file())
+    {
+        return Err(Error::Invalid("profile cache contains an unexpected node"));
+    }
+    Ok(metadata)
+}
+
+fn validate_profile_cache(
+    directory: &Path,
+    manifest: &[u8],
+    entries: &[CacheEntry<'_>],
+    observer: &mut Observer<'_>,
+) -> Result<PathBuf> {
+    ensure_cache_node(directory, true)?;
+    let marker = directory.join(PROFILE_CACHE_MARKER);
+    let marker_metadata = ensure_cache_node(&marker, false)?;
+    if marker_metadata.len() != manifest.len() as u64 || std::fs::read(&marker)? != manifest {
+        return Err(Error::Changed);
+    }
+    let content = directory.join(PROFILE_CACHE_CONTENT);
+    ensure_cache_node(&content, true)?;
+    let mut pending = vec![content.clone()];
+    let mut found = 0_usize;
+    while let Some(current) = pending.pop() {
+        for child in std::fs::read_dir(current)? {
+            let child = child?;
+            let metadata = std::fs::symlink_metadata(child.path())?;
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err(Error::Invalid("profile cache contains a reparse point"));
+                }
+            }
+            if metadata.file_type().is_symlink() {
+                return Err(Error::Invalid("profile cache contains a link"));
+            }
+            if metadata.is_dir() {
+                pending.push(child.path());
+                continue;
+            }
+            if !metadata.is_file() {
+                return Err(Error::Invalid("profile cache contains an unexpected node"));
+            }
+            found = found
+                .checked_add(1)
+                .ok_or(Error::Invalid("profile cache entry limit"))?;
+            if found > entries.len() {
+                return Err(Error::Changed);
+            }
+        }
+    }
+    if found != entries.len() {
+        return Err(Error::Changed);
+    }
+    for entry in entries {
+        let path = content.join(Path::new(&entry.relative));
+        let metadata = ensure_cache_node(&path, false)?;
+        if metadata.len() != entry.size || io::hash(&path, observer)? != entry.digest {
+            return Err(Error::Changed);
+        }
+    }
+    io::root(&content)
+}
+
+/// Revalidates an immutable profile cache before reusing a committed selection.
+/// Missing caches return `false` so the caller can rebuild from verified packages;
+/// malformed or changed caches fail closed.
+pub fn verify_profile_cache(
+    cache_root: &Path,
+    selection: Digest,
+    observer: &mut Observer<'_>,
+) -> Result<bool> {
+    let cache_root = match std::fs::symlink_metadata(cache_root) {
+        Ok(_) => io::root(cache_root)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    let directory = cache_root.join(selection.to_string());
+    match std::fs::symlink_metadata(&directory) {
+        Ok(_) => ensure_cache_node(&directory, true)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    let marker = directory.join(PROFILE_CACHE_MARKER);
+    let marker_metadata = ensure_cache_node(&marker, false)?;
+    if marker_metadata.len() == 0 || marker_metadata.len() > 16 * 1024 * 1024 {
+        return Err(Error::Invalid("profile cache manifest size limit"));
+    }
+    let manifest = std::fs::read_to_string(marker)
+        .map_err(|_| Error::Invalid("profile cache manifest must be UTF-8"))?;
+    let mut lines = manifest.lines();
+    if lines.next() != Some("moogle-profile-cache-v1")
+        || lines.next() != Some(format!("selection={selection}").as_str())
+    {
+        return Err(Error::Changed);
+    }
+    let mut records = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let mut fields = line.splitn(3, '\t');
+        let digest = fields
+            .next()
+            .and_then(|value| value.parse::<Digest>().ok())
+            .ok_or(Error::Invalid("profile cache manifest digest"))?;
+        let size = fields
+            .next()
+            .and_then(|value| value.parse::<u64>().ok())
+            .ok_or(Error::Invalid("profile cache manifest size"))?;
+        let relative = fields
+            .next()
+            .ok_or(Error::Invalid("profile cache manifest path"))?;
+        let relative = cache_relative(&format!("{PANACEA_MOD_DIR}/{relative}"))?;
+        records.push((relative, size, digest));
+        if records.len() > MAX_OVERLAYS.saturating_add(MAX_PLUGINS) {
+            return Err(Error::Invalid("profile cache entry limit"));
+        }
+    }
+    if records.is_empty() {
+        return Err(Error::Changed);
+    }
+    records.sort_by(|left, right| left.0.cmp(&right.0));
+    if records
+        .windows(2)
+        .any(|pair| pair[0].0.eq_ignore_ascii_case(&pair[1].0))
+    {
+        return Err(Error::Invalid("duplicate profile cache destination"));
+    }
+    let content = directory.join(PROFILE_CACHE_CONTENT);
+    ensure_cache_node(&content, true)?;
+    let mut pending = vec![content.clone()];
+    let mut found = 0_usize;
+    while let Some(current) = pending.pop() {
+        for child in std::fs::read_dir(current)? {
+            let child = child?;
+            let metadata = std::fs::symlink_metadata(child.path())?;
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err(Error::Invalid("profile cache contains a reparse point"));
+                }
+            }
+            if metadata.file_type().is_symlink() {
+                return Err(Error::Invalid("profile cache contains a link"));
+            }
+            if metadata.is_dir() {
+                pending.push(child.path());
+            } else if metadata.is_file() {
+                found = found
+                    .checked_add(1)
+                    .ok_or(Error::Invalid("profile cache entry limit"))?;
+            } else {
+                return Err(Error::Invalid("profile cache contains an unexpected node"));
+            }
+        }
+    }
+    if found != records.len() {
+        return Err(Error::Changed);
+    }
+    let total = records.len() as u64;
+    for (index, (relative, size, digest)) in records.iter().enumerate() {
+        check(observer, "verifying-profile-cache", index as u64, total)?;
+        let path = content.join(Path::new(relative));
+        let metadata = ensure_cache_node(&path, false)?;
+        if metadata.len() != *size || io::hash(&path, observer)? != *digest {
+            return Err(Error::Changed);
+        }
+    }
+    check(observer, "verifying-profile-cache", total, total)?;
+    Ok(true)
+}
+
+fn publish_profile_cache(
+    cache_root: &Path,
+    installation_root: &Path,
+    selection: Digest,
+    files: &BackendFiles,
+    observer: &mut Observer<'_>,
+) -> Result<PathBuf> {
+    std::fs::create_dir_all(cache_root)?;
+    let cache_root = io::root(cache_root)?;
+    let installation_root = io::root(installation_root)?;
+    if cache_root.starts_with(&installation_root) || installation_root.starts_with(&cache_root) {
+        return Err(Error::Invalid(
+            "profile cache must be outside the game installation",
+        ));
+    }
+    let entries = cache_entries(files)?;
+    let manifest = cache_manifest(selection, &entries);
+    let destination = cache_root.join(selection.to_string());
+    match std::fs::symlink_metadata(&destination) {
+        Ok(_) => return validate_profile_cache(&destination, &manifest, &entries, observer),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+
+    let temporary = tempfile::Builder::new()
+        .prefix("profile-")
+        .tempdir_in(&cache_root)?;
+    let content = temporary.path().join(PROFILE_CACHE_CONTENT);
+    std::fs::create_dir(&content)?;
+    let total = entries.len() as u64;
+    for (index, entry) in entries.iter().enumerate() {
+        check(observer, "caching-profile", index as u64, total)?;
+        let path = content.join(Path::new(&entry.relative));
+        let parent = path
+            .parent()
+            .ok_or(Error::Invalid("profile cache destination"))?;
+        std::fs::create_dir_all(parent)?;
+        let mut output = File::create_new(&path)?;
+        match &entry.source {
+            CacheSource::Bytes(bytes) => output.write_all(bytes)?,
+            CacheSource::Overlay(overlay) => copy_verified_file(
+                &overlay.path,
+                overlay.size,
+                overlay.digest,
+                &mut output,
+                observer,
+            )?,
+        }
+        output.sync_all()?;
+    }
+    let marker = temporary.path().join(PROFILE_CACHE_MARKER);
+    let mut marker_file = File::create_new(marker)?;
+    marker_file.write_all(&manifest)?;
+    marker_file.sync_all()?;
+    drop(marker_file);
+    check(observer, "caching-profile", total, total)?;
+    match std::fs::rename(temporary.path(), &destination) {
+        Ok(()) => std::mem::forget(temporary),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            drop(temporary);
+            return validate_profile_cache(&destination, &manifest, &entries, observer);
+        }
+        Err(error) => return Err(error.into()),
+    }
+    validate_profile_cache(&destination, &manifest, &entries, observer)
+}
 impl Write for SourceBytes {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if self.bytes.len().saturating_add(bytes.len()) > self.limit {
@@ -1439,10 +1768,34 @@ impl PreparedPcHdBuild {
     }
 
     pub fn with_lua_backend_and_overlays(
-        mut self,
+        self,
         files: BackendFiles,
         reviewed: &LoaderState,
         _content: &dyn ContentProvider,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        self.with_lua_backend_payload(files, reviewed, None, observer)
+    }
+
+    /// Publishes immutable Panacea profile data outside the game installation
+    /// and transactionally switches only the runtime configuration. Cache
+    /// creation is atomic and inactive until the settings transaction commits.
+    pub fn with_cached_lua_backend_and_overlays(
+        self,
+        files: BackendFiles,
+        reviewed: &LoaderState,
+        cache_root: &Path,
+        selection: Digest,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
+        self.with_lua_backend_payload(files, reviewed, Some((cache_root, selection)), observer)
+    }
+
+    fn with_lua_backend_payload(
+        mut self,
+        files: BackendFiles,
+        reviewed: &LoaderState,
+        profile_cache: Option<(&Path, Digest)>,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         if !matches!(
@@ -1494,6 +1847,17 @@ impl PreparedPcHdBuild {
         {
             return Err(Error::Changed);
         }
+        let cached_mod_root = if reviewed.needs_panacea() {
+            profile_cache
+                .map(|(cache_root, selection)| {
+                    publish_profile_cache(cache_root, &self.root, selection, &files, observer)
+                })
+                .transpose()?
+        } else {
+            None
+        };
+        let installation_mod_root = self.root.join(PANACEA_MOD_DIR);
+        let mod_root = cached_mod_root.as_deref().unwrap_or(&installation_mod_root);
         let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
         if let Some(dll) = files.dll {
             staged.push(("DBGHELP.dll".into(), dll));
@@ -1507,12 +1871,14 @@ impl PreparedPcHdBuild {
             staged.push((
                 PANACEA_SETTINGS.into(),
                 if installs_panacea {
-                    new_panacea_configuration(&self.root)?
+                    new_panacea_configuration_for(mod_root)?
                 } else {
-                    panacea_configuration(&self.root)?
+                    panacea_configuration_for(&self.root, mod_root)?
                 },
             ));
-            staged.extend(files.plugins);
+            if cached_mod_root.is_none() {
+                staged.extend(files.plugins.clone());
+            }
         }
         let total = staged.len() as u64;
         for (index, (destination, bytes)) in staged.into_iter().enumerate() {
@@ -1533,7 +1899,12 @@ impl PreparedPcHdBuild {
             });
         }
         let overlay_total = files.overlays.len() as u64;
-        for (index, overlay) in files.overlays.into_iter().enumerate() {
+        for (index, overlay) in files
+            .overlays
+            .into_iter()
+            .filter(|_| cached_mod_root.is_none())
+            .enumerate()
+        {
             check(
                 observer,
                 "staging-panacea-overlays",

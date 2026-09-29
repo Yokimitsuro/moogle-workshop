@@ -67,27 +67,30 @@ The independent restricted worker remains separate and is not enabled by Play.
    size and SHA-256 check; the loader also receives bounded PE validation.
    Scripts additionally download the pinned LuaBackend archive and install its
    verified DLL under the Panacea plugin name. Loader, dependencies, generated
-   settings, Lua configuration, plugins, overlays and game containers enter one
-   transaction. A changed or incomplete loader state fails before restoration.
+   settings, Lua configuration and game containers enter one transaction. Profile
+   plugins and overlays are published atomically to an inactive application cache
+   before that transaction selects them. A changed or incomplete loader state fails before restoration.
    Playing without the profile restores the prior files and removes manager-added
    files. The full upstream archive is cached but not bundled or redistributed.
-8. Approved native profile files are copied into
-   `.moogle-panacea/<game>/dll/<relative-path>`; both legacy `dlls/` and runtime
-   `dll/` manifest prefixes normalize to that single owned tree. Every relative
+8. Approved native profile files are materialized in an immutable, content-keyed
+   application cache outside the game installation under
+   `<profile-cache>/<selection>/content/<game>/dll/<relative-path>`; both legacy
+   `dlls/` and runtime `dll/` manifest prefixes normalize to that single tree. Every relative
    component is validated and traversal is rejected. The manager verifies the
    reviewed size/hash and every DLL's AMD64 PE32+ header without loading it.
    Companion configuration files are restricted to `.cfg`, `.ini`, `.json`,
    `.toml` and `.txt` and 4 MiB each. Bounds are 64 files, 64 MiB per DLL and
    256 MiB total.
    It transactionally changes only `mod_path` in `panacea_settings.txt`, preserving
-   the other lines, so Panacea reads the selected game's owned plugin set. Settings,
-   plugins and HED/PKG changes commit or roll back together. Returning to vanilla
-   restores the exact previous settings bytes and removes only manager-owned
-   plugin files. A plugin profile never silently falls back to standalone
+   the other lines, so Panacea reads the selected game's cached plugin set. The
+   cache is published atomically before the settings transaction can activate it,
+   and every cached file is rehashed before an unchanged profile is reused.
+   Returning to vanilla restores the exact previous settings bytes without walking
+   every cached payload. A plugin profile never silently falls back to standalone
    LuaBackend.
 9. Required direct copy/add targets missing from the native HED/PKG indexes are
-   streamed into `.moogle-panacea/<game>/<virtual-path>`. Profiles launched
-   through Play use that same bounded overlay tree for existing direct replacement
+   streamed into the selected immutable cache at `<game>/<virtual-path>`. Profiles launched
+   through Play use that same bounded cached overlay tree for existing direct replacement
    targets instead of rebuilding whole game containers, including data-only
    profiles. Supported archive recipes for an existing base asset or remastered
    section are decoded into a bounded temporary file and fully materialized as an
@@ -101,8 +104,9 @@ The independent restricted worker remains separate and is not enabled by Play.
    from exact named copy leaves, compiled spawnpoints, or further constructible
    BARs. A preceding immutable replacement may also provide the verified BAR base
    for its later recipe. Overlay output is fully materialized, bounded and hashed
-   before installation, then rehashed into the installation
-   staging transaction. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
+   before the cache is atomically published. Only the small runtime configuration
+   participates in the game installation transaction; legacy snapshots are still
+   restored safely once. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
    Same-path conflicts preserve profile precedence. A missing conditional target
    is skipped instead. Equivalent required direct replacements scoped to known
    physical package partitions use the same logical overlay; conflicting
@@ -110,8 +114,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    targets and root recipes that need an unavailable entry also retain strict
    adapter validation. Data-only
    overlays request runtime authorization only when Panacea must be installed.
-   Settings, overlays
-   and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
+   Settings and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
    files in the reserved manager tree fail closed before restoration or staging.
 10. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
    replacement review with an unchecked acknowledgement and **Back up and play**.

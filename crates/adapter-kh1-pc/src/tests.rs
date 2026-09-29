@@ -4808,6 +4808,88 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
 }
 
 #[test]
+fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
+    let fixture = Fixture::new();
+    let panacea = synthetic_amd64_dll(0x31);
+    let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
+    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join("panacea_settings.txt"), settings).unwrap();
+
+    let bytes = b"cached virtual asset";
+    let plan = PatchPlan::new(fixture.id, vec![operation("new/virtual/asset.bin", bytes)]).unwrap();
+    let (native, overlays) = fixture
+        .adapter()
+        .partition_panacea_overlays(&plan, false, false, &mut |_| true)
+        .unwrap();
+    let reviewed = lua_backend::inspect_installation_with_overlays(
+        &fixture.game,
+        &[],
+        GAME,
+        false,
+        &[],
+        &overlays,
+        &mut |_| true,
+    )
+    .unwrap();
+    let provider = Provider(bytes);
+    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+        &fixture.game,
+        GAME,
+        lua_backend::BackendInputs::new(&[], &[], &overlays),
+        &provider,
+        &mut |_| true,
+    )
+    .unwrap();
+    let cache = fixture.stage.join("profile-cache");
+    let selection = Digest::new([0x42; 32]);
+    let built = fixture
+        .adapter()
+        .prepare(&native, &provider, &fixture.stage, &mut |_| true)
+        .unwrap()
+        .with_cached_lua_backend_and_overlays(runtime, &reviewed, &cache, selection, &mut |_| true)
+        .unwrap();
+    assert_eq!(built.build().changes.len(), 1);
+    let transaction = built
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+
+    let cached = cache
+        .join(selection.to_string())
+        .join("content/kh1/new/virtual/asset.bin");
+    assert_eq!(fs::read(&cached).unwrap(), bytes);
+    assert!(
+        !fixture
+            .game
+            .join(".moogle-panacea/kh1/new/virtual/asset.bin")
+            .exists()
+    );
+    let active_settings = fs::read_to_string(fixture.game.join("panacea_settings.txt")).unwrap();
+    assert!(active_settings.contains(&selection.to_string()));
+    assert!(active_settings.contains("profile-cache"));
+    assert!(lua_backend::verify_profile_cache(&cache, selection, &mut |_| true).unwrap());
+    let mut changed = fs::read(&cached).unwrap();
+    changed[0] ^= 0xff;
+    fs::write(&cached, &changed).unwrap();
+    assert!(matches!(
+        lua_backend::verify_profile_cache(&cache, selection, &mut |_| true),
+        Err(Error::Changed)
+    ));
+    fs::write(&cached, bytes).unwrap();
+
+    FileInstaller::open_existing(&fixture.game)
+        .unwrap()
+        .unwrap()
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(
+        fs::read(fixture.game.join("panacea_settings.txt")).unwrap(),
+        settings
+    );
+    assert_eq!(fs::read(&cached).unwrap(), bytes);
+    fixture.assert_original();
+}
+
+#[test]
 fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
     let fixture = Fixture::new();
     let bytes = b"new virtual asset";

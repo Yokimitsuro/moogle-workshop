@@ -20,19 +20,24 @@ the same transaction as assets. They execute in the game only after launch, with
 the external runtime's permissions rather than the independent worker's limits.
 
 Required direct copy/add targets missing from native HED/PKG indexes can be
-streamed to manager-owned Panacea data overlays. A structurally valid existing
+streamed to immutable, content-keyed Panacea data overlays outside the game
+installation. A structurally valid existing
 runtime is reused. If Panacea is absent, Play presents a native-runtime review and,
 only after explicit approval, downloads and verifies a pinned official release.
 Its allowlisted loader, dependencies, settings and profile content are committed
 and restored transactionally. Independently
 constructible missing root BAR recipes are materialized and verified before the
-previous profile is restored, then committed through that same overlay transaction.
+previous profile is restored, then published into the selected immutable cache.
 Supported recipes for existing archives and remastered sections use the same
 bounded overlay path when the current HED/PKG containers are validated originals.
 Supported root list patches and exact copy-original operations are also
 materialized there, so later activation, removal and cancellation do not require
 whole-container restoration. Legacy native snapshots fall back to one native
-transition rather than stacking an overlay on modified container data.
+transition rather than stacking an overlay on modified container data. Subsequent
+profile activation switches only the small runtime configuration and rehashes the
+selected cache. Playing without a profile no longer restores or deletes hundreds
+of overlay payloads; an older snapshot pays that cost once through the normal safe
+restore path.
 
 No profile or an entirely disabled supported profile restores its owned changes
 before launch. Launching an unsupported game in the collection does not restore

@@ -12,13 +12,15 @@ size. The file ends with program ID `0xffff` and a zero size. Parsing rejects
 truncation, duplicate IDs, invalid alignment, invalid sizes, trailing bytes,
 and files larger than 8 MiB.
 
-The verified declarative commands are:
+All publicly documented top-level opcodes are supported. The verified
+declarative commands are:
 
 - `Spawn`, `MapVisibility`, `RandomSpawn`, `CasualSpawn`, `Capacity`,
-  `AllocEnemy`, `Unk06`, `Unk07`, `SpawnAlt`, `MapScript`, `BarrierFlag`,
-  `Unk0e`, `Party`, `Bgm`, `MsgWall`, `AllocPacket`, and `Camera`;
-- `StatusFlag3`, `Mission`, `Layout`, `StatusFlag5`, `AllocEffect`, `Progress`,
-  `VisibilityOn`, `VisibilityOff`, `Unk1d`, `BattleLevel`, and `Unk1f`;
+  `AllocEnemy`, `EnemyHistoryDepth`, `GimmickHistoryDepth`, `SpawnAlt`,
+  `MapScript`, `BarrierFlag`, `NaviMap`, `Party`, `Bgm`, `MsgWall`,
+  `AllocPacket`, and `Camera`;
+- `StatusFlag3`, `Mission`, `Bar`, `StatusFlag5`, `AllocEffect`, `Progress`,
+  `VisibilityOn`, `VisibilityOff`, `Recov`, `BattleLevel`, and `Gacha`;
 - `If Entrance` blocks containing ordinary commands;
 - `AreaSettings` containing `SetEvent`, `SetJump`, `SetProgressFlag`,
   `SetMenuFlag`, `SetMember`, `SetUnk05`, multi-item `SetInventory`,
@@ -27,6 +29,9 @@ The verified declarative commands are:
   `W_FRIEND_IN`, `W_FRIEND_FIX`, `W_FRIEND_ONLY`, and `DONALD_ONLY`;
 - `SetJump` world identifiers `ZZ`, `ES`, `TT`, `DI`, `HB`, `BB`, `HE`, `AL`,
   `MU`, `PO`, `LK`, `LM`, `DC`, `WI`, `NM`, `WM`, `CA`, `TR`, and `EH`.
+
+The legacy aliases `Unk06`, `Unk07`, `Unk0e`, `Layout`, `Unk1d`, and
+`Unk1f` remain accepted so existing packages continue to compile unchanged.
 
 `SetJump` reads its documented options as named pairs. They may appear in any
 order, and omitted options retain the format's zero default. Duplicate options,

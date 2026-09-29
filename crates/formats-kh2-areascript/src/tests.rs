@@ -201,6 +201,25 @@ fn compiles_every_simple_command_with_exact_binary_layout() {
 }
 
 #[test]
+fn canonical_command_names_match_legacy_aliases() {
+    for (canonical, legacy) in [
+        ("EnemyHistoryDepth 2", "Unk06 2"),
+        ("GimmickHistoryDepth 3", "Unk07 3"),
+        ("NaviMap 5", "Unk0e 5"),
+        ("Bar \"menu/%s/x.bar\"", "Layout \"menu/%s/x.bar\""),
+        ("Recov 12", "Unk1d 12"),
+        ("Gacha \"g\"", "Unk1f \"g\""),
+    ] {
+        let canonical = format!("Program 1\n{canonical}\n");
+        let legacy = format!("Program 1\n{legacy}\n");
+        assert_eq!(
+            compile_area_script(canonical.as_bytes(), &|| false).unwrap(),
+            compile_area_script(legacy.as_bytes(), &|| false).unwrap()
+        );
+    }
+}
+
+#[test]
 fn compiles_all_area_settings_with_exact_binary_layout() {
     let source = br#"Program 1
 AreaSettings -2 -1

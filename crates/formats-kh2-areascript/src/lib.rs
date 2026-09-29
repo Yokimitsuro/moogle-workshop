@@ -447,8 +447,8 @@ fn compile_top_level(
             push_i16(&mut payload, secondary);
             emit_command(&mut program.body, 0x10, &payload, line)?;
         }
-        Some("Layout") => {
-            require(tokens, 2, line, "Layout \"<path>\"")?;
+        Some("Bar" | "Layout") => {
+            require(tokens, 2, line, "Bar \"<path>\"")?;
             let payload = fixed_ascii(&tokens[1], 32, line, "layout", false)?;
             emit_command(&mut program.body, 0x16, &payload, line)?;
         }
@@ -519,13 +519,25 @@ fn compile_top_level(
                 "enemy allocation",
             )?;
         }
-        Some("Unk06") => {
-            require(tokens, 2, line, "Unk06 <value>")?;
-            emit_i32_command(&mut program.body, 0x06, &tokens[1], line, "Unk06 value")?;
+        Some("EnemyHistoryDepth" | "Unk06") => {
+            require(tokens, 2, line, "EnemyHistoryDepth <value>")?;
+            emit_i32_command(
+                &mut program.body,
+                0x06,
+                &tokens[1],
+                line,
+                "enemy history depth",
+            )?;
         }
-        Some("Unk07") => {
-            require(tokens, 2, line, "Unk07 <value>")?;
-            emit_i32_command(&mut program.body, 0x07, &tokens[1], line, "Unk07 value")?;
+        Some("GimmickHistoryDepth" | "Unk07") => {
+            require(tokens, 2, line, "GimmickHistoryDepth <value>")?;
+            emit_i32_command(
+                &mut program.body,
+                0x07,
+                &tokens[1],
+                line,
+                "gimmick history depth",
+            )?;
         }
         Some("SpawnAlt") => {
             require(tokens, 2, line, "SpawnAlt \"<name>\"")?;
@@ -543,9 +555,9 @@ fn compile_top_level(
                 "barrier flag",
             )?;
         }
-        Some("Unk0e") => {
-            require(tokens, 2, line, "Unk0e <value>")?;
-            emit_i32_command(&mut program.body, 0x0e, &tokens[1], line, "Unk0e value")?;
+        Some("NaviMap" | "Unk0e") => {
+            require(tokens, 2, line, "NaviMap <value>")?;
+            emit_i32_command(&mut program.body, 0x0e, &tokens[1], line, "navigation map")?;
         }
         Some("StatusFlag3") => {
             require(tokens, 1, line, "StatusFlag3")?;
@@ -621,15 +633,15 @@ fn compile_top_level(
             push_i32(&mut payload, parse_i32(&tokens[1], line, "battle level")?);
             emit_command(&mut program.body, 0x1e, &payload, line)?;
         }
-        Some("Unk1d") => {
-            require(tokens, 2, line, "Unk1d <value>")?;
+        Some("Recov" | "Unk1d") => {
+            require(tokens, 2, line, "Recov <value>")?;
             let mut payload = Vec::with_capacity(4);
-            push_i32(&mut payload, parse_i32(&tokens[1], line, "Unk1d value")?);
+            push_i32(&mut payload, parse_i32(&tokens[1], line, "recovery value")?);
             emit_command(&mut program.body, 0x1d, &payload, line)?;
         }
-        Some("Unk1f") => {
-            require(tokens, 2, line, "Unk1f \"<name>\"")?;
-            let payload = fixed_ascii(&tokens[1], 4, line, "Unk1f name", true)?;
+        Some("Gacha" | "Unk1f") => {
+            require(tokens, 2, line, "Gacha \"<name>\"")?;
+            let payload = fixed_ascii(&tokens[1], 4, line, "gacha name", true)?;
             emit_command(&mut program.body, 0x1f, &payload, line)?;
         }
         Some("AreaSettings") => {

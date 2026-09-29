@@ -412,7 +412,9 @@ pub fn copy_range(
     }
     input.seek(SeekFrom::Start(offset))?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0; 256 * 1024];
+    // Rebuilding multi-gigabyte packages is sequential I/O. Keep the buffer on
+    // the heap and use fewer read/write calls without changing hash semantics.
+    let mut buffer = vec![0; 1024 * 1024];
     let mut done = 0;
     check(control, 0, length)?;
     while done < length {

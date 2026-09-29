@@ -68,7 +68,7 @@ pub struct Progress {
 struct Job {
     cancel: AtomicBool,
     progress: Mutex<Progress>,
-    stream_completed: Mutex<u64>,
+    stream_completed: Mutex<(String, u64)>,
 }
 #[derive(Default)]
 pub struct Jobs(Mutex<Option<Arc<Job>>>);
@@ -80,7 +80,7 @@ impl Jobs {
 impl Job {
     fn begin_work(&self, entries: usize, total: u64) {
         if let Ok(mut stream_completed) = self.stream_completed.lock() {
-            *stream_completed = 0;
+            *stream_completed = (String::new(), 0);
         }
         if let Ok(mut progress) = self.progress.lock() {
             progress.entry = 0;
@@ -92,7 +92,7 @@ impl Job {
 
     fn end_work(&self) {
         if let Ok(mut stream_completed) = self.stream_completed.lock() {
-            *stream_completed = 0;
+            *stream_completed = (String::new(), 0);
         }
         if let Ok(mut progress) = self.progress.lock() {
             progress.entry = 0;
@@ -101,6 +101,9 @@ impl Job {
     }
 
     fn report(&self, phase: &str, completed: u64, total: u64) -> bool {
+        if let Ok(mut stream_completed) = self.stream_completed.lock() {
+            *stream_completed = (String::new(), 0);
+        }
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
             progress.completed = completed;
@@ -112,36 +115,39 @@ impl Job {
         !self.cancel.load(Ordering::Acquire)
     }
 
-    fn stream_delta(&self, completed: u64) -> u64 {
+    fn stream_delta(&self, phase: &str, completed: u64) -> u64 {
         if let Ok(mut previous) = self.stream_completed.lock() {
-            let delta = if completed >= *previous {
-                completed - *previous
+            let delta = if previous.0 == phase && completed >= previous.1 {
+                completed - previous.1
             } else {
                 completed
             };
-            *previous = completed;
+            *previous = (phase.into(), completed);
             delta
         } else {
             0
         }
     }
 
-    fn report_work(&self, phase: &str, completed: u64, total: u64) -> bool {
-        let delta = self.stream_delta(completed);
+    fn report_work(&self, phase: &str, completed: u64, _total: u64) -> bool {
+        let delta = self.stream_delta(phase, completed);
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
             if progress.total > 0 {
                 progress.completed = progress.completed.saturating_add(delta).min(progress.total);
             } else {
-                progress.completed = completed;
-                progress.total = total;
+                // Preparation contains a variable number of heterogeneous
+                // streams, so keep one monotonically increasing counter rather
+                // than presenting each file as a new overall percentage.
+                progress.completed = progress.completed.saturating_add(delta);
+                progress.total = 0;
             }
         }
         !self.cancel.load(Ordering::Acquire)
     }
 
     fn report_bytes(&self, phase: &str, entry: usize, completed: u64, total: u64) -> bool {
-        let delta = self.stream_delta(completed);
+        let delta = self.stream_delta(phase, completed);
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
             if progress.entries > 0 && progress.total > 0 {
@@ -343,7 +349,7 @@ pub async fn run_profile_install(
             entries: 0,
             cancellable: !restore,
         }),
-        stream_completed: Mutex::new(0),
+        stream_completed: Mutex::new((String::new(), 0)),
     });
     {
         let jobs = app.state::<Jobs>();
@@ -699,7 +705,7 @@ fn apply_with_runtime(
             InstallationId::new()
         };
     let adapter = PcAdapter::open(game, root, language, id, &mut |e| {
-        job.report(e.phase, e.completed, e.total)
+        job.report_work(e.phase, e.completed, e.total)
     })?;
     let prepared = prepare_profile_plan_with_progress(
         library,
@@ -743,7 +749,7 @@ fn apply_with_runtime(
     let (asset_plan, scripts, plugins) =
         lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
     let (asset_plan, overlays) = adapter.partition_panacea_overlays(&asset_plan, &mut |event| {
-        job.report(event.phase, event.completed, event.total)
+        job.report_work(event.phase, event.completed, event.total)
     })?;
     let loader_state = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
@@ -795,7 +801,7 @@ fn apply_with_runtime(
                 !scripts.is_empty(),
                 &plugins,
                 &overlays,
-                &mut |e| job.report(e.phase, e.completed, e.total),
+                &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
             .map_err(|e| e.to_string())?,
         )
@@ -848,7 +854,7 @@ fn apply_with_runtime(
     // Reject unsupported/absent targets before restoring the user's current profile.
     adapter
         .validate_plan(&asset_plan, &mut |e| {
-            job.report(e.phase, e.completed, e.total)
+            job.report_work(e.phase, e.completed, e.total)
         })
         .map_err(|e| e.to_string())?;
     let backend_files = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
@@ -905,7 +911,7 @@ fn apply_with_runtime(
                 game,
                 lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
                 &packages,
-                &mut |e| job.report(e.phase, e.completed, e.total),
+                &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
         } else if state.reuses_existing_runtime() {
             lua_backend::BackendFiles::prepare_existing_with_overlays(
@@ -913,7 +919,7 @@ fn apply_with_runtime(
                 game,
                 lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
                 &packages,
-                &mut |e| job.report(e.phase, e.completed, e.total),
+                &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
         } else {
             let archive = crate::lua_backend_download::load(
@@ -926,7 +932,7 @@ fn apply_with_runtime(
                 game,
                 lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
                 &packages,
-                &mut |e| job.report(e.phase, e.completed, e.total),
+                &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
         };
         Some(files.map_err(|e| e.to_string())?)
@@ -941,11 +947,11 @@ fn apply_with_runtime(
     }
     // Reopen the original containers after restoration, never stack on patched files.
     let adapter = PcAdapter::open(game, root, language, id, &mut |e| {
-        job.report(e.phase, e.completed, e.total)
+        job.report_work(e.phase, e.completed, e.total)
     })?;
     let mut built = adapter
         .prepare(&asset_plan, &packages, stage, &mut |e| {
-            job.report(e.phase, e.completed, e.total)
+            job.report_work(e.phase, e.completed, e.total)
         })
         .map_err(|e| e.to_string())?;
     if let Some(files) = backend_files {
@@ -954,7 +960,7 @@ fn apply_with_runtime(
                 files,
                 loader_state.as_ref().ok_or("Lua review missing")?,
                 &packages,
-                &mut |e| job.report(e.phase, e.completed, e.total),
+                &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
             .map_err(|e| e.to_string())?;
     }
@@ -1046,7 +1052,7 @@ fn apply_unreal(
             InstallationId::new()
         };
     let adapter = UnrealPakAdapter::open(game, root, id, &mut |event| {
-        job.report(event.phase, event.completed, event.total)
+        job.report_work(event.phase, event.completed, event.total)
     })
     .map_err(|error| error.to_string())?;
     let prepared = prepare_profile_plan_with_progress(
@@ -1130,7 +1136,7 @@ fn apply_unreal(
     }
     adapter
         .validate_plan(&outcome.plan, &mut |event| {
-            job.report(event.phase, event.completed, event.total)
+            job.report_work(event.phase, event.completed, event.total)
         })
         .map_err(|error| error.to_string())?;
     before_commit()?;
@@ -1145,12 +1151,12 @@ fn apply_unreal(
         return Err("Installation cancelled; the game will not start.".into());
     }
     let adapter = UnrealPakAdapter::open(game, root, id, &mut |event| {
-        job.report(event.phase, event.completed, event.total)
+        job.report_work(event.phase, event.completed, event.total)
     })
     .map_err(|error| error.to_string())?;
     let built = adapter
         .prepare(&outcome.plan, &packages, stage, &mut |event| {
-            job.report(event.phase, event.completed, event.total)
+            job.report_work(event.phase, event.completed, event.total)
         })
         .map_err(|error| error.to_string())?;
     if !job.report("checking", 0, 0) {
@@ -1278,7 +1284,7 @@ mod tests {
                 entries: 0,
                 cancellable: true,
             }),
-            stream_completed: Mutex::new(0),
+            stream_completed: Mutex::new((String::new(), 0)),
         };
         assert!(job.report("staging", 1, 2));
         job.cancel.store(true, Ordering::Release);
@@ -1300,7 +1306,7 @@ mod tests {
                 entries: 0,
                 cancellable: true,
             }),
-            stream_completed: Mutex::new(0),
+            stream_completed: Mutex::new((String::new(), 0)),
         };
         job.begin_work(3, 300);
         job.event(InstallEvent::BeforeRestore(2));
@@ -1331,7 +1337,7 @@ mod tests {
                 entries: 0,
                 cancellable: true,
             }),
-            stream_completed: Mutex::new(0),
+            stream_completed: Mutex::new((String::new(), 0)),
         };
         job.begin_work(2, 300);
         for completed in [0, 50, 100] {
@@ -1368,7 +1374,7 @@ mod tests {
                 entries: 0,
                 cancellable: true,
             }),
-            stream_completed: Mutex::new(0),
+            stream_completed: Mutex::new((String::new(), 0)),
         };
         job.begin_work(1, 300);
         for completed in [0, 50, 100] {
@@ -1385,5 +1391,33 @@ mod tests {
         let progress = job.progress.lock().unwrap();
         assert_eq!((progress.completed, progress.total), (300, 300));
         assert_eq!((progress.entry, progress.entries), (1, 1));
+    }
+
+    #[test]
+    fn preparation_progress_never_resets_for_a_new_stream_or_phase() {
+        let job = Job {
+            cancel: AtomicBool::new(false),
+            progress: Mutex::new(Progress {
+                operation_id: "test".into(),
+                phase: "checking".into(),
+                completed: 0,
+                total: 0,
+                entry: 0,
+                entries: 0,
+                cancellable: true,
+            }),
+            stream_completed: Mutex::new((String::new(), 0)),
+        };
+        for completed in [0, 50, 100] {
+            assert!(job.report_work("verifying", completed, 100));
+        }
+        for completed in [0, 25] {
+            assert!(job.report_work("verifying", completed, 25));
+        }
+        assert!(job.report_work("building", 10, 200));
+        let progress = job.progress.lock().unwrap();
+        assert_eq!(progress.completed, 135);
+        assert_eq!(progress.total, 0);
+        assert_eq!(progress.phase, "building");
     }
 }

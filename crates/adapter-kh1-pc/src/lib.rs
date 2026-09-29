@@ -1855,7 +1855,12 @@ impl Kh1PcAdapter {
             executable_digest: self.executable_digest,
             lua_review: None,
         };
-        prepared.validate(&prepared.build, observer)?;
+        // Every staged file was hashed immediately above to create its
+        // StagedChange digest. Validate the container structure now without a
+        // second full-file pass; FileInstaller later copies the output into its
+        // owned snapshot and calls `validate` with digest verification again
+        // before any game file can change.
+        prepared.validate_structure(&prepared.build, observer)?;
         Ok(prepared)
     }
 
@@ -2195,6 +2200,23 @@ impl PreparedPcHdBuild {
 
     /// Accepts the installer-owned snapshot paths, never trusts their contents.
     fn validate(&self, snapshot: &StagedBuild, observer: &mut Observer<'_>) -> Result<()> {
+        self.validate_snapshot(snapshot, observer, true)
+    }
+
+    fn validate_structure(
+        &self,
+        snapshot: &StagedBuild,
+        observer: &mut Observer<'_>,
+    ) -> Result<()> {
+        self.validate_snapshot(snapshot, observer, false)
+    }
+
+    fn validate_snapshot(
+        &self,
+        snapshot: &StagedBuild,
+        observer: &mut Observer<'_>,
+        verify_digests: bool,
+    ) -> Result<()> {
         if snapshot.plan_id != self.plan.id() || snapshot.changes.len() != self.build.changes.len()
         {
             return Err(Error::Changed);
@@ -2216,7 +2238,7 @@ impl PreparedPcHdBuild {
                 return Err(Error::Changed);
             }
             let file = io::file(&root, actual.staged_path.as_path())?;
-            if io::hash(&file, observer)? != expected.new_digest {
+            if verify_digests && io::hash(&file, observer)? != expected.new_digest {
                 return Err(Error::Changed);
             }
             files.insert(expected.destination.clone(), file);

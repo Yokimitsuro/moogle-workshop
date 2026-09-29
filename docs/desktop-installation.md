@@ -32,8 +32,10 @@ build-restricted variants must match the observed adapter fingerprint.
 1. Select a profile and enable, disable or reorder mods.
 2. Keep the game closed and game updates/verification stopped. Steam may remain open.
 3. Press Play in Library or Profiles. Pending changes are reconciled automatically.
-4. Wait for verification, staging, backup and replacement if needed. Progress is per
-   current file/stage, not a fabricated whole-job percentage.
+4. Wait for verification, staging, backup and replacement if needed. Preparation
+   is shown as one continuous indeterminate phase instead of restarting a
+   misleading percentage for every container. Once transaction work is known,
+   the bar reports cumulative bytes and files across the complete transaction.
 5. The game starts only after preparation succeeds. An unchanged snapshot is
    verified without rebuilding. Errors/cancellation do not launch the game.
 6. No profile or all mods disabled restores owned changes for that installation
@@ -63,6 +65,13 @@ until equivalent process checks and native validation exist.
 
 Staging uses the application cache outside the game directory. It may consume
 multiple gigabytes; the adapter and installer check their separate disk budgets.
+Sequential package and verification streams use a 1 MiB heap buffer to reduce
+system-call overhead while retaining the same hashes, cancellation points and
+transactional checks.
+Freshly rebuilt PC containers are hashed once while their staged digests are
+recorded and structurally checked without immediately rereading the whole file.
+The installer-owned snapshot is still fully hashed and structurally validated
+again before the transaction is allowed to modify any game file.
 The library is held against application metadata changes during installation.
 No full-game extraction or third-party manager dependency is introduced.
 

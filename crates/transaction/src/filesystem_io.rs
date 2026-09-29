@@ -184,7 +184,9 @@ fn stream(
     }
     let mut input = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0; 256 * 1024];
+    // Large PC containers are commonly several GiB. A heap buffer keeps stack
+    // usage bounded while reducing syscall overhead for every verified pass.
+    let mut buffer = vec![0; 1024 * 1024];
     let mut completed = 0u64;
     emit(
         observer,

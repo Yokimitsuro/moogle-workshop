@@ -747,7 +747,7 @@ fn sharing_violation_after_first_replacement_automatically_restores_originals() 
 fn cancellation_during_a_large_file_copy_is_bounded_and_leaves_no_game_changes() {
     let f = Fixture::new();
     let (plan, mut build) = f.build();
-    let bytes = vec![42; 768 * 1024];
+    let bytes = vec![42; 3 * 1024 * 1024];
     fs::write(f.temp.path().join("adapter/a.bin"), &bytes).unwrap();
     build.changes[0].new_digest = digest(&bytes);
     let result = f.open().install(&plan, &build, valid, &mut |event| {
@@ -756,8 +756,8 @@ fn cancellation_during_a_large_file_copy_is_bounded_and_leaves_no_game_changes()
             InstallEvent::Bytes {
                 phase: "staging",
                 entry: 0,
-                completed: 262144,
-                total: 786432
+                completed: 1048576,
+                total: 3145728
             }
         ) {
             InstallControl::Cancel

@@ -28,7 +28,7 @@ pub async fn run_profile_launch(
             entries: 0,
             cancellable: true,
         }),
-        stream_completed: Mutex::new(0),
+        stream_completed: Mutex::new((String::new(), 0)),
     });
     {
         let jobs = app.state::<Jobs>();
@@ -246,7 +246,7 @@ mod tests {
                 entries: 0,
                 cancellable: true,
             }),
-            stream_completed: Mutex::new(0),
+            stream_completed: Mutex::new((String::new(), 0)),
         };
         assert!(
             prepare_for_play(

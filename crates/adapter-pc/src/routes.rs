@@ -2,8 +2,8 @@
 
 use moogle_adapter_api::Observer;
 use moogle_domain::{
-    ArchiveEntryAction, ArchiveFormat, ArchiveRecipe, AssetTarget, ContentRef, ListPatchKind,
-    PatchAction, PatchPlan,
+    ArchiveEntryAction, ArchiveFormat, ArchiveRecipe, AssetPartition, AssetTarget, ContentRef,
+    ListPatchKind, PatchAction, PatchPlan, VirtualPath,
 };
 use moogle_formats_pc_package::{Bundle, MAX_PAYLOAD};
 use std::collections::btree_map::Entry;
@@ -234,44 +234,15 @@ impl PcAdapter {
             let unsupported = || Error::Unsupported(path.to_string());
             let action = RouteAction::from_patch(&operation.action).ok_or_else(unsupported)?;
             let (base, target) = RouteTarget::split(raw).ok_or_else(unsupported)?;
-            match &action {
-                RouteAction::Replace(content) if content.size > MAX_PAYLOAD => {
-                    return Err(unsupported());
-                }
-                RouteAction::Transform(recipe) => {
-                    validate_archive_recipe(recipe, base, self.game)?;
-                }
-                RouteAction::ListPatch { kind, patches } => {
-                    validate_root_list_patch(self.game, raw, &target, kind, patches)?;
-                }
-                RouteAction::Replace(_) | RouteAction::CopyOriginal(_) => {}
-            }
-            if let Some(partition) = partition
-                && !self
-                    .pairs
-                    .iter()
-                    .any(|pair| pair.matches_partition(partition.as_str()))
-            {
-                return Err(Error::Unsupported(format!(
-                    "storage partition {partition} for {}",
-                    self.game
-                )));
-            }
-            let found: Vec<_> = self
-                .pairs
-                .iter()
-                .enumerate()
-                .filter(|(_, pair)| pair.selected(partition.map(|partition| partition.as_str())))
-                .filter_map(|(i, p)| p.index.find(base).map(|b| (i, b)))
-                .collect();
-            let [(pair, bundle)] = found.as_slice() else {
-                if found.is_empty() && plan.target_is_optional(i) {
+            self.check_action(path, base, &target, &action)?;
+            let Some((pair, bundle)) = self.find_bundle(path, base, partition)? else {
+                if plan.target_is_optional(i) {
                     continue;
                 }
                 return Err(Error::Missing(path.to_string()));
             };
-            if let Entry::Vacant(entry) = bundles.entry((*pair, *bundle)) {
-                let data = bundles_for_route(&self.root, &self.pairs[*pair], *bundle)?;
+            if let Entry::Vacant(entry) = bundles.entry((pair, bundle)) {
+                let data = bundles_for_route(&self.root, &self.pairs[pair], bundle)?;
                 section_count += data.sections.len();
                 if section_count > 200_000 {
                     return Err(Error::Invalid("bundle metadata limit"));
@@ -279,7 +250,7 @@ impl PcAdapter {
                 entry.insert(data);
             }
             if let RouteTarget::Section(name) = &target
-                && !bundles[&(*pair, *bundle)]
+                && !bundles[&(pair, bundle)]
                     .sections
                     .iter()
                     .any(|section| section.name == *name)
@@ -289,7 +260,7 @@ impl PcAdapter {
                 }
                 return Err(Error::Missing(path.to_string()));
             }
-            let key = (*pair, *bundle, target.clone());
+            let key = (pair, bundle, target.clone());
             if let Some(existing) = routes.get_mut(&key)
                 && existing.action.merge(&action)
             {
@@ -301,14 +272,62 @@ impl PcAdapter {
             routes.insert(
                 key,
                 Route {
-                    pair: *pair,
-                    bundle: *bundle,
+                    pair,
+                    bundle,
                     target,
                     action,
                 },
             );
         }
         Ok(routes.into_values().collect())
+    }
+
+    fn check_action(
+        &self,
+        path: &VirtualPath,
+        base: &str,
+        target: &RouteTarget,
+        action: &RouteAction,
+    ) -> Result<()> {
+        match action {
+            RouteAction::Replace(content) if content.size > MAX_PAYLOAD => {
+                Err(Error::Unsupported(path.to_string()))
+            }
+            RouteAction::Transform(recipe) => validate_archive_recipe(recipe, base, self.game),
+            RouteAction::ListPatch { kind, patches } => {
+                validate_root_list_patch(self.game, path.as_str(), target, kind, patches)
+            }
+            RouteAction::Replace(_) | RouteAction::CopyOriginal(_) => Ok(()),
+        }
+    }
+
+    /// The package and the entry with this file. Two packages with the same file are an error.
+    fn find_bundle(
+        &self,
+        path: &VirtualPath,
+        base: &str,
+        partition: Option<&AssetPartition>,
+    ) -> Result<Option<(usize, usize)>> {
+        let partition = partition.map(|partition| partition.as_str());
+        if let Some(name) = partition
+            && !self.pairs.iter().any(|pair| pair.matches_partition(name))
+        {
+            return Err(Error::Unsupported(format!(
+                "storage partition {name} for {}",
+                self.game
+            )));
+        }
+        let mut found = self
+            .pairs
+            .iter()
+            .enumerate()
+            .filter(|(_, pair)| pair.selected(partition))
+            .filter_map(|(index, pair)| Some((index, pair.index.find(base)?)));
+        let first = found.next();
+        if found.next().is_some() {
+            return Err(Error::Missing(path.to_string()));
+        }
+        Ok(first)
     }
 
     /// Whether the game already has the file that `raw` names.

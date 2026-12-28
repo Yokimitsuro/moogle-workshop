@@ -227,6 +227,7 @@ fn bbs_lua_and_arc_share_one_recoverable_transaction() {
                 BBS_GAME,
                 true,
                 &[],
+                &[],
                 &mut |_| true,
             )
             .unwrap(),
@@ -327,6 +328,7 @@ fn kh2_lua_and_assets_share_a_recoverable_snapshot_and_cancellation_restores_ori
                 &[],
                 KH2_GAME,
                 true,
+                &[],
                 &[],
                 &mut |_| true,
             )

@@ -1,6 +1,6 @@
 //! Says if a saved profile can be installed, and how.
 
-use moogle_adapter_pc::lua_backend::{LoaderState, inspect_installation_with_overlays};
+use moogle_adapter_pc::lua_backend::{LoaderState, inspect_installation};
 use moogle_adapter_pc::{InstalledFiles, Observer, PcAdapter, PlanParts, has_changed_packages};
 use moogle_adapter_pc::{inspect_installed, open_installer};
 use moogle_domain::{InstallationId, ProfileId};
@@ -73,7 +73,7 @@ impl<'a> Profile<'a> {
             Some(installer) => inspect_installed(&installer, &mut |_| InstallControl::Continue)?,
             None => InstalledFiles::default(),
         };
-        Ok(inspect_installation_with_overlays(
+        Ok(inspect_installation(
             self.root,
             &installed.originals,
             &self.game,

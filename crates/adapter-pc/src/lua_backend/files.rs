@@ -5,7 +5,7 @@ use moogle_domain::Digest;
 use moogle_transaction::{Inspection, SharedFile};
 use sha2::{Digest as _, Sha256};
 use std::fs::File;
-use std::io::Write;
+use std::io::{Cursor, Read, Write};
 use std::path::Path;
 
 use crate::content::PayloadWriter;
@@ -16,6 +16,7 @@ pub const DOWNLOAD: &str =
     "https://github.com/Sirius902/LuaBackend/releases/download/v1.9.1-hook/DBGHELP.zip";
 pub const ARCHIVE_SHA256: &str = "61889ff6f7af080d9f65db8c5ded8e3521311999aaa23e2b62d9cf172d818fd0";
 pub const ARCHIVE_SIZE: usize = 440843;
+const DLL_SIZE: u64 = 935_424;
 pub const SCRIPT_DIR: &str = ".moogle-lua-kh1";
 pub const PANACEA_MOD_DIR: &str = ".moogle-panacea";
 pub const OWNED_FILES: [&str; 3] = [
@@ -23,7 +24,7 @@ pub const OWNED_FILES: [&str; 3] = [
     "LuaBackend.toml",
     ".moogle-lua-kh1/profile.lua",
 ];
-const LUA_BACKEND_SETTINGS: &str = "LuaBackend.toml";
+pub(super) const LUA_BACKEND_SETTINGS: &str = "LuaBackend.toml";
 pub(super) const PANACEA_SETTINGS: &str = "panacea_settings.txt";
 pub(super) const PANACEA_RUNTIME: &str = "DBGHELP.dll";
 pub(super) const PANACEA_LUA_BACKEND: &str = "LuaBackend.dll";
@@ -82,8 +83,8 @@ pub fn shared_file(path: &str) -> Option<SharedFile> {
         .then_some(SharedFile::Runtime)
 }
 
-/// Installed files with their original digests, as [`inspect_installation`]
-/// expects them. A file that another program has taken over is not managed.
+/// The installed files with the digest of the ones that they replaced. A file that another
+/// program has changed is not ours any more.
 pub fn managed_originals(inspection: Inspection) -> Vec<(String, Option<Digest>)> {
     inspection
         .files
@@ -128,4 +129,28 @@ pub(super) fn copy_verified_file(
         return Err(Error::Changed);
     }
     Ok(())
+}
+
+/// Takes the DLL out of the download, which is always the same file.
+pub(super) fn decode_archive(archive: &[u8]) -> Result<Vec<u8>> {
+    if archive.len() != ARCHIVE_SIZE || format!("{:x}", Sha256::digest(archive)) != ARCHIVE_SHA256 {
+        return Err(Error::Invalid("LuaBackend download hash mismatch"));
+    }
+    let mut zip =
+        zip::ZipArchive::new(Cursor::new(archive)).map_err(|e| Error::Executable(e.to_string()))?;
+    if zip.len() != 2 {
+        return Err(Error::Invalid("LuaBackend archive layout"));
+    }
+    let mut entry = zip
+        .by_name("DBGHELP.dll")
+        .map_err(|e| Error::Executable(e.to_string()))?;
+    if entry.size() != DLL_SIZE {
+        return Err(Error::Invalid("LuaBackend DLL size"));
+    }
+    let mut dll = Vec::new();
+    (&mut entry).take(DLL_SIZE + 1).read_to_end(&mut dll)?;
+    if dll.len() as u64 != DLL_SIZE || !dll.starts_with(b"MZ") {
+        return Err(Error::Invalid("LuaBackend DLL content"));
+    }
+    Ok(dll)
 }

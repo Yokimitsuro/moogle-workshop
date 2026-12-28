@@ -9,6 +9,7 @@ use super::content::{MapProvider, Provider};
 use super::fixture::Fixture;
 use crate::games::KH1_GAME;
 use crate::lua_backend;
+use crate::lua_backend::fixture::synthetic_amd64_dll;
 use crate::prepared::PreparedBuild;
 
 #[test]
@@ -31,9 +32,15 @@ fn lua_and_assets_share_one_recoverable_snapshot_including_a_new_script_director
             .unwrap()
             .with_lua_backend(
                 lua_backend::BackendFiles::synthetic(&f.game),
-                &lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &mut |_| {
-                    true
-                })
+                &lua_backend::inspect_installation(
+                    &f.game,
+                    &[],
+                    KH1_GAME,
+                    true,
+                    &[],
+                    &[],
+                    &mut |_| true,
+                )
                 .unwrap(),
                 &mut |_| true,
             )
@@ -89,22 +96,8 @@ fn existing_loader(f: &Fixture) -> lua_backend::LoaderState {
         b"do not run or change",
     )
     .unwrap();
-    lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &mut |_| true).unwrap()
-}
-
-pub(super) fn synthetic_amd64_dll(marker: u8) -> Vec<u8> {
-    let pe_offset = 0x80_usize;
-    let optional_size = 0xf0_u16;
-    let mut bytes = vec![marker; pe_offset + 24 + usize::from(optional_size)];
-    bytes[..2].copy_from_slice(b"MZ");
-    bytes[0x3c..0x40].copy_from_slice(&(pe_offset as u32).to_le_bytes());
-    bytes[pe_offset..pe_offset + 4].copy_from_slice(b"PE\0\0");
-    bytes[pe_offset + 4..pe_offset + 6].copy_from_slice(&0x8664_u16.to_le_bytes());
-    bytes[pe_offset + 6..pe_offset + 8].copy_from_slice(&1_u16.to_le_bytes());
-    bytes[pe_offset + 20..pe_offset + 22].copy_from_slice(&optional_size.to_le_bytes());
-    bytes[pe_offset + 22..pe_offset + 24].copy_from_slice(&0x2022_u16.to_le_bytes());
-    bytes[pe_offset + 24..pe_offset + 26].copy_from_slice(&0x20b_u16.to_le_bytes());
-    bytes
+    lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &[], &mut |_| true)
+        .unwrap()
 }
 
 #[test]
@@ -119,7 +112,7 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
     fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
     fs::write(f.game.join("LuaBackend.toml"), original_config).unwrap();
     let reviewed =
-        lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &mut |_| true)
+        lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &[], &mut |_| true)
             .unwrap();
     assert!(reviewed.reuses_existing_runtime());
     assert_eq!(reviewed.replacement_files(), ["LuaBackend.toml"]);
@@ -245,9 +238,16 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
         ".moogle-panacea/kh1/dll/config/example.cfg"
     );
 
-    let reviewed =
-        lua_backend::inspect_installation(&f.game, &[], KH1_GAME, false, &plugins, &mut |_| true)
-            .unwrap();
+    let reviewed = lua_backend::inspect_installation(
+        &f.game,
+        &[],
+        KH1_GAME,
+        false,
+        &plugins,
+        &[],
+        &mut |_| true,
+    )
+    .unwrap();
     assert!(reviewed.reuses_existing_runtime());
     assert_eq!(reviewed.replacement_files(), ["panacea_settings.txt"]);
     let provider = MapProvider(vec![
@@ -258,8 +258,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     let runtime = lua_backend::BackendFiles::prepare_existing(
         &f.game,
         KH1_GAME,
-        &[],
-        &plugins,
+        lua_backend::BackendInputs::new(&[], &plugins, &[]),
         &provider,
         &mut |_| true,
     )
@@ -310,7 +309,8 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
             KH1_GAME,
             false,
             &plugins,
-            &mut |_| true,
+            &[],
+            &mut |_| true
         )
         .unwrap(),
         reviewed
@@ -381,9 +381,15 @@ fn loader_backups_survive_reopen_and_profile_switches_without_adopting_our_runti
             })
             .collect();
         assert_eq!(
-            lua_backend::inspect_installation(&f.game, &managed, KH1_GAME, true, &[], &mut |_| {
-                true
-            },)
+            lua_backend::inspect_installation(
+                &f.game,
+                &managed,
+                KH1_GAME,
+                true,
+                &[],
+                &[],
+                &mut |_| { true }
+            )
             .unwrap(),
             reviewed
         );
@@ -495,8 +501,10 @@ fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
         fs::create_dir_all(f.game.join(".moogle-lua-kh1")).unwrap();
         fs::write(f.game.join(name), b"existing content").unwrap();
         assert!(
-            lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &mut |_| true)
-                .is_err()
+            lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &[], &mut |_| {
+                true
+            })
+            .is_err()
         );
         assert_eq!(fs::read(f.game.join(name)).unwrap(), b"existing content");
     }

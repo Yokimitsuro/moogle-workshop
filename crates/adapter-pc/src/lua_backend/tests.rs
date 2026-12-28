@@ -8,11 +8,13 @@ use std::io::Write;
 use std::path::Path;
 use tempfile::TempDir;
 
-use super::backend_files::{BackendFiles, decode_archive};
+use super::backend_files::BackendFiles;
 use super::configuration::{configuration, dispatcher, literal};
+use super::files::decode_archive;
 use super::files::{PANACEA_LUA_BACKEND, PANACEA_RUNTIME, PANACEA_SETTINGS};
-use super::inputs::{PluginFileKind, partition};
+use super::inputs::{BackendInputs, PluginFileKind};
 use super::inspect::inspect_installation;
+use super::partition::partition;
 use crate::games::{BBS_GAME, DDD_GAME, KH1_GAME, KH2_GAME, RECOM_GAME};
 
 fn operation(path: &str, name: &str) -> PatchOperation {
@@ -197,8 +199,7 @@ fn partition_accepts_bounded_plugin_companion_files() {
     let prepared = BackendFiles::prepare_existing(
         tempfile::tempdir().unwrap().path(),
         KH2_GAME,
-        &[],
-        &plugins,
+        BackendInputs::new(&[], &plugins, &[]),
         &Bytes(config.to_vec()),
         &mut |_| true,
     )
@@ -219,8 +220,16 @@ fn native_plugins_request_panacea_but_not_lua_backend() {
     .unwrap();
     let (_, _, plugins) = partition(&plan, KH1_GAME).unwrap();
     let clean = TempDir::new().unwrap();
-    let clean_review =
-        inspect_installation(clean.path(), &[], KH1_GAME, false, &plugins, &mut |_| true).unwrap();
+    let clean_review = inspect_installation(
+        clean.path(),
+        &[],
+        KH1_GAME,
+        false,
+        &plugins,
+        &[],
+        &mut |_| true,
+    )
+    .unwrap();
     assert!(clean_review.requires_panacea_install());
     assert!(!clean_review.reuses_existing_runtime());
     assert!(clean_review.replacement_files().is_empty());
@@ -233,16 +242,19 @@ fn native_plugins_request_panacea_but_not_lua_backend() {
         KH1_GAME,
         false,
         &plugins,
+        &[],
         &mut |_| true,
     )
     .unwrap();
     assert!(reviewed.reuses_existing_runtime());
     assert_eq!(reviewed.replacement_files(), [PANACEA_SETTINGS]);
     assert!(
-        inspect_installation(installed.path(), &[], KH1_GAME, true, &[], &mut |_| true)
-            .unwrap_err()
-            .to_string()
-            .contains("has no LuaBackend.dll")
+        inspect_installation(installed.path(), &[], KH1_GAME, true, &[], &[], &mut |_| {
+            true
+        })
+        .unwrap_err()
+        .to_string()
+        .contains("has no LuaBackend.dll")
     );
 }
 
@@ -261,10 +273,9 @@ fn native_plugin_payload_must_be_the_reviewed_amd64_dll() {
         BackendFiles::prepare_existing(
             dir.path(),
             KH1_GAME,
-            &[],
-            &plugins,
+            BackendInputs::new(&[], &plugins, &[]),
             &Bytes(b"not a DLL".to_vec()),
-            &mut |_| true,
+            &mut |_| true
         )
         .is_err()
     );
@@ -280,10 +291,9 @@ fn native_plugin_payload_must_be_the_reviewed_amd64_dll() {
         BackendFiles::prepare_existing(
             dir.path(),
             KH1_GAME,
-            &[],
-            &wrong_plugins,
+            BackendInputs::new(&[], &wrong_plugins, &[]),
             &Bytes(wrong_arch),
-            &mut |_| true,
+            &mut |_| true
         )
         .err()
         .unwrap()
@@ -310,7 +320,10 @@ fn unmanaged_files_in_the_reserved_plugin_tree_fail_closed() {
     .unwrap();
     let (_, _, plugins) = partition(&plan, KH1_GAME).unwrap();
     assert!(
-        inspect_installation(dir.path(), &[], KH1_GAME, false, &plugins, &mut |_| true).is_err()
+        inspect_installation(dir.path(), &[], KH1_GAME, false, &plugins, &[], &mut |_| {
+            true
+        })
+        .is_err()
     );
     assert!(
         dir.path()
@@ -336,10 +349,12 @@ fn ambiguous_panacea_mod_path_is_rejected_before_plugin_consent() {
     .unwrap();
     let (_, _, plugins) = partition(&plan, KH1_GAME).unwrap();
     assert!(
-        inspect_installation(dir.path(), &[], KH1_GAME, false, &plugins, &mut |_| true)
-            .unwrap_err()
-            .to_string()
-            .contains("exactly one mod_path")
+        inspect_installation(dir.path(), &[], KH1_GAME, false, &plugins, &[], &mut |_| {
+            true
+        })
+        .unwrap_err()
+        .to_string()
+        .contains("exactly one mod_path")
     );
 }
 
@@ -419,7 +434,7 @@ fn unmanaged_loader_is_reviewed_without_modifying_it() {
     let dir = TempDir::new().unwrap();
     std::fs::write(dir.path().join("DBGHELP.dll"), b"another loader").unwrap();
     let reviewed =
-        inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &mut |_| true).unwrap();
+        inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &[], &mut |_| true).unwrap();
     assert_eq!(reviewed.replacement_files(), vec!["DBGHELP.dll"]);
     assert_eq!(
         std::fs::read(dir.path().join("DBGHELP.dll")).unwrap(),
@@ -432,7 +447,8 @@ fn existing_panacea_and_lua_backend_are_hashed_for_reuse() {
     let dir = TempDir::new().unwrap();
     write_existing_runtime(dir.path());
     std::fs::write(dir.path().join("LuaBackend.toml"), b"previous config").unwrap();
-    let first = inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &mut |_| true).unwrap();
+    let first =
+        inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &[], &mut |_| true).unwrap();
     assert!(first.reuses_existing_runtime());
     assert_eq!(first.runtime_identity().len(), 3);
     assert_eq!(first.replacement_files(), ["LuaBackend.toml"]);
@@ -441,7 +457,8 @@ fn existing_panacea_and_lua_backend_are_hashed_for_reuse() {
         "mod_path=C:\\different-mods\n",
     )
     .unwrap();
-    let second = inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &mut |_| true).unwrap();
+    let second =
+        inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &[], &mut |_| true).unwrap();
     assert_ne!(first, second);
 }
 
@@ -450,10 +467,14 @@ fn partial_or_malformed_existing_runtime_fails_closed() {
     for name in [PANACEA_SETTINGS, PANACEA_LUA_BACKEND] {
         let dir = TempDir::new().unwrap();
         std::fs::write(dir.path().join(name), b"present").unwrap();
-        assert!(inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &mut |_| true).is_err());
+        assert!(
+            inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &[], &mut |_| true).is_err()
+        );
     }
     let dir = TempDir::new().unwrap();
     write_existing_runtime(dir.path());
     std::fs::write(dir.path().join(PANACEA_SETTINGS), b"enable_cache=True\n").unwrap();
-    assert!(inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &mut |_| true).is_err());
+    assert!(
+        inspect_installation(dir.path(), &[], KH1_GAME, true, &[], &[], &mut |_| true).is_err()
+    );
 }

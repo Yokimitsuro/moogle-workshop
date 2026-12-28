@@ -60,31 +60,13 @@ impl PcAdapter {
                 plan.operations().len() as u64,
             )?;
             let optional = plan.target_is_optional(index);
-            let direct = matches!(
-                &operation.action,
-                PatchAction::Replace(_) | PatchAction::Add(_)
-            );
-            let path = match &operation.target {
-                AssetTarget::Path(path) => path.as_str(),
-                AssetTarget::PartitionedPath { partition, path }
-                    if prefer_direct_overlays
-                        && direct
-                        && !optional
-                        && partitioned
-                            .get(&path.as_str().to_ascii_lowercase())
-                            .is_some_and(Option::is_some)
-                        && self
-                            .pairs
-                            .iter()
-                            .any(|pair| pair.matches_partition(partition.as_str())) =>
-                {
-                    path.as_str()
-                }
-                _ => {
-                    native.push(operation, optional);
-                    continue;
-                }
+            let Some(path) =
+                self.panacea_path(operation, optional, prefer_direct_overlays, &partitioned)
+            else {
+                native.push(operation, optional);
+                continue;
             };
+            let direct = is_direct(&operation.action);
             let exists = self.direct_target_exists(path, &mut bundles)?;
             let structured = matches!(
                 &operation.action,
@@ -105,28 +87,7 @@ impl PcAdapter {
             let key = path.to_ascii_lowercase();
             let lower = overlays.get(&key).map(|(_, overlay)| &overlay.content);
             let over_original = exists && prefer_structured_overlays;
-            let overlay = match &operation.action {
-                PatchAction::Replace(content) | PatchAction::Add(content) => {
-                    Some(lua_backend::overlay(self.game, path, content.clone())?)
-                }
-                PatchAction::CopyOriginal(source) if over_original => {
-                    self.resolve_original_target(source)?;
-                    Some(lua_backend::original_overlay(
-                        self.game,
-                        path,
-                        source.clone(),
-                    )?)
-                }
-                PatchAction::ListPatch { kind, patches } if over_original => {
-                    Some(self.list_overlay(path, &operation.target, *kind, patches, lower)?)
-                }
-                PatchAction::Transform(recipe)
-                    if !path.to_ascii_lowercase().starts_with("remastered/") =>
-                {
-                    self.archive_overlay(path, &operation.target, recipe, lower, over_original)?
-                }
-                _ => None,
-            };
+            let overlay = self.make_overlay(path, operation, lower, over_original)?;
             match overlay {
                 Some(overlay) => {
                     overlays.insert(key, (index, overlay));
@@ -145,6 +106,69 @@ impl PcAdapter {
             .map_err(|_| Error::Invalid("asset plan size"))?,
             overlays.into_iter().map(|(_, overlay)| overlay).collect(),
         ))
+    }
+
+    /// The path that Panacea would use. It does not know about packages, so a file for only one
+    /// of them needs a name that nobody else uses.
+    fn panacea_path<'a>(
+        &self,
+        operation: &'a PatchOperation,
+        optional: bool,
+        prefer_direct_overlays: bool,
+        partitioned: &BTreeMap<String, Option<ContentRef>>,
+    ) -> Option<&'a str> {
+        match &operation.target {
+            AssetTarget::Path(path) => Some(path.as_str()),
+            AssetTarget::PartitionedPath { partition, path } => {
+                let is_unique = partitioned
+                    .get(&path.as_str().to_ascii_lowercase())
+                    .is_some_and(Option::is_some);
+                let is_known = self
+                    .pairs
+                    .iter()
+                    .any(|pair| pair.matches_partition(partition.as_str()));
+                let can_serve = prefer_direct_overlays
+                    && !optional
+                    && is_direct(&operation.action)
+                    && is_unique
+                    && is_known;
+                can_serve.then_some(path.as_str())
+            }
+            AssetTarget::Opaque { .. } => None,
+        }
+    }
+
+    /// The file for Panacea, or `None` when it cannot be made. `lower` is the file of the mods
+    /// with less priority.
+    fn make_overlay(
+        &self,
+        path: &str,
+        operation: &PatchOperation,
+        lower: Option<&OverlayContent>,
+        over_original: bool,
+    ) -> Result<Option<Overlay>> {
+        Ok(match &operation.action {
+            PatchAction::Replace(content) | PatchAction::Add(content) => {
+                Some(lua_backend::overlay(self.game, path, content.clone())?)
+            }
+            PatchAction::CopyOriginal(source) if over_original => {
+                self.resolve_original_target(source)?;
+                Some(lua_backend::original_overlay(
+                    self.game,
+                    path,
+                    source.clone(),
+                )?)
+            }
+            PatchAction::ListPatch { kind, patches } if over_original => {
+                Some(self.list_overlay(path, &operation.target, *kind, patches, lower)?)
+            }
+            PatchAction::Transform(recipe)
+                if !path.to_ascii_lowercase().starts_with("remastered/") =>
+            {
+                self.archive_overlay(path, &operation.target, recipe, lower, over_original)?
+            }
+            _ => None,
+        })
     }
 
     /// A data table of the game with `patches` applied after the ones in `lower`.
@@ -223,6 +247,11 @@ impl PcAdapter {
             None => Ok(None),
         }
     }
+}
+
+/// Whether the mod has the whole file.
+fn is_direct(action: &PatchAction) -> bool {
+    matches!(action, PatchAction::Replace(_) | PatchAction::Add(_))
 }
 
 /// Files that the plan writes to a named package. The value is `None` when

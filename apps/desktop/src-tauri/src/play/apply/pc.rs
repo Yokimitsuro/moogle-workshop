@@ -97,7 +97,7 @@ impl<'a> Selection<'a> {
         let mut loader = None;
         if parts.needs_runtime() {
             installed = check_installed_files(request)?;
-            let state = lua_backend::inspect_installation_with_overlays(
+            let state = lua_backend::inspect_installation(
                 request.root,
                 &installed.originals,
                 target.game,
@@ -222,15 +222,9 @@ impl<'a> Selection<'a> {
                 observer,
             )
         } else if loader.reuses_existing_runtime() {
-            BackendFiles::prepare_existing_with_overlays(
-                root,
-                game,
-                inputs,
-                &self.packages,
-                observer,
-            )
+            BackendFiles::prepare_existing(root, game, inputs, &self.packages, observer)
         } else {
-            BackendFiles::prepare_with_overlays(
+            BackendFiles::prepare(
                 &download_lua()?,
                 root,
                 game,
@@ -263,7 +257,7 @@ impl<'a> Selection<'a> {
             .explain()?;
         if let Some((files, loader)) = runtime {
             built = built
-                .with_lua_backend_and_overlays(files, loader, &mut |event| job.build_event(event))
+                .with_lua_backend(files, loader, &mut |event| job.build_event(event))
                 .explain()?;
         }
         if built.build().changes.is_empty() {

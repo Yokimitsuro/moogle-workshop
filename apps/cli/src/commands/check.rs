@@ -96,6 +96,6 @@ pub fn check_runtime_files(
 ) -> Result<()> {
     let inputs =
         BackendInputs::new(&parts.scripts, &parts.plugins, &parts.overlays).with_originals(adapter);
-    BackendFiles::prepare_existing_with_overlays(root, game, inputs, packages, report)?;
+    BackendFiles::prepare_existing(root, game, inputs, packages, report)?;
     Ok(())
 }

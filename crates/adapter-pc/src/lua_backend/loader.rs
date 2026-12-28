@@ -10,7 +10,7 @@ use super::files::{
     ARCHIVE_SHA256, PANACEA_LUA_BACKEND, PANACEA_MOD_DIR, PANACEA_RUNTIME, PANACEA_SETTINGS,
     VERSION,
 };
-use super::inspect::inspect_requirements;
+use super::inspect::{Needs, inspect_requirements};
 use super::overlays::MAX_OVERLAYS;
 use crate::error::{Error, Result};
 use crate::io;
@@ -138,14 +138,17 @@ impl LoaderState {
         )
     }
 
+    /// Whether the game is still as it was when it was reviewed.
     pub(crate) fn revalidate(&self, root: &Path, observer: &mut Observer<'_>) -> Result<bool> {
         let actual = inspect_requirements(
             root,
             &[],
-            self.game,
-            self.needs_lua,
-            &self.plugins,
-            &self.overlays,
+            Needs {
+                game: self.game,
+                lua: self.needs_lua,
+                plugins: self.plugins.clone(),
+                overlays: self.overlays.clone(),
+            },
             observer,
         )?;
         Ok(actual == self.after_owned_restore())
@@ -163,7 +166,7 @@ impl LoaderState {
     }
 }
 
-fn present(root: &Path, name: &str) -> Result<bool> {
+pub(super) fn present(root: &Path, name: &str) -> Result<bool> {
     match std::fs::symlink_metadata(root.join(name)) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),

@@ -12,12 +12,12 @@ use super::content::{MapProvider, Provider};
 use super::fixture::{
     Fixture, Kh2Fixture, bar_fixture, plaintext_bar_pair, plaintext_pair_with_bar,
 };
-use super::lua_loader::synthetic_amd64_dll;
 use super::operations::{archive_operation, ard_resource_patch_operation, operation};
 use super::tables::{root_synthesis_recipe_patch_operation, synthesis_recipe_table_fixture};
 use crate::error::Error;
 use crate::games::{KH1_GAME, KH2_GAME};
 use crate::lua_backend;
+use crate::lua_backend::fixture::synthetic_amd64_dll;
 
 #[test]
 fn missing_direct_files_become_panacea_overlays_but_conditional_targets_are_skipped() {
@@ -99,7 +99,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
     assert!(native.operations().is_empty());
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -110,7 +110,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
     )
     .unwrap();
     let provider = Provider(bytes);
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH1_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays),
@@ -122,7 +122,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -166,7 +166,7 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
         .adapter()
         .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -179,7 +179,7 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
     let provider = Provider(bytes);
     let cache = fixture.stage.join("profile-cache");
     let selection = Digest::new([0x42; 32]);
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH1_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays).with_profile_cache(&cache, selection),
@@ -191,7 +191,7 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     assert_eq!(built.build().changes.len(), 1);
     let transaction = built
@@ -245,7 +245,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         .adapter()
         .partition_panacea_overlays(&plan, false, false, &mut |_| true)
         .unwrap();
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -271,7 +271,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -310,7 +310,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
             )
         })
         .collect::<Vec<_>>();
-    let managed_review = lua_backend::inspect_installation_with_overlays(
+    let managed_review = lua_backend::inspect_installation(
         &fixture.game,
         &managed,
         KH1_GAME,
@@ -369,7 +369,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
         overlays[0].content,
         lua_backend::OverlayContent::Archive { base: None, .. }
     ));
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -380,7 +380,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
     )
     .unwrap();
     let provider = Provider(payload);
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH1_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays),
@@ -392,7 +392,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -466,7 +466,7 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
     ));
 
     let provider = Provider(replacement);
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -476,7 +476,7 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
         &mut |_| true,
     )
     .unwrap();
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH1_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays).with_originals(&adapter),
@@ -487,7 +487,7 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
     let built = adapter
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -560,7 +560,7 @@ fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding
     ));
 
     let provider = Provider(YAML);
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH2_GAME,
@@ -570,7 +570,7 @@ fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding
         &mut |_| true,
     )
     .unwrap();
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH2_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays).with_originals(&adapter),
@@ -581,7 +581,7 @@ fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding
     let built = adapter
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -652,7 +652,7 @@ fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
     ));
 
     let provider = Provider(b"");
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -662,7 +662,7 @@ fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
         &mut |_| true,
     )
     .unwrap();
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH1_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays).with_originals(&adapter),
@@ -673,7 +673,7 @@ fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
     let built = adapter
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -763,7 +763,7 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
         ("content/voice".into(), original_bar),
         ("content/archive-entry".into(), replacement.to_vec()),
     ]);
-    let reviewed = lua_backend::inspect_installation_with_overlays(
+    let reviewed = lua_backend::inspect_installation(
         &fixture.game,
         &[],
         KH1_GAME,
@@ -773,7 +773,7 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
         &mut |_| true,
     )
     .unwrap();
-    let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
+    let runtime = lua_backend::BackendFiles::prepare_existing(
         &fixture.game,
         KH1_GAME,
         lua_backend::BackendInputs::new(&[], &[], &overlays),
@@ -785,7 +785,7 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
+        .with_lua_backend(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)

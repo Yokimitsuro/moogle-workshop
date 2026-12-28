@@ -1,136 +1,133 @@
 # Moogle Workshop
 
-Moogle Workshop is an independent, local-first mod manager for the PC releases
-of Kingdom Hearts. It imports community packages, keeps mods in reusable
-game-scoped profiles, prepares the selected profile transactionally, and starts
-the individual game from the same interface.
+A mod manager for the PC versions of Kingdom Hearts. Add mods, group them in
+profiles, pick one and press **Play**. The game files are put back when you play
+without mods.
 
-Moogle Workshop is a community project. It is not affiliated with or endorsed by
-Square Enix or Disney.
+This is a community project. It is not affiliated with or endorsed by Square Enix
+or Disney.
+
+![Library with one card for each game](docs/screenshots/library.png)
 
 > [!WARNING]
-> Development builds are experimental. The adapters have extensive synthetic
-> transaction and rollback coverage, but no PC game/build is marked supported
-> until installation, launch, gameplay, switching, and restoration have been
-> validated on that exact retail build. Unsupported operations stop before the
-> installation is changed.
+> The project is still experimental. Back up your saves, and expect some mods not
+> to work yet. If a mod needs something that is not supported, the game is not
+> changed and the application says why.
 
-![Library, per-game profiles, and update notification](docs/screenshots/update-banner.png)
+## What it does
 
-## Current capabilities
+- Finds your games in Steam and Epic, or in a folder that you choose.
+- Adds mods from the catalog, a GitHub link, a `.khmod`, `.zip` or `.pak` file, or
+  a KHPCPatchManager patch.
+- Reads mods made for OpenKH (`mod.yml`). OpenKH does not have to be installed.
+- Keeps several profiles for each game, with the order and the options of each mod.
+- Prepares the game when you press Play, and only changes what is needed.
+- Makes a copy of every file before changing it. If something fails, it goes back.
+- Asks before a mod runs its own code (Lua scripts or DLL files), and asks again if
+  that code changes.
+- Works with mouse, keyboard or controller, in seven languages and with fourteen
+  themes.
 
-- Detect Steam, Epic, Proton, and manually selected installation roots.
-- Import verified `.khmod` packages, compatible legacy ZIP and
-  KHPCPatchManager archives, HTTPS Git repositories, and Unreal Engine `.pak`
-  files from HTTPS or local storage. Local ZIP bundles may contain multiple
-  PAK files in one mod.
-- Read and translate supported `mod.yml` recipes without depending on another
-  mod manager at runtime.
-- Assign the same mod to multiple profiles, enable or disable profile entries,
-  and set deterministic priority with four movement controls.
-- Apply, reuse, switch, or restore a profile automatically when **Play** is
-  selected.
-- Stage changes outside the game, verify them before commit, keep recovery
-  journals and backups, and roll back interrupted operations.
-- Install explicitly approved Lua and DLL runtime components transactionally for
-  compatible profiles.
-- Navigate with mouse, keyboard, or controller while the application is focused.
-- Choose one of fourteen color themes in Settings: the default and one for each
-  Kingdom Hearts game, with pictures read from the installed games when possible.
-- Detect the operating-system language and fall back to English. English,
-  Spanish, Japanese, French, German, Italian, and Portuguese are included.
-- Check for signed Moogle Workshop updates and for separately verified optional
-  tool updates when their update channels are configured.
+![Profiles with their mods](docs/screenshots/profiles.png)
 
-## Game adapter status
+## Games
 
-| Game | Experimental profile operations |
+| Game | Mods |
 |---|---|
-| Kingdom Hearts Final Mix | Existing PC package replacements, supported structured recipes, Lua/DLL profiles |
-| Re:Chain of Memories | Existing PC package replacements, Lua/DLL profiles |
-| Kingdom Hearts II Final Mix | Existing PC package replacements, supported structured recipes, Lua/DLL profiles |
-| Birth by Sleep Final Mix | Existing PC package and BBS ARC operations, Lua/DLL profiles |
-| Dream Drop Distance HD | Existing PC package replacements, Lua/DLL profiles |
-| Birth by Sleep 0.2 | Direct opaque Unreal Engine `.pak` profiles |
-| Kingdom Hearts III + Re Mind | Direct opaque Unreal Engine `.pak` profiles |
+| Kingdom Hearts Final Mix | Game files, `mod.yml` recipes, Lua and DLL |
+| Re:Chain of Memories | Game files, Lua and DLL |
+| Kingdom Hearts II Final Mix | Game files, `mod.yml` recipes, Lua and DLL |
+| Birth by Sleep Final Mix | Game files, ARC archives, Lua and DLL |
+| Dream Drop Distance HD | Game files, Lua and DLL |
+| 0.2 Birth by Sleep | `.pak` files |
+| Kingdom Hearts III + Re Mind | `.pak` files |
+| Melody of Memory | Only starts the game; its mods have their own installer |
+| 358/2 Days and Re:coded | Only start the game, with [KHMelonMix](docs/khmelonmix-integration.md) and your own ROMs |
 
-The exact recipe and platform boundaries are maintained in the
-[compatibility matrix](docs/compatibility-matrix.md). A green automated test is
-evidence for the implementation, not a retail-game compatibility claim.
+The [compatibility matrix](docs/compatibility-matrix.md) has the details.
 
-## External source review
+## Install
 
-Community URLs are reviewed before import. The target game, source type, file
-count, declared metadata, and unsupported capabilities are shown before any
-package is added to the local library.
+You need Windows 10 or 11 (64-bit). The application is a single `.exe`: copy it to
+any folder and open it. It uses Microsoft WebView2, which comes with Windows 11 and
+with updated versions of Windows 10.
 
-![Direct Unreal package review](docs/screenshots/external-pak-quarantine.png)
+It also builds on Linux and macOS, but there it cannot install mods or start games
+yet.
 
-## Optional Nintendo DS integration
+## Show your mod in the catalog
 
-The Settings page can install and update the independently verified KHMelonMix
-integration either inside the 1.5+2.5 collection or in a separate directory.
-User-selected ROMs remain in their original folder and are only inspected
-read-only. Optional assets can be installed automatically from a matching local
-download or opened at their upstream download page.
+Add two topics to your GitHub repository: `moogle-workshop` and the one of the
+game.
 
-![Installation settings and optional integration](docs/screenshots/integrations.png)
+| Topic | Game |
+|---|---|
+| `kh1` | Kingdom Hearts Final Mix |
+| `recom` or `com` | Re:Chain of Memories |
+| `kh2` | Kingdom Hearts II Final Mix |
+| `bbs` | Birth by Sleep Final Mix |
+| `kh3d` or `ddd` | Dream Drop Distance HD |
+| `kh02` | 0.2 Birth by Sleep |
+| `kh3` | Kingdom Hearts III |
+| `khmom` | Melody of Memory |
+| `khdays` | 358/2 Days |
+| `khrecoded` | Re:coded |
 
-See the [KHMelonMix integration](docs/khmelonmix-integration.md) for its trust,
-transaction, ROM, and platform boundaries.
+With a `mod.yml` in the main folder, players can add the mod from the application.
+Without it, the catalog links to your page.
 
-## Architecture and safety
+![Themes and languages in Settings](docs/screenshots/settings.png)
 
-The Rust workspace separates product discovery, package parsing, profile
-resolution, format codecs, game adapters, external tools, and filesystem
-transactions. Installation code receives only allowlisted game roots and
-validated plans. Imported code is never executed during inspection or planning.
+The captures use example mods and do not show the pictures of the games. The
+application takes them from your installed games or from public pages.
 
-The project follows an independent clean-room policy: public specifications and
-observable file behavior may be studied, while third-party mod-manager source
-code is not copied, translated, or reused. See the [architecture](docs/architecture.md),
-[filesystem transactions](docs/filesystem-transactions.md),
-[profile Play workflow](docs/profile-play-workflow.md),
-[external-tool integration contract](docs/external-tool-integrations.md), and
-[clean-room policy](docs/clean-room-policy.md).
+## Build it
 
-## Development
-
-The project pins Rust 1.98.0 stable, Node.js 24.20.0 LTS, and pnpm 11.24.0.
+You need Rust 1.98.0, Node.js 24.20.0 and pnpm 11.24.0.
 
 ```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
-
-# From the repository root, using the pinned Node.js toolchain:
 corepack enable
 corepack prepare pnpm@11.24.0 --activate
 pnpm --dir apps/desktop install --frozen-lockfile
-pnpm --dir apps/desktop test
-pnpm --dir apps/desktop build
-pnpm --dir apps/desktop build:desktop-debug
+pnpm --dir apps/desktop tauri build --no-bundle
 ```
 
-The last command creates a standalone debug executable with the frontend
-embedded at `target/debug/moogle-workshop-desktop.exe`. It does not depend on a
-running localhost development server. Use `pnpm --dir apps/desktop tauri:dev`
-only for live frontend development.
+The result is `target/release/moogle-workshop-desktop.exe`. To work on the
+interface with live reload, use `pnpm --dir apps/desktop tauri:dev`.
 
-Every pull request and push to `main` or `develop` runs the complete validation
-matrix on Windows, Linux, and macOS. `develop` never publishes. A successful
-push to `main` may create installers and a signed update manifest; see
+Before sending a change:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+pnpm --dir apps/desktop build
+pnpm --dir apps/desktop test
+```
+
+GitHub runs the same checks on Windows, Linux and macOS. A push to `main` that
+passes them also publishes a version; see
 [releases and updates](docs/release-and-updates.md).
 
-## Documentation
+## How the code is organised
 
-- [Product scope](docs/product-scope.md)
-- [Compatibility matrix](docs/compatibility-matrix.md)
-- [Desktop installation](docs/desktop-installation.md)
-- [External mod sources](docs/external-mod-sources.md)
-- [Legacy repository compatibility](docs/legacy-repository-compat.md)
-- [Lua runtime integration](docs/lua-backend-integration.md)
-- [Unreal PAK adapter](docs/unreal-pak-adapter.md)
-- [Controller navigation](docs/controller-navigation.md)
-- [Localization](docs/localization.md)
-- [Version policy](docs/version-policy.md)
+| Folder | Content |
+|---|---|
+| `crates/` | The logic, in small Rust libraries: formats, games, profiles, stores and installation |
+| `apps/desktop/src/` | The interface, with one folder for each part of the application |
+| `apps/desktop/src-tauri/` | The native side of the application |
+| `apps/cli/` | A command-line tool for checks |
+| `docs/` | How each part works |
+
+Start with the [architecture](docs/architecture.md). Other useful pages:
+
+- [How Play prepares a profile](docs/profile-play-workflow.md)
+- [How files are installed and restored](docs/filesystem-transactions.md)
+- [Where mods can come from](docs/external-mod-sources.md)
+- [Compatibility with `mod.yml`](docs/legacy-repository-compat.md)
+- [The `.khmod` format](docs/khmod-format.md)
+- [Lua scripts and DLL files](docs/lua-backend-integration.md)
+- [Controller](docs/controller-navigation.md) and [languages](docs/localization.md)
+
+The code is written from public documentation and from how files behave. Code from
+other mod managers is not copied; see the [clean-room policy](docs/clean-room-policy.md).

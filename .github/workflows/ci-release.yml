@@ -101,6 +101,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm --dir apps/desktop install --frozen-lockfile
 
+      - name: Prepare the AppImage tools
+        run: .github/scripts/prepare-app-image.sh
+
       - name: Build the AppImage
         run: pnpm --dir apps/desktop tauri build --bundles appimage --config '{"bundle":{"active":true}}'
 
@@ -181,6 +184,10 @@ jobs:
 
       - name: Prepare version and release configuration
         run: node .github/scripts/prepare-release.mjs
+
+      - name: Prepare the AppImage tools
+        if: matrix.platform == 'ubuntu-22.04'
+        run: .github/scripts/prepare-app-image.sh
 
       - name: Build installers and publish release
         uses: tauri-apps/tauri-action@v1

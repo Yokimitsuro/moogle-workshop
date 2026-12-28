@@ -30,7 +30,9 @@ paths, where `Z:` is the root of the disk.
 
 - The desktop and Rust core build on Linux in every CI run, with the same tests as on
   Windows.
-- Every push to `develop` builds an AppImage and opens it once in a virtual screen.
+- Every push to `develop` builds an AppImage and opens it in a virtual screen. It fails
+  if the interface does not appear. The AppImage does not contain `libwayland`: old
+  copies of it do not work with the graphics drivers of newer systems such as SteamOS.
 - The running programs are read from `/proc`, including the games inside Wine, so files
   do not change while a game is open.
 - Steam discovery checks the native `~/.local/share/Steam`, legacy

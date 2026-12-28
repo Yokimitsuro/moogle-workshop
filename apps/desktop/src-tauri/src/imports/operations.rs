@@ -1,0 +1,277 @@
+use moogle_repository_import::{DetachedRepository, RepositoryReview};
+use std::path::{Path, PathBuf};
+use tauri::Manager as _;
+use tempfile::TempDir;
+
+use super::commands::ExternalDownloadResponse;
+use super::jobs::{Job, Pending, PendingReview};
+use super::messages::{LuaCheck, Output, Request};
+use super::publish::{publish, publish_many};
+use super::staging::session;
+use super::worker::worker;
+use crate::library::summary::ModSummary;
+
+fn retain_review(
+    app: &tauri::AppHandle,
+    job: &Job,
+    directory: TempDir,
+    repository: DetachedRepository,
+    kind: &str,
+) -> Result<RepositoryReview, String> {
+    if !repository
+        .checkout
+        .canonicalize()
+        .map_err(|error| error.to_string())?
+        .starts_with(
+            directory
+                .path()
+                .canonicalize()
+                .map_err(|error| error.to_string())?,
+        )
+    {
+        return Err("Checkout escaped staging directory".into());
+    }
+    let review = repository.review.clone();
+    job.commit()?;
+    let old = app
+        .state::<Pending>()
+        .lock()
+        .map_err(|error| error.to_string())?
+        .replace(PendingReview {
+            _directory: directory,
+            repository,
+            kind: kind.to_owned(),
+        });
+    drop(old);
+    Ok(review)
+}
+
+pub fn inspect(app: tauri::AppHandle, id: String, url: String) -> Result<RepositoryReview, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Review(repository) = worker(
+        &job,
+        Request::Inspect {
+            url,
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    retain_review(&app, &job, directory, repository, "git-repository")
+}
+
+pub fn inspect_archive(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+) -> Result<RepositoryReview, String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute() || !is_legacy_archive_path(&path) {
+        return Err("Select an absolute ZIP or KHPCPatchManager archive path.".into());
+    }
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Review(repository) = worker(
+        &job,
+        Request::InspectArchive {
+            path,
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    retain_review(&app, &job, directory, repository, "legacy-archive")
+}
+
+fn is_legacy_archive_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "zip" | "kh1pcpatch" | "kh2pcpatch" | "compcpatch" | "bbspcpatch" | "dddpcpatch"
+            )
+        })
+}
+
+pub fn inspect_archive_url(
+    app: tauri::AppHandle,
+    id: String,
+    url: String,
+) -> Result<RepositoryReview, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Review(repository) = worker(
+        &job,
+        Request::InspectArchiveUrl {
+            url,
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    retain_review(&app, &job, directory, repository, "legacy-archive")
+}
+
+pub fn inspect_pak(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+) -> Result<crate::imports::unreal_pak::PakSourceReview, String> {
+    let path = PathBuf::from(path);
+    let job = Job::start(&app, id)?;
+    let Output::PakReview(review) = worker(&job, Request::InspectPak { path })? else {
+        return Err("Unexpected worker result".into());
+    };
+    job.commit()?;
+    Ok(review)
+}
+
+pub fn import_pak(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+    expected_sha256: String,
+    game: String,
+) -> Result<ExternalDownloadResponse, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Artifact(artifact) = worker(
+        &job,
+        Request::ImportPak {
+            path: PathBuf::from(path),
+            expected_sha256,
+            directory: directory.path().to_owned(),
+            game,
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    publish(&app, &job, directory.path(), artifact)
+}
+
+pub fn import(
+    app: tauri::AppHandle,
+    id: String,
+    token: String,
+    game: Option<String>,
+) -> Result<ExternalDownloadResponse, String> {
+    let job = Job::start(&app, id)?;
+    let mut repository = app
+        .state::<Pending>()
+        .lock()
+        .map_err(|error| error.to_string())?
+        .as_ref()
+        .filter(|pending| pending.repository.review.token == token)
+        .map(|pending| pending.repository.clone())
+        .ok_or("Esta revisión ya no está disponible. Vuelve a leer el mod.yml.")?;
+    let kind = app
+        .state::<Pending>()
+        .lock()
+        .map_err(|error| error.to_string())?
+        .as_ref()
+        .filter(|pending| pending.repository.review.token == token)
+        .map(|pending| pending.kind.clone())
+        .ok_or("This review is no longer available. Review the source again.")?;
+    // The worker rereads mod.yml; do not send the potentially large UI inventory.
+    repository.review.files.clear();
+    repository.review.icon = None;
+    repository.review.previews.clear();
+    repository.review.scripts.clear();
+    repository.review.warnings.clear();
+    let directory = session(&app)?;
+    let Output::Artifacts(artifacts) = worker(
+        &job,
+        Request::Import {
+            repository,
+            directory: directory.path().to_owned(),
+            game,
+            kind,
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    let result = publish_many(&app, &job, directory.path(), artifacts)?;
+    let old = app
+        .state::<Pending>()
+        .lock()
+        .map_err(|error| error.to_string())?
+        .take();
+    drop(old);
+    Ok(result)
+}
+
+pub fn download(
+    app: tauri::AppHandle,
+    id: String,
+    url: String,
+    game: Option<String>,
+) -> Result<ExternalDownloadResponse, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Artifact(artifact) = worker(
+        &job,
+        Request::Download {
+            url,
+            directory: directory.path().to_owned(),
+            game,
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    publish(&app, &job, directory.path(), artifact)
+}
+
+pub fn import_local(app: tauri::AppHandle, id: String, path: String) -> Result<ModSummary, String> {
+    let job = Job::start(&app, id)?;
+    let directory = session(&app)?;
+    let Output::Artifact(artifact) = worker(
+        &job,
+        Request::ImportLocal {
+            path: PathBuf::from(path),
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    publish(&app, &job, directory.path(), artifact)?
+        .imported_mod
+        .ok_or_else(|| "Import worker returned an unverified package".into())
+}
+
+#[tauri::command]
+pub async fn validate_repository_lua(
+    app: tauri::AppHandle,
+    operation_id: String,
+    token: String,
+) -> Result<Vec<LuaCheck>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let job = Job::start(&app, operation_id)?;
+        let mut repository = app
+            .state::<Pending>()
+            .lock()
+            .map_err(|error| error.to_string())?
+            .as_ref()
+            .filter(|pending| pending.repository.review.token == token)
+            .map(|pending| pending.repository.clone())
+            .ok_or("Esta revisión ya no está disponible. Vuelve a leer el mod.yml.")?;
+        repository.review.files.clear();
+        repository.review.icon = None;
+        repository.review.previews.clear();
+        repository.review.warnings.clear();
+        let Output::Lua(checks) = worker(&job, Request::Lua { repository })? else {
+            return Err("Unexpected worker result".into());
+        };
+        Ok(checks)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}

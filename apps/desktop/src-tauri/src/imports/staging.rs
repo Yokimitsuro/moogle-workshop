@@ -1,0 +1,100 @@
+use std::fs;
+use std::io::{self};
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+use tauri::Manager as _;
+use tempfile::TempDir;
+
+pub(super) const STALE_STAGING_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+pub(super) fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("import-staging");
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    tempfile::Builder::new()
+        .prefix("job-")
+        .tempdir_in(root)
+        .map_err(|error| error.to_string())
+}
+
+pub(super) fn is_owned_staging_name(name: &str) -> bool {
+    name.len() == 10
+        && name.starts_with("job-")
+        && name[4..].bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+/// Work folder of one profile preparation. Closing Windows or a crash halfway leaves it behind
+/// with several gigabytes inside.
+pub(super) fn is_owned_install_staging_name(name: &str) -> bool {
+    name.strip_prefix("moogle-")
+        .and_then(|rest| rest.rsplit_once("-stage-"))
+        .is_some_and(|(game, suffix)| {
+            !game.is_empty()
+                && suffix.len() == 6
+                && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+}
+
+pub(super) fn cleanup_stale_staging_root(
+    root: &Path,
+    now: SystemTime,
+    is_owned: fn(&str) -> bool,
+) -> Result<usize, String> {
+    let metadata = match fs::symlink_metadata(root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error.to_string()),
+    };
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("Import staging root is not a regular directory".into());
+    }
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+
+    let mut removed = 0;
+    for entry in fs::read_dir(root).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !is_owned(name) {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            continue;
+        }
+        let canonical_path = path.canonicalize().map_err(|error| error.to_string())?;
+        if canonical_path.parent() != Some(canonical_root.as_path()) {
+            continue;
+        }
+        let modified = metadata.modified().map_err(|error| error.to_string())?;
+        if now.duration_since(modified).unwrap_or_default() < STALE_STAGING_AGE {
+            continue;
+        }
+        fs::remove_dir_all(&path).map_err(|error| error.to_string())?;
+        removed += 1;
+    }
+    Ok(removed)
+}
+
+pub fn cleanup_stale_staging(app: &tauri::AppHandle) -> Result<usize, String> {
+    let now = SystemTime::now();
+    let imports = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("import-staging");
+    let installs = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?
+        .join("pc-hd-staging");
+    let imports = cleanup_stale_staging_root(&imports, now, is_owned_staging_name);
+    let installs = cleanup_stale_staging_root(&installs, now, is_owned_install_staging_name);
+    Ok(imports? + installs?)
+}

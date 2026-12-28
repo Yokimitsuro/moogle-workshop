@@ -1,0 +1,93 @@
+use moogle_library::PackageRecord;
+use moogle_repository_import::DetachedRepository;
+use serde::{Deserialize, Serialize};
+use std::io::{self, Write};
+use std::path::PathBuf;
+
+pub(super) const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize)]
+pub(super) enum Request {
+    Inspect {
+        url: String,
+        directory: PathBuf,
+    },
+    InspectArchive {
+        path: PathBuf,
+        directory: PathBuf,
+    },
+    InspectArchiveUrl {
+        url: String,
+        directory: PathBuf,
+    },
+    InspectPak {
+        path: PathBuf,
+    },
+    ImportPak {
+        path: PathBuf,
+        expected_sha256: String,
+        directory: PathBuf,
+        game: String,
+    },
+    Import {
+        repository: DetachedRepository,
+        directory: PathBuf,
+        game: Option<String>,
+        kind: String,
+    },
+    Download {
+        url: String,
+        directory: PathBuf,
+        game: Option<String>,
+    },
+    ImportLocal {
+        path: PathBuf,
+        directory: PathBuf,
+    },
+    Lua {
+        repository: DetachedRepository,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) enum Output {
+    Review(DetachedRepository),
+    PakReview(crate::imports::unreal_pak::PakSourceReview),
+    Artifact(Artifact),
+    Artifacts(Vec<Artifact>),
+    Lua(Vec<LuaCheck>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LuaCheck {
+    pub(super) target: String,
+    pub(super) valid: bool,
+    pub(super) error: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Artifact {
+    pub(super) path: PathBuf,
+    pub(super) kind: String,
+    pub(super) sha256: String,
+    pub(super) size: u64,
+    pub(super) record: Option<PackageRecord>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) enum Message {
+    Progress {
+        stage: String,
+        completed: u64,
+        total: Option<u64>,
+    },
+    Done(Box<Output>),
+    Failed(String),
+}
+
+pub(super) fn write_message(message: &Message) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    serde_json::to_writer(&mut stdout, message)?;
+    stdout.write_all(b"\n")?;
+    stdout.flush()
+}

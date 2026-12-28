@@ -1,0 +1,88 @@
+//! The mods that have been added.
+
+pub(crate) mod package_copies;
+pub(crate) mod presentation;
+pub(crate) mod store;
+pub(crate) mod summary;
+
+use moogle_domain::ModId;
+use moogle_library::PackageKey;
+use semver::Version;
+use serde::Serialize;
+use tauri::Manager;
+
+use crate::library::store::{LibraryWrite, app_library_store};
+use crate::library::summary::{ModSummary, mod_summary_from_record};
+use crate::profiles::state::{ProfileState, profile_state};
+
+#[tauri::command(async)]
+pub(crate) fn load_mod_library(app: tauri::AppHandle) -> Result<Vec<ModSummary>, String> {
+    let library = app_library_store(&app)?
+        .load()
+        .map_err(|error| error.to_string())?;
+    Ok(library
+        .packages
+        .iter()
+        .map(mod_summary_from_record)
+        .collect())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RemoveModResponse {
+    mods: Vec<ModSummary>,
+    profiles: ProfileState,
+}
+
+#[tauri::command(async)]
+pub(crate) fn remove_mod_package(
+    app: tauri::AppHandle,
+    mod_id: String,
+    version: String,
+    confirmed_profile_ids: Vec<String>,
+) -> Result<RemoveModResponse, String> {
+    let key = PackageKey {
+        mod_id: ModId::new(mod_id).map_err(|error| error.to_string())?,
+        version: Version::parse(&version).map_err(|error| error.to_string())?,
+    };
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    let mut affected: Vec<String> = library
+        .profiles
+        .iter()
+        .filter(|profile| {
+            profile
+                .mods
+                .iter()
+                .any(|selection| selection.package == key)
+        })
+        .map(|profile| profile.id.to_string())
+        .collect();
+    let mut confirmed = confirmed_profile_ids;
+    affected.sort();
+    confirmed.sort();
+    if affected != confirmed {
+        return Err(
+            "Los perfiles vinculados han cambiado. Revisa el aviso y confirma de nuevo.".into(),
+        );
+    }
+    let removed = library
+        .remove_package_with_selections(&key)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    // Only the library's own copy goes; the archive the user picked and the installed
+    // game files are never deleted. The mod is already removed if this fails.
+    if let Ok(packages) = crate::library::package_copies::folder(&app) {
+        crate::library::package_copies::remove_unused(&packages, &library, &[removed.path]);
+    }
+    Ok(RemoveModResponse {
+        mods: library
+            .packages
+            .iter()
+            .map(mod_summary_from_record)
+            .collect(),
+        profiles: profile_state(&library),
+    })
+}

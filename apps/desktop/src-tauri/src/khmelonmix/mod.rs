@@ -1,0 +1,29 @@
+//! Optional KHMelonMix: downloads a known version and can always be undone.
+
+mod assets;
+pub(crate) mod commands;
+mod config;
+mod install;
+mod jobs;
+mod legacy;
+mod paths;
+mod release;
+mod status;
+#[cfg(test)]
+mod tests;
+
+pub use jobs::Jobs;
+pub(crate) use legacy::migrate_legacy_collection_transactions;
+
+use serde::{Deserialize, Serialize};
+
+type Result<T> = std::result::Result<T, String>;
+
+const PRODUCT: &str = "kh-1.5-2.5";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallMode {
+    Standalone,
+    Collection,
+}

@@ -1,0 +1,294 @@
+use moogle_library::PackageRecord;
+use moogle_profile_planner::package_record;
+use moogle_repository_import::{DetachedRepository, RepositoryDependencyReview, RepositoryReview};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::{Duration, SystemTime};
+
+use super::dependencies::import_repository_graph_with;
+use super::jobs::{CANCELLED, begin_commit, request_cancellation};
+use super::publish::stage_local_package;
+use super::staging::{
+    STALE_STAGING_AGE, cleanup_stale_staging_root, is_owned_install_staging_name,
+    is_owned_staging_name,
+};
+use crate::host::display_path;
+use crate::library::store::open_local_package;
+
+#[test]
+fn stale_staging_cleanup_is_scoped_to_owned_old_directories() {
+    let root = tempfile::tempdir().unwrap();
+    let old = root.path().join("job-Ab12cd");
+    let unrelated = root.path().join("repository-cache");
+    fs::create_dir_all(&old).unwrap();
+    fs::create_dir_all(&unrelated).unwrap();
+    fs::write(old.join("payload.bin"), b"old").unwrap();
+
+    let after_retention = SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1);
+
+    assert_eq!(
+        cleanup_stale_staging_root(root.path(), after_retention, is_owned_staging_name).unwrap(),
+        1
+    );
+    assert!(!old.exists());
+    assert!(unrelated.exists());
+}
+
+#[test]
+fn stale_staging_cleanup_preserves_recent_jobs() {
+    let root = tempfile::tempdir().unwrap();
+    let recent = root.path().join("job-Ef34gh");
+    fs::create_dir_all(&recent).unwrap();
+    fs::write(recent.join("payload.bin"), b"recent").unwrap();
+
+    assert_eq!(
+        cleanup_stale_staging_root(root.path(), SystemTime::now(), is_owned_staging_name).unwrap(),
+        0
+    );
+    assert!(recent.exists());
+}
+
+#[test]
+fn an_interrupted_preparation_does_not_keep_its_work_folder_forever() {
+    let root = tempfile::tempdir().unwrap();
+    let interrupted = root.path().join("moogle-kh2-final-mix-stage-OAWWdc");
+    let runtime_cache = root.path().join("runtime-cache");
+    fs::create_dir_all(&interrupted).unwrap();
+    fs::create_dir_all(&runtime_cache).unwrap();
+    fs::write(interrupted.join("5.pkg"), b"rebuilt package").unwrap();
+    let clean =
+        |now| cleanup_stale_staging_root(root.path(), now, is_owned_install_staging_name).unwrap();
+
+    assert_eq!(clean(SystemTime::now()), 0);
+    assert!(interrupted.exists());
+    assert_eq!(
+        clean(SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1)),
+        1
+    );
+    assert!(!interrupted.exists());
+    assert!(runtime_cache.exists());
+    for name in [
+        "moogle--stage-Ab12cd",
+        "moogle-kh2-stage-short",
+        "kh2-stage-Ab12cd",
+    ] {
+        assert!(!is_owned_install_staging_name(name), "accepted {name}");
+    }
+}
+
+#[test]
+fn staging_cleanup_rejects_non_owned_names() {
+    for name in [
+        "job-short",
+        "job-abcdefg",
+        "job-abc_de",
+        "other-Ab12cd",
+        "JOB-Ab12cd",
+    ] {
+        assert!(!is_owned_staging_name(name), "accepted {name}");
+    }
+    assert!(is_owned_staging_name("job-Ab12cd"));
+}
+
+fn write_repository(root: &Path, dependencies: &[&str]) {
+    fs::create_dir_all(root).unwrap();
+    fs::write(root.join("source.bin"), b"fixture").unwrap();
+    let dependencies = if dependencies.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "dependencies:\n{}",
+            dependencies
+                .iter()
+                .map(|name| format!("- name: {name}\n"))
+                .collect::<String>()
+        )
+    };
+    fs::write(
+        root.join("mod.yml"),
+        format!(
+            "title: Dependency fixture\ngame: kh2\n{dependencies}assets:\n- name: remastered/example.bin\n  method: copy\n  source:\n  - name: source.bin\n"
+        ),
+    )
+    .unwrap();
+}
+
+fn detached_repository(checkout: &Path, name: &str, dependencies: &[&str]) -> DetachedRepository {
+    DetachedRepository {
+        checkout: checkout.to_owned(),
+        url: format!("https://github.com/{name}"),
+        commit: "0123456789abcdef0123456789abcdef01234567".into(),
+        review: RepositoryReview {
+            token: name.replace('/', "-"),
+            title: "Dependency fixture".into(),
+            author: None,
+            description: None,
+            icon: None,
+            previews: Vec::new(),
+            declared_game: Some("kh2".into()),
+            detected_game: Some("kh2-final-mix".into()),
+            is_collection: false,
+            supported_games: Vec::new(),
+            importable_games: Vec::new(),
+            disabled_optional_assets: 0,
+            commit: "0123456789abcdef0123456789abcdef01234567".into(),
+            warnings: Vec::new(),
+            dependencies: dependencies
+                .iter()
+                .map(|dependency| RepositoryDependencyReview {
+                    name: (*dependency).into(),
+                    url: format!("https://github.com/{dependency}"),
+                })
+                .collect(),
+            can_import: true,
+            scripts: Vec::new(),
+            scripts_truncated: false,
+            files: vec!["remastered/example.bin".into()],
+        },
+    }
+}
+
+fn verify_fixture(path: String) -> Result<PackageRecord, String> {
+    let (_, package) = open_local_package(path)?;
+    package.verify_all().map_err(|error| error.to_string())?;
+    Ok(package_record(&package))
+}
+
+#[test]
+fn local_packages_are_verified_from_a_copy_independent_of_the_original() {
+    let temp = tempfile::tempdir().unwrap();
+    let checkout = temp.path().join("checkout");
+    write_repository(&checkout, &[]);
+    let original = detached_repository(&checkout, "owner/local", &[])
+        .finish(&temp.path().join("downloads"), None, &|_, _, _| {})
+        .unwrap()
+        .package_path;
+    let bytes = fs::read(&original).unwrap();
+    let staging = temp.path().join("staging");
+    fs::create_dir(&staging).unwrap();
+
+    let artifact =
+        stage_local_package(&original, &staging, &|_, _, _| {}, &verify_fixture).unwrap();
+
+    assert_eq!(fs::read(&original).unwrap(), bytes);
+    fs::remove_file(&original).unwrap();
+    assert!(artifact.path.starts_with(&staging));
+    assert_eq!(fs::read(&artifact.path).unwrap(), bytes);
+    assert_eq!(artifact.size, bytes.len() as u64);
+    assert_eq!(artifact.sha256, format!("{:x}", Sha256::digest(&bytes)));
+    let record = artifact.record.unwrap();
+    assert_eq!(record.path, artifact.path.canonicalize().unwrap());
+    verify_fixture(display_path(&record.path)).unwrap();
+}
+
+#[test]
+fn damaged_local_packages_are_rejected_before_they_are_copied() {
+    let temp = tempfile::tempdir().unwrap();
+    let original = temp.path().join("broken.khmod");
+    fs::write(&original, b"not a package").unwrap();
+    let staging = temp.path().join("staging");
+    fs::create_dir(&staging).unwrap();
+    assert!(stage_local_package(&original, &staging, &|_, _, _| {}, &verify_fixture).is_err());
+    assert_eq!(fs::read_dir(&staging).unwrap().count(), 0);
+}
+
+#[test]
+fn accepted_cancellation_prevents_publication() {
+    let state = AtomicU8::new(0);
+    assert!(request_cancellation(&state));
+    assert!(request_cancellation(&state)); // idempotent while cleaning up
+    assert_eq!(begin_commit(&state), Err(CANCELLED.into()));
+}
+
+#[test]
+fn publication_is_not_reported_as_cancelled() {
+    let state = AtomicU8::new(0);
+    begin_commit(&state).unwrap();
+    assert!(!request_cancellation(&state));
+    assert_eq!(state.load(Ordering::Acquire), 2);
+}
+
+#[test]
+fn cancellation_commit_race_has_exactly_one_winner() {
+    for _ in 0..100 {
+        let state = Arc::new(AtomicU8::new(0));
+        let cancel_state = state.clone();
+        let cancel = std::thread::spawn(move || request_cancellation(&cancel_state));
+        let committed = begin_commit(&state).is_ok();
+        let cancelled = cancel.join().unwrap();
+        assert_ne!(committed, cancelled);
+    }
+}
+
+#[test]
+fn dependency_graph_is_verified_in_dependency_first_order_without_network() {
+    let temp = tempfile::tempdir().unwrap();
+    let root_checkout = temp.path().join("root");
+    let child_checkout = temp.path().join("child");
+    write_repository(&root_checkout, &["owner/child"]);
+    write_repository(&child_checkout, &[]);
+    let load = |url: &str, _: &Path| -> Result<DetachedRepository, String> {
+        if url == "https://github.com/owner/child" {
+            Ok(detached_repository(&child_checkout, "owner/child", &[]))
+        } else {
+            Err(format!("unexpected dependency URL: {url}"))
+        }
+    };
+    let artifacts = import_repository_graph_with(
+        detached_repository(&root_checkout, "owner/root", &["owner/child"]),
+        &temp.path().join("staging"),
+        None,
+        &|_, _, _| {},
+        &verify_fixture,
+        &load,
+        "legacy-archive",
+    )
+    .unwrap();
+    assert_eq!(artifacts.len(), 2);
+    assert_eq!(artifacts[0].kind, "git-repository");
+    assert_eq!(artifacts[1].kind, "legacy-archive");
+    assert_eq!(
+        artifacts[0].record.as_ref().unwrap().key.mod_id.as_str(),
+        "external.github.com.owner.child.kh2-final-mix"
+    );
+    assert_eq!(
+        artifacts[1].record.as_ref().unwrap().key.mod_id.as_str(),
+        "external.github.com.owner.root.kh2-final-mix"
+    );
+}
+
+#[test]
+fn dependency_cycle_fails_before_any_artifact_can_be_published() {
+    let temp = tempfile::tempdir().unwrap();
+    let root_checkout = temp.path().join("root");
+    let child_checkout = temp.path().join("child");
+    write_repository(&root_checkout, &["owner/child"]);
+    write_repository(&child_checkout, &["owner/root"]);
+    let load = |url: &str, _: &Path| -> Result<DetachedRepository, String> {
+        match url {
+            "https://github.com/owner/child" => Ok(detached_repository(
+                &child_checkout,
+                "owner/child",
+                &["owner/root"],
+            )),
+            _ => Err(format!("unexpected dependency URL: {url}")),
+        }
+    };
+    let result = import_repository_graph_with(
+        detached_repository(&root_checkout, "owner/root", &["owner/child"]),
+        &temp.path().join("staging"),
+        None,
+        &|_, _, _| {},
+        &verify_fixture,
+        &load,
+        "git-repository",
+    );
+    let error = match result {
+        Err(error) => error,
+        Ok(_) => panic!("cyclic dependency graph was accepted"),
+    };
+    assert!(error.contains("dependency cycle"));
+}

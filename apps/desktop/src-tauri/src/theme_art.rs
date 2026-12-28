@@ -1,5 +1,7 @@
 //! Theme artwork for the interface; see `moogle-theme-art` for its sources.
-use base64::{Engine, engine::general_purpose::STANDARD};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::Manager;
@@ -32,7 +34,7 @@ pub async fn get_theme_art(
                 &theme,
                 &cache,
                 &installations,
-                &moogle_store_steam::system_steam_roots(&super::current_host()),
+                &moogle_store_steam::system_steam_roots(&crate::host::current_host()),
             )
             .map(Some),
         }

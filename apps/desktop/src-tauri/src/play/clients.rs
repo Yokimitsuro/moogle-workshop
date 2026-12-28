@@ -1,0 +1,44 @@
+use std::path::Path;
+
+use super::Result;
+
+/// Games must be closed. Steam may stay open; the Epic launcher may too when
+/// Steam's manifest proves that `root` belongs to Steam.
+pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        let programs = moogle_process_memory::running_programs()
+            .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
+        let steam_owned = matches!(
+            moogle_store_steam::ensure_installation_idle(root),
+            Ok(Some(_))
+        );
+        require_closed_games(&programs, steam_owned)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = root;
+        Err("Installation on Linux/macOS is gated until game and store-process checks are implemented.".into())
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Result<()> {
+    if programs.is_empty() {
+        return Err("No process information available; installation is blocked.".into());
+    }
+    for name in programs {
+        let name = name.to_ascii_lowercase();
+        if name.starts_with("kingdom hearts")
+            || (!steam_owned
+                && (name.starts_with("epicgames") || name.starts_with("epicwebhelper")))
+            || name.starts_with("kh_")
+            || name == "melonmix.exe"
+        {
+            return Err(format!(
+                "Close {name} before preparing mods. Keep the game closed until preparation finishes. Steam can remain open."
+            ));
+        }
+    }
+    Ok(())
+}

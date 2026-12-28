@@ -79,6 +79,8 @@ game.
 | `khdays` | 358/2 Days |
 | `khrecoded` | Re:coded |
 
+For now the catalog also shows the mods with `openkh-mod` and the topic of a game.
+
 With a `mod.yml` in the main folder, players can add the mod from the application.
 Without it, the catalog links to your page.
 

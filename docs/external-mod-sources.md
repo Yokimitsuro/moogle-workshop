@@ -14,9 +14,9 @@ network.
 ## Catalog
 
 The catalog lists GitHub repositories that carry the topic `moogle-workshop` and
-a game topic. Both are required, so a repository that only has `openkh-mod` is
-not shown. Personal builds with the `openkh-catalog` feature also list those;
-published builds never enable it. The game topic is any name the importer
+a game topic. Both are required. For now it also lists the repositories that carry
+`openkh-mod` and a game topic. The `openkh-catalog` feature of the desktop crate
+controls this, and it is on by default. The game topic is any name the importer
 accepts in `mod.yml`: `kh1`, `kh2`, `recom` or `com`, `bbs`, `kh3d` or `ddd`,
 `kh02` and `kh3`. Games whose mods cannot be added yet have `khmom` (Melody of
 Memory), `khdays` and `khrecoded`.

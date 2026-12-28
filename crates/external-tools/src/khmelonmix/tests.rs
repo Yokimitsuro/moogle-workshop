@@ -1,0 +1,129 @@
+use super::*;
+use crate::archive::{ArchiveError, Selection, read_files, sha256};
+use crate::khmelonmix::release::LIMITS;
+use std::collections::BTreeMap;
+use std::io::{Cursor, Write};
+use tempfile::TempDir;
+use zip::write::SimpleFileOptions;
+
+fn synthetic_nds() -> Vec<u8> {
+    let mut bytes = vec![0_u8; 0x400];
+    bytes[0x00..0x0c].copy_from_slice(b"SYNTHETICROM");
+    bytes[0x0c..0x10].copy_from_slice(b"TEST");
+    bytes[0x20..0x24].copy_from_slice(&0x200_u32.to_le_bytes());
+    bytes[0x2c..0x30].copy_from_slice(&0x40_u32.to_le_bytes());
+    bytes[0x30..0x34].copy_from_slice(&0x300_u32.to_le_bytes());
+    bytes[0x3c..0x40].copy_from_slice(&0x40_u32.to_le_bytes());
+    bytes
+}
+
+fn synthetic_pe() -> Vec<u8> {
+    let pe_offset = 0x80_usize;
+    let mut bytes = vec![0_u8; pe_offset + 24 + 0xf0];
+    bytes[..2].copy_from_slice(b"MZ");
+    bytes[0x3c..0x40].copy_from_slice(&(pe_offset as u32).to_le_bytes());
+    bytes[pe_offset..pe_offset + 4].copy_from_slice(b"PE\0\0");
+    bytes[pe_offset + 4..pe_offset + 6].copy_from_slice(&0x8664_u16.to_le_bytes());
+    bytes[pe_offset + 6..pe_offset + 8].copy_from_slice(&7_u16.to_le_bytes());
+    bytes[pe_offset + 20..pe_offset + 22].copy_from_slice(&0xf0_u16.to_le_bytes());
+    bytes[pe_offset + 22..pe_offset + 24].copy_from_slice(&0x0022_u16.to_le_bytes());
+    bytes[pe_offset + 24..pe_offset + 26].copy_from_slice(&0x20b_u16.to_le_bytes());
+    bytes
+}
+
+fn verified_release_fixture() -> Vec<u8> {
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut cursor);
+        writer
+            .start_file(EXECUTABLE_NAME, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&synthetic_pe()).unwrap();
+        writer
+            .start_file(COLLECTION_LAUNCHER_NAME, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(b"launcher").unwrap();
+        writer
+            .start_file("assets/DELETE_ME", SimpleFileOptions::default())
+            .unwrap();
+        writer.finish().unwrap();
+    }
+    cursor.into_inner()
+}
+
+#[test]
+fn accepts_structurally_valid_roms_without_copying_them() {
+    let temp = TempDir::new().unwrap();
+    let days = temp.path().join(DAYS_ROM_NAME);
+    std::fs::write(&days, synthetic_nds()).unwrap();
+
+    let inspected = inspect_rom_directory(temp.path()).unwrap();
+    assert_eq!(inspected.days.unwrap().path, days.canonicalize().unwrap());
+    assert!(inspected.recoded.is_none());
+}
+
+#[test]
+fn rejects_truncated_and_out_of_range_roms() {
+    let temp = TempDir::new().unwrap();
+    std::fs::write(temp.path().join(DAYS_ROM_NAME), [0_u8; 32]).unwrap();
+    assert!(matches!(
+        inspect_rom_directory(temp.path()),
+        Err(Error::InvalidRom(_))
+    ));
+
+    let mut bytes = synthetic_nds();
+    bytes[0x20..0x24].copy_from_slice(&0xffff_ff00_u32.to_le_bytes());
+    std::fs::write(temp.path().join(DAYS_ROM_NAME), bytes).unwrap();
+    assert!(matches!(
+        inspect_rom_directory(temp.path()),
+        Err(Error::InvalidRom(_))
+    ));
+}
+
+#[test]
+fn archive_decoder_rejects_unexpected_entries_before_extraction() {
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut cursor);
+        writer
+            .start_file("unexpected.bin", SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(b"payload").unwrap();
+        writer.finish().unwrap();
+    }
+    assert!(matches!(
+        read_files(
+            &cursor.into_inner(),
+            &LIMITS,
+            &Selection::Exactly(&BTreeMap::from([(EXECUTABLE_NAME, 7)]))
+        ),
+        Err(ArchiveError::Invalid(_))
+    ));
+}
+
+#[test]
+fn verified_release_decoder_retains_bounded_official_files() {
+    let archive = verified_release_fixture();
+    let digest = sha256(&archive);
+    let payload = decode_verified_windows_release(&archive, archive.len(), &digest).unwrap();
+    assert_eq!(payload.executable(), synthetic_pe());
+    assert_eq!(
+        payload.file(COLLECTION_LAUNCHER_NAME),
+        Some(b"launcher".as_slice())
+    );
+    assert_eq!(payload.files().count(), 3);
+}
+
+#[test]
+fn verified_release_decoder_requires_exact_published_metadata() {
+    let archive = verified_release_fixture();
+    let digest = sha256(&archive);
+    assert!(matches!(
+        decode_verified_windows_release(&archive, archive.len() + 1, &digest),
+        Err(Error::ArchiveMismatch)
+    ));
+    assert!(matches!(
+        decode_verified_windows_release(&archive, archive.len(), &"0".repeat(64)),
+        Err(Error::ArchiveMismatch)
+    ));
+}

@@ -1,6 +1,5 @@
-//! The running programs. The list does not need access to them.
+//! Asks Windows for the running programs.
 
-use crate::process::ProcessHandle;
 use std::ffi::OsString;
 use std::mem::{size_of, zeroed};
 use std::os::windows::ffi::OsStringExt;
@@ -16,23 +15,10 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 
+use super::{MAX_PROGRAMS, Program};
+use crate::process::ProcessHandle;
+
 const ERROR_NO_MORE_FILES: u32 = 18;
-const MAX_PROCESSES: usize = 65_536;
-
-#[derive(Debug, Clone)]
-pub struct Program {
-    pub pid: u32,
-    /// File name such as `explorer.exe`.
-    pub name: String,
-}
-
-/// File names of the running programs. An incomplete list is an error.
-pub fn running_programs() -> Result<Vec<String>, String> {
-    Ok(programs()?
-        .into_iter()
-        .map(|program| program.name)
-        .collect())
-}
 
 /// The running programs. An incomplete list is an error.
 pub fn programs() -> Result<Vec<Program>, String> {
@@ -47,7 +33,7 @@ pub fn programs() -> Result<Vec<Program>, String> {
     let mut programs = Vec::new();
     // SAFETY: valid snapshot handle and a correctly sized, exclusively owned entry.
     let mut found = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
-    while found && programs.len() < MAX_PROCESSES {
+    while found && programs.len() < MAX_PROGRAMS {
         let length = entry
             .szExeFile
             .iter()
@@ -85,9 +71,15 @@ fn image_path(process: &ProcessHandle) -> Option<PathBuf> {
     read.then(|| PathBuf::from(OsString::from_wide(&name[..length as usize])))
 }
 
-/// Full path of a running program, or `None` when it ended or cannot be read.
-pub fn program_path(pid: u32) -> Option<PathBuf> {
-    image_path(&open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?)
+fn is_same(process: &ProcessHandle, expected: &Path) -> bool {
+    image_path(process)
+        .and_then(|path| path.canonicalize().ok())
+        .is_some_and(|path| path == expected)
+}
+
+/// Whether a running program is the one of this canonical path.
+pub fn runs_from(pid: u32, path: &Path) -> bool {
+    open(pid, PROCESS_QUERY_LIMITED_INFORMATION).is_some_and(|process| is_same(&process, path))
 }
 
 /// Waits until a program ends. Returns at once when it is not running.
@@ -105,36 +97,10 @@ pub fn end_program(pid: u32, expected: &Path) -> bool {
     let Some(process) = open(pid, rights) else {
         return false;
     };
-    let is_expected = image_path(&process)
-        .and_then(|path| path.canonicalize().ok())
-        .is_some_and(|path| path == expected);
     // SAFETY: valid handle opened with the rights to end the program and wait.
-    is_expected
+    is_same(&process, expected)
         && unsafe {
             TerminateProcess(process.0, 0) != 0
                 && WaitForSingleObject(process.0, 5_000) == WAIT_OBJECT_0
         }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_test_program_itself_is_listed() {
-        let own = std::env::current_exe().unwrap();
-        let own = own.file_name().unwrap().to_string_lossy();
-        let names = super::running_programs().unwrap();
-        assert!(names.iter().any(|name| name.eq_ignore_ascii_case(&own)));
-        assert!(names.len() > 5);
-    }
-
-    #[test]
-    fn a_program_is_not_ended_when_its_path_is_another() {
-        let own = std::process::id();
-        let path = super::program_path(own).unwrap().canonicalize().unwrap();
-        assert_eq!(
-            path,
-            std::env::current_exe().unwrap().canonicalize().unwrap()
-        );
-        assert!(!super::end_program(own, &path.with_file_name("other.exe")));
-    }
 }

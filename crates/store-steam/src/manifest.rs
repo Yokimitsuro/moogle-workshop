@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use crate::SteamProduct;
-use crate::report::SteamProductInstallation;
+use crate::report::{DiscoveryLimits, SteamProductInstallation};
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct LibraryFolder {
@@ -133,6 +133,18 @@ pub(crate) fn inspect_product(
         state_flags: manifest.state_flags,
         evidence: found,
     })
+}
+
+/// Folder of a tool of Steam, such as Proton, if this library has it.
+pub(crate) fn install_folder(steamapps: &Path, app_id: &str) -> Option<PathBuf> {
+    let manifest = steamapps.join(format!("appmanifest_{app_id}.acf"));
+    let limit = DiscoveryLimits::default().max_app_manifest_bytes;
+    let text = read_limited_utf8(&manifest, limit).ok()?;
+    let (state, _) = keyvalues_serde::from_str_with_key::<AppState>(&text).ok()?;
+    state.check().ok()?;
+    let relative = InstallPath::new(PathBuf::from(&state.installdir)).ok()?;
+    let folder = steamapps.join("common").join(relative.as_path());
+    (state.appid == app_id && folder.is_dir()).then_some(folder)
 }
 
 pub(crate) fn parse_library_folders(

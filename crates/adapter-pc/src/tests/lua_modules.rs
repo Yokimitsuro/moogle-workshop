@@ -14,7 +14,11 @@ use crate::lua_backend::{self, BackendFiles, SCRIPT_DIR};
 #[test]
 fn a_script_and_its_modules_are_installed_and_removed_together() {
     let f = Fixture::new();
-    fs::write(f.game.join("DBGHELP.dll"), synthetic_amd64_dll(0x31)).unwrap();
+    fs::write(
+        f.game.join(lua_backend::PANACEA_RUNTIME),
+        synthetic_amd64_dll(0x31),
+    )
+    .unwrap();
     fs::write(f.game.join("LuaBackend.dll"), synthetic_amd64_dll(0x62)).unwrap();
     fs::write(f.game.join("panacea_settings.txt"), b"mod_path=C:\\mods\n").unwrap();
     let dll = synthetic_amd64_dll(0x71);

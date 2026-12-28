@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::files::{PANACEA_SETTINGS, SCRIPT_DIR, normalized_panacea_path};
+use super::files::{PANACEA_SETTINGS, SCRIPT_DIR, path_for_game};
 use crate::error::{Error, Result};
 use crate::games::{BBS_GAME, DDD_GAME, KH1_GAME, KH2_GAME, RECOM_GAME};
 use crate::io;
@@ -40,7 +40,7 @@ pub(super) fn panacea_configuration_for(root: &Path, mod_root: &Path) -> Result<
     }
     let text = std::fs::read_to_string(settings)
         .map_err(|_| Error::Invalid("Panacea settings must be UTF-8 text"))?;
-    let path = normalized_panacea_path(mod_root)?;
+    let path = path_for_game(mod_root)?;
     let mut replacements = 0_usize;
     let mut output = String::with_capacity(text.len().saturating_add(path.len()));
     for line in text.split_inclusive('\n') {
@@ -58,7 +58,7 @@ pub(super) fn panacea_configuration_for(root: &Path, mod_root: &Path) -> Result<
         {
             replacements += 1;
             output.push_str("mod_path=");
-            output.push_str(path);
+            output.push_str(&path);
             output.push_str(ending);
         } else {
             output.push_str(line);
@@ -74,7 +74,7 @@ pub(super) fn panacea_configuration_for(root: &Path, mod_root: &Path) -> Result<
 }
 
 pub(super) fn new_panacea_configuration_for(mod_root: &Path) -> Result<Vec<u8>> {
-    let path = normalized_panacea_path(mod_root)?;
+    let path = path_for_game(mod_root)?;
     Ok(format!(
         "# Managed by Moogle Workshop. Restored by its transaction journal.\nmod_path={path}\n"
     )
@@ -84,12 +84,8 @@ pub(super) fn new_panacea_configuration_for(mod_root: &Path) -> Result<Vec<u8>> 
 pub(super) fn configuration(root: &Path, game: &str) -> Result<String> {
     let selected = runtime_game(game)?;
     let root = io::root(root)?;
-    let path = root.join(SCRIPT_DIR);
-    let path = path
-        .to_str()
-        .ok_or(Error::Invalid("non-Unicode script path"))?;
-    let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
-    let script_path = toml::Value::String(path.into()).to_string();
+    let path = path_for_game(&root.join(SCRIPT_DIR))?;
+    let script_path = toml::Value::String(path).to_string();
     let mut text =
         String::from("# Managed by Moogle Workshop. Restored by its transaction journal.\n");
     for (key, exe, docs) in [

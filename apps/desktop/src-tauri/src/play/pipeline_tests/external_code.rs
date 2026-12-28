@@ -63,7 +63,7 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
     let Preparation::LuaConsent { key: first, .. } = shown else {
         panic!("consent missing")
     };
-    fs::write(f.root.join("DBGHELP.dll"), b"existing loader").unwrap();
+    fs::write(f.root.join(lua_backend::LUA_RUNTIME), b"existing loader").unwrap();
     fs::write(f.root.join("LuaBackend.toml"), b"existing config").unwrap();
     let Preparation::LuaConsent {
         key: loader_key,
@@ -74,8 +74,15 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
         panic!("loader replacement requires new consent")
     };
     assert_ne!(first, loader_key);
-    assert_eq!(replacement_files, ["DBGHELP.dll", "LuaBackend.toml"]);
-    fs::write(f.root.join("DBGHELP.dll"), b"updated existing loader").unwrap();
+    assert_eq!(
+        replacement_files,
+        [lua_backend::LUA_RUNTIME, "LuaBackend.toml"]
+    );
+    fs::write(
+        f.root.join(lua_backend::LUA_RUNTIME),
+        b"updated existing loader",
+    )
+    .unwrap();
     let Preparation::LuaConsent {
         key: changed_key, ..
     } = review(&f, Some(&loader_key))
@@ -84,7 +91,7 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
     };
     assert_ne!(loader_key, changed_key);
     assert_eq!(
-        fs::read(f.root.join("DBGHELP.dll")).unwrap(),
+        fs::read(f.root.join(lua_backend::LUA_RUNTIME)).unwrap(),
         b"updated existing loader"
     );
     assert_eq!(
@@ -131,7 +138,7 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     let backend = pe_dll(0x62);
     let settings = b"mod_path=C:\\mods\n\nenable_cache=True\n";
     let original_config = b"previous LuaBackend configuration";
-    fs::write(f.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(f.root.join("LuaBackend.dll"), &backend).unwrap();
     fs::write(f.root.join("panacea_settings.txt"), settings).unwrap();
     fs::write(f.root.join("LuaBackend.toml"), original_config).unwrap();
@@ -166,7 +173,10 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         .unwrap(),
         Preparation::Ready
     ));
-    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert_eq!(fs::read(f.root.join("LuaBackend.dll")).unwrap(), backend);
     assert_ne!(
         fs::read(f.root.join("panacea_settings.txt")).unwrap(),
@@ -263,7 +273,10 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         "discarded caches must not accumulate"
     );
     restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
-    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert_eq!(fs::read(f.root.join("LuaBackend.dll")).unwrap(), backend);
     assert_eq!(
         fs::read(f.root.join("panacea_settings.txt")).unwrap(),
@@ -350,7 +363,7 @@ fn approved_code_is_reviewed_again_only_when_some_of_it_is_new() {
     f.add("script.mod", "scripts/first.lua", "");
     f.add("other.mod", "scripts/second.lua", "");
     f.enable("other.mod", false);
-    fs::write(f.root.join("DBGHELP.dll"), pe_dll(0x31)).unwrap();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), pe_dll(0x31)).unwrap();
     fs::write(f.root.join("LuaBackend.dll"), pe_dll(0x62)).unwrap();
     let settings_path = f.root.join("panacea_settings.txt");
     let settings = |text: &str| {
@@ -407,7 +420,7 @@ fn approved_code_is_reviewed_again_only_when_some_of_it_is_new() {
 fn a_review_that_is_not_accepted_approves_nothing() {
     let mut f = Fixture::new();
     f.add("plugin.mod", "dlls/example.dll", "");
-    fs::write(f.root.join("DBGHELP.dll"), pe_dll(0x31)).unwrap();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), pe_dll(0x31)).unwrap();
     fs::write(f.root.join("panacea_settings.txt"), b"mod_path=C:\\mods\n").unwrap();
     let store = ApprovedCode::new(f.temp.path().join("approved-code.json"));
     for key in [None, Some("another-review")] {
@@ -436,7 +449,7 @@ fn another_mod_manager_can_rewrite_the_settings_between_games() {
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     f.add("script.mod", "scripts/runtime.lua", "");
     let panacea = pe_dll(0x31);
-    fs::write(f.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(f.root.join("LuaBackend.dll"), pe_dll(0x62)).unwrap();
     let write_settings = |manager: &str| {
         fs::write(
@@ -477,7 +490,10 @@ fn another_mod_manager_can_rewrite_the_settings_between_games() {
     write_settings("last");
     restore_originals_for_job(&f.root, &Job::new("restore".into(), true)).unwrap();
     assert!(settings_of("last"));
-    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert!(!f.root.join(lua_backend::SCRIPT_DIR).exists());
     assert!(status(&f.root).unwrap().transactions.is_empty());
     f.original();
@@ -489,7 +505,7 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
     f.add("plugin.mod", "dlls/example.dll", "");
     let panacea = pe_dll(0x31);
     let settings = b"mod_path=C:\\user-mods\r\n\r\nenable_cache=True\r\n";
-    fs::write(f.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(f.root.join("panacea_settings.txt"), settings).unwrap();
 
     let Preparation::LuaConsent {
@@ -532,7 +548,10 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
     ));
     let plugin = f.root.join(".moogle-panacea/kh1/dll/example.dll");
     assert!(plugin.is_file());
-    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert!(
         fs::read_to_string(f.root.join("panacea_settings.txt"))
             .unwrap()
@@ -546,7 +565,10 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
         fs::read(f.root.join("panacea_settings.txt")).unwrap(),
         settings
     );
-    assert_eq!(fs::read(f.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert!(!plugin.exists());
 }
 
@@ -583,7 +605,7 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
 
     let panacea = pe_dll(0x31);
     let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
-    fs::write(fixture.root.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.root.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(fixture.root.join("panacea_settings.txt"), settings).unwrap();
 
     fixture.apply().unwrap();
@@ -594,7 +616,10 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
         fs::read(&overlay).unwrap(),
         b"synthetic replacement".as_slice()
     );
-    assert_eq!(fs::read(fixture.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(fixture.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert!(
         fs::read_to_string(fixture.root.join("panacea_settings.txt"))
             .unwrap()
@@ -612,7 +637,10 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
         fs::read(fixture.root.join("panacea_settings.txt")).unwrap(),
         settings
     );
-    assert_eq!(fs::read(fixture.root.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(fixture.root.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     fixture.original();
 }
 

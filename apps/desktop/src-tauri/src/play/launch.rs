@@ -3,7 +3,7 @@
 use moogle_adapter_pc::lua_backend;
 use moogle_domain::{ProfileId, TransactionId};
 use moogle_library::ModProfile;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::Manager as _;
 use tauri_plugin_opener::OpenerExt as _;
@@ -12,6 +12,7 @@ use super::apply::{BeforeWrite, Preparation, Request};
 use super::clients::require_stopped_clients;
 use super::jobs::{Job, Jobs, Running};
 use super::restore::restore_originals_for_job;
+use super::start::Game;
 use super::status::{ensure_launchable, status};
 use super::{Explain, Result, can_install_mods};
 use crate::host::current_host;
@@ -50,9 +51,11 @@ pub async fn run_profile_launch(
         if profile_id.is_none() && !can_install_mods(&game_id) {
             // Its folder does not change, so the store can stay open.
             hand_off(&job)?;
-            open_unchanged_game(&app, root, &executable)?;
+            open_unchanged_game(&app, root, executable)?;
             return Ok(Preparation::Ready);
         }
+        // Before any change: a game that cannot be started is left as it is.
+        let game = Game::find(&app, root, executable)?;
         let library_write = app.state::<LibraryWrite>();
         let _guard = library_write.lock().explain()?;
         let library = app_library_store(&app)?.load().explain()?;
@@ -91,7 +94,7 @@ pub async fn run_profile_launch(
         before_write()?;
         ensure_launchable(root)?;
         hand_off(&job)?;
-        crate::play::process::start_game_process(&executable)?;
+        game.start()?;
         Ok(Preparation::Ready)
     })
     .await
@@ -112,12 +115,12 @@ fn hand_off(job: &Job) -> Result<()> {
 }
 
 /// Epic starts the games that it installed, because it checks the account of the player.
-fn open_unchanged_game(app: &tauri::AppHandle, root: &Path, executable: &Path) -> Result<()> {
+fn open_unchanged_game(app: &tauri::AppHandle, root: &Path, executable: PathBuf) -> Result<()> {
     let limits = moogle_store_epic::DiscoveryLimits::default();
     let installed = moogle_store_epic::discover_epic_auto(current_host(), &[], &limits);
     match moogle_store_epic::launch_address(&installed, root) {
         Some(address) => app.opener().open_url(address, None::<&str>).explain(),
-        None => crate::play::process::start_game_process(executable),
+        None => Game::find(app, root, executable)?.start(),
     }
 }
 
@@ -241,7 +244,8 @@ mod tests {
             "image/dt/kh3d_first.pkg",
             "Image/dt/Theater.hed",
             "Image/dt/theater.pkg",
-            "DBGHELP.dll",
+            lua_backend::LUA_RUNTIME,
+            lua_backend::PANACEA_RUNTIME,
             "LuaBackend.toml",
             ".moogle-lua-kh1/profile.lua",
             "panacea_settings.txt",

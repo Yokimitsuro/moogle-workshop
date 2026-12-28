@@ -12,7 +12,10 @@ sha2.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation"] }
 
-# Deliberate leaf-crate exception: Win32 FFI only. All consumers retain forbid.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# Deliberate leaf-crate exception: calls to the system only. All consumers retain forbid.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 [lints.clippy]

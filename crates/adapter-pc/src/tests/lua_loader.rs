@@ -75,7 +75,11 @@ fn prepare_loader(f: &Fixture, reviewed: &lua_backend::LoaderState) -> PreparedB
 }
 
 fn existing_loader(f: &Fixture) -> lua_backend::LoaderState {
-    fs::write(f.game.join("DBGHELP.dll"), b"original opaque loader").unwrap();
+    fs::write(
+        f.game.join(lua_backend::LUA_RUNTIME),
+        b"original opaque loader",
+    )
+    .unwrap();
     fs::write(
         f.game.join("LuaBackend.toml"),
         b"original opaque configuration",
@@ -97,7 +101,7 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
     let backend = synthetic_amd64_dll(0x62);
     let settings = b"mod_path=C:\\mods\n\nenable_cache=True\n";
     let original_config = b"original LuaBackend configuration";
-    fs::write(f.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(f.game.join("LuaBackend.dll"), &backend).unwrap();
     fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
     fs::write(f.game.join("LuaBackend.toml"), original_config).unwrap();
@@ -126,7 +130,11 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
         .iter()
         .map(|change| change.destination.as_path().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
-    assert!(!destinations.iter().any(|path| path == "DBGHELP.dll"));
+    assert!(
+        !destinations
+            .iter()
+            .any(|path| path == lua_backend::PANACEA_RUNTIME)
+    );
     assert!(destinations.iter().any(|path| path == "LuaBackend.toml"));
     assert!(
         destinations
@@ -150,7 +158,10 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
     let id = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
         .unwrap();
-    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert_eq!(fs::read(f.game.join("LuaBackend.dll")).unwrap(), backend);
     assert_eq!(
         fs::read(f.game.join("panacea_settings.txt")).unwrap(),
@@ -167,7 +178,10 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
         .rollback(id, &mut |_| InstallControl::Continue)
         .unwrap();
     f.assert_original();
-    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert_eq!(fs::read(f.game.join("LuaBackend.dll")).unwrap(), backend);
     assert_eq!(
         fs::read(f.game.join("panacea_settings.txt")).unwrap(),
@@ -187,7 +201,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     let plugin_bytes = synthetic_amd64_dll(0x72);
     let companion_bytes = b"enabled=true\r\n";
     let settings = b"mod_path=C:\\user-mods\r\n\r\nenable_cache=True\r\n";
-    fs::write(f.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(f.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
 
     let plugin_content = ContentRef {
@@ -267,7 +281,10 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     let companion_path = f.game.join(".moogle-panacea/kh1/dll/config/example.cfg");
     assert_eq!(fs::read(&plugin_path).unwrap(), plugin_bytes);
     assert_eq!(fs::read(&companion_path).unwrap(), companion_bytes);
-    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     let active_settings = fs::read_to_string(f.game.join("panacea_settings.txt")).unwrap();
     assert!(active_settings.contains(".moogle-panacea"));
     assert!(active_settings.contains("enable_cache=True\r\n"));
@@ -315,13 +332,16 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
     );
     assert!(!plugin_path.exists());
     assert!(!companion_path.exists());
-    assert_eq!(fs::read(f.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(f.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
 }
 
 fn assert_loader_restored(f: &Fixture) {
     f.assert_original();
     assert_eq!(
-        fs::read(f.game.join("DBGHELP.dll")).unwrap(),
+        fs::read(f.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
         b"original opaque loader"
     );
     assert_eq!(
@@ -341,7 +361,7 @@ fn loader_backups_survive_reopen_and_profile_switches_without_adopting_our_runti
     let reviewed = existing_loader(&f);
     assert_eq!(
         reviewed.replacement_files(),
-        ["DBGHELP.dll", "LuaBackend.toml"]
+        [lua_backend::LUA_RUNTIME, "LuaBackend.toml"]
     );
     for _ in 0..2 {
         let built = prepare_loader(&f, &reviewed);
@@ -436,7 +456,11 @@ fn loader_changed_after_review_or_staging_is_never_overwritten() {
         let f = Fixture::new();
         let reviewed = existing_loader(&f);
         let built = after_staging.then(|| prepare_loader(&f, &reviewed));
-        fs::write(f.game.join("DBGHELP.dll"), b"changed by another program").unwrap();
+        fs::write(
+            f.game.join(lua_backend::LUA_RUNTIME),
+            b"changed by another program",
+        )
+        .unwrap();
         if let Some(built) = built {
             assert!(
                 built
@@ -462,7 +486,7 @@ fn loader_changed_after_review_or_staging_is_never_overwritten() {
             );
         }
         assert_eq!(
-            fs::read(f.game.join("DBGHELP.dll")).unwrap(),
+            fs::read(f.game.join(lua_backend::LUA_RUNTIME)).unwrap(),
             b"changed by another program"
         );
         f.assert_original();
@@ -472,7 +496,7 @@ fn loader_changed_after_review_or_staging_is_never_overwritten() {
 #[test]
 fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
     for name in [
-        "DINPUT8.dll",
+        lua_backend::OTHER_LOADERS[0],
         "lua54.dll",
         ".moogle-lua-kh1/foreign.lua",
         ".moogle-lua-kh1/profile.lua",
@@ -490,7 +514,11 @@ fn another_loader_appearing_after_staging_blocks_commit() {
     let f = Fixture::new();
     let reviewed = existing_loader(&f);
     let built = prepare_loader(&f, &reviewed);
-    fs::write(f.game.join("DINPUT8.dll"), b"another installer").unwrap();
+    fs::write(
+        f.game.join(lua_backend::OTHER_LOADERS[0]),
+        b"another installer",
+    )
+    .unwrap();
     assert!(
         built
             .install(&mut |_| true, &mut |_| InstallControl::Continue)

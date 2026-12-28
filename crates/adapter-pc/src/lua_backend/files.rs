@@ -21,14 +21,28 @@ pub const SCRIPT_DIR: &str = ".moogle-lua-kh1";
 /// LuaBackend looks for the modules in this folder, next to the scripts.
 pub(super) const MODULE_DIR: &str = ".moogle-lua-kh1/io_packages";
 pub const PANACEA_MOD_DIR: &str = ".moogle-panacea";
+/// LuaBackend without Panacea. See `RUNTIME_DESTINATION` for the name that Proton needs.
+pub const LUA_RUNTIME: &str = if cfg!(target_os = "linux") {
+    "DINPUT8.dll"
+} else {
+    "DBGHELP.dll"
+};
+pub const PANACEA_RUNTIME: &str = moogle_external_tools::panacea::RUNTIME_DESTINATION;
+/// Makes Wine load these files from the game folder instead of its own ones.
+pub const WINE_OVERRIDES: &str = "version,dinput8,LuaBackend=n,b";
+/// Loaders of other programs. Two at the same time do not work.
+pub const OTHER_LOADERS: [&str; 2] = if cfg!(target_os = "linux") {
+    ["DBGHELP.dll", "lua54.dll"]
+} else {
+    ["DINPUT8.dll", "lua54.dll"]
+};
 pub const OWNED_FILES: [&str; 3] = [
-    "DBGHELP.dll",
+    LUA_RUNTIME,
     "LuaBackend.toml",
     ".moogle-lua-kh1/profile.lua",
 ];
 pub(super) const LUA_BACKEND_SETTINGS: &str = "LuaBackend.toml";
 pub(super) const PANACEA_SETTINGS: &str = "panacea_settings.txt";
-pub(super) const PANACEA_RUNTIME: &str = "DBGHELP.dll";
 pub(super) const PANACEA_LUA_BACKEND: &str = "LuaBackend.dll";
 
 /// Whether this module installs a file with this path. Recovery uses it, so keep it
@@ -85,7 +99,7 @@ pub fn shared_file(path: &str) -> Option<SharedFile> {
     {
         return Some(SharedFile::Settings);
     }
-    [PANACEA_RUNTIME, PANACEA_LUA_BACKEND]
+    [LUA_RUNTIME, PANACEA_LUA_BACKEND]
         .into_iter()
         .chain(moogle_external_tools::panacea::destinations())
         .any(|name| name.eq_ignore_ascii_case(path))
@@ -108,15 +122,21 @@ pub fn managed_originals(inspection: Inspection) -> Vec<(String, Option<Digest>)
         .collect()
 }
 
-pub(super) fn normalized_panacea_path(path: &Path) -> Result<&str> {
+/// The folder as the game sees it. Proton shows the whole disk as `Z:`.
+pub(super) fn path_for_game(path: &Path) -> Result<String> {
     let path = path
         .to_str()
-        .ok_or(Error::Invalid("non-Unicode Panacea mod path"))?;
+        .ok_or(Error::Invalid("non-Unicode profile path"))?;
     let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
-    if path.contains(['\r', '\n']) {
-        return Err(Error::Invalid("invalid Panacea mod path"));
+    let is_unix = path.starts_with('/');
+    if path.contains(['\r', '\n']) || (is_unix && path.contains('\\')) {
+        return Err(Error::Invalid("invalid profile path"));
     }
-    Ok(path)
+    Ok(if is_unix {
+        format!("Z:{}", path.replace('/', "\\"))
+    } else {
+        path.to_owned()
+    })
 }
 
 pub(super) fn copy_verified_file(

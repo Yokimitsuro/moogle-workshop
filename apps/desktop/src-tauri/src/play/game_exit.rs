@@ -2,8 +2,10 @@
 //! Normally the collection launcher closes it, but here the game starts without it.
 //! A small helper does it, so it also works with the application closed.
 
-use moogle_process_memory::{end_program, program_path, programs, wait_for_exit};
-use std::path::Path;
+#[cfg(target_os = "linux")]
+use moogle_process_memory::Program;
+use moogle_process_memory::{end_program, programs, runs_from};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -14,18 +16,21 @@ const GAME_NAME: &str = "KINGDOM HEARTS";
 const WATCH: Duration = Duration::from_secs(15);
 const INTERVAL: Duration = Duration::from_millis(200);
 
-/// Playing does not depend on the helper, so a failure to start it is ignored.
-pub(crate) fn watch(game: u32, directory: &Path) {
-    if !directory.join(LOADING_SCREEN).is_file() {
+/// `process` is the program that was started: the game, or Proton. Playing does not depend
+/// on the helper, so a failure to start it is ignored.
+pub(crate) fn watch(process: u32, game: &Path) {
+    if !game.with_file_name(LOADING_SCREEN).is_file() {
         return;
     }
-    let Ok(application) = std::env::current_exe() else {
+    // The files inside an AppImage disappear when it is closed.
+    let image = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let Some(application) = image.or_else(|| std::env::current_exe().ok()) else {
         return;
     };
     let _ = Command::new(application)
         .arg(WORKER_ARGUMENT)
-        .arg(game.to_string())
-        .arg(directory)
+        .arg(process.to_string())
+        .arg(game)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -41,12 +46,40 @@ pub(crate) fn run_worker_if_requested() -> bool {
     {
         return false;
     }
-    let game = arguments.next().and_then(|pid| pid.to_str()?.parse().ok());
-    if let (Some(game), Some(directory)) = (game, arguments.next()) {
-        wait_for_exit(game);
-        close_loading_screen(Path::new(&directory), WATCH);
+    let process = arguments.next().and_then(|pid| pid.to_str()?.parse().ok());
+    if let (Some(process), Some(game)) = (process, arguments.next().map(PathBuf::from)) {
+        wait_for_exit(process, &game);
+        if let Some(directory) = game.parent() {
+            close_loading_screen(directory, WATCH);
+        }
     }
     true
+}
+
+#[cfg(windows)]
+fn wait_for_exit(process: u32, _: &Path) {
+    moogle_process_memory::wait_for_exit(process);
+}
+
+/// Proton does not end while the loading screen is open, so this looks for the game itself.
+#[cfg(target_os = "linux")]
+fn wait_for_exit(proton: u32, game: &Path) {
+    const PAUSE: Duration = Duration::from_secs(1);
+    let is_running = |running: &[Program]| running.iter().any(|one| runs_from(one.pid, game));
+    let list = || programs().unwrap_or_default();
+    loop {
+        let running = list();
+        if is_running(&running) {
+            break;
+        }
+        if !running.iter().any(|one| one.pid == proton) {
+            return;
+        }
+        std::thread::sleep(PAUSE);
+    }
+    while is_running(&list()) {
+        std::thread::sleep(PAUSE);
+    }
 }
 
 /// Closes the loading screen of the games in `directory` if it appears within `limit`.
@@ -65,10 +98,7 @@ fn close_loading_screen(directory: &Path, limit: Duration) -> bool {
             .collect::<Vec<_>>();
         if !screens.is_empty() {
             let in_use = running.iter().any(|program| {
-                is_game(&program.name)
-                    && program_path(program.pid)
-                        .and_then(|path| path.canonicalize().ok())
-                        .is_some_and(|path| path.parent() == Some(&directory))
+                is_game(&program.name) && runs_from(program.pid, &directory.join(&program.name))
             });
             if !in_use {
                 let closed = screens
@@ -94,26 +124,27 @@ fn is_game(program: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::process::Child;
 
     use super::*;
 
-    /// A command prompt waits for input until it is ended.
+    /// A copy of a program of the system that waits until it is ended.
     struct StandIn(Child);
 
     impl StandIn {
         fn start(directory: &Path, name: &str) -> Self {
-            use std::os::windows::process::CommandExt;
             let program = directory.join(name);
-            let prompt = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
-            std::fs::copy(prompt.join("System32/cmd.exe"), &program).unwrap();
+            std::fs::copy(waiting_program(), &program).unwrap();
+            let mut command = Command::new(program);
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
+            #[cfg(target_os = "linux")]
+            command.arg("60");
             Self(
-                Command::new(program)
+                command
                     .stdin(Stdio::piped())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
-                    .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                     .spawn()
                     .unwrap(),
             )
@@ -126,6 +157,14 @@ mod tests {
         fn stop(&mut self) {
             let _ = self.0.kill();
             let _ = self.0.wait();
+        }
+    }
+
+    fn waiting_program() -> PathBuf {
+        if cfg!(windows) {
+            PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe")
+        } else {
+            PathBuf::from("/bin/sleep")
         }
     }
 

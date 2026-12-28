@@ -6,8 +6,8 @@ use std::path::Path;
 
 use super::configuration::supported_game;
 use super::files::{
-    LUA_BACKEND_SETTINGS, MODULE_DIR, OWNED_FILES, PANACEA_LUA_BACKEND, PANACEA_RUNTIME,
-    PANACEA_SETTINGS, SCRIPT_DIR, is_module_path,
+    LUA_BACKEND_SETTINGS, LUA_RUNTIME, MODULE_DIR, OTHER_LOADERS, OWNED_FILES, PANACEA_LUA_BACKEND,
+    PANACEA_RUNTIME, PANACEA_SETTINGS, SCRIPT_DIR, is_module_path,
 };
 use super::inputs::BackendInputs;
 use super::loader::{
@@ -138,11 +138,11 @@ impl Managed<'_> {
 }
 
 fn reject_other_loaders(root: &Path) -> Result<()> {
-    for name in ["DINPUT8.dll", "lua54.dll"] {
+    for name in OTHER_LOADERS {
         if present(root, name)? {
             io::file(root, Path::new(name))?;
             return Err(Error::Runtime(format!(
-                "Another loader is present: {name}. Automatic replacement supports DBGHELP.dll and LuaBackend.toml only. Remove this other loader with its original installer first."
+                "Another loader is present: {name}. Automatic replacement supports {LUA_RUNTIME} and LuaBackend.toml only. Remove this other loader with its original installer first."
             )));
         }
     }
@@ -203,7 +203,7 @@ fn runtime_files(runtime: &RuntimeState, needs_lua: bool, uses_panacea: bool) ->
             runtime,
             RuntimeState::PanaceaRequired | RuntimeState::ExistingPanacea { .. }
         ) {
-            files.push(PANACEA_RUNTIME);
+            files.push(LUA_RUNTIME);
         }
         files.push(LUA_BACKEND_SETTINGS);
     }

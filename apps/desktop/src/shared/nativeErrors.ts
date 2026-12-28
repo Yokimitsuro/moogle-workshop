@@ -21,6 +21,16 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este perfil tiene mods incompatibles entre sí. Mira la vista previa de cambios para ver cuáles.")],
   [/^Installing mods for this game is not supported yet/i, () =>
     t("Todavía no se pueden instalar mods en este juego.")],
+  [/^Open this collection once from Steam/i, () =>
+    t("Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.")],
+  [/^Open Steam before playing/i, () => t("Abre Steam antes de jugar. En Linux los juegos lo necesitan.")],
+  [/^Only the games of Steam can be started on Linux/i, () =>
+    t("En Linux solo se pueden abrir los juegos de Steam.")],
+  [/^Steam from Flatpak is not supported/i, () =>
+    t("La versión Flatpak de Steam todavía no es compatible.")],
+  [/^Proton could not start the game\. Details: (.+)$/i, (match) =>
+    t("Proton no ha podido abrir el juego. Los detalles están en: {file}", { file: match[1] ?? "" })],
+  [/on macOS is not supported yet/i, () => t("Todavía no se puede jugar desde macOS.")],
   [/^KHMelonMix is missing from '(.+)'$/i, (match) =>
     t("KHMelonMix ya no está en su carpeta: {folder}. Si la moviste o le cambiaste el nombre, devuélvela a ese sitio. Si no la tienes, pulsa Instalar KHMelonMix.", { folder: match[1] ?? "" })],
   [/^invalid ROM directory/i, () =>

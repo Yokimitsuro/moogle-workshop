@@ -1,6 +1,6 @@
 //! Mods whose scripts load a DLL of `scripts/io_packages`.
 
-use moogle_adapter_pc::lua_backend::SCRIPT_DIR;
+use moogle_adapter_pc::lua_backend::{self, SCRIPT_DIR};
 use moogle_transaction::InstallControl;
 use std::fs;
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ const TARGET: &str = "scripts/io_packages/Net.dll";
 /// Panacea and LuaBackend are already in the game.
 fn game_with_loader() -> Fixture {
     let mut f = Fixture::new_bbs();
-    fs::write(f.root.join("DBGHELP.dll"), pe_dll(0x31)).unwrap();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), pe_dll(0x31)).unwrap();
     fs::write(f.root.join("LuaBackend.dll"), pe_dll(0x62)).unwrap();
     fs::write(f.root.join("panacea_settings.txt"), b"mod_path=C:\\mods\n").unwrap();
     f.add("start.mod", "scripts/start.lua", "");
@@ -49,7 +49,11 @@ fn a_dll_of_a_script_is_reviewed_installed_and_removed() {
     let installed = modules(&f).join("Net.dll");
     assert_eq!(fs::read(&installed).unwrap(), pe_dll(0x71));
     let settings = fs::read_to_string(f.root.join("panacea_settings.txt")).unwrap();
-    let data = PathBuf::from(settings.trim().split_once("mod_path=").unwrap().1);
+    let data = settings.trim().split_once("mod_path=").unwrap().1;
+    let data = match data.strip_prefix("Z:") {
+        Some(unix) if cfg!(unix) => PathBuf::from(unix.replace('\\', "/")),
+        _ => PathBuf::from(data),
+    };
     assert!(data.join("bbs/netdata/first.bin").is_file());
 
     // Playing again does not ask or write anything.

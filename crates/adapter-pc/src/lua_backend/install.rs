@@ -10,7 +10,7 @@ use std::io::Write;
 use super::backend_files::BackendFiles;
 use super::configuration::{new_panacea_configuration_for, panacea_configuration_for};
 use super::files::{
-    LUA_BACKEND_SETTINGS, PANACEA_MOD_DIR, PANACEA_RUNTIME, PANACEA_SETTINGS, SCRIPT_DIR,
+    LUA_BACKEND_SETTINGS, LUA_RUNTIME, PANACEA_MOD_DIR, PANACEA_SETTINGS, SCRIPT_DIR,
     copy_verified_file,
 };
 use super::loader::LoaderState;
@@ -60,7 +60,7 @@ impl PreparedBuild {
     ) -> Result<Vec<PreparedOverlay>> {
         let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
         if let Some(dll) = files.dll {
-            staged.push((PANACEA_RUNTIME.into(), dll));
+            staged.push((LUA_RUNTIME.into(), dll));
         }
         staged.extend(files.panacea);
         if reviewed.needs_lua {

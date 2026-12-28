@@ -89,7 +89,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
     let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
-    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(fixture.game.join("panacea_settings.txt"), settings).unwrap();
 
     let bytes = b"new virtual asset";
@@ -129,7 +129,10 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         .game
         .join(".moogle-panacea/kh1/new/virtual/asset.bin");
     assert_eq!(fs::read(&destination).unwrap(), bytes);
-    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(fixture.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     assert!(
         fs::read_to_string(fixture.game.join("panacea_settings.txt"))
             .unwrap()
@@ -146,7 +149,10 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         fs::read(fixture.game.join("panacea_settings.txt")).unwrap(),
         settings
     );
-    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(fixture.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     fixture.assert_original();
 }
 
@@ -155,7 +161,7 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
     let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
-    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(fixture.game.join("panacea_settings.txt"), settings).unwrap();
 
     let bytes = b"cached virtual asset";
@@ -274,7 +280,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         .game
         .join(".moogle-panacea/kh1/new/virtual/asset.bin");
     assert_eq!(fs::read(&destination).unwrap(), bytes);
-    assert!(fixture.game.join("DBGHELP.dll").is_file());
+    assert!(fixture.game.join(lua_backend::PANACEA_RUNTIME).is_file());
     assert!(fixture.game.join("dependencies/bass.dll").is_file());
     assert!(
         fs::read_to_string(fixture.game.join("panacea_settings.txt"))
@@ -325,7 +331,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         .unwrap();
     drop(installer);
     assert!(!destination.exists());
-    assert!(!fixture.game.join("DBGHELP.dll").exists());
+    assert!(!fixture.game.join(lua_backend::PANACEA_RUNTIME).exists());
     assert!(!fixture.game.join("dependencies/bass.dll").exists());
     assert!(!fixture.game.join("panacea_settings.txt").exists());
     fixture.assert_original();
@@ -336,7 +342,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
     let settings = b"mod_path=C:\\user-mods\n\nenable_cache=True\n";
-    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(fixture.game.join("panacea_settings.txt"), settings).unwrap();
 
     let payload = b"new root BAR entry";
@@ -415,7 +421,10 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
         fs::read(fixture.game.join("panacea_settings.txt")).unwrap(),
         settings
     );
-    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(fixture.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     fixture.assert_original();
 }
 
@@ -423,7 +432,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
 fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_packages() {
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
-    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(
         fixture.game.join("panacea_settings.txt"),
         b"mod_path=C:\\user-mods\n",
@@ -523,7 +532,11 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
 fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding_packages() {
     const YAML: &[u8] = b"- Id: 7\n  Unlock: FreeDevelopment3\n  Rank: 9\n  Item: 321\n";
     let fixture = Kh2Fixture::new();
-    fs::write(fixture.game.join("DBGHELP.dll"), synthetic_amd64_dll(0x31)).unwrap();
+    fs::write(
+        fixture.game.join(lua_backend::PANACEA_RUNTIME),
+        synthetic_amd64_dll(0x31),
+    )
+    .unwrap();
     fs::write(
         fixture.game.join("panacea_settings.txt"),
         b"mod_path=C:\\user-mods\n",
@@ -595,7 +608,11 @@ fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding
 #[test]
 fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
     let fixture = Fixture::new();
-    fs::write(fixture.game.join("DBGHELP.dll"), synthetic_amd64_dll(0x31)).unwrap();
+    fs::write(
+        fixture.game.join(lua_backend::PANACEA_RUNTIME),
+        synthetic_amd64_dll(0x31),
+    )
+    .unwrap();
     fs::write(
         fixture.game.join("panacea_settings.txt"),
         b"mod_path=C:\\user-mods\n",
@@ -713,7 +730,7 @@ fn legacy_container_snapshots_keep_derived_operations_in_the_native_plan() {
 fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base() {
     let fixture = Fixture::new();
     let panacea = synthetic_amd64_dll(0x31);
-    fs::write(fixture.game.join("DBGHELP.dll"), &panacea).unwrap();
+    fs::write(fixture.game.join(lua_backend::PANACEA_RUNTIME), &panacea).unwrap();
     fs::write(
         fixture.game.join("panacea_settings.txt"),
         b"mod_path=C:\\user-mods\n",
@@ -804,7 +821,10 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
         .rollback(transaction, &mut |_| InstallControl::Continue)
         .unwrap();
     assert!(!destination.exists());
-    assert_eq!(fs::read(fixture.game.join("DBGHELP.dll")).unwrap(), panacea);
+    assert_eq!(
+        fs::read(fixture.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        panacea
+    );
     fixture.assert_original();
 }
 

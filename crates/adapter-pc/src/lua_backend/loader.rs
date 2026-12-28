@@ -212,7 +212,7 @@ pub(super) fn runtime_state(
             }
             return Ok(RuntimeState::PanaceaRequired);
         }
-        // An opaque DBGHELP.dll alone remains eligible for the existing
+        // An opaque `LUA_RUNTIME` alone remains eligible for the existing
         // explicit backup-and-replace Lua flow; it is not proof of Panacea.
         return Ok(RuntimeState::Standalone);
     }

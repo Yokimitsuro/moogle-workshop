@@ -13,7 +13,9 @@ use tempfile::TempDir;
 use super::backend_files::BackendFiles;
 use super::configuration::{configuration, dispatcher, literal};
 use super::files::decode_archive;
-use super::files::{PANACEA_LUA_BACKEND, PANACEA_RUNTIME, PANACEA_SETTINGS};
+use super::files::{
+    LUA_RUNTIME, PANACEA_LUA_BACKEND, PANACEA_RUNTIME, PANACEA_SETTINGS, path_for_game,
+};
 use super::fixture::inspect_script;
 use super::inputs::{BackendInputs, PluginFileKind};
 use super::inspect::inspect_installation;
@@ -384,6 +386,19 @@ fn ambiguous_panacea_mod_path_is_rejected_before_plugin_consent() {
 }
 
 #[test]
+fn proton_receives_the_folders_from_the_root_of_the_disk() {
+    for (folder, expected) in [
+        ("/home/deck/KH 2.8/mods", r"Z:\home\deck\KH 2.8\mods"),
+        (r"\\?\C:\KH\mods", r"C:\KH\mods"),
+        (r"D:\KH\mods", r"D:\KH\mods"),
+    ] {
+        assert_eq!(path_for_game(Path::new(folder)).unwrap(), expected);
+    }
+    assert!(path_for_game(Path::new("/home/deck/a\nb")).is_err());
+    assert!(path_for_game(Path::new("/home/deck/a\\b")).is_err());
+}
+
+#[test]
 fn dispatcher_isolates_globals_and_runs_high_priority_last_without_callback_recursion() {
     let lua = mlua::Lua::new();
     lua.load("events = {}; function Record(value) events[#events+1] = value end")
@@ -457,11 +472,11 @@ fn configuration_is_owned_and_loads_only_the_selected_game() {
 #[test]
 fn unmanaged_loader_is_reviewed_without_modifying_it() {
     let dir = TempDir::new().unwrap();
-    std::fs::write(dir.path().join("DBGHELP.dll"), b"another loader").unwrap();
+    std::fs::write(dir.path().join(LUA_RUNTIME), b"another loader").unwrap();
     let reviewed = inspect_script(dir.path(), &[], KH1_GAME).unwrap();
-    assert_eq!(reviewed.replacement_files(), vec!["DBGHELP.dll"]);
+    assert_eq!(reviewed.replacement_files(), vec![LUA_RUNTIME]);
     assert_eq!(
-        std::fs::read(dir.path().join("DBGHELP.dll")).unwrap(),
+        std::fs::read(dir.path().join(LUA_RUNTIME)).unwrap(),
         b"another loader"
     );
 }

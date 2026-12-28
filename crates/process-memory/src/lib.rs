@@ -12,9 +12,8 @@ mod policy;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod process;
-#[cfg(windows)]
-#[allow(unsafe_code)]
-mod running;
+#[cfg(any(windows, target_os = "linux"))]
+mod programs;
 #[cfg(test)]
 mod tests;
 
@@ -22,4 +21,6 @@ mod tests;
 pub use memory::ProcessMemory;
 pub use policy::{MAX_TRANSFER, MemoryPolicy, MemoryRange};
 #[cfg(windows)]
-pub use running::{Program, end_program, program_path, programs, running_programs, wait_for_exit};
+pub use programs::wait_for_exit;
+#[cfg(any(windows, target_os = "linux"))]
+pub use programs::{Program, end_program, programs, running_programs, runs_from};

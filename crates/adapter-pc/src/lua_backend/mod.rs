@@ -19,8 +19,9 @@ mod tests;
 
 pub use backend_files::BackendFiles;
 pub use files::{
-    ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD, OWNED_FILES, PANACEA_MOD_DIR, SCRIPT_DIR, VERSION,
-    is_managed_install_path, managed_originals, shared_file,
+    ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD, LUA_RUNTIME, OTHER_LOADERS, OWNED_FILES,
+    PANACEA_MOD_DIR, PANACEA_RUNTIME, SCRIPT_DIR, VERSION, WINE_OVERRIDES, is_managed_install_path,
+    managed_originals, shared_file,
 };
 pub use inputs::{BackendInputs, Module, Plugin, Script};
 pub use inspect::inspect_installation;

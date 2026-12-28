@@ -5,7 +5,7 @@ use super::Result;
 /// Games must be closed. Steam may stay open; the Epic launcher may too when
 /// Steam's manifest proves that `root` belongs to Steam.
 pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let programs = moogle_process_memory::running_programs()
             .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
@@ -15,14 +15,14 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
         );
         require_closed_games(&programs, steam_owned)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = root;
-        Err("Installation on Linux/macOS is gated until game and store-process checks are implemented.".into())
+        Err("Installing mods on macOS is not supported yet.".into())
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Result<()> {
     if programs.is_empty() {
         return Err("No process information available; installation is blocked.".into());

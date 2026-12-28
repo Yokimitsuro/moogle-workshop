@@ -4,16 +4,16 @@ mod apply;
 pub(crate) mod approved_code;
 mod clients;
 pub(crate) mod commands;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod game_exit;
 mod jobs;
 pub(crate) mod launch;
 #[cfg(test)]
 mod pipeline_tests;
-mod process;
 mod restore;
 #[cfg(test)]
 mod speed_tests;
+mod start;
 mod status;
 #[cfg(test)]
 mod tests;

@@ -29,6 +29,17 @@ describe("native errors", () => {
     expect(explainError("invalid Nintendo DS ROM: 'days.nds' has an invalid ARM9 range"))
       .toBe("days.nds está dañado o no es una ROM de Nintendo DS. Cámbialo por una copia correcta.");
   });
+  it("tells the player what is missing on Linux", () => {
+    setLocalePreference("es");
+    expect(explainError("Open this collection once from Steam, so that Steam prepares Proton"))
+      .toContain("Abre esta colección una vez desde Steam");
+    expect(explainError("Open Steam before playing. The games need it on Linux.")).toContain("Abre Steam antes de jugar");
+    expect(explainError("Proton could not start the game. Details: /home/deck/last-game.log"))
+      .toBe("Proton no ha podido abrir el juego. Los detalles están en: /home/deck/last-game.log");
+    for (const message of ["Starting games on macOS is not supported yet.", "Installing mods on macOS is not supported yet."]) {
+      expect(explainError(message)).toBe("Todavía no se puede jugar desde macOS.");
+    }
+  });
   it("explains why files were left alone", () => {
     setLocalePreference("es");
     expect(explainError("Another MelonMix.exe was already in the game")).toContain("la tuya se guarda");

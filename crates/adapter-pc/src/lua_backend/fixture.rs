@@ -1,12 +1,15 @@
 //! Files for the tests. They are never run.
 
 use moogle_adapter_api::{ContentProvider, Observer};
+use moogle_domain::{ContentRef, Digest, ModId, VirtualPath};
 use std::path::Path;
 
 use super::backend_files::BackendFiles;
 use super::configuration::{configuration, dispatcher, supported_game};
 use super::files::PANACEA_RUNTIME;
-use super::inputs::BackendInputs;
+use super::inputs::{BackendInputs, Script};
+use super::inspect::inspect_installation;
+use super::loader::LoaderState;
 use crate::error::Result;
 use crate::games::KH1_GAME;
 
@@ -26,6 +29,25 @@ pub(crate) fn synthetic_amd64_dll(marker: u8) -> Vec<u8> {
     bytes
 }
 
+/// A profile with one script, which is never read.
+pub(crate) fn inspect_script(
+    root: &Path,
+    managed: &[(String, Option<Digest>)],
+    game: &str,
+) -> Result<LoaderState> {
+    let script = Script {
+        target: "scripts/fixture.lua".into(),
+        content: ContentRef {
+            package: ModId::new("fixture").unwrap(),
+            path: VirtualPath::new("content/fixture.lua").unwrap(),
+            size: 1,
+            digest: Digest::new([0; 32]),
+        },
+    };
+    let inputs = BackendInputs::new(std::slice::from_ref(&script), &[], &[]);
+    inspect_installation(root, managed, game, &inputs, &mut |_| true)
+}
+
 impl BackendFiles {
     pub(crate) fn synthetic(root: &Path) -> Self {
         Self::synthetic_for(root, KH1_GAME)
@@ -40,6 +62,7 @@ impl BackendFiles {
             config: configuration(root, game).unwrap().into_bytes(),
             dispatcher: dispatcher(&[("fixture.lua".into(), "function _OnFrame() end".into())])
                 .into_bytes(),
+            modules: Vec::new(),
             plugins: Vec::new(),
             overlays: Vec::new(),
             plugin_destinations: Vec::new(),

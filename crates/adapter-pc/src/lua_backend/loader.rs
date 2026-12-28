@@ -32,6 +32,7 @@ pub struct LoaderState {
     pub(super) runtime: RuntimeState,
     pub(super) game: &'static str,
     pub(super) needs_lua: bool,
+    pub(super) modules: Vec<String>,
     pub(super) plugins: Vec<String>,
     pub(super) overlays: Vec<String>,
 }
@@ -146,6 +147,7 @@ impl LoaderState {
             Needs {
                 game: self.game,
                 lua: self.needs_lua,
+                modules: self.modules.clone(),
                 plugins: self.plugins.clone(),
                 overlays: self.overlays.clone(),
             },

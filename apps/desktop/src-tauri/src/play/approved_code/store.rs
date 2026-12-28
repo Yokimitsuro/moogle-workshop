@@ -16,6 +16,8 @@ const MAX_ENTRIES: usize = 10_000;
 #[serde(rename_all = "camelCase")]
 pub(super) enum Kind {
     Script,
+    /// A file that a script loads, such as a DLL.
+    Module,
     Plugin,
     /// A loader that runs or is downloaded.
     Runtime,

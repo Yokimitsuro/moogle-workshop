@@ -301,7 +301,10 @@ fn play_and_authorize(f: &Fixture) {
 
 /// Like `play_and_authorize`. Returns the mods marked as changed, or nothing
 /// when no review was necessary.
-fn play_with_approvals(f: &Fixture, approved: Option<&ApprovedCode>) -> Option<Vec<String>> {
+pub(super) fn play_with_approvals(
+    f: &Fixture,
+    approved: Option<&ApprovedCode>,
+) -> Option<Vec<String>> {
     let mut consent = None;
     let mut reviewed = None;
     loop {

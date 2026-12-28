@@ -77,9 +77,7 @@ impl<'a> Profile<'a> {
             self.root,
             &installed.originals,
             &self.game,
-            !self.parts.scripts.is_empty(),
-            &self.parts.plugins,
-            &self.parts.overlays,
+            &self.parts.runtime_inputs(),
             observer,
         )?)
     }
@@ -94,7 +92,10 @@ pub fn audit(saved: &SavedProfile) -> Result<()> {
     println!("Planned operations: {}", profile.operations);
     println!("Managed overlays: {}", parts.overlays.len());
     println!("Runtime scripts: {}", parts.scripts.len());
-    println!("Managed runtime files: {}", parts.plugins.len());
+    println!(
+        "Managed runtime files: {}",
+        parts.modules.len() + parts.plugins.len()
+    );
     println!("Legacy container snapshot: {}", profile.changed_packages);
     let native = parts.native.operations();
     println!("Native container operations: {}", native.len());
@@ -153,7 +154,10 @@ pub fn check(saved: &SavedProfile, staging_parent: &Path) -> Result<()> {
     println!("Native staged files: {}", prepared.build().changes.len());
     println!("Managed overlays: {}", parts.overlays.len());
     println!("Runtime scripts: {}", parts.scripts.len());
-    println!("Managed runtime files: {}", parts.plugins.len());
+    println!(
+        "Managed runtime files: {}",
+        parts.modules.len() + parts.plugins.len()
+    );
     drop(prepared);
     println!(
         "Temporary staging removed. No runtime was downloaded or executed; no game or library files changed, installed or launched."

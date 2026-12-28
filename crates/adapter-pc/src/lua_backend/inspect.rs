@@ -6,18 +6,18 @@ use std::path::Path;
 
 use super::configuration::supported_game;
 use super::files::{
-    LUA_BACKEND_SETTINGS, OWNED_FILES, PANACEA_LUA_BACKEND, PANACEA_RUNTIME, PANACEA_SETTINGS,
-    SCRIPT_DIR,
+    LUA_BACKEND_SETTINGS, MODULE_DIR, OWNED_FILES, PANACEA_LUA_BACKEND, PANACEA_RUNTIME,
+    PANACEA_SETTINGS, SCRIPT_DIR, is_module_path,
 };
-use super::inputs::Plugin;
+use super::inputs::BackendInputs;
 use super::loader::{
     LoaderState, RuntimeState, inspect_managed_panacea_tree, present, runtime_state,
 };
-use super::overlays::Overlay;
 use crate::error::{Error, Result};
 use crate::io;
 
 const MAX_BACKUP: u64 = 64 * 1024 * 1024;
+const MAX_SCRIPT_FOLDER_ENTRIES: usize = 4_096;
 
 /// Looks at what is installed. Loaders and native files that it does not know are an error.
 /// `managed` has to come from a verified transaction, never from the interface.
@@ -25,19 +25,24 @@ pub fn inspect_installation(
     root: &Path,
     managed: &[(String, Option<Digest>)],
     game: &str,
-    needs_lua: bool,
-    plugins: &[Plugin],
-    overlays: &[Overlay],
+    inputs: &BackendInputs<'_>,
     observer: &mut Observer<'_>,
 ) -> Result<LoaderState> {
     let needs = Needs {
         game: supported_game(game)?,
-        lua: needs_lua,
-        plugins: plugins
+        lua: inputs.needs_lua(),
+        modules: inputs
+            .modules
+            .iter()
+            .map(|module| module.destination.clone())
+            .collect(),
+        plugins: inputs
+            .plugins
             .iter()
             .map(|plugin| plugin.destination.clone())
             .collect(),
-        overlays: overlays
+        overlays: inputs
+            .overlays
             .iter()
             .map(|overlay| overlay.destination.clone())
             .collect(),
@@ -49,6 +54,7 @@ pub fn inspect_installation(
 pub(super) struct Needs {
     pub(super) game: &'static str,
     pub(super) lua: bool,
+    pub(super) modules: Vec<String>,
     pub(super) plugins: Vec<String>,
     pub(super) overlays: Vec<String>,
 }
@@ -82,9 +88,10 @@ pub(super) fn inspect_requirements(
         };
         originals.push((name.to_owned(), original));
     }
+    let modules = needs.modules.iter().map(|name| ("Lua module", name));
     let plugins = needs.plugins.iter().map(|name| ("native plugin", name));
     let overlays = needs.overlays.iter().map(|name| ("data overlay", name));
-    for (kind, name) in plugins.chain(overlays) {
+    for (kind, name) in modules.chain(plugins).chain(overlays) {
         let original = match managed.original(name) {
             Some(original) => original,
             None if present(&root, name)? => {
@@ -101,6 +108,7 @@ pub(super) fn inspect_requirements(
         runtime,
         game: needs.game,
         needs_lua: needs.lua,
+        modules: needs.modules,
         plugins: needs.plugins,
         overlays: needs.overlays,
     })
@@ -141,20 +149,38 @@ fn reject_other_loaders(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// LuaBackend runs every script in this folder, so it can only have ours.
+/// LuaBackend runs every script in this folder, so it can only have ours. The modules can
+/// leave their own data next to them.
 fn check_script_folder(root: &Path, managed: &Managed<'_>) -> Result<()> {
     if !present(root, SCRIPT_DIR)? {
         return Ok(());
     }
-    let folder = root.join(SCRIPT_DIR);
-    io::root(&folder)?;
-    for entry in std::fs::read_dir(&folder)? {
-        let name = format!("{SCRIPT_DIR}/{}", entry?.file_name().to_string_lossy());
-        io::file(root, Path::new(&name))?;
-        if !OWNED_FILES.contains(&name.as_str()) || managed.original(&name).is_none() {
-            return Err(Error::Invalid(
-                "unmanaged files in the profile script directory",
-            ));
+    let mut folders = vec![SCRIPT_DIR.to_owned()];
+    let mut entries = 0;
+    while let Some(folder) = folders.pop() {
+        let path = root.join(&folder);
+        io::root(&path)?;
+        for entry in std::fs::read_dir(&path)? {
+            let entry = entry?;
+            entries += 1;
+            if entries > MAX_SCRIPT_FOLDER_ENTRIES {
+                return Err(Error::Invalid("profile script directory entry limit"));
+            }
+            let name = format!("{folder}/{}", entry.file_name().to_string_lossy());
+            let in_modules = format!("{name}/").starts_with(&format!("{MODULE_DIR}/"));
+            if in_modules && entry.file_type()?.is_dir() {
+                folders.push(name);
+                continue;
+            }
+            io::file(root, Path::new(&name))?;
+            let is_code = !in_modules || is_module_path(&name);
+            let is_ours = (OWNED_FILES.contains(&name.as_str()) || is_module_path(&name))
+                && managed.original(&name).is_some();
+            if is_code && !is_ours {
+                return Err(Error::Invalid(
+                    "unmanaged files in the profile script directory",
+                ));
+            }
         }
     }
     Ok(())

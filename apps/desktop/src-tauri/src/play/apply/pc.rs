@@ -1,7 +1,7 @@
 //! Profiles of the PC collections. The files go inside the packages of the game or in a
 //! folder that Panacea reads.
 
-use moogle_adapter_pc::lua_backend::{self, BackendFiles, BackendInputs, LoaderState, Overlay};
+use moogle_adapter_pc::lua_backend::{self, BackendFiles, LoaderState, Overlay};
 use moogle_adapter_pc::{InstalledFiles, PcAdapter, PlanParts, has_changed_packages};
 use moogle_adapter_pc::{inspect_installed, open_installer};
 use moogle_domain::{Digest, PatchPlan};
@@ -101,9 +101,7 @@ impl<'a> Selection<'a> {
                 request.root,
                 &installed.originals,
                 target.game,
-                !parts.scripts.is_empty(),
-                &parts.plugins,
-                &parts.overlays,
+                &parts.runtime_inputs(),
                 &mut |event| job.build_event(event),
             );
             loader = Some(state.explain()?);
@@ -156,20 +154,11 @@ impl<'a> Selection<'a> {
 
     /// The accepted code, or what the person must accept.
     fn review(&self, loader: &LoaderState) -> std::result::Result<Vec<ExternalCode>, Preparation> {
-        let PlanParts {
-            scripts, plugins, ..
-        } = &self.parts;
         let install_panacea = loader.requires_panacea_install();
-        if scripts.is_empty() && plugins.is_empty() && !install_panacea {
+        if !self.parts.runs_code() && !install_panacea {
             return Ok(Vec::new());
         }
-        let code = external_code(
-            self.target.game,
-            scripts,
-            plugins,
-            loader,
-            self.request.library,
-        );
+        let code = external_code(self.target.game, &self.parts, loader, self.request.library);
         let review = Review::new(&code, self.request.approved);
         let key = self.key.to_string();
         if review.approved || self.request.consent == Some(key.as_str()) {
@@ -193,8 +182,7 @@ impl<'a> Selection<'a> {
         let job = self.request.job;
         let parts = &self.parts;
         let (root, game) = (self.request.root, self.target.game);
-        let mut inputs = BackendInputs::new(&parts.scripts, &parts.plugins, &parts.overlays)
-            .with_originals(&self.adapter);
+        let mut inputs = parts.runtime_inputs().with_originals(&self.adapter);
         if self.request.prefer_direct_overlays {
             inputs = inputs.with_profile_cache(&self.cache, self.cache_key);
         }
@@ -210,8 +198,7 @@ impl<'a> Selection<'a> {
                 job.report("downloading-panacea", done, total)
             })?;
             let panacea = panacea::decode_windows_x86_64(&archive).explain()?;
-            let has_scripts = !parts.scripts.is_empty();
-            let lua = has_scripts.then(download_lua).transpose()?;
+            let lua = inputs.needs_lua().then(download_lua).transpose()?;
             BackendFiles::prepare_managed_panacea(
                 panacea,
                 lua.as_deref(),

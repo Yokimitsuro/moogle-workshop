@@ -103,9 +103,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -170,9 +168,7 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -249,9 +245,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -314,9 +308,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         &fixture.game,
         &managed,
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -373,9 +365,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -470,9 +460,7 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -564,9 +552,7 @@ fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding
         &fixture.game,
         &[],
         KH2_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -656,9 +642,7 @@ fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();
@@ -767,9 +751,7 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
         &fixture.game,
         &[],
         KH1_GAME,
-        false,
-        &[],
-        &overlays,
+        &lua_backend::BackendInputs::new(&[], &[], &overlays),
         &mut |_| true,
     )
     .unwrap();

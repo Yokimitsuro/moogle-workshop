@@ -5,7 +5,8 @@
 The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, Re:Chain of Memories, KH2, BBS FINAL MIX or Dream Drop Distance PC profiles to this
-integration. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
+integration. Files in `scripts/io_packages/` are supported too: they are the DLLs
+and Lua modules that a script loads with `require`. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
 explicitly consented native profile files: AMD64 DLL plugins plus bounded `.cfg`,
 `.ini`, `.json`, `.toml` and `.txt` companions. Direct copy/add targets that
 are absent from the selected game's HED/PKG indexes can use Panacea as bounded
@@ -13,8 +14,8 @@ manager-owned data overlays. A compatible existing installation is reused;
 otherwise Play offers to install a pinned official Panacea payload as part of
 the profile transaction.
 Existing remastered replacements and Lua can share a profile; a script-only,
-plugin-only or data-overlay-only profile is also accepted. Other games, nested
-script resources, other native targets and recipe types outside the documented adapter
+plugin-only or data-overlay-only profile is also accepted. Other games, other
+files or folders inside `scripts/`, other native targets and recipe types outside the documented adapter
 subset remain unsupported.
 No partial profile is launched to hide an unsupported operation.
 
@@ -37,8 +38,8 @@ The independent restricted worker remains separate and is not enabled by Play.
    runtime version/hash. A committed identical selection is rehashed and reused
    without rebuilding.
    After a successful Play, the approved code is remembered in
-   `approved-code.json`, next to the library: one entry per script, plugin file
-   and loader, each with its game, name, SHA-256 and the mods that brought it.
+   `approved-code.json`, next to the library: one entry per script, module,
+   plugin file and loader, each with its game, name, SHA-256 and the mods that brought it.
    Mod names are only for display; they never decide. A later selection skips the
    review only when every item it would run, download or temporarily replace has
    its own entry. Otherwise the whole review appears again and marks the mods
@@ -61,6 +62,14 @@ The independent restricted worker remains separate and is not enabled by Play.
    executable at that absolute owned directory and specifies empty script lists
    for every other game. It does not load unrelated scripts from Documents or
    consume another manager's configuration.
+   The modules go to `.moogle-lua-kh1/io_packages/`, the folder where LuaBackend
+   looks for them, in the same transaction. They keep the letters of their name,
+   and folders are allowed because `require "socket.core"` reads `socket/core.dll`.
+   A `.dll` needs a valid AMD64 PE32+ header and a `.lua` must be valid source; the
+   manager does not load them. The limits are 64 files, 64 MiB for each DLL, 256 KiB
+   for each Lua file and 256 MiB in total. A DLL or Lua file that the manager did
+   not install there stops the profile. Other files can stay, because a module may
+   save its own settings; they are not removed with the profile.
 6. A structurally valid existing Panacea `DBGHELP.dll` and
    `panacea_settings.txt` with exactly one non-empty `mod_path` can be reused for
    native plugins and data overlays. Lua profiles additionally require a valid

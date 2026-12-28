@@ -1,24 +1,33 @@
-//! Takes the scripts and the plugins out of a plan. The rest are changes to the game files.
+//! Takes the scripts, their modules and the plugins out of a plan. The rest are changes to the game files.
 
 use moogle_domain::{AssetTarget, ContentRef, PatchAction, PatchPlan, VirtualPath};
 use std::collections::BTreeMap;
 
 use super::configuration::runtime_game;
-use super::files::PANACEA_MOD_DIR;
+use super::files::{MODULE_DIR, PANACEA_MOD_DIR, is_module_path, is_safe_name};
 use super::inputs::{
-    MAX_PLUGIN_BYTES, MAX_PLUGINS, MAX_SCRIPTS, MAX_TOTAL_PLUGIN_BYTES, MAX_TOTAL_SOURCE, Plugin,
-    PluginFileKind, Script,
+    MAX_MODULES, MAX_PLUGIN_BYTES, MAX_PLUGINS, MAX_SCRIPTS, MAX_TOTAL_PLUGIN_BYTES,
+    MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin, PluginFileKind, Script,
 };
 use crate::error::{Error, Result};
 
 const MAX_PLUGIN_COMPANION_BYTES: u64 = 4 * 1024 * 1024;
 
+/// A plan without the files that run code.
+pub struct Partition {
+    pub assets: PatchPlan,
+    pub scripts: Vec<Script>,
+    pub modules: Vec<Module>,
+    pub plugins: Vec<Plugin>,
+}
+
 /// If two mods have the same file, the one with the highest priority is used.
-pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>, Vec<Plugin>)> {
+pub fn partition(plan: &PatchPlan, game: &str) -> Result<Partition> {
     let runtime_game = runtime_game(game)?;
     let mut assets = Vec::new();
     let mut optional_assets = Vec::new();
     let mut scripts = Ordered::default();
+    let mut modules = Ordered::default();
     let mut plugins = Ordered::default();
     for (order, operation) in plan.operations().iter().enumerate() {
         let Some((path, file)) = CodeFile::find(&operation.target) else {
@@ -36,6 +45,10 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
                 let script = script(path, &name, content)?;
                 scripts.insert(name, order, script);
             }
+            CodeFile::Module(name) => {
+                let module = module(path, &name, content)?;
+                modules.insert(name, order, module);
+            }
             CodeFile::Plugin(name) => {
                 let plugin = plugin(path, &name, content, runtime_game)?;
                 plugins.insert(name, order, plugin);
@@ -43,29 +56,28 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
         }
     }
     let scripts = scripts.into_vec();
-    let size = |content: &ContentRef| content.size;
-    if scripts.len() > MAX_SCRIPTS
-        || scripts
-            .iter()
-            .map(|script| size(&script.content))
-            .sum::<u64>()
-            > MAX_TOTAL_SOURCE
-    {
+    let sizes = scripts.iter().map(|script| script.content.size);
+    if scripts.len() > MAX_SCRIPTS || sizes.sum::<u64>() > MAX_TOTAL_SOURCE {
         return Err(Error::Invalid("Lua profile exceeds script limits"));
     }
+    let modules = modules.into_vec();
+    let sizes = modules.iter().map(|module| module.content.size);
+    if modules.len() > MAX_MODULES || sizes.sum::<u64>() > MAX_TOTAL_PLUGIN_BYTES {
+        return Err(Error::Invalid("Lua profile exceeds module limits"));
+    }
     let plugins = plugins.into_vec();
-    if plugins.len() > MAX_PLUGINS
-        || plugins
-            .iter()
-            .map(|plugin| size(&plugin.content))
-            .sum::<u64>()
-            > MAX_TOTAL_PLUGIN_BYTES
-    {
+    let sizes = plugins.iter().map(|plugin| plugin.content.size);
+    if plugins.len() > MAX_PLUGINS || sizes.sum::<u64>() > MAX_TOTAL_PLUGIN_BYTES {
         return Err(Error::Invalid("native plugin profile exceeds limits"));
     }
     let assets = PatchPlan::new_with_optional_targets(plan.installation(), assets, optional_assets)
         .map_err(|_| Error::Invalid("asset plan size"))?;
-    Ok((assets, scripts, plugins))
+    Ok(Partition {
+        assets,
+        scripts,
+        modules,
+        plugins,
+    })
 }
 
 /// Keeps the last file with each name, in the order of the plan.
@@ -92,6 +104,7 @@ impl<T> Ordered<T> {
 /// Its name in the folder of the mod, in lowercase.
 enum CodeFile {
     Script(String),
+    Module(String),
     Plugin(String),
 }
 
@@ -102,7 +115,10 @@ impl CodeFile {
         };
         let lower = path.as_str().to_ascii_lowercase();
         let file = match lower.split_once('/')? {
-            ("scripts", name) => Self::Script(name.to_owned()),
+            ("scripts", name) => match name.strip_prefix("io_packages/") {
+                Some(name) => Self::Module(name.to_owned()),
+                None => Self::Script(name.to_owned()),
+            },
             ("dlls" | "dll", name) => Self::Plugin(name.to_owned()),
             _ => return None,
         };
@@ -124,6 +140,31 @@ fn script(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Script
     })
 }
 
+/// `require` finds DLLs and Lua files, also in folders: `require "socket.core"`.
+fn module(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Module> {
+    let (kind, size_limit) = if name.ends_with(".dll") {
+        (ModuleKind::Dll, MAX_PLUGIN_BYTES)
+    } else {
+        (ModuleKind::Lua, moogle_lua_runtime::MAX_SOURCE_BYTES as u64)
+    };
+    // The same name, with its capital letters.
+    let name = &path.as_str()[path.as_str().len() - name.len()..];
+    let destination = format!("{MODULE_DIR}/{name}");
+    if !is_visible(name)
+        || !is_module_path(&destination)
+        || content.size == 0
+        || content.size > size_limit
+    {
+        return Err(Error::Unsupported(path.to_string()));
+    }
+    Ok(Module {
+        target: path.to_string(),
+        destination,
+        content: content.clone(),
+        kind,
+    })
+}
+
 fn plugin(
     path: &VirtualPath,
     name: &str,
@@ -140,14 +181,12 @@ fn plugin(
         }
         _ => return Err(unsupported()),
     };
-    let is_safe = name.len() <= 4_096
-        && name.split('/').all(|component| {
-            !component.is_empty()
-                && !component.starts_with('.')
-                && component.len() <= 255
-                && !component.contains(':')
-        });
-    if !is_safe || stem.is_empty() || content.size == 0 || content.size > size_limit {
+    if !is_visible(name)
+        || !is_safe_name(name)
+        || stem.is_empty()
+        || content.size == 0
+        || content.size > size_limit
+    {
         return Err(unsupported());
     }
     Ok(Plugin {
@@ -156,4 +195,9 @@ fn plugin(
         content: content.clone(),
         kind,
     })
+}
+
+/// No part of the name starts with a dot.
+fn is_visible(name: &str) -> bool {
+    !name.split('/').any(|component| component.starts_with('.'))
 }

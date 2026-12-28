@@ -1,4 +1,4 @@
-//! Reads the scripts and the plugins of the mods.
+//! Reads the scripts, their modules and the plugins of the mods.
 
 use moogle_adapter_api::{ContentProvider, Observer};
 use moogle_domain::{ContentRef, Digest};
@@ -7,7 +7,8 @@ use sha2::{Digest as _, Sha256};
 use std::io::{Cursor, Write};
 
 use super::inputs::{
-    MAX_PLUGIN_BYTES, MAX_TOTAL_PLUGIN_BYTES, MAX_TOTAL_SOURCE, Plugin, PluginFileKind, Script,
+    MAX_PLUGIN_BYTES, MAX_TOTAL_PLUGIN_BYTES, MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin,
+    PluginFileKind, Script,
 };
 use crate::error::{Error, Result};
 use crate::progress::check;
@@ -34,13 +35,41 @@ pub(super) fn read_scripts(
             return Err(Error::Invalid("Lua source limit"));
         }
         let bytes = read_content(content, &script.content)?;
-        moogle_lua_runtime::validate_source(&bytes)
-            .map_err(|error| Error::Executable(format!("{}: {error}", script.target)))?;
+        check_lua(&script.target, &bytes)?;
         let source =
             String::from_utf8(bytes).map_err(|_| Error::Invalid("Lua must be UTF-8 source"))?;
         sources.push((script.target.clone(), source));
     }
     Ok(sources)
+}
+
+/// Reads the modules of the scripts, and checks that each one is what its name says.
+pub(super) fn prepare_modules(
+    modules: &[Module],
+    content: &dyn ContentProvider,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut prepared = Vec::with_capacity(modules.len());
+    let mut total = 0_u64;
+    for (index, module) in modules.iter().enumerate() {
+        check(
+            observer,
+            "preparing-lua",
+            index as u64,
+            modules.len() as u64,
+        )?;
+        total = total.saturating_add(module.content.size);
+        if module.content.size > MAX_PLUGIN_BYTES || total > MAX_TOTAL_PLUGIN_BYTES {
+            return Err(Error::Invalid("Lua module size limit"));
+        }
+        let bytes = read_content(content, &module.content)?;
+        match module.kind {
+            ModuleKind::Dll => check_dll(&module.target, &bytes)?,
+            ModuleKind::Lua => check_lua(&module.target, &bytes)?,
+        }
+        prepared.push((module.destination.clone(), bytes));
+    }
+    Ok(prepared)
 }
 
 /// Reads the plugins, and checks that each DLL is for this system. It does not load them.
@@ -72,6 +101,11 @@ pub(crate) fn prepare_plugins(
         prepared.push((plugin.destination.clone(), bytes));
     }
     Ok(prepared)
+}
+
+fn check_lua(target: &str, bytes: &[u8]) -> Result<()> {
+    moogle_lua_runtime::validate_source(bytes)
+        .map_err(|error| Error::Executable(format!("{target}: {error}")))
 }
 
 fn check_dll(target: &str, bytes: &[u8]) -> Result<()> {

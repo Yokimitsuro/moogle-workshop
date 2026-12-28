@@ -18,6 +18,8 @@ pub const ARCHIVE_SHA256: &str = "61889ff6f7af080d9f65db8c5ded8e3521311999aaa23e
 pub const ARCHIVE_SIZE: usize = 440843;
 const DLL_SIZE: u64 = 935_424;
 pub const SCRIPT_DIR: &str = ".moogle-lua-kh1";
+/// LuaBackend looks for the modules in this folder, next to the scripts.
+pub(super) const MODULE_DIR: &str = ".moogle-lua-kh1/io_packages";
 pub const PANACEA_MOD_DIR: &str = ".moogle-panacea";
 pub const OWNED_FILES: [&str; 3] = [
     "DBGHELP.dll",
@@ -39,6 +41,7 @@ pub fn is_managed_install_path(path: &str) -> bool {
         .chain([PANACEA_SETTINGS, PANACEA_LUA_BACKEND])
         .chain(moogle_external_tools::panacea::destinations())
         .any(|owned| owned.eq_ignore_ascii_case(&path))
+        || is_module_path(&path)
     {
         return true;
     }
@@ -46,22 +49,28 @@ pub fn is_managed_install_path(path: &str) -> bool {
     let Some(relative) = path.strip_prefix(&format!("{PANACEA_MOD_DIR}/")) else {
         return false;
     };
-    if relative.is_empty() || relative.len() > 4_096 {
+    let Some((game, file)) = relative.split_once('/') else {
         return false;
-    }
-    let mut components = relative.split('/');
-    if !matches!(
-        components.next(),
-        Some("kh1" | "recom" | "kh2" | "bbs" | "kh3d")
-    ) {
-        return false;
-    }
-    let remainder = components.collect::<Vec<_>>();
-    !remainder.is_empty()
-        && remainder.iter().all(|component| {
+    };
+    matches!(game, "kh1" | "recom" | "kh2" | "bbs" | "kh3d") && is_safe_name(file)
+}
+
+/// Whether a script can load this file with `require`.
+pub(super) fn is_module_path(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    path.strip_prefix(&format!("{MODULE_DIR}/"))
+        .is_some_and(|name| {
+            is_safe_name(name) && (name.ends_with(".dll") || name.ends_with(".lua"))
+        })
+}
+
+/// A file that stays inside its folder.
+pub(super) fn is_safe_name(name: &str) -> bool {
+    name.len() <= 4_096
+        && name.split('/').all(|component| {
             !component.is_empty()
-                && *component != "."
-                && *component != ".."
+                && component != "."
+                && component != ".."
                 && component.len() <= 255
                 && !component.contains(':')
         })

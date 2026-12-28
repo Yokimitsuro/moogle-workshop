@@ -10,6 +10,7 @@ use super::fixture::{BbsFixture, DddFixture, Kh2Fixture, RecomFixture};
 use super::operations::operation;
 use crate::games::{BBS_GAME, KH2_GAME};
 use crate::lua_backend;
+use crate::lua_backend::fixture::inspect_script;
 
 #[test]
 fn recom_single_pair_is_staged_installed_and_rolled_back_exactly() {
@@ -221,16 +222,7 @@ fn bbs_lua_and_arc_share_one_recoverable_transaction() {
     let prepared = prepared
         .with_lua_backend(
             lua_backend::BackendFiles::synthetic_for(&fixture.game, BBS_GAME),
-            &lua_backend::inspect_installation(
-                &fixture.game,
-                &[],
-                BBS_GAME,
-                true,
-                &[],
-                &[],
-                &mut |_| true,
-            )
-            .unwrap(),
+            &inspect_script(&fixture.game, &[], BBS_GAME).unwrap(),
             &mut |_| true,
         )
         .unwrap();
@@ -323,16 +315,7 @@ fn kh2_lua_and_assets_share_a_recoverable_snapshot_and_cancellation_restores_ori
     let prepared = prepared
         .with_lua_backend(
             lua_backend::BackendFiles::synthetic_for(&fixture.game, KH2_GAME),
-            &lua_backend::inspect_installation(
-                &fixture.game,
-                &[],
-                KH2_GAME,
-                true,
-                &[],
-                &[],
-                &mut |_| true,
-            )
-            .unwrap(),
+            &inspect_script(&fixture.game, &[], KH2_GAME).unwrap(),
             &mut |_| true,
         )
         .unwrap();

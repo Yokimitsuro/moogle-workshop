@@ -1,6 +1,7 @@
 //! What the player has to review before playing.
 
-use moogle_adapter_pc::lua_backend::{LoaderState, Plugin, Script};
+use moogle_adapter_pc::PlanParts;
+use moogle_adapter_pc::lua_backend::LoaderState;
 use moogle_domain::ContentRef;
 use moogle_library::ModLibrary;
 use serde::Serialize;
@@ -73,8 +74,7 @@ impl Review {
 /// Everything in a profile that runs outside the manager's control.
 pub(crate) fn external_code(
     game: &str,
-    scripts: &[Script],
-    plugins: &[Plugin],
+    parts: &PlanParts,
     loader: &LoaderState,
     library: &ModLibrary,
 ) -> Vec<ExternalCode> {
@@ -92,7 +92,7 @@ pub(crate) fn external_code(
             .map_or_else(|| content.package.to_string(), |record| record.name.clone());
         Some((content.package.to_string(), name))
     };
-    let scripts = scripts.iter().map(|script| ExternalCode {
+    let scripts = parts.scripts.iter().map(|script| ExternalCode {
         approval: approval(
             Kind::Script,
             &script.target,
@@ -101,7 +101,16 @@ pub(crate) fn external_code(
         origin: origin(&script.content),
         file: script.target.clone(),
     });
-    let plugins = plugins.iter().map(|plugin| ExternalCode {
+    let modules = parts.modules.iter().map(|module| ExternalCode {
+        approval: approval(
+            Kind::Module,
+            &module.destination,
+            module.content.digest.to_string(),
+        ),
+        origin: origin(&module.content),
+        file: module.target.clone(),
+    });
+    let plugins = parts.plugins.iter().map(|plugin| ExternalCode {
         approval: approval(
             Kind::Plugin,
             &plugin.destination,
@@ -122,5 +131,9 @@ pub(crate) fn external_code(
             file: code.name,
         }
     });
-    scripts.chain(plugins).chain(runtime).collect()
+    scripts
+        .chain(modules)
+        .chain(plugins)
+        .chain(runtime)
+        .collect()
 }

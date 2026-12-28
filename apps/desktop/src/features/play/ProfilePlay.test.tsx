@@ -67,6 +67,10 @@ describe("review of mods that run code", () => {
     expect(plugin).toContain("Panacea release2-1691");
     expect(plugin).not.toContain("LuaBackend");
     expect(render(panacea)).toContain("Panacea release2-1691 · LuaBackend Hook v1.9.1-hook");
+    const module = render({ ...panacea,
+      mods: [{ name: "Module", changed: false, files: ["scripts/io_packages/Net.dll"] }] });
+    expect(module).toContain("LuaBackend Hook v1.9.1-hook");
+    expect(module).toContain("scripts/io_packages/Net.dll");
   });
 });
 

@@ -66,6 +66,7 @@ impl PreparedBuild {
         if reviewed.needs_lua {
             staged.push((LUA_BACKEND_SETTINGS.into(), files.config));
             staged.push((format!("{SCRIPT_DIR}/profile.lua"), files.dispatcher));
+            staged.extend(files.modules);
         }
         if reviewed.needs_panacea() {
             let mods = files
@@ -153,6 +154,10 @@ impl BackendFiles {
         has_lua
             && reviewed.game == self.game
             && reviewed.needs_lua != self.dispatcher.is_empty()
+            && reviewed
+                .modules
+                .iter()
+                .eq(self.modules.iter().map(|(destination, _)| destination))
             && reviewed.plugins == self.plugin_destinations
             && reviewed.overlays == self.overlay_destinations
             && installs_lua_only == self.dll.is_some()

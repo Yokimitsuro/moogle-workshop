@@ -3,5 +3,6 @@
 mod external_code;
 mod fixture;
 mod play_by_game;
+mod script_modules;
 mod snapshots;
 mod unreal;

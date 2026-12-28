@@ -22,7 +22,7 @@ pub use files::{
     ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD, OWNED_FILES, PANACEA_MOD_DIR, SCRIPT_DIR, VERSION,
     is_managed_install_path, managed_originals, shared_file,
 };
-pub use inputs::{BackendInputs, Plugin, Script};
+pub use inputs::{BackendInputs, Module, Plugin, Script};
 pub use inspect::inspect_installation;
 pub use loader::{LoaderState, RuntimeCode};
 pub use overlays::Overlay;
@@ -30,5 +30,5 @@ pub(crate) use overlays::{
     OverlayContent, archive_overlay, original_archive_overlay, original_list_patch_overlay,
     original_overlay, overlay,
 };
-pub use partition::partition;
+pub use partition::{Partition, partition};
 pub use profile_cache::{prune_profile_caches, verify_profile_cache};

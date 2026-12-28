@@ -9,7 +9,7 @@ use super::content::{MapProvider, Provider};
 use super::fixture::Fixture;
 use crate::games::KH1_GAME;
 use crate::lua_backend;
-use crate::lua_backend::fixture::synthetic_amd64_dll;
+use crate::lua_backend::fixture::{inspect_script, synthetic_amd64_dll};
 use crate::prepared::PreparedBuild;
 
 #[test]
@@ -32,16 +32,7 @@ fn lua_and_assets_share_one_recoverable_snapshot_including_a_new_script_director
             .unwrap()
             .with_lua_backend(
                 lua_backend::BackendFiles::synthetic(&f.game),
-                &lua_backend::inspect_installation(
-                    &f.game,
-                    &[],
-                    KH1_GAME,
-                    true,
-                    &[],
-                    &[],
-                    &mut |_| true,
-                )
-                .unwrap(),
+                &inspect_script(&f.game, &[], KH1_GAME).unwrap(),
                 &mut |_| true,
             )
             .unwrap();
@@ -96,8 +87,7 @@ fn existing_loader(f: &Fixture) -> lua_backend::LoaderState {
         b"do not run or change",
     )
     .unwrap();
-    lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &[], &mut |_| true)
-        .unwrap()
+    inspect_script(&f.game, &[], KH1_GAME).unwrap()
 }
 
 #[test]
@@ -111,9 +101,7 @@ fn existing_panacea_runtime_is_preserved_while_lua_configuration_is_transactiona
     fs::write(f.game.join("LuaBackend.dll"), &backend).unwrap();
     fs::write(f.game.join("panacea_settings.txt"), settings).unwrap();
     fs::write(f.game.join("LuaBackend.toml"), original_config).unwrap();
-    let reviewed =
-        lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &[], &mut |_| true)
-            .unwrap();
+    let reviewed = inspect_script(&f.game, &[], KH1_GAME).unwrap();
     assert!(reviewed.reuses_existing_runtime());
     assert_eq!(reviewed.replacement_files(), ["LuaBackend.toml"]);
 
@@ -226,7 +214,12 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
         action: PatchAction::Replace(companion_content),
     });
     let plan = PatchPlan::new(f.id, operations).unwrap();
-    let (asset_plan, scripts, plugins) = lua_backend::partition(&plan, KH1_GAME).unwrap();
+    let lua_backend::Partition {
+        assets: asset_plan,
+        scripts,
+        plugins,
+        ..
+    } = lua_backend::partition(&plan, KH1_GAME).unwrap();
     assert!(scripts.is_empty());
     assert_eq!(plugins.len(), 2);
     assert_eq!(
@@ -242,9 +235,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
         &f.game,
         &[],
         KH1_GAME,
-        false,
-        &plugins,
-        &[],
+        &lua_backend::BackendInputs::new(&[], &plugins, &[]),
         &mut |_| true,
     )
     .unwrap();
@@ -307,9 +298,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
             &f.game,
             &managed,
             KH1_GAME,
-            false,
-            &plugins,
-            &[],
+            &lua_backend::BackendInputs::new(&[], &plugins, &[]),
             &mut |_| true
         )
         .unwrap(),
@@ -381,16 +370,7 @@ fn loader_backups_survive_reopen_and_profile_switches_without_adopting_our_runti
             })
             .collect();
         assert_eq!(
-            lua_backend::inspect_installation(
-                &f.game,
-                &managed,
-                KH1_GAME,
-                true,
-                &[],
-                &[],
-                &mut |_| { true }
-            )
-            .unwrap(),
+            inspect_script(&f.game, &managed, KH1_GAME).unwrap(),
             reviewed
         );
         installer
@@ -500,12 +480,7 @@ fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
         let f = Fixture::new();
         fs::create_dir_all(f.game.join(".moogle-lua-kh1")).unwrap();
         fs::write(f.game.join(name), b"existing content").unwrap();
-        assert!(
-            lua_backend::inspect_installation(&f.game, &[], KH1_GAME, true, &[], &[], &mut |_| {
-                true
-            })
-            .is_err()
-        );
+        assert!(inspect_script(&f.game, &[], KH1_GAME).is_err());
         assert_eq!(fs::read(f.game.join(name)).unwrap(), b"existing content");
     }
 }

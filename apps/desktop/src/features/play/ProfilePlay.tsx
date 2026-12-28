@@ -175,7 +175,7 @@ export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: 
   const { mods, installPanacea, existingRuntime, replacementFiles } = luaConsent;
   const replacesLoader = replacementFiles.some((file) => /\.dll$/i.test(file));
   // Plugins run on Panacea alone; only scripts bring LuaBackend with it.
-  const usesLua = mods.some((mod) => mod.files.some((file) => /\.lua$/i.test(file)));
+  const usesLua = mods.some((mod) => mod.files.some((file) => /^scripts\//i.test(file)));
   return <section className="lua-runtime-consent">
     <h3>{mods.length > 0 ? t("Este perfil incluye mods que ejecutan código")
       : t("Este perfil necesita un cargador de mods")}</h3>

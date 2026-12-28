@@ -6,10 +6,10 @@ use tempfile::TempDir;
 
 use super::configuration::{configuration, dispatcher, supported_game};
 use super::files::{PANACEA_LUA_BACKEND, decode_archive};
-use super::inputs::{BackendInputs, MAX_PLUGINS, MAX_SCRIPTS};
+use super::inputs::{BackendInputs, MAX_MODULES, MAX_PLUGINS, MAX_SCRIPTS};
 use super::overlays::{MAX_OVERLAYS, PreparedOverlay, prepare_overlays};
 use super::profile_cache;
-use super::sources::{prepare_plugins, read_scripts};
+use super::sources::{prepare_modules, prepare_plugins, read_scripts};
 use crate::error::{Error, Result};
 
 /// Only this module can fill it, so other code cannot add native files.
@@ -19,6 +19,7 @@ pub struct BackendFiles {
     pub(super) panacea: Vec<(String, Vec<u8>)>,
     pub(super) config: Vec<u8>,
     pub(super) dispatcher: Vec<u8>,
+    pub(super) modules: Vec<(String, Vec<u8>)>,
     pub(super) plugins: Vec<(String, Vec<u8>)>,
     pub(super) overlays: Vec<PreparedOverlay>,
     /// Where the plugins and the loose files go. They can also be in the cache.
@@ -92,14 +93,16 @@ impl BackendFiles {
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         let game = supported_game(game)?;
-        if (inputs.scripts.is_empty() && inputs.plugins.is_empty() && inputs.overlays.is_empty())
+        if (!inputs.needs_lua() && inputs.plugins.is_empty() && inputs.overlays.is_empty())
             || inputs.scripts.len() > MAX_SCRIPTS
+            || inputs.modules.len() > MAX_MODULES
             || inputs.plugins.len() > MAX_PLUGINS
             || inputs.overlays.len() > MAX_OVERLAYS
         {
             return Err(Error::Invalid("empty or oversized native profile"));
         }
         let sources = read_scripts(inputs.scripts, content, observer)?;
+        let modules = prepare_modules(inputs.modules, content, observer)?;
         let plugin_destinations = inputs
             .plugins
             .iter()
@@ -133,13 +136,13 @@ impl BackendFiles {
                 None
             }
         };
-        let (config, dispatcher) = if sources.is_empty() {
-            (Vec::new(), Vec::new())
-        } else {
+        let (config, dispatcher) = if inputs.needs_lua() {
             (
                 configuration(root, game)?.into_bytes(),
                 dispatcher(&sources).into_bytes(),
             )
+        } else {
+            (Vec::new(), Vec::new())
         };
         Ok(Self {
             game,
@@ -147,6 +150,7 @@ impl BackendFiles {
             panacea,
             config,
             dispatcher,
+            modules,
             plugins,
             overlays,
             plugin_destinations,

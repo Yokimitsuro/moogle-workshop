@@ -1,6 +1,6 @@
 //! Builds one mod in a temporary folder, to see if it can be installed.
 
-use moogle_adapter_pc::lua_backend::{BackendFiles, BackendInputs};
+use moogle_adapter_pc::lua_backend::BackendFiles;
 use moogle_adapter_pc::{Observer, PcAdapter, PlanParts, edition_for_game, has_changed_packages};
 use moogle_domain::{InstallationId, PatchOperation, PatchPlan};
 use moogle_mod_package::{ModPackage, PackageLimits, VariantManifest};
@@ -65,7 +65,7 @@ pub fn package(game: &Game, options: &CheckMod) -> Result<()> {
         prepared.build().changes.len(),
         parts.overlays.len(),
         parts.scripts.len(),
-        parts.plugins.len(),
+        parts.modules.len() + parts.plugins.len(),
     );
     for change in &prepared.build().changes {
         println!("  {}", change.destination.as_path().display());
@@ -94,8 +94,7 @@ pub fn check_runtime_files(
     packages: &ProfilePackages,
     report: &mut Observer<'_>,
 ) -> Result<()> {
-    let inputs =
-        BackendInputs::new(&parts.scripts, &parts.plugins, &parts.overlays).with_originals(adapter);
+    let inputs = parts.runtime_inputs().with_originals(adapter);
     BackendFiles::prepare_existing(root, game, inputs, packages, report)?;
     Ok(())
 }

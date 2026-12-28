@@ -7,6 +7,7 @@ mod imgz;
 mod install;
 mod kh1_ard;
 mod lua_loader;
+mod lua_modules;
 mod messages;
 mod operations;
 mod overlays;

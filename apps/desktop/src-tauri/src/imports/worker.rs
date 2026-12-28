@@ -9,6 +9,7 @@ use super::helper::HELPER_ARGUMENT;
 use super::jobs::Job;
 use super::messages::{MAX_MESSAGE, Message, Output, Request};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The process never stays open without the application.

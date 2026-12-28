@@ -3,6 +3,7 @@
 
 pub(crate) mod commands;
 mod dependencies;
+mod helper;
 pub(crate) mod jobs;
 mod messages;
 pub(crate) mod operations;
@@ -13,10 +14,10 @@ mod tests;
 pub(crate) mod unreal_pak;
 mod worker;
 
+pub use helper::run_worker_if_requested;
 pub use jobs::{Jobs, Pending};
 pub use operations::{
     download, import, import_local, import_pak, inspect, inspect_archive, inspect_archive_url,
     inspect_pak,
 };
 pub use staging::cleanup_stale_staging;
-pub use worker::run_worker_if_requested;

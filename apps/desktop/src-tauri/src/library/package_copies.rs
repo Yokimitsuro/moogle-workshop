@@ -57,7 +57,7 @@ mod tests {
         let library = ModLibrary {
             packages: vec![PackageRecord {
                 path: used.clone(),
-                ..crate::profiles::default_profile::tests::record("used")
+                ..crate::profiles::fixture::record("used")
             }],
             ..ModLibrary::default()
         };

@@ -1,4 +1,4 @@
-use moogle_library::PackageRecord;
+use moogle_library::{ModLibrary, PackageRecord};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -11,11 +11,12 @@ use super::commands::ExternalDownloadResponse;
 use super::jobs::Job;
 use super::messages::Artifact;
 use crate::host::display_path;
+use crate::library::package_copies::remove_unused;
 use crate::library::store::{LibraryWrite, app_library_store, open_local_package};
-use crate::library::summary::mod_summary_from_record;
+use crate::library::summary::{ModSummary, mod_summary_from_record};
+use crate::profiles::default_profile;
 
-/// Copies a user-selected package into staging and verifies that copy, so the
-/// library never depends on a file the user may move, change or delete.
+/// Copies and checks a mod of this computer, so the original can be moved or deleted.
 pub(super) fn stage_local_package(
     source: &Path,
     directory: &Path,
@@ -63,50 +64,99 @@ pub(super) fn publish(
     publish_many(app, job, staging, vec![artifact])
 }
 
+/// A copy in its final folder, but still with a temporary name.
 struct StagedArtifact {
     temporary: NamedTempFile,
     target: PathBuf,
     artifact: Artifact,
 }
 
-fn cleanup_published(paths: &[PathBuf]) -> Option<String> {
-    let failures = paths
-        .iter()
-        .filter_map(|path| {
-            fs::remove_file(path)
-                .err()
-                .map(|error| format!("{}: {error}", display_path(path)))
-        })
-        .collect::<Vec<_>>();
-    (!failures.is_empty()).then(|| failures.join("; "))
+/// The library with the new mods. It is not saved yet.
+struct LibraryUpdate {
+    library: ModLibrary,
+    summaries: Vec<ModSummary>,
+    /// Copies of the same versions, which will not be used any more.
+    replaced: Vec<PathBuf>,
 }
 
+/// Adds the files to the application. The mods go to the library, all of them or none.
 pub(super) fn publish_many(
     app: &tauri::AppHandle,
     job: &Job,
     staging: &Path,
     artifacts: Vec<Artifact>,
 ) -> Result<ExternalDownloadResponse, String> {
-    if artifacts.is_empty() {
-        return Err("Import worker returned an empty artifact set".into());
-    }
-    let verified = artifacts.iter().all(|artifact| artifact.record.is_some());
-    if artifacts
-        .iter()
-        .any(|artifact| artifact.record.is_some() != verified)
-    {
-        return Err("Import worker returned a mixed verified artifact set".into());
-    }
-    if !verified && artifacts.len() != 1 {
-        return Err("Only one unverified download may be published at a time".into());
-    }
-    let canonical_staging = staging.canonicalize().map_err(|error| error.to_string())?;
+    let verified = are_verified(&artifacts)?;
     let destination = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?
         .join(if verified { "packages" } else { "quarantine" });
     fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+    let mut staged = stage(job, staging, &destination, artifacts)?;
+
+    let lock = app.state::<LibraryWrite>();
+    let _guard = lock.lock().map_err(|error| error.to_string())?;
+    let update = if verified {
+        let library = app_library_store(app)?
+            .load()
+            .map_err(|error| error.to_string())?;
+        Some(add_to_library(library, &mut staged)?)
+    } else {
+        None
+    };
+    job.commit()?;
+    let primary = staged.last().expect("non-empty artifact set");
+    let mut response = ExternalDownloadResponse {
+        kind: primary.artifact.kind.clone(),
+        state: if verified { "imported" } else { "quarantined" }.into(),
+        path: display_path(&primary.target),
+        sha256: primary.artifact.sha256.clone(),
+        size: primary.artifact.size,
+        reused: false,
+        verified,
+        imported_mod: None,
+        imported_dependencies: Vec::new(),
+    };
+    let published = persist(staged)?;
+    if let Some(mut update) = update {
+        if let Err(error) = app_library_store(app)?.save(&update.library) {
+            let cleanup = cleanup_published(&published);
+            return Err(match cleanup {
+                Some(cleanup) => format!("{error}. Imported package cleanup failed: {cleanup}"),
+                None => error.to_string(),
+            });
+        }
+        remove_unused(&destination, &update.library, &update.replaced);
+        response.imported_mod = update.summaries.pop();
+        response.imported_dependencies = update.summaries;
+    }
+    Ok(response)
+}
+
+/// Whether they are mods. Another kind of file can only come alone.
+fn are_verified(artifacts: &[Artifact]) -> Result<bool, String> {
+    if artifacts.is_empty() {
+        return Err("Import worker returned an empty artifact set".into());
+    }
+    let verified = artifacts.iter().all(|artifact| artifact.record.is_some());
+    if !verified && artifacts.iter().any(|artifact| artifact.record.is_some()) {
+        return Err("Import worker returned a mixed verified artifact set".into());
+    }
+    if !verified && artifacts.len() != 1 {
+        return Err("Only one unverified download may be published at a time".into());
+    }
+    Ok(verified)
+}
+
+/// Copies the files to their final folder, and checks each copy.
+fn stage(
+    job: &Job,
+    staging: &Path,
+    destination: &Path,
+    artifacts: Vec<Artifact>,
+) -> Result<Vec<StagedArtifact>, String> {
+    let staging = staging.canonicalize().map_err(|error| error.to_string())?;
     let total = artifacts.iter().try_fold(0_u64, |total, artifact| {
         total
             .checked_add(artifact.size)
@@ -114,14 +164,22 @@ pub(super) fn publish_many(
     })?;
     let mut completed = 0;
     let mut last_report = Instant::now();
-    let mut staged = Vec::with_capacity(artifacts.len());
     job.progress("copying", 0, Some(total));
+    let mut advance = |count: u64| {
+        completed += count;
+        if last_report.elapsed() > Duration::from_millis(100) {
+            job.progress("copying", completed, Some(total));
+            last_report = Instant::now();
+        }
+        job.check()
+    };
+    let mut staged = Vec::with_capacity(artifacts.len());
     for (index, artifact) in artifacts.into_iter().enumerate() {
         let path = artifact
             .path
             .canonicalize()
             .map_err(|error| error.to_string())?;
-        if !path.starts_with(&canonical_staging) {
+        if !path.starts_with(&staging) {
             return Err("Artifact escaped staging directory".into());
         }
         let extension = path
@@ -133,34 +191,8 @@ pub(super) fn publish_many(
             artifact.sha256, job.id
         ));
         let mut temporary =
-            NamedTempFile::new_in(&destination).map_err(|error| error.to_string())?;
-        let mut input = File::open(&path).map_err(|error| error.to_string())?;
-        let mut buffer = [0; 256 * 1024];
-        let mut artifact_bytes = 0;
-        let mut digest = Sha256::new();
-        loop {
-            job.check()?;
-            let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
-            if count == 0 {
-                break;
-            }
-            temporary
-                .write_all(&buffer[..count])
-                .map_err(|error| error.to_string())?;
-            digest.update(&buffer[..count]);
-            artifact_bytes += count as u64;
-            completed += count as u64;
-            if last_report.elapsed() > Duration::from_millis(100) {
-                job.progress("copying", completed, Some(total));
-                last_report = Instant::now();
-            }
-        }
-        if artifact_bytes != artifact.size {
-            return Err("Artifact size changed".into());
-        }
-        if format!("{:x}", digest.finalize()) != artifact.sha256 {
-            return Err("Artifact digest changed".into());
-        }
+            NamedTempFile::new_in(destination).map_err(|error| error.to_string())?;
+        copy_checked(&path, &mut temporary, &artifact, &mut advance)?;
         temporary
             .as_file()
             .sync_all()
@@ -171,49 +203,79 @@ pub(super) fn publish_many(
             artifact,
         });
     }
-    job.progress("copying", completed, Some(total));
+    job.progress("copying", total, Some(total));
+    Ok(staged)
+}
 
-    let lock = app.state::<LibraryWrite>();
-    let _guard = lock.lock().map_err(|error| error.to_string())?;
+fn copy_checked(
+    source: &Path,
+    output: &mut impl Write,
+    artifact: &Artifact,
+    advance: &mut dyn FnMut(u64) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut input = File::open(source).map_err(|error| error.to_string())?;
+    let mut buffer = vec![0; 256 * 1024];
+    let mut size = 0;
+    let mut digest = Sha256::new();
+    advance(0)?;
+    loop {
+        let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
+        if count == 0 {
+            break;
+        }
+        output
+            .write_all(&buffer[..count])
+            .map_err(|error| error.to_string())?;
+        digest.update(&buffer[..count]);
+        size += count as u64;
+        advance(count as u64)?;
+    }
+    if size != artifact.size {
+        return Err("Artifact size changed".into());
+    }
+    if format!("{:x}", digest.finalize()) != artifact.sha256 {
+        return Err("Artifact digest changed".into());
+    }
+    Ok(())
+}
+
+fn add_to_library(
+    mut library: ModLibrary,
+    staged: &mut [StagedArtifact],
+) -> Result<LibraryUpdate, String> {
     let mut summaries = Vec::new();
     let mut replaced = Vec::new();
-    let candidate = if verified {
-        let store = app_library_store(app)?;
-        let mut library = store.load().map_err(|error| error.to_string())?;
-        for item in &mut staged {
-            let record = item
-                .artifact
-                .record
-                .as_mut()
-                .expect("verified artifact has a record");
-            record.path = item.target.clone();
-            replaced.extend(
-                library
-                    .packages
-                    .iter()
-                    .filter(|existing| existing.key == record.key)
-                    .map(|existing| existing.path.clone()),
-            );
+    for item in staged {
+        let record = item
+            .artifact
+            .record
+            .as_mut()
+            .expect("verified artifact has a record");
+        record.path = item.target.clone();
+        replaced.extend(
             library
-                .import_package(record.clone())
-                .map_err(|error| error.to_string())?;
-            let mut summary = mod_summary_from_record(record);
-            summary.auto_profile_id =
-                crate::profiles::default_profile::prepare(&mut library, record)?
-                    .map(|id| id.to_string());
-            summaries.push(summary);
-        }
-        Some(library)
-    } else {
-        None
-    };
+                .packages
+                .iter()
+                .filter(|existing| existing.key == record.key)
+                .map(|existing| existing.path.clone()),
+        );
+        library
+            .import_package(record.clone())
+            .map_err(|error| error.to_string())?;
+        let mut summary = mod_summary_from_record(record);
+        summary.auto_profile_id =
+            default_profile::prepare(&mut library, record)?.map(|id| id.to_string());
+        summaries.push(summary);
+    }
+    Ok(LibraryUpdate {
+        library,
+        summaries,
+        replaced,
+    })
+}
 
-    job.commit()?;
-    let primary = staged.last().expect("non-empty artifact set");
-    let response_kind = primary.artifact.kind.clone();
-    let response_path = display_path(&primary.target);
-    let response_sha256 = primary.artifact.sha256.clone();
-    let response_size = primary.artifact.size;
+/// Gives the files their final names. If one fails, it removes the others.
+fn persist(staged: Vec<StagedArtifact>) -> Result<Vec<PathBuf>, String> {
     let mut published = Vec::with_capacity(staged.len());
     for item in staged {
         let target = item.target;
@@ -230,27 +292,17 @@ pub(super) fn publish_many(
             }
         }
     }
-    if let Some(library) = candidate {
-        if let Err(error) = app_library_store(app)?.save(&library) {
-            let cleanup = cleanup_published(&published);
-            return Err(match cleanup {
-                Some(cleanup) => format!("{error}. Imported package cleanup failed: {cleanup}"),
-                None => error.to_string(),
-            });
-        }
-        // Importing the same release again replaces its entry, so its earlier copy is unused.
-        crate::library::package_copies::remove_unused(&destination, &library, &replaced);
-    }
-    let imported_mod = summaries.pop();
-    Ok(ExternalDownloadResponse {
-        kind: response_kind,
-        state: if verified { "imported" } else { "quarantined" }.into(),
-        path: response_path,
-        sha256: response_sha256,
-        size: response_size,
-        reused: false,
-        verified,
-        imported_mod,
-        imported_dependencies: summaries,
-    })
+    Ok(published)
+}
+
+fn cleanup_published(paths: &[PathBuf]) -> Option<String> {
+    let failures = paths
+        .iter()
+        .filter_map(|path| {
+            fs::remove_file(path)
+                .err()
+                .map(|error| format!("{}: {error}", display_path(path)))
+        })
+        .collect::<Vec<_>>();
+    (!failures.is_empty()).then(|| failures.join("; "))
 }

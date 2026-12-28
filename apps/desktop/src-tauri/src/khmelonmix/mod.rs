@@ -8,6 +8,7 @@ mod jobs;
 mod legacy;
 mod paths;
 mod release;
+mod setup;
 mod status;
 #[cfg(test)]
 mod tests;

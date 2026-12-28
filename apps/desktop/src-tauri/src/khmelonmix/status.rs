@@ -118,6 +118,54 @@ pub(super) fn executable_issue(
     None
 }
 
+/// The folder with the Nintendo DS games.
+#[derive(Default)]
+struct Roms {
+    directory: Option<String>,
+    days: bool,
+    recoded: bool,
+    issue: Option<String>,
+}
+
+impl Roms {
+    fn inspect(directory: Option<PathBuf>) -> Self {
+        let Some(directory) = directory else {
+            return Self::default();
+        };
+        match tool::inspect_rom_directory(&directory) {
+            Ok(roms) => Self {
+                directory: Some(display_path(&roms.path)),
+                days: roms.days.is_some(),
+                recoded: roms.recoded.is_some(),
+                issue: None,
+            },
+            Err(error) => Self {
+                directory: Some(display_path(&directory)),
+                issue: Some(error.to_string()),
+                ..Self::default()
+            },
+        }
+    }
+}
+
+/// Whether the program is the one that was installed.
+fn is_expected(executable: &Path, installation: &InstallationConfig) -> Result<bool> {
+    let expected: Digest = installation
+        .executable_sha256
+        .parse()
+        .map_err(|error| format!("Invalid stored release digest: {error}"))?;
+    match std::fs::symlink_metadata(executable) {
+        Ok(metadata)
+            if metadata.is_file()
+                && !metadata.file_type().is_symlink()
+                && metadata.len() == installation.executable_size =>
+        {
+            Ok(digest_file(executable, installation.executable_size)? == expected)
+        }
+        _ => Ok(false),
+    }
+}
+
 pub(super) fn status_for(
     app: &tauri::AppHandle,
     installation: InstallationConfig,
@@ -142,21 +190,8 @@ pub(super) fn status_for(
         let _ = image_root(&root)?;
     }
     let executable = tool_executable(installation.mode, &root)?;
-    let executable_metadata = std::fs::symlink_metadata(&executable).ok();
-    let executable_digest = executable_metadata
-        .as_ref()
-        .filter(|metadata| {
-            metadata.is_file()
-                && !metadata.file_type().is_symlink()
-                && metadata.len() == installation.executable_size
-        })
-        .map(|_| digest_file(&executable, installation.executable_size))
-        .transpose()?;
-    let expected: Digest = installation
-        .executable_sha256
-        .parse()
-        .map_err(|error| format!("Invalid stored release digest: {error}"))?;
-    let executable_valid = executable_digest == Some(expected);
+    let is_present = std::fs::symlink_metadata(&executable).is_ok();
+    let is_valid = is_expected(&executable, &installation)?;
 
     let (mut managed, assets_installed, mut issue) = inspect_managed(
         &root,
@@ -171,40 +206,18 @@ pub(super) fn status_for(
         issue = issue.or(legacy_issue);
     }
     // An old executable alone does not prove a complete setup, so it is set up again.
-    let installed = configured && executable_valid && managed;
-    issue = issue.or_else(|| {
-        executable_issue(
-            configured,
-            executable_metadata.is_some(),
-            executable_valid,
-            &executable,
-        )
-    });
+    let installed = configured && is_valid && managed;
+    issue = issue.or_else(|| executable_issue(configured, is_present, is_valid, &executable));
 
     let legacy_rom = load_config(app)?
         .rom_directories
         .get(&display_path(&root))
         .cloned();
-    let selected_roms = installation.rom_directory.or(legacy_rom).map(PathBuf::from);
-    let inspected = selected_roms
-        .as_deref()
-        .map(tool::inspect_rom_directory)
-        .transpose();
-    let (rom_directory, days_available, recoded_available) = match inspected {
-        Ok(Some(roms)) => (
-            Some(display_path(&roms.path)),
-            roms.days.is_some(),
-            roms.recoded.is_some(),
-        ),
-        Ok(None) => (None, false, false),
-        Err(error) => {
-            // The ROM folder can only be chosen once the program is installed.
-            if installed {
-                issue.get_or_insert_with(|| error.to_string());
-            }
-            (selected_roms.as_deref().map(display_path), false, false)
-        }
-    };
+    let roms = Roms::inspect(installation.rom_directory.or(legacy_rom).map(PathBuf::from));
+    // The folder can only be chosen when the program is installed.
+    if installed {
+        issue = issue.or(roms.issue);
+    }
 
     let replacement_target = match installation.mode {
         InstallMode::Collection => root.join(tool::COLLECTION_LAUNCHER_NAME),
@@ -223,9 +236,9 @@ pub(super) fn status_for(
             && replacement_target
                 .try_exists()
                 .map_err(|error| error.to_string())?,
-        rom_directory,
-        days_available,
-        recoded_available,
+        rom_directory: roms.directory,
+        days_available: roms.days,
+        recoded_available: roms.recoded,
         assets_installed,
         issue,
     })

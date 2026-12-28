@@ -122,12 +122,7 @@ pub(crate) fn assign_profile_mod(
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     require_game_profile(&library, profile_id)?;
-    crate::profiles::default_profile::assign_with_dependencies(
-        &mut library,
-        profile_id,
-        key,
-        &variant_id,
-    )?;
+    super::assign::assign_with_dependencies(&mut library, profile_id, key, &variant_id)?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))
 }

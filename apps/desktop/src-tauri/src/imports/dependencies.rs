@@ -1,5 +1,9 @@
+//! Imports a repository and all the ones that it needs.
+
 use moogle_library::PackageRecord;
-use moogle_repository_import::{DetachedRepository, inspect_repository_with_progress};
+use moogle_repository_import::{
+    DetachedRepository, RepositoryDependencyReview, inspect_repository_with_progress,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -34,12 +38,12 @@ struct DependencyGraph<'a> {
 }
 
 impl DependencyGraph<'_> {
+    /// Imports a repository after the ones that it needs. The first one has depth 0.
     fn visit(
         &mut self,
         repository: DetachedRepository,
         expected_id: Option<&str>,
         depth: usize,
-        is_root: bool,
     ) -> Result<(), String> {
         if depth > MAX_DEPENDENCY_DEPTH {
             return Err(format!(
@@ -56,12 +60,9 @@ impl DependencyGraph<'_> {
             return Ok(());
         }
         if !self.visiting.insert(key.clone()) {
-            return Err(format!(
-                "Repository dependency cycle detected at {}.",
-                repository.url
-            ));
+            return Err(cycle(&repository.url));
         }
-        if !is_root {
+        if depth > 0 {
             self.dependency_count += 1;
             if self.dependency_count > MAX_DEPENDENCY_REPOSITORIES {
                 return Err(format!(
@@ -70,16 +71,33 @@ impl DependencyGraph<'_> {
             }
         }
 
+        let artifact = self.import(&repository, expected_id, depth)?;
+        let record = artifact.record.as_ref().ok_or("Missing mod record")?;
+        let required = repository.review.dependencies.iter();
+        for (dependency, imported) in required.zip(&record.dependencies) {
+            self.visit_dependency(dependency, imported.mod_id.as_str(), depth + 1)?;
+        }
+
+        self.visiting.remove(&key);
+        self.completed.insert(key, record.key.mod_id.to_string());
+        self.output.push(artifact);
+        Ok(())
+    }
+
+    fn import(
+        &self,
+        repository: &DetachedRepository,
+        expected_id: Option<&str>,
+        depth: usize,
+    ) -> Result<Artifact, String> {
         let imported = repository
             .finish(self.artifacts, Some(self.game), self.progress)
             .map_err(|error| error.to_string())?;
         let record = (self.verify)(display_path(&imported.package_path))?;
-        let actual_id = record.key.mod_id.to_string();
-        if expected_id.is_some_and(|expected| expected != actual_id) {
+        let actual_id = record.key.mod_id.as_str();
+        if let Some(expected) = expected_id.filter(|expected| *expected != actual_id) {
             return Err(format!(
-                "Downloaded dependency identity mismatch: expected {}, received {}.",
-                expected_id.unwrap_or_default(),
-                actual_id
+                "Downloaded dependency identity mismatch: expected {expected}, received {actual_id}."
             ));
         }
         if repository.review.dependencies.len() != record.dependencies.len() {
@@ -87,65 +105,49 @@ impl DependencyGraph<'_> {
                 "Dependency metadata changed while translating the reviewed repository.".into(),
             );
         }
-        let dependencies = repository
-            .review
-            .dependencies
-            .iter()
-            .cloned()
-            .zip(
-                record
-                    .dependencies
-                    .iter()
-                    .map(|dependency| dependency.mod_id.to_string()),
-            )
-            .collect::<Vec<_>>();
-        for (dependency, dependency_id) in dependencies {
-            let dependency_key = repository_key(&dependency.url);
-            if let Some(actual) = self.completed.get(&dependency_key) {
-                if actual != &dependency_id {
-                    return Err(
-                        "A shared dependency resolved to inconsistent mod identities.".into(),
-                    );
-                }
-                continue;
-            }
-            if self.visiting.contains(&dependency_key) {
-                return Err(format!(
-                    "Repository dependency cycle detected at {}.",
-                    dependency.url
-                ));
-            }
-            (self.progress)("dependencies", self.dependency_count as u64, None);
-            let dependency_repository =
-                (self.load)(&dependency.url, self.checkouts).map_err(|error| {
-                    format!(
-                        "Could not review dependency {} ({}): {error}",
-                        dependency.name, dependency.url
-                    )
-                })?;
-            self.visit(
-                dependency_repository,
-                Some(&dependency_id),
-                depth + 1,
-                false,
-            )?;
-        }
-
-        self.visiting.remove(&key);
-        self.completed.insert(key, actual_id);
-        self.output.push(Artifact {
+        let kind = if depth == 0 {
+            self.root_kind
+        } else {
+            "git-repository"
+        };
+        Ok(Artifact {
             path: imported.package_path,
-            kind: if is_root {
-                self.root_kind.to_owned()
-            } else {
-                "git-repository".into()
-            },
+            kind: kind.to_owned(),
             sha256: imported.package_sha256,
             size: imported.package_size,
             record: Some(record),
-        });
-        Ok(())
+        })
     }
+
+    fn visit_dependency(
+        &mut self,
+        dependency: &RepositoryDependencyReview,
+        expected_id: &str,
+        depth: usize,
+    ) -> Result<(), String> {
+        let key = repository_key(&dependency.url);
+        if let Some(actual) = self.completed.get(&key) {
+            if actual != expected_id {
+                return Err("A shared dependency resolved to inconsistent mod identities.".into());
+            }
+            return Ok(());
+        }
+        if self.visiting.contains(&key) {
+            return Err(cycle(&dependency.url));
+        }
+        (self.progress)("dependencies", self.dependency_count as u64, None);
+        let repository = (self.load)(&dependency.url, self.checkouts).map_err(|error| {
+            format!(
+                "Could not review dependency {} ({}): {error}",
+                dependency.name, dependency.url
+            )
+        })?;
+        self.visit(repository, Some(expected_id), depth)
+    }
+}
+
+fn cycle(url: &str) -> String {
+    format!("Repository dependency cycle detected at {url}.")
 }
 
 pub(super) fn import_repository_graph(
@@ -201,6 +203,6 @@ pub(super) fn import_repository_graph_with(
         output: Vec::new(),
         root_kind,
     };
-    graph.visit(repository, None, 0, true)?;
+    graph.visit(repository, None, 0)?;
     Ok(graph.output)
 }

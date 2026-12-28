@@ -3,6 +3,7 @@ use moogle_external_tools::khmelonmix as tool;
 use moogle_transaction::{FileInstaller, InstallerScope, TransactionJournal, TransactionState};
 use std::path::Path;
 
+use super::jobs::Job;
 use super::paths::{
     COLLECTION_EXECUTABLE, COLLECTION_LAUNCHER_BACKUP, COLLECTION_ROMS_MARKER, assets_relative,
     standalone_tool_path,
@@ -105,4 +106,29 @@ pub(super) fn migrate_legacy_transactions(root: &Path, mode: InstallMode) -> Res
 
 pub(crate) fn migrate_legacy_collection_transactions(root: &Path) -> Result<()> {
     migrate_legacy_transactions(root, InstallMode::Collection)
+}
+
+/// Puts back the files that the first versions of the application replaced.
+pub(super) fn restore_legacy(image: &Path, job: &Job) -> Result<()> {
+    let Some(mut legacy) =
+        FileInstaller::open_existing(image).map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+    legacy
+        .recover(&mut |event| job.event(event))
+        .map_err(|error| error.to_string())?;
+    let transactions = legacy.transactions().map_err(|error| error.to_string())?;
+    for transaction in transactions.into_iter().rev() {
+        let has_tool = transaction
+            .entries
+            .iter()
+            .any(|entry| entry.destination.as_path() == Path::new(LEGACY_TARGET));
+        if has_tool && transaction.state() == TransactionState::Committed {
+            legacy
+                .rollback(transaction.id, &mut |event| job.event(event))
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
 }

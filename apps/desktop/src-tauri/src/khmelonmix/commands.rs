@@ -1,7 +1,6 @@
 use moogle_external_tools::khmelonmix as tool;
-use moogle_transaction::{FileInstaller, InstallerScope, TransactionState};
+use moogle_transaction::InstallerScope;
 use serde::Serialize;
-use sha2::{Digest as _, Sha256};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -11,19 +10,13 @@ use super::assets::{
     DownloadedAssets, downloaded_assets, stage_archive_assets, stage_local_assets,
 };
 use super::config::{InstallationConfig, load_config, save_config};
-use super::install::{
-    install_staged_files, recover_incomplete, remove_previous, replace_assets, restore_scope,
-    stage_release,
-};
+use super::install::{recover_incomplete, replace_assets, restore_scope};
 use super::jobs::{Jobs, Progress, Running, start_job};
-use super::legacy::{LEGACY_TARGET, migrate_legacy_transactions};
-use super::paths::{
-    assets_relative, executable_relative, image_root, installation_root, tool_executable,
-};
-use super::release::{
-    latest_release, pinned_executable_sha256, pinned_executable_size, pinned_release,
-};
-use super::status::{Status, empty_status, inspect_managed, status_for};
+use super::legacy::{migrate_legacy_transactions, restore_legacy};
+use super::paths::{image_root, installation_root, tool_executable};
+use super::release::{latest_release, pinned_executable_sha256, pinned_executable_size};
+use super::setup::install;
+use super::status::{Status, empty_status, status_for};
 use super::{InstallMode, Result};
 use crate::host::display_path;
 
@@ -173,110 +166,7 @@ pub async fn install_khmelonmix(
     let running = Running(app.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let _running = running;
-        let root = installation_root(mode, Path::new(&root))?;
-        let existing_config = load_config(&app)?.active_installation;
-        let updating_same_installation = existing_config.as_ref().is_some_and(|installation| {
-            installation.mode == mode && installation.root == display_path(&root)
-        });
-        if mode == InstallMode::Standalone {
-            if !updating_same_installation {
-                let entries = std::fs::read_dir(&root)
-                    .map_err(|error| error.to_string())?
-                    .collect::<std::result::Result<Vec<_>, _>>()
-                    .map_err(|error| error.to_string())?;
-                if !entries.is_empty() {
-                    return Err("Choose an empty folder for the standalone installation".into());
-                }
-            }
-        } else {
-            let _ = image_root(&root)?;
-            crate::play::require_stopped_clients(&root)?;
-        }
-        recover_incomplete(&root, &job)?;
-        migrate_legacy_transactions(&root, mode)?;
-        let steam = if mode == InstallMode::Collection {
-            Some(moogle_store_steam::ensure_installation_idle(&root)?)
-        } else {
-            None
-        };
-        let (managed, _, _) =
-            inspect_managed(&root, executable_relative(mode), assets_relative(mode))?;
-        let replacement = match mode {
-            InstallMode::Collection => root.join(tool::COLLECTION_LAUNCHER_NAME),
-            InstallMode::Standalone => root.join(tool::EXECUTABLE_NAME),
-        };
-        if replacement
-            .try_exists()
-            .map_err(|error| error.to_string())?
-            && !managed
-            && !updating_same_installation
-            && !confirmed_replacement
-        {
-            return Err("Confirm the recoverable replacement before installing KHMelonMix".into());
-        }
-
-        let release = latest_release().unwrap_or_else(|_| pinned_release());
-        let cache = app
-            .path()
-            .app_cache_dir()
-            .map_err(|error| error.to_string())?
-            .join("khmelonmix")
-            .join(&release.version);
-        let archive = crate::downloads::pinned::load(
-            &crate::downloads::pinned::Spec {
-                url: &release.url,
-                size: release.size,
-                sha256: &release.sha256,
-                cache_name: "windows-x86_64.zip",
-                label: "KHMelonMix",
-            },
-            &cache,
-            &mut |completed, total| job.report("downloading", completed, total),
-        )?;
-        if !job.report("validating", 0, archive.len() as u64) {
-            return Err("KHMelonMix installation cancelled".into());
-        }
-        let payload = if release.version == tool::VERSION
-            && release.size == tool::WINDOWS_X86_64_ARCHIVE_SIZE
-            && release.sha256 == tool::WINDOWS_X86_64_ARCHIVE_SHA256
-        {
-            tool::decode_windows_x86_64(&archive)
-        } else {
-            tool::decode_verified_windows_release(&archive, release.size, &release.sha256)
-        }
-        .map_err(|error| error.to_string())?;
-        let executable_size = payload.executable().len() as u64;
-        let executable_sha256 = format!("{:x}", Sha256::digest(payload.executable()));
-        let staging = tempfile::TempDir::new_in(&cache).map_err(|error| error.to_string())?;
-
-        crate::play::require_stopped_clients(&root)?;
-        if steam.is_some() && moogle_store_steam::ensure_installation_idle(&root).ok() != steam {
-            return Err("Steam changed the installation metadata; no files were changed".into());
-        }
-        remove_previous(&root, InstallerScope::ExternalTools, mode, &job)?;
-        let (managed, _, _) =
-            inspect_managed(&root, executable_relative(mode), assets_relative(mode))?;
-        let changes = stage_release(mode, &root, &payload, staging.path(), managed, &job)?;
-        install_staged_files(
-            &root,
-            staging.path(),
-            changes,
-            InstallerScope::ExternalTools,
-            &job,
-        )?;
-        let previous_roms = existing_config.and_then(|value| value.rom_directory);
-        let installation = InstallationConfig {
-            mode,
-            root: display_path(&root),
-            version: release.version,
-            executable_size,
-            executable_sha256,
-            rom_directory: previous_roms,
-        };
-        let mut config = load_config(&app)?;
-        config.active_installation = Some(installation.clone());
-        save_config(&app, &config)?;
-        status_for(&app, installation, true)
+        install(&app, &job, mode, Path::new(&root), confirmed_replacement)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -348,30 +238,7 @@ pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> R
         }
         if installation.mode == InstallMode::Collection {
             let image = image_root(&root)?;
-            if let Some(mut legacy) =
-                FileInstaller::open_existing(&image).map_err(|error| error.to_string())?
-            {
-                legacy
-                    .recover(&mut |event| job.event(event))
-                    .map_err(|error| error.to_string())?;
-                for transaction in legacy
-                    .transactions()
-                    .map_err(|error| error.to_string())?
-                    .into_iter()
-                    .rev()
-                {
-                    if transaction.state() == TransactionState::Committed
-                        && transaction
-                            .entries
-                            .iter()
-                            .any(|entry| entry.destination.as_path() == Path::new(LEGACY_TARGET))
-                    {
-                        legacy
-                            .rollback(transaction.id, &mut |event| job.event(event))
-                            .map_err(|error| error.to_string())?;
-                    }
-                }
-            }
+            restore_legacy(&image, &job)?;
         }
         config.active_installation = None;
         save_config(&app, &config)?;

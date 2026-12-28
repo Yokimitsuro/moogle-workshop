@@ -1,6 +1,9 @@
-use crate::MANIFEST_NAME;
+//! What can be wrong in a mod.
+
 use moogle_domain::{AssetTarget, Digest, ModId, VirtualPath};
 use thiserror::Error;
+
+use crate::MANIFEST_NAME;
 
 /// Semantic error in a parsed manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

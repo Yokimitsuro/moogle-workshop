@@ -1,12 +1,12 @@
+//! Reads the files of a mod.
+
 use std::fs::File;
 use std::io::{Read, Result, Seek, SeekFrom};
 use std::sync::Arc;
 
 const BUFFER: usize = 32 * 1024;
 
-/// An independent buffered cursor over an open package. Clones share the file
-/// handle, so several threads can stream content without opening the package or
-/// parsing its directory again.
+/// A file of the mod. Several threads can read the same mod without opening it again.
 #[derive(Debug)]
 pub(crate) struct PackageReader {
     file: Arc<File>,

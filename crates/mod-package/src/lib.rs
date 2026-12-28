@@ -45,16 +45,11 @@ impl Default for PackageLimits {
         Self {
             max_archive_bytes: 17 * 1024 * 1024 * 1024,
             max_entries: 50_000,
-            // A translated legacy manifest can expand substantially because
-            // every normalized operation records its target, size and digest.
-            // Keep this bounded, but large enough for the importer's existing
-            // 50,000-asset budget instead of rejecting valid inventories.
+            // An imported mod can list tens of thousands of files, each with its size and its digest.
             max_manifest_bytes: 64 * 1024 * 1024,
             max_entry_bytes: 16 * 1024 * 1024 * 1024,
             max_total_uncompressed_bytes: 17 * 1024 * 1024 * 1024,
-            // Deflate cannot shrink data any further than this, so only a false
-            // size is refused. Game files that are mostly empty come close to it,
-            // and the size limits above already bound what is written.
+            // Deflate cannot shrink more than this, so only a false size goes over it.
             max_compression_ratio: 1_032,
         }
     }

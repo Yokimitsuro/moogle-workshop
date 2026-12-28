@@ -1,8 +1,10 @@
 //! Optional, bounded presentation data. Never interpreted as HTML or mod payload.
-use crate::{ModPackage, PackageError};
+
 use std::fs::File;
 use std::io::Read;
 use zip::ZipArchive;
+
+use crate::{ModPackage, PackageError};
 
 pub const MAX_ICON_BYTES: u64 = 2 * 1024 * 1024;
 

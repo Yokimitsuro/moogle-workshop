@@ -1,6 +1,5 @@
-use crate::manifest::{ContentExpectation, validate_manifest};
-use crate::reader::PackageReader;
-use crate::{MANIFEST_NAME, ModManifest, PackageError, PackageLimits};
+//! Opens a mod and gives its files.
+
 use moogle_domain::{ContentRef, Digest, VirtualPath};
 use sha2::{Digest as ShaDigest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,6 +7,10 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use zip::{CompressionMethod, ZipArchive};
+
+use crate::manifest::{ContentExpectation, validate_manifest};
+use crate::reader::PackageReader;
+use crate::{MANIFEST_NAME, ModManifest, PackageError, PackageLimits};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct EntryMetadata {

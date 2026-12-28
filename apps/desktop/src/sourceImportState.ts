@@ -11,6 +11,11 @@ interface SourceImportInput {
   imported: boolean;
 }
 
+/** Reading a mod found something only the player can settle: its game, or that it cannot be added. */
+export function needsDecision(review: Pick<RepositoryReview, "canImport" | "detectedGame">): boolean {
+  return !review.canImport || !review.detectedGame;
+}
+
 /** A blocked import is not a running job: only real work may show a busy cursor. */
 export function sourceImportState(input: SourceImportInput) {
   const repository = input.kind === "git-repository" || isLegacyArchiveKind(input.kind);

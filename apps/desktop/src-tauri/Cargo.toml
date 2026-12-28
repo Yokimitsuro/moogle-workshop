@@ -13,6 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# Personal builds only: the catalog also lists the mods published for OpenKH.
+openkh-catalog = []
 
 [build-dependencies]
 tauri-build = { version = "=2.6.3", features = [] }
@@ -37,6 +39,7 @@ moogle-repository-import = { path = "../../../crates/repository-import" }
 moogle-source-download = { path = "../../../crates/source-download" }
 moogle-store-epic = { path = "../../../crates/store-epic" }
 moogle-store-steam = { path = "../../../crates/store-steam" }
+moogle-theme-art = { path = "../../../crates/theme-art" }
 serde.workspace = true
 serde_json.workspace = true
 semver.workspace = true
@@ -50,6 +53,9 @@ tauri-plugin-process = "=2.3.1"
 tauri-plugin-updater = "=2.10.1"
 toml.workspace = true
 zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+moogle-process-memory = { path = "../../../crates/process-memory" }
 
 [lints]
 workspace = true

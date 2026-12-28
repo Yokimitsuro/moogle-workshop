@@ -10,7 +10,10 @@ under the pending-review mutex or on the native UI thread.
 
 Protocol: bounded JSON request on stdin, JSON-lines progress/result on stdout.
 Progress is throttled and tagged with an operation ID. Phases use measured object,
-file or byte counts, or an indeterminate bar when a total is unavailable. Phase
+file or byte counts, or an indeterminate bar when a total is unavailable. Git
+does not announce the size of a download, only its number of objects: the
+`receiving` phase reports the bytes received and a total estimated from the share
+of objects, and the interface shows only the percentage of that estimate. Phase
 percentages are not fabricated overall completion percentages. The frontend
 subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
 
@@ -19,11 +22,11 @@ subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
 - One active operation, short registration lock; cancellation uses an atomic flag.
 - The parent owns a per-operation temporary directory. It kills and reaps the
   helper before cleaning temporary files on cancellation, errors or completion.
-- A successfully reviewed checkout is retained for confirmation. Cancelling
+- A successfully reviewed checkout is retained until it is imported. Cancelling
   packaging leaves that review available for retry, with no repeated clone.
 - A selected legacy ZIP is hashed, structurally validated, and extracted only
   inside the parent-owned operation directory. Its reviewed checkout follows
-  the same confirmation and publication boundary as a Git checkout.
+  the same import and publication boundary as a Git checkout.
 - Helpers never save library metadata or modify games.
 - The parent streams a verified output into a temporary file at its destination,
   rechecks SHA-256, and only then enters the final publication boundary.
@@ -33,7 +36,12 @@ subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
 - Final paths include a unique operation ID and use persist_noclobber.
 - A library-save failure removes only the new artifact, never earlier packages.
   Library/profile mutations share a short write mutex to avoid lost updates.
-- Local packages are verified in the worker; their original files are not deleted.
+- After a successful save, the library's own copy in `packages` is deleted when no entry
+  uses it any more: when the same release is imported again, or when the mod is deleted
+  from the library. The file the user picked is outside that folder and is never touched.
+- A local `.khmod` is copied into the operation directory and that copy is verified
+  and published to the library like a download. The original file is only read:
+  moving or deleting it later does not affect the library.
 - A rejected or cancelled legacy ZIP leaves neither an extracted checkout nor a
   partially converted package in the library.
 

@@ -43,14 +43,23 @@ existing destination bytes and digests are recorded, and committed operations
 can be rolled back in reverse order. Cancellation is allowed during download
 and staging; rollback itself is deliberately not cancellable.
 
+Each scope accepts one committed operation. Updating, installing again, and
+reinstalling assets therefore restore the previous operation first and then
+install the new files, so removal always returns to the files that existed
+before the first installation. Cancellation ends when that restoration starts,
+because stopping there would leave no working program. If the KHMelonMix folder
+was renamed or deleted, the same steps still work: replaced originals are put
+back, and the renamed folder, its ROMs, and its saves are never touched.
+
 The collection launcher backup is named:
 
 ```text
 KINGDOM HEARTS HD 1.5+2.5 Launcher backup.exe
 ```
 
-Installation, update, asset replacement, and removal fail closed while a game,
-the Epic client, or `MelonMix.exe` is running. Steam may remain open, but its
+Installation, update, asset replacement, and removal fail closed while a game or
+`MelonMix.exe` is running. The Epic client also blocks them, unless the Steam
+manifest proves that Steam owns the collection. Steam may remain open, but its
 installation metadata is checked before and immediately before commit.
 
 Older partial integrations are not treated as complete merely because an
@@ -65,6 +74,9 @@ KHMelonMix installation rather than a PC collection, so standalone installs
 work without a configured collection.
 
 Detected ROMs appear as individual games in Library and can be launched there.
+When a configured `MelonMix.exe` is no longer in its folder, Settings names the
+folder to put back, or to install again, instead of reporting the ROM folder that
+went missing with it.
 Before every launch, the installation, executable, configured directory, and
 selected ROM are validated again. The executable is started directly with an
 absolute path; no shell command is involved.

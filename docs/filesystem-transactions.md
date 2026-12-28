@@ -84,7 +84,16 @@ Working files are hash-verified while copied, and their published destinations
 are verified at the transaction boundary. Originals are checked again immediately
 before replacement. Recovery checks all backups and current targets before making
 changes. It accepts only the recorded original or installed hash; an unknown
-external edit stops recovery and preserves the recovery data.
+external edit stops recovery and preserves the recovery data. A target that is
+no longer there, for example because its folder was renamed, has nothing to
+overwrite: its verified original is put back and missing parents are recreated.
+
+An adapter can declare destinations that other programs legitimately rewrite
+(`set_shared_files`). A **settings** file that no longer holds the installed bytes
+is left as it is and the rest of the snapshot is restored. A **runtime** file that
+the transaction added also stays once another program has rewritten one of those
+settings, because that program may now rely on it. Everything else keeps the strict
+rule above; no adapter declares game containers as shared.
 
 Ordinary errors and cancellation automatically attempt rollback. Failure to
 restore returns `RecoveryRequired` with the transaction ID and both errors;
@@ -100,7 +109,7 @@ desktop integration must call the engine in a supervised background worker.
 ## Bounds and threat model
 
 - 4,096 targets, 64 GiB per file, 16 MiB per journal; all copy/hash I/O uses
-  1 MiB buffers and checks cancellation between chunks while still read-only.
+  buffers of at most 1 MiB and checks cancellation between chunks while still read-only.
 - Space preflight includes snapshot copies, backups, the largest installation
   working copy and journal allowance. Rollback reuses the installed file and
   backup through same-volume atomic renames, so it does not require another

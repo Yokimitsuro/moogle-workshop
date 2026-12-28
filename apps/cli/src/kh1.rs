@@ -315,9 +315,10 @@ pub fn audit_profile(
 }
 
 fn verified_managed_entries(root: &Path) -> Result<Vec<(String, Option<Digest>)>> {
-    let Some(installer) = FileInstaller::open_existing(root)? else {
+    let Some(mut installer) = FileInstaller::open_existing(root)? else {
         return Ok(Vec::new());
     };
+    installer.set_shared_files(lua_backend::shared_file);
     let journals = installer
         .transactions()?
         .into_iter()
@@ -325,13 +326,9 @@ fn verified_managed_entries(root: &Path) -> Result<Vec<(String, Option<Digest>)>
         .collect::<Vec<_>>();
     let mut managed = Vec::new();
     for journal in journals {
-        installer.verify_committed(journal.id, &mut |_| InstallControl::Continue)?;
-        managed.extend(journal.entries.into_iter().map(|entry| {
-            (
-                entry.destination.as_path().to_string_lossy().into_owned(),
-                entry.original_digest,
-            )
-        }));
+        let inspection =
+            installer.inspect_committed(journal.id, &mut |_| InstallControl::Continue)?;
+        managed.extend(lua_backend::managed_originals(inspection));
     }
     Ok(managed)
 }

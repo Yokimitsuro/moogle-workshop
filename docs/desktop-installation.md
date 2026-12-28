@@ -2,7 +2,8 @@
 
 Play now prepares the selected supported PC profile automatically. The routine
 Install / restore button has been removed from profile cards. Recovery remains
-in Settings and does not require a surviving profile or source package.
+in Settings, as **Restore originals** on the card of every validated collection,
+and does not require a surviving profile or source package.
 See [automatic preparation](profile-play-workflow.md) for the current flow.
 
 This remains experimental. It handles existing KH1, Re:Chain of Memories, KH2, BBS and Dream Drop Distance complete base assets
@@ -51,19 +52,24 @@ overwritten. Backups are retained, including after restoration; no pruning yet.
 
 The transaction workspace's validated owner marker preserves the installation
 identity across restarts. Checking status does not create any files or workspace.
+Status checks and installations share one lock file per workspace. Opening a
+locked workspace waits up to two seconds, because the application checks several
+things at once at start, and then reports the installation as busy.
 Committed/incomplete journals are the source of truth, independent of profile
 selection metadata. An installed snapshot is not changed by editing its profile.
 The UI does not claim that an Active selection is the installed snapshot.
 
 Only Windows mutations are enabled: a fixed system process listing requires
 games to be closed. Steam is checked through its installation manifest rather
-than blanket client-process blocking. Epic retains its conservative client gate.
+than blanket client-process blocking. The Epic launcher blocks an installation
+unless that Steam manifest proves that Steam owns it.
 These checks repeat before commit and replacements. They are cooperative gates,
 not exclusion against another program starting at an arbitrary instant.
 Keep updates stopped for the whole operation. Linux/Steam Deck writes remain gated
 until equivalent process checks and native validation exist.
 
-Staging uses the application cache outside the game directory. It may consume
+Staging uses the application cache outside the game directory. A work folder left by
+an interrupted preparation is deleted at the first start after 24 hours. Staging may consume
 multiple gigabytes; the adapter and installer check their separate disk budgets.
 Sequential package and verification streams use a 1 MiB heap buffer to reduce
 system-call overhead while retaining the same hashes, cancellation points and

@@ -19,6 +19,15 @@ Profiles also have a Play action. It stays on the Profiles screen and uses the
 same validated individual-game executable path as Library, never a collection
 launcher. A missing or incompatible installation disables this action.
 
+## Leaving a game
+
+Leaving a game from its own menu opens `WaitTitleProject.exe`, a loading screen,
+and ends the game with exit code 256. Steam's starter program would then open the
+collection launcher, which closes that screen. Games started here have neither, so
+a helper process waits for the game to end and closes the loading screen of that
+folder. It leaves the screen alone while a launcher or another game of the same
+folder is running, and it keeps working if Moogle Workshop is closed meanwhile.
+
 ## Current limitation
 
 The library has a compact heading and collection filters. Settings' "View games"

@@ -27,3 +27,8 @@ export function khMelonMixLaunchId(gameId: string): "days" | "recoded" | null {
   if (gameId === KH_RECODED_GAME_ID) return "recoded";
   return null;
 }
+
+/** The folder is not chosen yet, or it no longer holds any of the two games. */
+export function needsRoms(status: KhMelonMixStatus): boolean {
+  return !status.romDirectory || (!status.issue && !status.daysAvailable && !status.recodedAvailable);
+}

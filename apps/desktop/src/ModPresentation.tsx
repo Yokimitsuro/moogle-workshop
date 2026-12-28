@@ -5,6 +5,7 @@ import type { ModSummary } from "./types";
 import { t } from "./i18n";
 import { artworkThumbnail } from "./artworkThumbnail";
 import { gameLabels } from "./gameLabels";
+import { gameStyle } from "./themes";
 
 interface Presentation { description: string | null; repositoryUrl: string | null; icon: string | null; previews: string[] }
 const empty: Presentation = { description: null, repositoryUrl: null, icon: null, previews: [] };
@@ -134,7 +135,7 @@ export function ModDetailPanel({ mod }: { mod: ModSummary | undefined }) {
 export function ModGameBadges({ mod }: { mod: ModSummary }) {
   const games = [...new Set(mod.variants.flatMap((variant) => variant.games))];
   return <div className="mod-game-badges" aria-label={t("Juego del mod")}>
-    {games.map((game) => <span key={game}>{gameLabels[game] ?? game}</span>)}
+    {games.map((game) => <span key={game} style={gameStyle(game)}>{gameLabels[game] ?? game}</span>)}
   </div>;
 }
 

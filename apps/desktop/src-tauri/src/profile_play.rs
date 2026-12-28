@@ -43,10 +43,10 @@ pub async fn run_profile_launch(
             .app_cache_dir()
             .map_err(|e| e.to_string())?
             .join("pc-hd-staging");
-        require_stopped_clients()?;
+        require_stopped_clients(root)?;
         let steam = moogle_store_steam::ensure_installation_idle(root)?;
         let mut before_write = || {
-            require_stopped_clients()?;
+            require_stopped_clients(root)?;
             if moogle_store_steam::ensure_installation_idle(root)? != steam {
                 return Err(
                     "Steam changed the installation metadata. Wait for game updates to finish."
@@ -65,6 +65,7 @@ pub async fn run_profile_launch(
             &mut before_write,
             true,
             lua_consent_key.as_deref(),
+            Some(&crate::approved_code::store(&app)?),
         )?;
         if let Preparation::LuaConsent { .. } = prepared {
             return Ok(prepared);
@@ -108,6 +109,7 @@ pub(super) fn prepare_for_play(
         before_write,
         false,
         None,
+        None,
     )? {
         Preparation::Ready => Ok(()),
         _ => Err("Lua runtime consent required".into()),
@@ -115,7 +117,7 @@ pub(super) fn prepare_for_play(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn prepare_for_play_with_runtime(
+pub(super) fn prepare_for_play_with_runtime(
     library: &moogle_library::ModLibrary,
     profile: Option<ProfileId>,
     game: &str,
@@ -125,6 +127,7 @@ fn prepare_for_play_with_runtime(
     before_write: &mut dyn FnMut() -> Result<()>,
     prefer_direct_overlays: bool,
     lua_consent_key: Option<&str>,
+    approved: Option<&ApprovedCode>,
 ) -> Result<Preparation> {
     if !job.report("checking", 0, 0) {
         return Err("Preparation cancelled.".into());
@@ -174,6 +177,7 @@ fn prepare_for_play_with_runtime(
             before_write,
             prefer_direct_overlays,
             lua_consent_key,
+            approved,
         )
     } else {
         before_write()?;

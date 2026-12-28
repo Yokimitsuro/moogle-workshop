@@ -61,6 +61,11 @@ impl MemoryPolicy {
 mod windows;
 #[cfg(windows)]
 pub use windows::ProcessMemory;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod running;
+#[cfg(windows)]
+pub use running::{Program, end_program, program_path, programs, running_programs, wait_for_exit};
 
 #[cfg(test)]
 mod tests {

@@ -26,8 +26,11 @@ import {
   setKhMelonMixRomDirectory,
 } from "./api";
 import { t } from "./i18n";
-import { KH_DAYS_GAME_ID, KH_RECODED_GAME_ID } from "./khMelonMixGames";
+import { transferSize } from "./transferSize";
+import { explainError } from "./nativeErrors";
+import { KH_DAYS_GAME_ID, KH_RECODED_GAME_ID, needsRoms } from "./khMelonMixGames";
 import { GameProfilePicker } from "./ProfileLaunch";
+import { gameStyle } from "./themes";
 import type {
   KhMelonMixProgress,
   KhMelonMixStatus,
@@ -111,6 +114,8 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
       setStatus(next);
       await refresh();
     } catch (reason) {
+      // The files may have changed before it failed; refreshing clears the error.
+      await refresh();
       setError(String(reason));
     } finally {
       setBusy(false);
@@ -154,8 +159,8 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
         <span className="tool-version">v{status?.version ?? "0.9.3"}</span>
       </div>
 
-      {error && <p className="tool-error" role="alert">{t(error)}</p>}
-      {status?.issue && <p className="tool-notice">{t(status.issue)}</p>}
+      {error && <p className="tool-error" role="alert">{explainError(error)}</p>}
+      {status?.issue && <p className="tool-notice">{explainError(status.issue)}</p>}
       {status && !status.supported && (
         <p className="tool-error">{t("La instalación automática solo está disponible en Windows de 64 bits.")}</p>
       )}
@@ -210,7 +215,8 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
 
       {progress && (
         <div className="tool-progress" role="status">
-          <div><strong>{progressLabel(progress.phase)}</strong><span>{percent === null ? "…" : `${percent}%`}</span></div>
+          <div><strong>{progressLabel(progress.phase)}</strong><span>{progress.phase === "downloading" ? transferSize(progress.completed, progress.total)
+            : percent === null ? "…" : `${percent}%`}</span></div>
           <progress max={progress.total || undefined} value={progress.total ? progress.completed : undefined} />
           {progress.cancellable && (
             <button type="button" className="secondary-button" onClick={() => void cancelKhMelonMixOperation(progress.operationId)}>
@@ -229,7 +235,7 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
             {t("Instalar KHMelonMix")}
           </button>
         ) : (
-          <span className="tool-installed">{t("Instalado y verificado")}</span>
+          <span className="tool-installed">{t("Instalado")}</span>
         )}
         {status?.installed && (
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void chooseRoms()}>
@@ -245,13 +251,13 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
         )}
       </div>
 
-      {status?.installed && !status.romDirectory && (
+      {status?.installed && needsRoms(status) && (
         <p className="tool-warning" role="alert"><TriangleAlert size={18} />
           <span><strong>{t("Selecciona tus ROMs para que aparezcan en la Biblioteca.")}</strong>
             <small>{t("La carpeta debe contener days.nds, recoded.nds o ambos.")}</small></span>
         </p>
       )}
-      {status?.romDirectory && <code className="tool-path">{status.romDirectory}</code>}
+      {status?.installed && status.romDirectory && <code className="tool-path">{status.romDirectory}</code>}
 
       {status?.installed && (
         <div className="tool-assets">
@@ -298,13 +304,13 @@ export function KhMelonMixLibraryGames({ status, profiles, selectedGame, selecte
           <span><strong>{t("Aún no has seleccionado una carpeta de ROMs.")}</strong><small>{t("Configúrala para mostrar y jugar tus títulos de Nintendo DS.")}</small></span>
         </p>
       )}
-      <div className="library-games ds-library-games">
+      <div className="library-games">
         {games.map((game) => (
-          <article className="library-game product-ds" key={game.id}
+          <article className="library-game" style={gameStyle(game.id)} key={game.id}
             data-search-target={`game:${game.id}:khmelonmix`}>
             <div className="library-game-mark"><span>{game.short}</span></div>
             <div className="library-game-copy">
-              <span>KHMelonMix</span><strong>{game.name}</strong>
+              <strong>{game.name}</strong>
               <small>{game.available ? t("ROM detectada") : t("No encontrada: {file}", { file: game.file })}</small>
             </div>
             <GameProfilePicker gameName={game.name}

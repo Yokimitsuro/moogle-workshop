@@ -4,6 +4,7 @@ mod error;
 mod manifest;
 mod package;
 mod presentation;
+mod reader;
 pub use presentation::{MAX_ICON_BYTES, PackagePresentation, PresentationImage, image_mime};
 
 pub use error::{ManifestError, PackageError};
@@ -51,7 +52,10 @@ impl Default for PackageLimits {
             max_manifest_bytes: 64 * 1024 * 1024,
             max_entry_bytes: 16 * 1024 * 1024 * 1024,
             max_total_uncompressed_bytes: 17 * 1024 * 1024 * 1024,
-            max_compression_ratio: 500,
+            // Deflate cannot shrink data any further than this, so only a false
+            // size is refused. Game files that are mostly empty come close to it,
+            // and the size limits above already bound what is written.
+            max_compression_ratio: 1_032,
         }
     }
 }

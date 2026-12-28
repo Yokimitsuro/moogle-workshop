@@ -3,7 +3,11 @@
 //! runtimes can be reused without replacing their binaries.
 use super::*;
 use moogle_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeKind, inspect_pe};
+use moogle_transaction::{Inspection, SharedFile};
 use std::io::{Cursor, Read};
+
+mod profile_cache;
+pub use profile_cache::{prune_profile_caches, verify_profile_cache};
 
 pub const VERSION: &str = "v1.9.1-hook";
 pub const DOWNLOAD: &str =
@@ -17,6 +21,7 @@ pub const OWNED_FILES: [&str; 3] = [
     "LuaBackend.toml",
     ".moogle-lua-kh1/profile.lua",
 ];
+const LUA_BACKEND_SETTINGS: &str = "LuaBackend.toml";
 const PANACEA_SETTINGS: &str = "panacea_settings.txt";
 const PANACEA_RUNTIME: &str = "DBGHELP.dll";
 const PANACEA_LUA_BACKEND: &str = "LuaBackend.dll";
@@ -69,6 +74,39 @@ pub fn is_managed_install_path(path: &str) -> bool {
         })
 }
 
+/// Runtime files that OpenKH Mods Manager and similar programs also manage. They
+/// rewrite the settings every time they start a game, so a different version is
+/// normal and belongs to them. Everything else this module installs is private.
+pub fn shared_file(path: &str) -> Option<SharedFile> {
+    if [LUA_BACKEND_SETTINGS, PANACEA_SETTINGS]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(path))
+    {
+        return Some(SharedFile::Settings);
+    }
+    [PANACEA_RUNTIME, PANACEA_LUA_BACKEND]
+        .into_iter()
+        .chain(moogle_external_tools::panacea::destinations())
+        .any(|name| name.eq_ignore_ascii_case(path))
+        .then_some(SharedFile::Runtime)
+}
+
+/// Installed files with their original digests, as [`inspect_installation`]
+/// expects them. A file that another program has taken over is not managed.
+pub fn managed_originals(inspection: Inspection) -> Vec<(String, Option<Digest>)> {
+    inspection
+        .files
+        .into_iter()
+        .filter(|file| !file.kept)
+        .map(|file| {
+            (
+                file.destination.as_path().to_string_lossy().into_owned(),
+                file.original_digest,
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 fn synthetic_amd64_dll(marker: u8) -> Vec<u8> {
     let pe_offset = 0x80_usize;
@@ -111,6 +149,22 @@ pub struct Overlay {
     pub(super) content: OverlayContent,
 }
 
+impl Overlay {
+    pub fn destination(&self) -> &str {
+        &self.destination
+    }
+
+    /// Whether its bytes also depend on the game's own files.
+    pub fn reads_original_files(&self) -> bool {
+        matches!(
+            self.content,
+            OverlayContent::Original(_)
+                | OverlayContent::OriginalListPatch { .. }
+                | OverlayContent::OriginalArchive { .. }
+        )
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) enum OverlayContent {
     Direct(ContentRef),
@@ -135,6 +189,7 @@ pub struct BackendInputs<'a> {
     plugins: &'a [Plugin],
     overlays: &'a [Overlay],
     originals: Option<&'a dyn OriginalAssetProvider>,
+    profile_cache: Option<(&'a Path, Digest)>,
 }
 
 impl<'a> BackendInputs<'a> {
@@ -144,7 +199,16 @@ impl<'a> BackendInputs<'a> {
             plugins,
             overlays,
             originals: None,
+            profile_cache: None,
         }
+    }
+
+    /// Keeps plugins and overlays outside the installation, in the folder of
+    /// `cache_root` that belongs to `key`. The key must identify everything that
+    /// determines their bytes, because a verified folder is reused as it is.
+    pub fn with_profile_cache(mut self, cache_root: &'a Path, key: Digest) -> Self {
+        self.profile_cache = Some((cache_root, key));
+        self
     }
 
     pub fn with_originals(mut self, originals: &'a dyn OriginalAssetProvider) -> Self {
@@ -350,6 +414,15 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<(PatchPlan, Vec<Script>
     ))
 }
 
+/// One loader file or download, identified by its SHA-256.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeCode {
+    pub name: String,
+    pub digest: String,
+    /// Backed up and put aside while the profile is active, instead of run.
+    pub replaced: bool,
+}
+
 /// Exact originals reviewed before consent. Managed replacements retain their
 /// journaled originals across profile switches, rather than adopting our DLL.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -396,6 +469,44 @@ impl LoaderState {
             RuntimeState::Standalone | RuntimeState::PanaceaRequired => &[],
             RuntimeState::ExistingPanacea { identity, .. } => identity,
         }
+    }
+
+    /// Loader code that this profile runs, downloads or temporarily replaces.
+    /// Settings are data and are left out.
+    pub fn runtime_code(&self) -> Vec<RuntimeCode> {
+        let entry = |name: &str, digest: String, replaced| RuntimeCode {
+            name: name.to_owned(),
+            digest,
+            replaced,
+        };
+        let installed = self
+            .runtime_identity()
+            .iter()
+            .filter(|(name, _)| name != PANACEA_SETTINGS)
+            .map(|(name, digest)| entry(name, digest.to_string(), false));
+        let replaced = self.originals.iter().filter_map(|(name, digest)| {
+            let digest = (*digest)?;
+            name.to_ascii_lowercase()
+                .ends_with(".dll")
+                .then(|| entry(name, digest.to_string(), true))
+        });
+        let mut code = installed.chain(replaced).collect::<Vec<_>>();
+        let install_panacea = self.requires_panacea_install();
+        if install_panacea {
+            code.push(entry(
+                &format!("Panacea {}", moogle_external_tools::panacea::VERSION),
+                moogle_external_tools::panacea::ARCHIVE_SHA256.to_owned(),
+                false,
+            ));
+        }
+        if self.needs_lua && (install_panacea || !self.reuses_existing_runtime()) {
+            code.push(entry(
+                &format!("LuaBackend Hook {VERSION}"),
+                ARCHIVE_SHA256.to_owned(),
+                false,
+            ));
+        }
+        code
     }
 
     pub fn requires_panacea_install(&self) -> bool {
@@ -810,6 +921,11 @@ pub struct BackendFiles {
     dispatcher: Vec<u8>,
     plugins: Vec<(String, Vec<u8>)>,
     overlays: Vec<PreparedOverlay>,
+    /// Destinations of the reviewed plugins and overlays, wherever they are.
+    plugin_destinations: Vec<String>,
+    overlay_destinations: Vec<String>,
+    /// Published profile data that replaces copies inside the installation.
+    profile_data: Option<PathBuf>,
     _overlay_workspace: Option<TempDir>,
 }
 
@@ -837,6 +953,9 @@ impl BackendFiles {
                 .into_bytes(),
             plugins: Vec::new(),
             overlays: Vec::new(),
+            plugin_destinations: Vec::new(),
+            overlay_destinations: Vec::new(),
+            profile_data: None,
             _overlay_workspace: None,
         }
     }
@@ -1000,217 +1119,39 @@ impl BackendFiles {
                 .map_err(|_| Error::Invalid("Lua must be UTF-8 source"))?;
             sources.push((script.target.clone(), source));
         }
-        let mut prepared_plugins = Vec::new();
-        let mut plugin_total = 0_u64;
-        for (index, plugin) in inputs.plugins.iter().enumerate() {
-            check(
-                observer,
-                "preparing-native-plugins",
-                index as u64,
-                inputs.plugins.len() as u64,
-            )?;
-            plugin_total = plugin_total.saturating_add(plugin.content.size);
-            if plugin.content.size == 0
-                || plugin.content.size > MAX_PLUGIN_BYTES
-                || plugin_total > MAX_TOTAL_PLUGIN_BYTES
+        let plugin_destinations = inputs
+            .plugins
+            .iter()
+            .map(|plugin| plugin.destination.clone())
+            .collect();
+        let overlay_destinations = inputs
+            .overlays
+            .iter()
+            .map(|overlay| overlay.destination.clone())
+            .collect();
+        let mut plugins = Vec::new();
+        let mut overlays = Vec::new();
+        let mut overlay_workspace = None;
+        let profile_data = match inputs.profile_cache {
+            Some((cache_root, key))
+                if !inputs.plugins.is_empty() || !inputs.overlays.is_empty() =>
             {
-                return Err(Error::Invalid("native plugin size limit"));
+                Some(profile_cache::prepare(
+                    cache_root, root, key, &inputs, content, observer,
+                )?)
             }
-            let mut bytes = SourceBytes {
-                bytes: Vec::new(),
-                limit: plugin.content.size as usize,
-            };
-            content.copy_to(&plugin.content, &mut bytes)?;
-            if bytes.bytes.len() != bytes.limit
-                || Digest::new(Sha256::digest(&bytes.bytes).into()) != plugin.content.digest
-            {
-                return Err(Error::Changed);
-            }
-            if plugin.kind == PluginFileKind::Dll {
-                let header = inspect_pe(&mut Cursor::new(&bytes.bytes), DEFAULT_MAX_PE_OFFSET)
-                    .map_err(|error| {
-                        Error::Executable(format!(
-                            "{} is not a valid PE file: {error}",
-                            plugin.target
-                        ))
-                    })?;
-                if header.machine != Machine::Amd64
-                    || header.kind != PeKind::Pe32Plus
-                    || !header.is_dll()
-                {
-                    return Err(Error::Executable(format!(
-                        "{} is not an AMD64 Windows DLL",
-                        plugin.target
-                    )));
+            _ => {
+                plugins = prepare_plugins(inputs.plugins, content, observer)?;
+                if !inputs.overlays.is_empty() {
+                    let workspace = tempfile::Builder::new()
+                        .prefix("moogle-overlay-stage-")
+                        .tempdir()?;
+                    overlays = prepare_overlays(&inputs, content, workspace.path(), observer)?;
+                    overlay_workspace = Some(workspace);
                 }
+                None
             }
-            prepared_plugins.push((plugin.destination.clone(), bytes.bytes));
-        }
-        let overlay_workspace = if inputs.overlays.is_empty() {
-            None
-        } else {
-            Some(
-                tempfile::Builder::new()
-                    .prefix("moogle-overlay-stage-")
-                    .tempdir()?,
-            )
         };
-        let mut archive_sequence = 0_u64;
-        let mut overlay_total = 0_u64;
-        let mut prepared_overlays = Vec::with_capacity(inputs.overlays.len());
-        for (index, overlay) in inputs.overlays.iter().enumerate() {
-            check(
-                observer,
-                "preparing-panacea-overlays",
-                index as u64,
-                inputs.overlays.len() as u64,
-            )?;
-            let workspace = overlay_workspace
-                .as_ref()
-                .ok_or(Error::Invalid("overlay workspace"))?
-                .path();
-            let path = match &overlay.content {
-                OverlayContent::Direct(source) => {
-                    if source.size == 0 || source.size > MAX_OVERLAY_BYTES {
-                        return Err(Error::Invalid("data overlay size limit"));
-                    }
-                    let path = workspace.join(format!("overlay-{index}.bin"));
-                    let mut file = File::create_new(&path)?;
-                    copy_verified_content(content, source, &mut file, observer)?;
-                    file.sync_all()?;
-                    path
-                }
-                OverlayContent::Original(source) => {
-                    let originals = inputs
-                        .originals
-                        .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
-                    let size = originals.original_asset_size(source)?;
-                    if size == 0 || size > MAX_OVERLAY_BYTES {
-                        return Err(Error::Invalid("data overlay size limit"));
-                    }
-                    let bytes = originals.read_original_asset(source, observer)?;
-                    if bytes.len() as u64 != size {
-                        return Err(Error::Changed);
-                    }
-                    let path = workspace.join(format!("overlay-{index}-original.bin"));
-                    let mut file = File::create_new(&path)?;
-                    file.write_all(&bytes)?;
-                    file.sync_all()?;
-                    path
-                }
-                OverlayContent::OriginalListPatch {
-                    source,
-                    kind,
-                    patches,
-                } => {
-                    let originals = inputs
-                        .originals
-                        .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
-                    let size = originals.original_asset_size(source)?;
-                    if size == 0 || size > MAX_OVERLAY_BYTES {
-                        return Err(Error::Invalid("data overlay size limit"));
-                    }
-                    let bytes = originals.read_original_asset(source, observer)?;
-                    if bytes.len() as u64 != size {
-                        return Err(Error::Changed);
-                    }
-                    let bytes = apply_root_list_patches(kind, patches, bytes, content, observer)
-                        .map_err(|error| {
-                            Error::Runtime(format!(
-                                "could not prepare data overlay '{}': {error}",
-                                overlay.destination
-                            ))
-                        })?;
-                    let path = workspace.join(format!("overlay-{index}-list.bin"));
-                    let mut file = File::create_new(&path)?;
-                    file.write_all(&bytes)?;
-                    file.sync_all()?;
-                    path
-                }
-                OverlayContent::Archive { base, recipe } => {
-                    if base.is_none() && !archive_recipe_can_create(recipe) {
-                        return Err(Error::Invalid("new BAR recipe needs an existing base"));
-                    }
-                    let input_path = workspace.join(format!("overlay-{index}-input.bar"));
-                    if let Some(source) = base {
-                        if source.size == 0 || source.size > MAX_OVERLAY_BYTES {
-                            return Err(Error::Invalid("data overlay size limit"));
-                        }
-                        let mut input = File::create_new(&input_path)?;
-                        copy_verified_content(content, source, &mut input, observer)?;
-                        input.sync_all()?;
-                    } else {
-                        let motionset = bar_motionset(recipe.format)
-                            .ok_or(Error::Invalid("new BAR recipe format"))?;
-                        let observer_cell = std::cell::RefCell::new(&mut *observer);
-                        create_bar_to_new_file(&input_path, motionset, &[], &|| {
-                            !(observer_cell.borrow_mut())(BuildEvent {
-                                phase: "creating-overlay-archive",
-                                completed: 0,
-                                total: 1,
-                            })
-                        })?;
-                    }
-                    let path = rebuild_archive_recipe_file(
-                        None,
-                        &input_path,
-                        recipe,
-                        content,
-                        workspace,
-                        &mut archive_sequence,
-                        observer,
-                    )?;
-                    std::fs::remove_file(input_path)?;
-                    path
-                }
-                OverlayContent::OriginalArchive { source, recipe } => {
-                    let originals = inputs
-                        .originals
-                        .ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
-                    let size = originals.original_asset_size(source)?;
-                    if size == 0 || size > MAX_OVERLAY_BYTES {
-                        return Err(Error::Invalid("data overlay size limit"));
-                    }
-                    let input_path = workspace.join(format!("overlay-{index}-original.bin"));
-                    let bytes = originals.read_original_asset(source, observer)?;
-                    if bytes.len() as u64 != size {
-                        return Err(Error::Changed);
-                    }
-                    let mut input = File::create_new(&input_path)?;
-                    input.write_all(&bytes)?;
-                    input.sync_all()?;
-                    drop(input);
-                    let path = rebuild_archive_recipe_file(
-                        Some(originals),
-                        &input_path,
-                        recipe,
-                        content,
-                        workspace,
-                        &mut archive_sequence,
-                        observer,
-                    )?;
-                    std::fs::remove_file(input_path)?;
-                    path
-                }
-            };
-            let size = std::fs::metadata(&path)?.len();
-            if size == 0 || size > MAX_OVERLAY_BYTES {
-                return Err(Error::Invalid("data overlay size limit"));
-            }
-            overlay_total = overlay_total
-                .checked_add(size)
-                .ok_or(Error::Invalid("data overlay size limit"))?;
-            if overlay_total > MAX_TOTAL_OVERLAY_BYTES {
-                return Err(Error::Invalid("data overlay size limit"));
-            }
-            let digest = io::hash(&path, observer)?;
-            prepared_overlays.push(PreparedOverlay {
-                destination: overlay.destination.clone(),
-                path,
-                size,
-                digest,
-            });
-        }
         Ok(Self {
             game,
             dll,
@@ -1225,11 +1166,275 @@ impl BackendFiles {
             } else {
                 dispatcher(&sources).into_bytes()
             },
-            plugins: prepared_plugins,
-            overlays: prepared_overlays,
+            plugins,
+            overlays,
+            plugin_destinations,
+            overlay_destinations,
+            profile_data,
             _overlay_workspace: overlay_workspace,
         })
     }
+}
+
+/// Reads the reviewed native files and checks every DLL without loading it.
+pub(super) fn prepare_plugins(
+    plugins: &[Plugin],
+    content: &dyn ContentProvider,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut prepared = Vec::with_capacity(plugins.len());
+    let mut total = 0_u64;
+    for (index, plugin) in plugins.iter().enumerate() {
+        check(
+            observer,
+            "preparing-native-plugins",
+            index as u64,
+            plugins.len() as u64,
+        )?;
+        total = total.saturating_add(plugin.content.size);
+        if plugin.content.size == 0
+            || plugin.content.size > MAX_PLUGIN_BYTES
+            || total > MAX_TOTAL_PLUGIN_BYTES
+        {
+            return Err(Error::Invalid("native plugin size limit"));
+        }
+        let mut bytes = SourceBytes {
+            bytes: Vec::new(),
+            limit: plugin.content.size as usize,
+        };
+        content.copy_to(&plugin.content, &mut bytes)?;
+        if bytes.bytes.len() != bytes.limit
+            || Digest::new(Sha256::digest(&bytes.bytes).into()) != plugin.content.digest
+        {
+            return Err(Error::Changed);
+        }
+        if plugin.kind == PluginFileKind::Dll {
+            let header = inspect_pe(&mut Cursor::new(&bytes.bytes), DEFAULT_MAX_PE_OFFSET)
+                .map_err(|error| {
+                    Error::Executable(format!("{} is not a valid PE file: {error}", plugin.target))
+                })?;
+            if header.machine != Machine::Amd64
+                || header.kind != PeKind::Pe32Plus
+                || !header.is_dll()
+            {
+                return Err(Error::Executable(format!(
+                    "{} is not an AMD64 Windows DLL",
+                    plugin.target
+                )));
+            }
+        }
+        prepared.push((plugin.destination.clone(), bytes.bytes));
+    }
+    Ok(prepared)
+}
+
+fn prepare_overlays(
+    inputs: &BackendInputs<'_>,
+    content: &dyn ContentProvider,
+    workspace: &Path,
+    observer: &mut Observer<'_>,
+) -> Result<Vec<PreparedOverlay>> {
+    check_overlay_sizes(inputs.overlays)?;
+    let indexed = inputs.overlays.iter().enumerate().collect::<Vec<_>>();
+    let prepared = in_parallel(
+        &indexed,
+        "preparing-panacea-overlays",
+        observer,
+        |(index, overlay), observer| {
+            let path = workspace.join(format!("overlay-{index}.bin"));
+            let (size, digest) = materialize_overlay(
+                overlay,
+                inputs.originals,
+                content,
+                &path,
+                &workspace.join(format!("overlay-{index}")),
+                observer,
+            )?;
+            Ok(PreparedOverlay {
+                destination: overlay.destination.clone(),
+                path,
+                size,
+                digest,
+            })
+        },
+    )?;
+    check_overlay_total(prepared.iter().map(|overlay| overlay.size))?;
+    Ok(prepared)
+}
+
+/// Rejects declared sizes before anything is written.
+pub(super) fn check_overlay_sizes(overlays: &[Overlay]) -> Result<()> {
+    check_overlay_total(
+        overlays
+            .iter()
+            .filter_map(|overlay| match &overlay.content {
+                OverlayContent::Direct(source) => Some(source.size),
+                _ => None,
+            }),
+    )
+}
+
+pub(super) fn check_overlay_total(sizes: impl Iterator<Item = u64>) -> Result<()> {
+    let mut total = 0_u64;
+    for size in sizes {
+        total = total.saturating_add(size);
+        if size == 0 || size > MAX_OVERLAY_BYTES || total > MAX_TOTAL_OVERLAY_BYTES {
+            return Err(Error::Invalid("data overlay size limit"));
+        }
+    }
+    Ok(())
+}
+
+/// Runs independent work on several threads. Every task receives an observer
+/// that only answers whether it must stop; the caller's observer gets the count.
+pub(super) fn in_parallel<T: Sync, R: Send>(
+    items: &[T],
+    phase: &'static str,
+    observer: &mut Observer<'_>,
+    work: impl Fn(&T, &mut Observer<'_>) -> Result<R> + Sync,
+) -> Result<Vec<R>> {
+    let total = items.len() as u64;
+    moogle_parallel::map(
+        items,
+        &mut |completed| {
+            observer(BuildEvent {
+                phase,
+                completed: completed as u64,
+                total,
+            })
+        },
+        |item, stop| work(item, &mut |_| !stop.requested()),
+    )
+    .map_err(|failure| match failure {
+        moogle_parallel::Failure::Task(error) => error,
+        moogle_parallel::Failure::Cancelled => Error::Cancelled,
+    })
+}
+
+/// Writes one overlay to `output`, a new file, and returns its size and digest.
+/// Nothing is flushed to the disk: whoever uses the file verifies it first.
+/// `workspace` does not exist yet and only holds temporary files.
+pub(super) fn materialize_overlay(
+    overlay: &Overlay,
+    originals: Option<&dyn OriginalAssetProvider>,
+    content: &dyn ContentProvider,
+    output: &Path,
+    workspace: &Path,
+    observer: &mut Observer<'_>,
+) -> Result<(u64, Digest)> {
+    let read_original = |source: &AssetTarget, observer: &mut Observer<'_>| {
+        let originals =
+            originals.ok_or_else(|| Error::Unsupported("original source overlay".into()))?;
+        let size = originals.original_asset_size(source)?;
+        if size == 0 || size > MAX_OVERLAY_BYTES {
+            return Err(Error::Invalid("data overlay size limit"));
+        }
+        let bytes = originals.read_original_asset(source, observer)?;
+        if bytes.len() as u64 != size {
+            return Err(Error::Changed);
+        }
+        Ok((originals, bytes))
+    };
+    let bytes = match &overlay.content {
+        OverlayContent::Direct(source) => {
+            if source.size == 0 || source.size > MAX_OVERLAY_BYTES {
+                return Err(Error::Invalid("data overlay size limit"));
+            }
+            copy_verified_content(content, source, &mut File::create_new(output)?, observer)?;
+            return Ok((source.size, source.digest));
+        }
+        OverlayContent::Original(source) => read_original(source, observer)?.1,
+        OverlayContent::OriginalListPatch {
+            source,
+            kind,
+            patches,
+        } => {
+            let (_, bytes) = read_original(source, observer)?;
+            apply_root_list_patches(kind, patches, bytes, content, observer).map_err(|error| {
+                Error::Runtime(format!(
+                    "could not prepare data overlay '{}': {error}",
+                    overlay.destination
+                ))
+            })?
+        }
+        OverlayContent::Archive { base, recipe } => {
+            if base.is_none() && !archive_recipe_can_create(recipe) {
+                return Err(Error::Invalid("new BAR recipe needs an existing base"));
+            }
+            std::fs::create_dir(workspace)?;
+            let input_path = workspace.join("input.bar");
+            if let Some(source) = base {
+                if source.size == 0 || source.size > MAX_OVERLAY_BYTES {
+                    return Err(Error::Invalid("data overlay size limit"));
+                }
+                let mut input = File::create_new(&input_path)?;
+                copy_verified_content(content, source, &mut input, observer)?;
+            } else {
+                let motionset =
+                    bar_motionset(recipe.format).ok_or(Error::Invalid("new BAR recipe format"))?;
+                let observer_cell = std::cell::RefCell::new(&mut *observer);
+                create_bar_to_new_file(&input_path, motionset, &[], &|| {
+                    !(observer_cell.borrow_mut())(BuildEvent {
+                        phase: "creating-overlay-archive",
+                        completed: 0,
+                        total: 1,
+                    })
+                })?;
+            }
+            return finish_archive_overlay(
+                None,
+                &input_path,
+                recipe,
+                content,
+                workspace,
+                output,
+                observer,
+            );
+        }
+        OverlayContent::OriginalArchive { source, recipe } => {
+            let (originals, bytes) = read_original(source, observer)?;
+            std::fs::create_dir(workspace)?;
+            let input_path = workspace.join("input.bin");
+            std::fs::write(&input_path, &bytes)?;
+            return finish_archive_overlay(
+                Some(originals),
+                &input_path,
+                recipe,
+                content,
+                workspace,
+                output,
+                observer,
+            );
+        }
+    };
+    let size = bytes.len() as u64;
+    if size == 0 || size > MAX_OVERLAY_BYTES {
+        return Err(Error::Invalid("data overlay size limit"));
+    }
+    File::create_new(output)?.write_all(&bytes)?;
+    Ok((size, Digest::new(Sha256::digest(&bytes).into())))
+}
+
+fn finish_archive_overlay(
+    originals: Option<&dyn OriginalAssetProvider>,
+    input: &Path,
+    recipe: &ArchiveRecipe,
+    content: &dyn ContentProvider,
+    workspace: &Path,
+    output: &Path,
+    observer: &mut Observer<'_>,
+) -> Result<(u64, Digest)> {
+    let built = rebuild_archive_recipe_file(
+        originals, input, recipe, content, workspace, &mut 0, observer,
+    )?;
+    let size = std::fs::metadata(&built)?.len();
+    if size == 0 || size > MAX_OVERLAY_BYTES {
+        return Err(Error::Invalid("data overlay size limit"));
+    }
+    let digest = io::hash(&built, observer)?;
+    std::fs::rename(&built, output)?;
+    std::fs::remove_dir_all(workspace)?;
+    Ok((size, digest))
 }
 
 fn decode_archive(archive: &[u8]) -> Result<Vec<u8>> {
@@ -1421,333 +1626,6 @@ struct SourceBytes {
     limit: usize,
 }
 
-const PROFILE_CACHE_MARKER: &str = "manifest-v1.txt";
-const PROFILE_CACHE_CONTENT: &str = "content";
-
-enum CacheSource<'a> {
-    Bytes(&'a [u8]),
-    Overlay(&'a PreparedOverlay),
-}
-
-struct CacheEntry<'a> {
-    relative: String,
-    size: u64,
-    digest: Digest,
-    source: CacheSource<'a>,
-}
-
-fn cache_relative(destination: &str) -> Result<String> {
-    let destination = destination.replace('\\', "/");
-    let value = destination
-        .strip_prefix(&format!("{PANACEA_MOD_DIR}/"))
-        .ok_or(Error::Invalid("profile cache destination"))?;
-    if value.is_empty()
-        || value.len() > 4_096
-        || value.split('/').any(|component| {
-            component.is_empty()
-                || component == "."
-                || component == ".."
-                || component.len() > 255
-                || component.contains(':')
-                || component.chars().any(char::is_control)
-        })
-    {
-        return Err(Error::Invalid("profile cache destination"));
-    }
-    Ok(value.to_owned())
-}
-
-fn cache_entries(files: &BackendFiles) -> Result<Vec<CacheEntry<'_>>> {
-    let mut entries = Vec::with_capacity(files.plugins.len() + files.overlays.len());
-    for (destination, bytes) in &files.plugins {
-        entries.push(CacheEntry {
-            relative: cache_relative(destination)?,
-            size: bytes.len() as u64,
-            digest: Digest::new(Sha256::digest(bytes).into()),
-            source: CacheSource::Bytes(bytes),
-        });
-    }
-    for overlay in &files.overlays {
-        entries.push(CacheEntry {
-            relative: cache_relative(&overlay.destination)?,
-            size: overlay.size,
-            digest: overlay.digest,
-            source: CacheSource::Overlay(overlay),
-        });
-    }
-    entries.sort_by(|left, right| left.relative.cmp(&right.relative));
-    if entries
-        .windows(2)
-        .any(|pair| pair[0].relative.eq_ignore_ascii_case(&pair[1].relative))
-    {
-        return Err(Error::Invalid("duplicate profile cache destination"));
-    }
-    Ok(entries)
-}
-
-fn cache_manifest(selection: Digest, entries: &[CacheEntry<'_>]) -> Vec<u8> {
-    let mut manifest = format!("moogle-profile-cache-v1\nselection={selection}\n");
-    for entry in entries {
-        manifest.push_str(&format!(
-            "{}\t{}\t{}\n",
-            entry.digest, entry.size, entry.relative
-        ));
-    }
-    manifest.into_bytes()
-}
-
-fn ensure_cache_node(path: &Path, directory: bool) -> Result<std::fs::Metadata> {
-    let metadata = std::fs::symlink_metadata(path)?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if metadata.file_attributes() & 0x400 != 0 {
-            return Err(Error::Invalid("profile cache contains a reparse point"));
-        }
-    }
-    if metadata.file_type().is_symlink()
-        || (directory && !metadata.is_dir())
-        || (!directory && !metadata.is_file())
-    {
-        return Err(Error::Invalid("profile cache contains an unexpected node"));
-    }
-    Ok(metadata)
-}
-
-fn validate_profile_cache(
-    directory: &Path,
-    manifest: &[u8],
-    entries: &[CacheEntry<'_>],
-    observer: &mut Observer<'_>,
-) -> Result<PathBuf> {
-    ensure_cache_node(directory, true)?;
-    let marker = directory.join(PROFILE_CACHE_MARKER);
-    let marker_metadata = ensure_cache_node(&marker, false)?;
-    if marker_metadata.len() != manifest.len() as u64 || std::fs::read(&marker)? != manifest {
-        return Err(Error::Changed);
-    }
-    let content = directory.join(PROFILE_CACHE_CONTENT);
-    ensure_cache_node(&content, true)?;
-    let mut pending = vec![content.clone()];
-    let mut found = 0_usize;
-    while let Some(current) = pending.pop() {
-        for child in std::fs::read_dir(current)? {
-            let child = child?;
-            let metadata = std::fs::symlink_metadata(child.path())?;
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt;
-                if metadata.file_attributes() & 0x400 != 0 {
-                    return Err(Error::Invalid("profile cache contains a reparse point"));
-                }
-            }
-            if metadata.file_type().is_symlink() {
-                return Err(Error::Invalid("profile cache contains a link"));
-            }
-            if metadata.is_dir() {
-                pending.push(child.path());
-                continue;
-            }
-            if !metadata.is_file() {
-                return Err(Error::Invalid("profile cache contains an unexpected node"));
-            }
-            found = found
-                .checked_add(1)
-                .ok_or(Error::Invalid("profile cache entry limit"))?;
-            if found > entries.len() {
-                return Err(Error::Changed);
-            }
-        }
-    }
-    if found != entries.len() {
-        return Err(Error::Changed);
-    }
-    for entry in entries {
-        let path = content.join(Path::new(&entry.relative));
-        let metadata = ensure_cache_node(&path, false)?;
-        if metadata.len() != entry.size || io::hash(&path, observer)? != entry.digest {
-            return Err(Error::Changed);
-        }
-    }
-    io::root(&content)
-}
-
-/// Revalidates an immutable profile cache before reusing a committed selection.
-/// Missing caches return `false` so the caller can rebuild from verified packages;
-/// malformed or changed caches fail closed.
-pub fn verify_profile_cache(
-    cache_root: &Path,
-    selection: Digest,
-    observer: &mut Observer<'_>,
-) -> Result<bool> {
-    let cache_root = match std::fs::symlink_metadata(cache_root) {
-        Ok(_) => io::root(cache_root)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error.into()),
-    };
-    let directory = cache_root.join(selection.to_string());
-    match std::fs::symlink_metadata(&directory) {
-        Ok(_) => ensure_cache_node(&directory, true)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error.into()),
-    };
-    let marker = directory.join(PROFILE_CACHE_MARKER);
-    let marker_metadata = ensure_cache_node(&marker, false)?;
-    if marker_metadata.len() == 0 || marker_metadata.len() > 16 * 1024 * 1024 {
-        return Err(Error::Invalid("profile cache manifest size limit"));
-    }
-    let manifest = std::fs::read_to_string(marker)
-        .map_err(|_| Error::Invalid("profile cache manifest must be UTF-8"))?;
-    let mut lines = manifest.lines();
-    if lines.next() != Some("moogle-profile-cache-v1")
-        || lines.next() != Some(format!("selection={selection}").as_str())
-    {
-        return Err(Error::Changed);
-    }
-    let mut records = Vec::new();
-    for line in lines {
-        if line.is_empty() {
-            continue;
-        }
-        let mut fields = line.splitn(3, '\t');
-        let digest = fields
-            .next()
-            .and_then(|value| value.parse::<Digest>().ok())
-            .ok_or(Error::Invalid("profile cache manifest digest"))?;
-        let size = fields
-            .next()
-            .and_then(|value| value.parse::<u64>().ok())
-            .ok_or(Error::Invalid("profile cache manifest size"))?;
-        let relative = fields
-            .next()
-            .ok_or(Error::Invalid("profile cache manifest path"))?;
-        let relative = cache_relative(&format!("{PANACEA_MOD_DIR}/{relative}"))?;
-        records.push((relative, size, digest));
-        if records.len() > MAX_OVERLAYS.saturating_add(MAX_PLUGINS) {
-            return Err(Error::Invalid("profile cache entry limit"));
-        }
-    }
-    if records.is_empty() {
-        return Err(Error::Changed);
-    }
-    records.sort_by(|left, right| left.0.cmp(&right.0));
-    if records
-        .windows(2)
-        .any(|pair| pair[0].0.eq_ignore_ascii_case(&pair[1].0))
-    {
-        return Err(Error::Invalid("duplicate profile cache destination"));
-    }
-    let content = directory.join(PROFILE_CACHE_CONTENT);
-    ensure_cache_node(&content, true)?;
-    let mut pending = vec![content.clone()];
-    let mut found = 0_usize;
-    while let Some(current) = pending.pop() {
-        for child in std::fs::read_dir(current)? {
-            let child = child?;
-            let metadata = std::fs::symlink_metadata(child.path())?;
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt;
-                if metadata.file_attributes() & 0x400 != 0 {
-                    return Err(Error::Invalid("profile cache contains a reparse point"));
-                }
-            }
-            if metadata.file_type().is_symlink() {
-                return Err(Error::Invalid("profile cache contains a link"));
-            }
-            if metadata.is_dir() {
-                pending.push(child.path());
-            } else if metadata.is_file() {
-                found = found
-                    .checked_add(1)
-                    .ok_or(Error::Invalid("profile cache entry limit"))?;
-            } else {
-                return Err(Error::Invalid("profile cache contains an unexpected node"));
-            }
-        }
-    }
-    if found != records.len() {
-        return Err(Error::Changed);
-    }
-    let total = records.len() as u64;
-    for (index, (relative, size, digest)) in records.iter().enumerate() {
-        check(observer, "verifying-profile-cache", index as u64, total)?;
-        let path = content.join(Path::new(relative));
-        let metadata = ensure_cache_node(&path, false)?;
-        if metadata.len() != *size || io::hash(&path, observer)? != *digest {
-            return Err(Error::Changed);
-        }
-    }
-    check(observer, "verifying-profile-cache", total, total)?;
-    Ok(true)
-}
-
-fn publish_profile_cache(
-    cache_root: &Path,
-    installation_root: &Path,
-    selection: Digest,
-    files: &BackendFiles,
-    observer: &mut Observer<'_>,
-) -> Result<PathBuf> {
-    std::fs::create_dir_all(cache_root)?;
-    let cache_root = io::root(cache_root)?;
-    let installation_root = io::root(installation_root)?;
-    if cache_root.starts_with(&installation_root) || installation_root.starts_with(&cache_root) {
-        return Err(Error::Invalid(
-            "profile cache must be outside the game installation",
-        ));
-    }
-    let entries = cache_entries(files)?;
-    let manifest = cache_manifest(selection, &entries);
-    let destination = cache_root.join(selection.to_string());
-    match std::fs::symlink_metadata(&destination) {
-        Ok(_) => return validate_profile_cache(&destination, &manifest, &entries, observer),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
-
-    let temporary = tempfile::Builder::new()
-        .prefix("profile-")
-        .tempdir_in(&cache_root)?;
-    let content = temporary.path().join(PROFILE_CACHE_CONTENT);
-    std::fs::create_dir(&content)?;
-    let total = entries.len() as u64;
-    for (index, entry) in entries.iter().enumerate() {
-        check(observer, "caching-profile", index as u64, total)?;
-        let path = content.join(Path::new(&entry.relative));
-        let parent = path
-            .parent()
-            .ok_or(Error::Invalid("profile cache destination"))?;
-        std::fs::create_dir_all(parent)?;
-        let mut output = File::create_new(&path)?;
-        match &entry.source {
-            CacheSource::Bytes(bytes) => output.write_all(bytes)?,
-            CacheSource::Overlay(overlay) => copy_verified_file(
-                &overlay.path,
-                overlay.size,
-                overlay.digest,
-                &mut output,
-                observer,
-            )?,
-        }
-        output.sync_all()?;
-    }
-    let marker = temporary.path().join(PROFILE_CACHE_MARKER);
-    let mut marker_file = File::create_new(marker)?;
-    marker_file.write_all(&manifest)?;
-    marker_file.sync_all()?;
-    drop(marker_file);
-    check(observer, "caching-profile", total, total)?;
-    match std::fs::rename(temporary.path(), &destination) {
-        Ok(()) => std::mem::forget(temporary),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            drop(temporary);
-            return validate_profile_cache(&destination, &manifest, &entries, observer);
-        }
-        Err(error) => return Err(error.into()),
-    }
-    validate_profile_cache(&destination, &manifest, &entries, observer)
-}
 impl Write for SourceBytes {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if self.bytes.len().saturating_add(bytes.len()) > self.limit {
@@ -1770,38 +1648,16 @@ impl PreparedPcHdBuild {
         reviewed: &LoaderState,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
-        self.with_lua_backend_and_overlays(files, reviewed, &NoOverlayContent, observer)
+        self.with_lua_backend_and_overlays(files, reviewed, observer)
     }
 
+    /// Profile data prepared in a cache stays there: only the runtime
+    /// configuration then takes part in the transaction. The cache is complete
+    /// but inactive until that configuration is committed.
     pub fn with_lua_backend_and_overlays(
-        self,
-        files: BackendFiles,
-        reviewed: &LoaderState,
-        _content: &dyn ContentProvider,
-        observer: &mut Observer<'_>,
-    ) -> Result<Self> {
-        self.with_lua_backend_payload(files, reviewed, None, observer)
-    }
-
-    /// Publishes immutable Panacea profile data outside the game installation
-    /// and transactionally switches only the runtime configuration. Cache
-    /// creation is atomic and inactive until the settings transaction commits.
-    pub fn with_cached_lua_backend_and_overlays(
-        self,
-        files: BackendFiles,
-        reviewed: &LoaderState,
-        cache_root: &Path,
-        selection: Digest,
-        observer: &mut Observer<'_>,
-    ) -> Result<Self> {
-        self.with_lua_backend_payload(files, reviewed, Some((cache_root, selection)), observer)
-    }
-
-    fn with_lua_backend_payload(
         mut self,
         files: BackendFiles,
         reviewed: &LoaderState,
-        profile_cache: Option<(&Path, Digest)>,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         if !matches!(
@@ -1828,18 +1684,8 @@ impl PreparedPcHdBuild {
         self.lua_review = Some(reviewed.clone());
         if reviewed.game != files.game
             || reviewed.needs_lua != !files.dispatcher.is_empty()
-            || reviewed.plugins
-                != files
-                    .plugins
-                    .iter()
-                    .map(|(destination, _)| destination.clone())
-                    .collect::<Vec<_>>()
-            || reviewed.overlays
-                != files
-                    .overlays
-                    .iter()
-                    .map(|overlay| overlay.destination.clone())
-                    .collect::<Vec<_>>()
+            || reviewed.plugins != files.plugin_destinations
+            || reviewed.overlays != files.overlay_destinations
             || (reviewed.needs_lua
                 && reviewed.reuses_existing_runtime()
                 && !reviewed.has_lua_backend())
@@ -1853,17 +1699,11 @@ impl PreparedPcHdBuild {
         {
             return Err(Error::Changed);
         }
-        let cached_mod_root = if reviewed.needs_panacea() {
-            profile_cache
-                .map(|(cache_root, selection)| {
-                    publish_profile_cache(cache_root, &self.root, selection, &files, observer)
-                })
-                .transpose()?
-        } else {
-            None
-        };
         let installation_mod_root = self.root.join(PANACEA_MOD_DIR);
-        let mod_root = cached_mod_root.as_deref().unwrap_or(&installation_mod_root);
+        let mod_root = files
+            .profile_data
+            .as_deref()
+            .unwrap_or(&installation_mod_root);
         let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
         if let Some(dll) = files.dll {
             staged.push(("DBGHELP.dll".into(), dll));
@@ -1882,9 +1722,7 @@ impl PreparedPcHdBuild {
                     panacea_configuration_for(&self.root, mod_root)?
                 },
             ));
-            if cached_mod_root.is_none() {
-                staged.extend(files.plugins.clone());
-            }
+            staged.extend(files.plugins);
         }
         let total = staged.len() as u64;
         for (index, (destination, bytes)) in staged.into_iter().enumerate() {
@@ -1905,12 +1743,7 @@ impl PreparedPcHdBuild {
             });
         }
         let overlay_total = files.overlays.len() as u64;
-        for (index, overlay) in files
-            .overlays
-            .into_iter()
-            .filter(|_| cached_mod_root.is_none())
-            .enumerate()
-        {
+        for (index, overlay) in files.overlays.into_iter().enumerate() {
             check(
                 observer,
                 "staging-panacea-overlays",
@@ -1962,19 +1795,6 @@ fn copy_verified_file(
         return Err(Error::Changed);
     }
     Ok(())
-}
-
-struct NoOverlayContent;
-impl ContentProvider for NoOverlayContent {
-    fn copy_to(
-        &self,
-        _: &ContentRef,
-        _: &mut dyn Write,
-    ) -> std::result::Result<(), moogle_adapter_api::AdapterError> {
-        Err(moogle_adapter_api::AdapterError::Other(
-            "overlay content provider is unavailable".into(),
-        ))
-    }
 }
 
 #[cfg(test)]

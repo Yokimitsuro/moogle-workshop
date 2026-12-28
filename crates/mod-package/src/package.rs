@@ -1,4 +1,5 @@
 use crate::manifest::{ContentExpectation, validate_manifest};
+use crate::reader::PackageReader;
 use crate::{MANIFEST_NAME, ModManifest, PackageError, PackageLimits};
 use moogle_domain::{ContentRef, Digest, VirtualPath};
 use sha2::{Digest as ShaDigest, Sha256};
@@ -20,6 +21,8 @@ pub struct ModPackage {
     manifest: ModManifest,
     entries: BTreeMap<VirtualPath, EntryMetadata>,
     content: BTreeMap<VirtualPath, ContentExpectation>,
+    /// Clones share the open file and its parsed directory.
+    archive: ZipArchive<PackageReader>,
 }
 
 impl ModPackage {
@@ -34,7 +37,7 @@ impl ModPackage {
             });
         }
 
-        let mut archive = ZipArchive::new(File::open(&path)?)?;
+        let mut archive = ZipArchive::new(PackageReader::new(File::open(&path)?))?;
         if archive.len() > limits.max_entries {
             return Err(PackageError::TooManyEntries {
                 actual: archive.len(),
@@ -64,6 +67,7 @@ impl ModPackage {
             manifest,
             entries,
             content,
+            archive,
         })
     }
 
@@ -73,7 +77,7 @@ impl ModPackage {
         &self.manifest
     }
 
-    /// Returns the path from which this package is reopened for streaming.
+    /// Returns the path from which this package was opened.
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
@@ -89,7 +93,7 @@ impl ModPackage {
         &self,
         progress: &dyn Fn(u64, u64),
     ) -> Result<(), PackageError> {
-        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
+        let mut archive = self.archive.clone();
         let total = self.content.len() as u64;
         progress(0, total);
         let mut completed = 0;
@@ -101,19 +105,16 @@ impl ModPackage {
         Ok(())
     }
 
-    /// Cancellable verification, including checkpoints within large payloads.
+    /// Cancellable verification on several threads, including checkpoints within
+    /// large payloads.
     pub fn verify_all_cancellable(
         &self,
         progress: &mut dyn FnMut(u64, u64) -> bool,
     ) -> Result<(), PackageError> {
-        struct Sink<'a> {
-            progress: &'a mut dyn FnMut(u64, u64) -> bool,
-            completed: u64,
-            total: u64,
-        }
-        impl std::io::Write for Sink<'_> {
+        struct Sink<'a>(&'a moogle_parallel::Stop);
+        impl Write for Sink<'_> {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                if !(self.progress)(self.completed, self.total) {
+                if self.0.requested() {
                     return Err(std::io::Error::other("Package verification cancelled"));
                 }
                 Ok(bytes.len())
@@ -122,27 +123,19 @@ impl ModPackage {
                 Ok(())
             }
         }
-        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
-        let total = self.content.len() as u64;
-        for (completed, (path, expected)) in self.content.iter().enumerate() {
-            let completed = completed as u64;
-            if !progress(completed, total) {
-                return Err(std::io::Error::other("Package verification cancelled").into());
+        let content = self.content.iter().collect::<Vec<_>>();
+        let total = content.len() as u64;
+        moogle_parallel::map(
+            &content,
+            &mut |completed| progress(completed as u64, total),
+            |(path, expected), stop| self.copy_expected(path, **expected, &mut Sink(stop)),
+        )
+        .map_err(|failure| match failure {
+            moogle_parallel::Failure::Task(error) => error,
+            moogle_parallel::Failure::Cancelled => {
+                std::io::Error::other("Package verification cancelled").into()
             }
-            self.copy_expected_from(
-                &mut archive,
-                path,
-                *expected,
-                &mut Sink {
-                    progress,
-                    completed,
-                    total,
-                },
-            )?;
-        }
-        if !progress(total, total) {
-            return Err(std::io::Error::other("Package verification cancelled").into());
-        }
+        })?;
         Ok(())
     }
 
@@ -175,13 +168,13 @@ impl ModPackage {
         expected: ContentExpectation,
         writer: &mut dyn Write,
     ) -> Result<(), PackageError> {
-        let mut archive = ZipArchive::new(File::open(&self.path)?)?;
+        let mut archive = self.archive.clone();
         self.copy_expected_from(&mut archive, path, expected, writer)
     }
 
     fn copy_expected_from(
         &self,
-        archive: &mut ZipArchive<File>,
+        archive: &mut ZipArchive<PackageReader>,
         path: &VirtualPath,
         expected: ContentExpectation,
         writer: &mut dyn Write,
@@ -241,7 +234,7 @@ impl ModPackage {
 }
 
 fn inspect_entries(
-    archive: &mut ZipArchive<File>,
+    archive: &mut ZipArchive<PackageReader>,
     limits: &PackageLimits,
 ) -> Result<BTreeMap<VirtualPath, EntryMetadata>, PackageError> {
     let mut entries = BTreeMap::new();
@@ -313,7 +306,7 @@ fn inspect_entries(
 }
 
 fn validate_entry_kind(
-    entry: &zip::read::ZipFile<'_, File>,
+    entry: &zip::read::ZipFile<'_, PackageReader>,
     path: &VirtualPath,
 ) -> Result<(), PackageError> {
     if let Some(mode) = entry.unix_mode() {
@@ -336,7 +329,7 @@ fn exceeds_compression_ratio(uncompressed: u64, compressed: u64, maximum: u64) -
 }
 
 fn read_manifest(
-    archive: &mut ZipArchive<File>,
+    archive: &mut ZipArchive<PackageReader>,
     max_manifest_bytes: u64,
 ) -> Result<ModManifest, PackageError> {
     let mut entry = archive.by_name(MANIFEST_NAME)?;

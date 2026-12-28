@@ -115,3 +115,7 @@ collection-executable validation described in
 [PC installation validation](installation-validation.md). Store metadata is
 helpful but never mandatory. This structural check still does not replace the
 adapter evidence required before writes are enabled.
+
+The desktop remembers one validated folder per collection. It is validated again
+on every start and detection; a folder that is unavailable stays listed with the
+reason until it returns or the user forgets it.

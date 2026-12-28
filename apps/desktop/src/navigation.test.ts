@@ -3,7 +3,7 @@ import { libraryGames, parseActiveView } from "./navigation";
 import type { ProductSlot } from "./types";
 
 describe("view navigation", () => {
-  it.each(["library", "source", "mods", "profiles", "settings"])(
+  it.each(["library", "catalog", "source", "mods", "profiles", "settings"])(
     "accepts the independent %s view",
     (view) => expect(parseActiveView(view)).toBe(view),
   );

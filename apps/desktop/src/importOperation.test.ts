@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { invokeImport, isImportCancelled, operationPercent } from "./importOperation";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { setLocalePreference } from "./i18n";
+import { ImportProgressPanel, invokeImport, isImportCancelled, operationPercent } from "./importOperation";
 import type { ImportProgress } from "./importOperation";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -12,6 +15,18 @@ const progress: ImportProgress = {
 };
 
 describe("import operation progress", () => {
+  it("shows a download in megabytes and other work as a percentage", () => {
+    const panel = (next: Partial<ImportProgress>) => renderToStaticMarkup(createElement(ImportProgressPanel, {
+      progress: { ...progress, ...next }, cancelling: false, cancel: async () => undefined,
+    }));
+    setLocalePreference("en");
+    expect(panel({ stage: "downloading", completed: 12_430_000, total: null })).toContain("<span>12.4 MB</span>");
+    expect(panel({ stage: "downloading", completed: 12_430_000, total: 80_524_149 })).toContain("<span>12.4 / 80.5 MB · 15%</span>");
+    const git = panel({ stage: "receiving", completed: 96_100_000, total: 192_200_000 });
+    expect(git).toContain("<span>96.1 MB · 50%</span>");
+    expect(git).toContain('value="50"');
+    expect(panel({})).toContain("<span>25%</span>");
+  });
   it("uses measured stage progress and an indeterminate bar for unknown totals", () => {
     expect(operationPercent(progress)).toBe(25);
     expect(operationPercent({ ...progress, total: null })).toBeUndefined();

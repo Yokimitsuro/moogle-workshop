@@ -24,6 +24,7 @@ members = [
     "crates/lua-runtime",
     "crates/process-memory",
     "crates/mod-package",
+    "crates/parallel",
     "crates/planner",
     "crates/profile-planner",
     "crates/product-catalog",
@@ -32,6 +33,7 @@ members = [
     "crates/source-download",
     "crates/store-epic",
     "crates/store-steam",
+    "crates/theme-art",
     "crates/transaction",
 ]
 resolver = "3"

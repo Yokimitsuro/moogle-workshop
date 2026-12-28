@@ -89,6 +89,7 @@ pub struct UpdateStatus {
 
 struct Job {
     cancel: AtomicBool,
+    must_finish: AtomicBool,
     progress: Mutex<Progress>,
 }
 
@@ -102,14 +103,25 @@ impl Jobs {
 }
 
 impl Job {
+    /// Starts taking out the previous files. Stopping after this point would
+    /// leave the player without a program that was working, so cancelling ends.
+    fn begin_replacing(&self) -> Result<()> {
+        if !self.report("restoring", 0, 0) {
+            return Err("KHMelonMix installation cancelled".into());
+        }
+        self.must_finish.store(true, Ordering::Release);
+        Ok(())
+    }
+
     fn report(&self, phase: &str, completed: u64, total: u64) -> bool {
+        let must_finish = self.must_finish.load(Ordering::Acquire);
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
             progress.completed = completed;
             progress.total = total;
-            progress.cancellable = phase != "restoring";
+            progress.cancellable = phase != "restoring" && !must_finish;
         }
-        !self.cancel.load(Ordering::Acquire)
+        must_finish || !self.cancel.load(Ordering::Acquire)
     }
 
     fn event(&self, event: InstallEvent) -> InstallControl {
@@ -650,12 +662,51 @@ fn empty_status() -> Status {
     }
 }
 
+/// Explains why a configured program cannot be used, before any ROM problem:
+/// without the program, a missing ROM folder is usually only a consequence.
+fn executable_issue(
+    configured: bool,
+    present: bool,
+    valid: bool,
+    executable: &Path,
+) -> Option<String> {
+    if present && !valid {
+        return Some(if configured {
+            "A different file already exists at the KHMelonMix destination".into()
+        } else {
+            "Another MelonMix.exe was already in the game".into()
+        });
+    }
+    if configured && !present {
+        let folder = executable.parent().unwrap_or(executable);
+        return Some(format!(
+            "KHMelonMix is missing from '{}'",
+            display_path(folder)
+        ));
+    }
+    None
+}
+
 fn status_for(
     app: &tauri::AppHandle,
     installation: InstallationConfig,
     configured: bool,
 ) -> Result<Status> {
-    let root = installation_root(installation.mode, Path::new(&installation.root))?;
+    let root = match installation_root(installation.mode, Path::new(&installation.root)) {
+        Ok(root) => root,
+        // The whole folder is gone. Report it as a new installation, so the
+        // player can put it back or install the program somewhere else.
+        Err(_) if configured => {
+            let executable =
+                Path::new(&installation.root).join(executable_relative(installation.mode));
+            return Ok(Status {
+                version: installation.version,
+                issue: executable_issue(true, false, false, &executable),
+                ..empty_status()
+            });
+        }
+        Err(error) => return Err(error),
+    };
     if installation.mode == InstallMode::Collection {
         let _ = image_root(&root)?;
     }
@@ -688,6 +739,18 @@ fn status_for(
         managed |= legacy_managed;
         issue = issue.or(legacy_issue);
     }
+    // A legacy executable without an active installation record is not enough to
+    // claim that the complete upstream layout was installed. This deliberately
+    // sends older partial integrations through the new, recoverable setup flow.
+    let installed = configured && executable_valid && managed;
+    issue = issue.or_else(|| {
+        executable_issue(
+            configured,
+            executable_metadata.is_some(),
+            executable_valid,
+            &executable,
+        )
+    });
 
     let legacy_rom = load_config(app)?
         .rom_directories
@@ -706,18 +769,14 @@ fn status_for(
         ),
         Ok(None) => (None, false, false),
         Err(error) => {
-            issue.get_or_insert_with(|| error.to_string());
+            // The ROM folder can only be chosen once the program is installed.
+            if installed {
+                issue.get_or_insert_with(|| error.to_string());
+            }
             (selected_roms.as_deref().map(display_path), false, false)
         }
     };
 
-    // A legacy executable without an active installation record is not enough to
-    // claim that the complete upstream layout was installed. This deliberately
-    // sends older partial integrations through the new, recoverable setup flow.
-    let installed = configured && executable_valid && managed;
-    if executable_metadata.is_some() && !executable_valid && issue.is_none() {
-        issue = Some("A different file already exists at the KHMelonMix destination".into());
-    }
     let replacement_target = match installation.mode {
         InstallMode::Collection => root.join(tool::COLLECTION_LAUNCHER_NAME),
         InstallMode::Standalone => executable.clone(),
@@ -840,6 +899,7 @@ fn start_job(app: &tauri::AppHandle, operation_id: String, phase: &str) -> Resul
     }
     let job = Arc::new(Job {
         cancel: AtomicBool::new(false),
+        must_finish: AtomicBool::new(false),
         progress: Mutex::new(Progress {
             operation_id,
             phase: phase.into(),
@@ -889,7 +949,7 @@ pub async fn install_khmelonmix(
             }
         } else {
             let _ = image_root(&root)?;
-            profile_install::require_stopped_clients()?;
+            profile_install::require_stopped_clients(&root)?;
         }
         recover_incomplete(&root, &job)?;
         migrate_legacy_transactions(&root, mode)?;
@@ -908,6 +968,7 @@ pub async fn install_khmelonmix(
             .try_exists()
             .map_err(|error| error.to_string())?
             && !managed
+            && !updating_same_installation
             && !confirmed_replacement
         {
             return Err("Confirm the recoverable replacement before installing KHMelonMix".into());
@@ -946,12 +1007,15 @@ pub async fn install_khmelonmix(
         let executable_size = payload.executable().len() as u64;
         let executable_sha256 = format!("{:x}", Sha256::digest(payload.executable()));
         let staging = tempfile::TempDir::new_in(&cache).map_err(|error| error.to_string())?;
-        let changes = stage_release(mode, &root, &payload, staging.path(), managed, &job)?;
 
-        profile_install::require_stopped_clients()?;
+        profile_install::require_stopped_clients(&root)?;
         if steam.is_some() && moogle_store_steam::ensure_installation_idle(&root).ok() != steam {
             return Err("Steam changed the installation metadata; no files were changed".into());
         }
+        remove_previous(&root, InstallerScope::ExternalTools, mode, &job)?;
+        let (managed, _, _) =
+            inspect_managed(&root, executable_relative(mode), assets_relative(mode))?;
+        let changes = stage_release(mode, &root, &payload, staging.path(), managed, &job)?;
         install_staged_files(
             &root,
             staging.path(),
@@ -996,14 +1060,10 @@ fn add_staged_change(
     bytes: &[u8],
 ) -> Result<()> {
     let new_digest = write_staged(staging, source, bytes)?;
-    let target = root.join(destination);
-    let original_digest = if target.try_exists().map_err(|error| error.to_string())? {
-        Some(digest_file(&target, 512 * 1024 * 1024)?)
-    } else {
-        None
-    };
+    let destination = InstallPath::new(destination).map_err(|error| error.to_string())?;
+    let original_digest = original_digest(root, &destination, 512 * 1024 * 1024)?;
     changes.push(StagedChange {
-        destination: InstallPath::new(destination).map_err(|error| error.to_string())?,
+        destination,
         staged_path: InstallPath::new(source).map_err(|error| error.to_string())?,
         new_digest,
         original_digest,
@@ -1089,6 +1149,89 @@ fn stage_release(
         return Err("KHMelonMix installation cancelled".into());
     }
     Ok(changes)
+}
+
+/// Puts back what earlier operations in this scope replaced, newest first.
+/// Files that did not come from Moogle Workshop are never touched.
+fn restore_scope(root: &Path, scope: InstallerScope, mode: InstallMode, job: &Job) -> Result<()> {
+    let Some(mut installer) =
+        FileInstaller::open_existing_scoped(root, scope).map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+    for transaction in committed_tool_transactions(&installer, mode)?
+        .into_iter()
+        .rev()
+    {
+        installer
+            .rollback(transaction, &mut |event| job.event(event))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+fn committed_tool_transactions(
+    installer: &FileInstaller,
+    mode: InstallMode,
+) -> Result<Vec<TransactionId>> {
+    Ok(installer
+        .transactions()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|transaction| {
+            transaction.state() == TransactionState::Committed
+                && legacy_transaction_scope(mode, transaction).is_some()
+        })
+        .map(|transaction| transaction.id)
+        .collect())
+}
+
+/// The installer accepts one committed operation per scope, so an update or a
+/// second installation first takes out the previous one.
+fn remove_previous(
+    root: &Path,
+    scope: InstallerScope,
+    mode: InstallMode,
+    job: &Job,
+) -> Result<bool> {
+    let installed = match FileInstaller::open_existing_scoped(root, scope)
+        .map_err(|error| error.to_string())?
+    {
+        Some(installer) => !committed_tool_transactions(&installer, mode)?.is_empty(),
+        None => false,
+    };
+    if installed {
+        job.begin_replacing()?;
+        restore_scope(root, scope, mode, job)?;
+    }
+    Ok(installed)
+}
+
+/// Assets can take minutes to stage, so the previous ones stay in place until
+/// the new ones are ready. Their originals are only known after that.
+fn replace_assets(
+    root: &Path,
+    mode: InstallMode,
+    staging: &Path,
+    mut changes: Vec<StagedChange>,
+    job: &Job,
+) -> Result<TransactionId> {
+    let scope = InstallerScope::ExternalAssets;
+    if remove_previous(root, scope, mode, job)? {
+        for change in &mut changes {
+            change.original_digest = original_digest(root, &change.destination, MAX_ASSET_BYTES)?;
+        }
+    }
+    install_staged_files(root, staging, changes, scope, job)
+}
+
+fn original_digest(root: &Path, destination: &InstallPath, limit: u64) -> Result<Option<Digest>> {
+    let target = root.join(destination.as_path());
+    if target.try_exists().map_err(|error| error.to_string())? {
+        digest_file(&target, limit).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 fn install_staged_files(
@@ -1421,14 +1564,10 @@ fn stage_archive_assets(
             return Err("The downloaded assets archive entry exceeds its declared size".into());
         }
         output.sync_all().map_err(|error| error.to_string())?;
-        let target = root.join(&destination);
-        let original_digest = if target.try_exists().map_err(|error| error.to_string())? {
-            Some(digest_file(&target, MAX_ASSET_BYTES)?)
-        } else {
-            None
-        };
+        let destination = InstallPath::new(&destination).map_err(|error| error.to_string())?;
+        let original_digest = original_digest(root, &destination, MAX_ASSET_BYTES)?;
         changes.push(StagedChange {
-            destination: InstallPath::new(&destination).map_err(|error| error.to_string())?,
+            destination,
             staged_path: InstallPath::new(&staged_relative).map_err(|error| error.to_string())?,
             new_digest: Digest::new(hasher.finalize().into()),
             original_digest,
@@ -1481,14 +1620,10 @@ fn stage_local_assets(
                 .ok_or("Assets size overflow")?;
         }
         output.sync_all().map_err(|error| error.to_string())?;
-        let target = root.join(&destination);
-        let original_digest = if target.try_exists().map_err(|error| error.to_string())? {
-            Some(digest_file(&target, MAX_ASSET_BYTES)?)
-        } else {
-            None
-        };
+        let destination = InstallPath::new(&destination).map_err(|error| error.to_string())?;
+        let original_digest = original_digest(root, &destination, MAX_ASSET_BYTES)?;
         changes.push(StagedChange {
-            destination: InstallPath::new(&destination).map_err(|error| error.to_string())?,
+            destination,
             staged_path: InstallPath::new(&staged_relative).map_err(|error| error.to_string())?,
             new_digest: Digest::new(hasher.finalize().into()),
             original_digest,
@@ -1514,7 +1649,7 @@ pub async fn install_khmelonmix_assets(
             .active_installation
             .ok_or("Install KHMelonMix before adding optional assets")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
-        profile_install::require_stopped_clients()?;
+        profile_install::require_stopped_clients(&root)?;
         recover_incomplete(&root, &job)?;
         migrate_legacy_transactions(&root, installation.mode)?;
         let staging = tempfile::TempDir::new_in(
@@ -1536,13 +1671,7 @@ pub async fn install_khmelonmix_assets(
                 stage_archive_assets(installation.mode, &root, &archive, staging.path(), &job)?
             }
         };
-        install_staged_files(
-            &root,
-            staging.path(),
-            changes,
-            InstallerScope::ExternalAssets,
-            &job,
-        )?;
+        replace_assets(&root, installation.mode, staging.path(), changes, &job)?;
         status_for(&app, installation, true)
     })
     .await
@@ -1561,29 +1690,14 @@ pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> R
             .clone()
             .ok_or("KHMelonMix is not configured")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
-        profile_install::require_stopped_clients()?;
+        profile_install::require_stopped_clients(&root)?;
         recover_incomplete(&root, &job)?;
         migrate_legacy_transactions(&root, installation.mode)?;
         for scope in [
             InstallerScope::ExternalAssets,
             InstallerScope::ExternalTools,
         ] {
-            if let Some(mut installer) = FileInstaller::open_existing_scoped(&root, scope)
-                .map_err(|error| error.to_string())?
-            {
-                let transactions = installer
-                    .transactions()
-                    .map_err(|error| error.to_string())?;
-                for transaction in transactions.into_iter().rev() {
-                    if transaction.state() == TransactionState::Committed
-                        && legacy_transaction_scope(installation.mode, &transaction).is_some()
-                    {
-                        installer
-                            .rollback(transaction.id, &mut |event| job.event(event))
-                            .map_err(|error| error.to_string())?;
-                    }
-                }
-            }
+            restore_scope(&root, scope, installation.mode, &job)?;
         }
         if installation.mode == InstallMode::Collection {
             let image = image_root(&root)?;
@@ -1634,7 +1748,8 @@ pub async fn launch_khmelonmix(app: tauri::AppHandle, game: String) -> Result<()
         if !current.installed {
             return Err("Install KHMelonMix before launching a Nintendo DS game".into());
         }
-        let directory = installation
+        // The status also covers a ROM folder saved by older versions.
+        let directory = current
             .rom_directory
             .as_deref()
             .ok_or("Select a Nintendo DS ROM directory first")?;
@@ -1670,6 +1785,7 @@ mod tests {
     fn job(cancelled: bool) -> Job {
         Job {
             cancel: AtomicBool::new(cancelled),
+            must_finish: AtomicBool::new(false),
             progress: Mutex::new(Progress {
                 operation_id: TransactionId::new().to_string(),
                 phase: "checking".into(),
@@ -1716,6 +1832,135 @@ mod tests {
             .rollback(transaction, &mut |_| InstallControl::Continue)
             .unwrap();
         assert_eq!(std::fs::read(target).unwrap(), b"original");
+    }
+
+    #[test]
+    fn a_missing_program_is_reported_with_the_folder_to_put_back() {
+        let executable = Path::new("Image").join("melon").join("MelonMix.exe");
+        let folder = Path::new("Image").join("melon");
+        assert_eq!(
+            executable_issue(true, false, false, &executable),
+            Some(format!("KHMelonMix is missing from '{}'", folder.display()))
+        );
+        // Nothing is wrong before the first installation or once it is healthy.
+        assert_eq!(executable_issue(false, false, false, &executable), None);
+        assert_eq!(executable_issue(true, true, true, &executable), None);
+        assert!(
+            executable_issue(true, true, false, &executable)
+                .is_some_and(|issue| issue.starts_with("A different file"))
+        );
+        // The player's own copy is not a fault before installing.
+        assert!(
+            executable_issue(false, true, false, &executable)
+                .is_some_and(|issue| issue.starts_with("Another MelonMix.exe"))
+        );
+    }
+
+    fn install_tool(root: &Path, bytes: &[u8], job: &Job) -> Result<bool> {
+        let scope = InstallerScope::ExternalTools;
+        let replaced = remove_previous(root, scope, InstallMode::Collection, job)?;
+        let staging = tempfile::tempdir().unwrap();
+        let mut changes = Vec::new();
+        add_staged_change(
+            &mut changes,
+            root,
+            staging.path(),
+            COLLECTION_EXECUTABLE,
+            tool::EXECUTABLE_NAME,
+            bytes,
+        )?;
+        install_staged_files(root, staging.path(), changes, scope, job)?;
+        Ok(replaced)
+    }
+
+    #[test]
+    fn updating_and_reinstalling_keep_the_very_first_original() {
+        for renamed in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("Image/melon");
+            let target = root.path().join(COLLECTION_EXECUTABLE);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(&target, b"original").unwrap();
+            assert!(!install_tool(root.path(), b"0.9.3", &job(false)).unwrap());
+            std::fs::write(folder.join("days.sav"), b"save").unwrap();
+            if renamed {
+                std::fs::rename(&folder, root.path().join("Image/melon.backup")).unwrap();
+            }
+
+            assert!(install_tool(root.path(), b"0.9.4", &job(false)).unwrap());
+            assert_eq!(std::fs::read(&target).unwrap(), b"0.9.4");
+
+            restore_scope(
+                root.path(),
+                InstallerScope::ExternalTools,
+                InstallMode::Collection,
+                &job(false),
+            )
+            .unwrap();
+            assert_eq!(std::fs::read(&target).unwrap(), b"original");
+            let kept = if renamed {
+                "Image/melon.backup"
+            } else {
+                "Image/melon"
+            };
+            assert_eq!(
+                std::fs::read(root.path().join(kept).join("days.sav")).unwrap(),
+                b"save"
+            );
+        }
+    }
+
+    #[test]
+    fn assets_can_be_installed_again_and_return_to_the_originals() {
+        let root = tempfile::tempdir().unwrap();
+        let mode = InstallMode::Collection;
+        let folder = root.path().join(assets_relative(mode));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("intro.ogg"), b"original").unwrap();
+        for (intro, extra) in [("first", "old.ogg"), ("second", "new.ogg")] {
+            let downloaded = tempfile::tempdir().unwrap();
+            let source = downloaded.path().join(ASSETS_DIRECTORY);
+            std::fs::create_dir(&source).unwrap();
+            std::fs::write(source.join("intro.ogg"), intro).unwrap();
+            std::fs::write(source.join(extra), extra).unwrap();
+            let staging = tempfile::tempdir().unwrap();
+            let changes =
+                stage_local_assets(mode, root.path(), &source, staging.path(), &job(false))
+                    .unwrap();
+            replace_assets(root.path(), mode, staging.path(), changes, &job(false)).unwrap();
+            assert_eq!(
+                std::fs::read(folder.join("intro.ogg")).unwrap(),
+                intro.as_bytes()
+            );
+        }
+        // Files that only the first download had do not stay behind.
+        assert!(!folder.join("old.ogg").exists());
+        assert!(folder.join("new.ogg").exists());
+
+        let scope = InstallerScope::ExternalAssets;
+        restore_scope(root.path(), scope, mode, &job(false)).unwrap();
+        assert_eq!(
+            std::fs::read(folder.join("intro.ogg")).unwrap(),
+            b"original"
+        );
+        assert!(!folder.join("new.ogg").exists());
+    }
+
+    #[test]
+    fn cancelling_an_update_never_leaves_the_player_without_the_program() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join(COLLECTION_EXECUTABLE);
+        install_tool(root.path(), b"0.9.3", &job(false)).unwrap();
+        // Before the replacement starts, the working version stays.
+        assert!(install_tool(root.path(), b"0.9.4", &job(true)).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"0.9.3");
+        // Once it starts, a late cancellation is ignored and it finishes.
+        let late = job(false);
+        late.begin_replacing().unwrap();
+        late.cancel.store(true, Ordering::Release);
+        install_tool(root.path(), b"0.9.4", &late).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"0.9.4");
+        assert!(!late.progress.lock().unwrap().cancellable);
     }
 
     #[test]

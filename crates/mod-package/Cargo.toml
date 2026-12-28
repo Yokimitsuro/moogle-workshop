@@ -10,6 +10,7 @@ publish.workspace = true
 moogle-formats-bbs-arc = { path = "../formats-bbs-arc" }
 imagesize = "=0.15.0"
 moogle-domain = { path = "../domain" }
+moogle-parallel = { path = "../parallel" }
 semver.workspace = true
 serde.workspace = true
 sha2.workspace = true

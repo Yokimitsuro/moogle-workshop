@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t } from "./i18n";
+import { transferSize } from "./transferSize";
 
 export interface ImportProgress {
   operationId: string;
@@ -96,6 +97,7 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     starting: t("Preparando importación…"),
     connecting: t("Conectando…"),
     downloading: t("Descargando…"),
+    receiving: t("Descargando…"),
     dependencies: t("Descargando dependencias…"),
     checkout: t("Preparando archivos…"),
     "reading-archive": t("Leyendo archivo…"),
@@ -109,13 +111,16 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     verifying: t("Verificando contenido…"),
     copying: t("Guardando paquete…"),
     saving: t("Finalizando…"),
-    lua: t("Comprobando Lua…"),
   };
   const percent = operationPercent(progress);
+  // Git only lets the size of the whole download be estimated.
+  const estimated = progress.stage === "receiving";
+  const amount = estimated || progress.stage === "downloading" ? transferSize(progress.completed, progress.total, estimated)
+    : percent === undefined ? null : `${percent}%`;
   const label = cancelling ? t("Cancelando y limpiando…") : stages[progress.stage] ?? t("Importando…");
   return <section className="import-progress-panel" aria-label={t("Progreso de importación")}>
     <div className="import-progress-copy">
-      <div role="status"><strong>{label}</strong>{percent !== undefined && !cancelling && <span>{percent}%</span>}</div>
+      <div role="status"><strong>{label}</strong>{amount && !cancelling && <span>{amount}</span>}</div>
       <progress max={100} value={cancelling ? undefined : percent} aria-label={label} />
       <small>{t("Solo biblioteca local; el juego no se modifica.")}</small>
     </div>

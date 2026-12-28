@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import appSource from "./App.tsx?raw";
 import { readFileSync } from "node:fs";
-import { sourceImportState } from "./sourceImportState";
+import { needsDecision, sourceImportState } from "./sourceImportState";
 import { availableLocales, translate } from "./i18n";
 
 const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
@@ -36,6 +36,12 @@ describe("source import availability", () => {
     expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "" }).disabled).toBe(true);
     expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "kh-0.2-birth-by-sleep" }).disabled).toBe(false);
     expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "kh3-remind" }).disabled).toBe(false);
+  });
+  it("asks again only when the game is unknown or the mod cannot be added", () => {
+    expect(needsDecision({ canImport: true, detectedGame: "kh2-final-mix" })).toBe(false);
+    expect(needsDecision({ canImport: true, detectedGame: null })).toBe(true);
+    expect(needsDecision({ canImport: false, detectedGame: "kh2-final-mix" })).toBe(true);
+    expect(appSource).toContain("if (needsDecision(reviewed)) return;");
   });
   it("returns to ready after work ends or is cancelled", () => {
     expect(sourceImportState({ ...ready, downloading: true }).disabled).toBe(true);

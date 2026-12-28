@@ -132,7 +132,7 @@ pub type Observer<'a> = dyn FnMut(BuildEvent) -> bool + 'a;
 /// This is intentionally narrower than the adapter itself so runtime overlay
 /// preparation can consume original resources without gaining write access to
 /// the game directory.
-pub trait OriginalAssetProvider {
+pub trait OriginalAssetProvider: Sync {
     fn original_asset_size(&self, source: &AssetTarget) -> Result<u64>;
 
     fn read_original_asset(
@@ -2416,6 +2416,7 @@ impl PreparedPcHdBuild {
             return Err(Error::Changed);
         }
         let mut installer = FileInstaller::open(&self.root, self.plan.installation())?;
+        installer.set_shared_files(lua_backend::shared_file);
         let id = installer.install(
             &self.plan,
             &self.build,

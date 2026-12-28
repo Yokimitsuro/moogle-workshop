@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 moogle-adapter-api = { path = "../adapter-api" }
 moogle-domain = { path = "../domain" }
+moogle-parallel = { path = "../parallel" }
 moogle-formats-pc-package = { path = "../formats-pc-package" }
 moogle-formats-bar = { path = "../formats-bar" }
 moogle-formats-bbs-arc = { path = "../formats-bbs-arc" }

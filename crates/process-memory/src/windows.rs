@@ -29,7 +29,7 @@ use windows_sys::Win32::{
         },
     },
 };
-struct ProcessHandle(HANDLE);
+pub(crate) struct ProcessHandle(pub(crate) HANDLE);
 impl Drop for ProcessHandle {
     fn drop(&mut self) {
         // SAFETY: exclusively owned, valid handle returned by OpenProcess.

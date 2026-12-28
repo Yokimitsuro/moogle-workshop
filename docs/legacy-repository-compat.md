@@ -341,9 +341,11 @@ Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`/`kh3d`,
 does not imply a supported retail-build claim; adapter status is recorded in the
 compatibility matrix.
 
-The desktop first downloads and reviews a repository, displays its declared game,
-then asks for confirmation. One app-owned checkout is retained until import,
-replacement by another review, or app exit. Confirmation never reclones.
+The desktop first downloads and reviews a repository and displays its declared
+game. The user accepted adding it before the download, so the import follows
+without another confirmation. It waits for the user only when the game must be
+chosen or the mod cannot be imported. One app-owned checkout is retained until
+import, replacement by another review, or app exit. Importing never reclones.
 The frontend receives a checkout-bound token, not an arbitrary filesystem path.
 
 The summary shows the game name. Declared target paths, privileged-content

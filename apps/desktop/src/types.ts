@@ -26,6 +26,12 @@ export interface ProductSlot extends ProfileProduct {
   installations: InstallationCandidate[];
 }
 
+export interface ThemeArt {
+  url: string;
+  /** An installed game could still provide a better picture. */
+  replaceable: boolean;
+}
+
 export interface DiscoveryResponse {
   detectedCount: number;
   products: ProductSlot[];
@@ -102,6 +108,29 @@ export interface ModSummary {
   authors: string[];
   path: string;
   variants: ModVariantSummary[];
+}
+
+export interface CatalogMod {
+  /** `Owner/Name` on GitHub. */
+  repository: string;
+  description: string | null;
+  games: string[];
+  stars: number;
+  updatedAt: string | null;
+  /** Imported packages use this identifier followed by a dot and the game. */
+  packageId: string;
+  /** None of its games accepts mods from this application. */
+  linkOnly: boolean;
+}
+
+export interface CatalogDetails {
+  icon: string | null;
+  importable: boolean;
+}
+
+export interface Catalog {
+  mods: CatalogMod[];
+  complete: boolean;
 }
 
 export interface ExternalDownloadResponse {
@@ -239,7 +268,7 @@ export interface PlanTargetPreview {
 export interface PatchOperationPreview {
   order: number;
   sourceMod: string;
-  action: "replace" | "add" | "remove";
+  action: "replace" | "add" | "remove" | "copy_original" | "list_patch" | "transform";
   target: PlanTargetPreview;
   contentPath: string | null;
   size: number | null;

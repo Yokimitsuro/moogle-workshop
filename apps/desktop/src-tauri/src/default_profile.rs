@@ -2,6 +2,7 @@
 use moogle_domain::{EditionId, ModId, ProfileId};
 use moogle_library::{ModLibrary, PackageKey, PackageRecord};
 use moogle_product_catalog::{game_by_id, product_by_id};
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 pub fn prepare(
@@ -74,6 +75,21 @@ pub fn prepare(
     candidate.validate().map_err(|error| error.to_string())?;
     *library = candidate;
     Ok(Some(profile))
+}
+
+/// Orders releases of one mod. Git imports are all `0.0.0+git.<commit>`, and that
+/// hash carries no order, so equal precedence is decided by the latest import.
+fn compare_releases(left: &PackageRecord, right: &PackageRecord) -> Ordering {
+    let imported = |record: &PackageRecord| {
+        std::fs::metadata(&record.path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    };
+    left.key
+        .version
+        .cmp_precedence(&right.key.version)
+        .then_with(|| imported(left).cmp(&imported(right)))
+        .then_with(|| left.key.version.cmp(&right.key.version))
 }
 
 /// Assigns one selected release and every required dependency as one library change.
@@ -159,7 +175,7 @@ fn assign_recursive(
                     candidate.key.mod_id == dependency.mod_id
                         && dependency.requirement.matches(&candidate.key.version)
                 })
-                .max_by(|left, right| left.key.version.cmp(&right.key.version))
+                .max_by(|left, right| compare_releases(left, right))
                 .map(|candidate| candidate.key.clone())
                 .ok_or_else(|| {
                     format!(
@@ -236,14 +252,14 @@ fn assign_recursive(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use moogle_domain::{GameId, ModId};
     use moogle_library::{PackageDependency, PackageKey, PackageVariant};
     use semver::{Version, VersionReq};
     use std::path::PathBuf;
 
-    fn record(name: &str) -> PackageRecord {
+    pub(crate) fn record(name: &str) -> PackageRecord {
         PackageRecord {
             key: PackageKey {
                 mod_id: ModId::new(name).unwrap(),
@@ -388,6 +404,52 @@ mod tests {
         assert_eq!(selections[1].priority, 1);
         assert!(selections[1].enabled);
         library.validate().unwrap();
+    }
+
+    #[test]
+    fn git_dependencies_use_the_latest_import_instead_of_the_highest_hash() {
+        let directory = tempfile::tempdir().unwrap();
+        let start = std::time::SystemTime::UNIX_EPOCH;
+        let release = |version: &str, imported_seconds: u64| {
+            let mut package = record("author.dependency");
+            package.key.version = Version::parse(version).unwrap();
+            package.path = directory.path().join(format!("{imported_seconds}.khmod"));
+            std::fs::File::create(&package.path)
+                .unwrap()
+                .set_modified(start + std::time::Duration::from_secs(imported_seconds))
+                .unwrap();
+            package
+        };
+        let older = release("0.0.0+git.ffffffffffff", 1_000);
+        let newer = release("0.0.0+git.000000000abc", 2_000);
+        let mut missing = release("0.0.0+git.eeeeeeeeeeee", 3_000);
+        missing.path = directory.path().join("deleted.khmod");
+        assert!(older.key.version > newer.key.version);
+
+        let mut requested = record("author.requested");
+        requested.dependencies.push(PackageDependency {
+            mod_id: older.key.mod_id.clone(),
+            requirement: VersionReq::STAR,
+            optional: false,
+        });
+        let mut library = ModLibrary::default();
+        for package in [&older, &newer, &missing, &requested] {
+            library.import_package(package.clone()).unwrap();
+        }
+        let profile = library
+            .create_game_profile(
+                "KH1",
+                EditionId::new("pc-hd-1.5-2.5").unwrap(),
+                GameId::new("kh1-final-mix").unwrap(),
+            )
+            .unwrap();
+
+        assign_with_dependencies(&mut library, profile, requested.key, "default").unwrap();
+        assert_eq!(library.profiles[0].mods[0].package, newer.key);
+
+        // A real version still wins over a later import of an older one.
+        let tagged = release("1.0.0", 10);
+        assert_eq!(compare_releases(&tagged, &newer), Ordering::Greater);
     }
 
     #[test]

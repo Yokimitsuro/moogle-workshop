@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import appSource from "./App.tsx?raw";
+import approvedCodeSource from "./ApprovedCode.tsx?raw";
+import modCatalogSource from "./ModCatalog.tsx?raw";
 import apiSource from "./api.ts?raw";
 import updatesSource from "./updates.ts?raw";
 import operationSource from "./importOperation.tsx?raw";
@@ -7,10 +9,14 @@ import presentationSource from "./ModPresentation.tsx?raw";
 import repositorySummarySource from "./RepositoryModSummary.tsx?raw";
 import profileLaunchSource from "./ProfileLaunch.tsx?raw";
 import profilePlaySource from "./ProfilePlay.tsx?raw";
+import profileInstallationSource from "./ProfileInstallation.tsx?raw";
 import modProfileActionsSource from "./ModProfileActions.tsx?raw";
 import globalSearchSource from "./GlobalSearch.tsx?raw";
 import khMelonMixPanelSource from "./KhMelonMixPanel.tsx?raw";
 import previewPaginationSource from "./PreviewPagination.tsx?raw";
+import nativeErrorsSource from "./nativeErrors.ts?raw";
+import planActionsSource from "./planActions.ts?raw";
+import manualInstallationsSource from "./manualInstallations.ts?raw";
 import { availableLocales, catalogs, localeNames, readPreference, resolveLocale, translate } from "./i18n";
 import { english } from "./locales/en";
 
@@ -54,14 +60,14 @@ describe("application language", () => {
   it("translates messages and preserves supplied user names", () => {
     expect(translate("Borrar perfil", "en")).toBe("Delete profile");
     expect(translate("Borrar perfil", "es")).toBe("Borrar perfil");
-    expect(translate("Idioma actual: {language}", "en", { language: "Español" }))
-      .toBe("Current language: Español");
+    expect(translate("Ver detalles de {name}", "en", { name: "Español" }))
+      .toBe("View details for Español");
     expect(translate("User-authored title", "en")).toBe("User-authored title");
     expect(translate("__proto__", "en")).toBe("__proto__");
     expect(translate("toString", "en")).toBe("toString");
   });
   it("has an English translation for every literal UI key", () => {
-    for (const source of [appSource, apiSource, updatesSource, operationSource, presentationSource, repositorySummarySource, profileLaunchSource, profilePlaySource, modProfileActionsSource, globalSearchSource, khMelonMixPanelSource, previewPaginationSource]) {
+    for (const source of [appSource, approvedCodeSource, modCatalogSource, apiSource, updatesSource, operationSource, presentationSource, repositorySummarySource, profileLaunchSource, profilePlaySource, profileInstallationSource, modProfileActionsSource, globalSearchSource, khMelonMixPanelSource, previewPaginationSource, planActionsSource, nativeErrorsSource, manualInstallationsSource]) {
       for (const match of source.matchAll(/\bt\("((?:\\.|[^"\\])*)"/g)) {
         const key = JSON.parse('"' + match[1] + '"') as string;
         expect(Object.hasOwn(english, key), key).toBe(true);
@@ -76,6 +82,12 @@ describe("application language", () => {
         expect(value.trim(), locale + ": " + key).not.toBe("");
         expect(parameters(value), locale + ": " + key).toEqual(parameters(key));
       }
+    }
+  });
+  it("writes every message key in Spanish, so the Spanish interface has no English text", () => {
+    const sameInBoth = new Set(["Mod", "Español", "English"]);
+    for (const [key, message] of Object.entries(english)) {
+      if (!sameInBoth.has(key)) expect(message, key).not.toBe(key);
     }
   });
 });

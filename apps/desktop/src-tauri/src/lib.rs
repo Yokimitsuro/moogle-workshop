@@ -22,19 +22,32 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::Manager;
 
+mod approved_code;
 mod default_profile;
+#[cfg(windows)]
+mod game_exit;
 mod import_jobs;
 mod khmelonmix;
 mod lua_backend_download;
+mod mod_catalog;
 mod mod_presentation;
+mod package_copies;
 mod panacea_download;
 mod pinned_download;
 mod plan_preview;
 mod profile_install;
+mod theme_art;
 mod unreal_pak_package;
 pub fn run_worker_if_requested() -> bool {
+    #[cfg(windows)]
+    if game_exit::run_worker_if_requested() {
+        return true;
+    }
     moogle_lua_runtime::worker::run_if_requested() || import_jobs::run_worker_if_requested()
 }
+/// Serializes library changes. Play holds this lock while it prepares a profile,
+/// so every command that waits for it must be `async`: Tauri runs plain commands
+/// on the window thread, where the wait would freeze the application.
 type LibraryWrite = Mutex<()>;
 
 #[derive(Debug, Clone, Serialize)]
@@ -214,7 +227,7 @@ struct PlanTargetPreview {
     value: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn discover_installations() -> DiscoveryResponse {
     let host = current_host();
     let steam = discover_steam_auto(host.clone(), &[], &SteamLimits::default());
@@ -222,7 +235,7 @@ fn discover_installations() -> DiscoveryResponse {
     build_discovery_response(&steam, &epic)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn validate_manual_installation(
     product_id: String,
     root: String,
@@ -237,7 +250,7 @@ fn validate_manual_installation(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn launch_game(
     app: tauri::AppHandle,
     product_id: String,
@@ -268,6 +281,7 @@ fn start_game_process(executable: &Path) -> Result<(), String> {
             .current_dir(directory)
             .spawn()
             .map_err(|error| format!("No se pudo iniciar el juego: {error}"))?;
+        game_exit::watch(child.id(), directory);
         let _ = std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -282,13 +296,13 @@ fn start_game_process(executable: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn inspect_mod_package(path: String) -> Result<ModSummary, String> {
     let (path, package) = open_local_package(path)?;
     Ok(mod_summary_from_manifest(&path, package.manifest()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn load_mod_library(app: tauri::AppHandle) -> Result<Vec<ModSummary>, String> {
     let library = app_library_store(&app)?
         .load()
@@ -453,7 +467,7 @@ struct RemoveModResponse {
     profiles: ProfileState,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_mod_package(
     app: tauri::AppHandle,
     mod_id: String,
@@ -487,11 +501,15 @@ fn remove_mod_package(
             "Los perfiles vinculados han cambiado. Revisa el aviso y confirma de nuevo.".into(),
         );
     }
-    library
+    let removed = library
         .remove_package_with_selections(&key)
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
-    // Forget metadata only; never delete the source archive or installed game files.
+    // Only the library's own copy goes; the archive the user picked and the installed
+    // game files are never deleted. The mod is already removed if this fails.
+    if let Ok(packages) = package_copies::folder(&app) {
+        package_copies::remove_unused(&packages, &library, &[removed.path]);
+    }
     Ok(RemoveModResponse {
         mods: library
             .packages
@@ -502,7 +520,7 @@ fn remove_mod_package(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn load_profile_state(app: tauri::AppHandle) -> Result<ProfileState, String> {
     let library = app_library_store(&app)?
         .load()
@@ -510,7 +528,7 @@ fn load_profile_state(app: tauri::AppHandle) -> Result<ProfileState, String> {
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_profile(
     app: tauri::AppHandle,
     game_id: String,
@@ -542,7 +560,7 @@ fn create_profile(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_profile(
     app: tauri::AppHandle,
     profile_id: String,
@@ -562,7 +580,7 @@ fn rename_profile(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_profile(app: tauri::AppHandle, profile_id: String) -> Result<ProfileState, String> {
     let id = profile_id
         .parse::<ProfileId>()
@@ -578,7 +596,7 @@ fn delete_profile(app: tauri::AppHandle, profile_id: String) -> Result<ProfileSt
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn activate_profile(app: tauri::AppHandle, profile_id: String) -> Result<ProfileState, String> {
     let profile_id = profile_id
         .parse::<ProfileId>()
@@ -594,7 +612,7 @@ fn activate_profile(app: tauri::AppHandle, profile_id: String) -> Result<Profile
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn assign_profile_mod(
     app: tauri::AppHandle,
     profile_id: String,
@@ -616,7 +634,7 @@ fn assign_profile_mod(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn unassign_profile_mod(
     app: tauri::AppHandle,
     profile_id: String,
@@ -637,7 +655,7 @@ fn unassign_profile_mod(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_profile_mod_enabled(
     app: tauri::AppHandle,
     profile_id: String,
@@ -659,7 +677,7 @@ fn set_profile_mod_enabled(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_profile_mod_option_enabled(
     app: tauri::AppHandle,
     profile_id: String,
@@ -682,7 +700,7 @@ fn set_profile_mod_option_enabled(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn move_profile_mod(
     app: tauri::AppHandle,
     profile_id: String,
@@ -711,7 +729,7 @@ fn move_profile_mod(
     Ok(profile_state(&library))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn resolve_profile(app: tauri::AppHandle, profile_id: String) -> Result<ResolutionReport, String> {
     let profile_id = profile_id
         .parse::<ProfileId>()
@@ -724,15 +742,24 @@ fn resolve_profile(app: tauri::AppHandle, profile_id: String) -> Result<Resoluti
 }
 
 #[tauri::command]
-fn preview_profile_plan(
+async fn preview_profile_plan(
     app: tauri::AppHandle,
-    cache: tauri::State<'_, plan_preview::PreviewCache>,
     profile_id: String,
+) -> Result<PatchPlanPreview, String> {
+    // Hashing every enabled package can take minutes with large mods.
+    tauri::async_runtime::spawn_blocking(move || build_plan_preview(&app, &profile_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn build_plan_preview(
+    app: &tauri::AppHandle,
+    profile_id: &str,
 ) -> Result<PatchPlanPreview, String> {
     let profile_id = profile_id
         .parse::<ProfileId>()
         .map_err(|error| error.to_string())?;
-    let library = app_library_store(&app)?
+    let library = app_library_store(app)?
         .load()
         .map_err(|error| error.to_string())?;
     require_game_profile(&library, profile_id)?;
@@ -800,19 +827,20 @@ fn preview_profile_plan(
             mods: conflict.mods.iter().map(ToString::to_string).collect(),
         })
         .collect();
-    cache.insert(PatchPlanPreview {
-        preview_id: outcome.plan.id().to_string(),
-        page_size: plan_preview::PAGE_SIZE,
-        operation_offset: 0,
-        conflict_offset: 0,
-        operation_count,
-        required_staging_bytes: outcome.plan.required_staging_bytes(),
-        verified_packages: prepared.verified_packages,
-        conflict_count,
-        installation_bound: false,
-        operations,
-        conflicts,
-    })
+    app.state::<plan_preview::PreviewCache>()
+        .insert(PatchPlanPreview {
+            preview_id: outcome.plan.id().to_string(),
+            page_size: plan_preview::PAGE_SIZE,
+            operation_offset: 0,
+            conflict_offset: 0,
+            operation_count,
+            required_staging_bytes: outcome.plan.required_staging_bytes(),
+            verified_packages: prepared.verified_packages,
+            conflict_count,
+            installation_bound: false,
+            operations,
+            conflicts,
+        })
 }
 
 #[tauri::command]
@@ -1157,11 +1185,16 @@ pub fn run() {
         .manage(import_jobs::Pending::default())
         .manage(import_jobs::Jobs::default())
         .manage(LibraryWrite::default())
+        .manage(mod_catalog::Listing::default())
         .manage(plan_preview::PreviewCache::default())
         .manage(profile_install::Jobs::default())
         .manage(khmelonmix::Jobs::default())
         .setup(|app| {
-            let _ = import_jobs::cleanup_stale_staging(app.handle());
+            // Not needed for the first screen, so it must not delay the window.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let _ = import_jobs::cleanup_stale_staging(&handle);
+            });
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1185,6 +1218,8 @@ pub fn run() {
             profile_install::cancel_profile_install,
             profile_install::run_profile_install,
             profile_install::play::run_profile_launch,
+            approved_code::approved_mods,
+            approved_code::forget_approved_code,
             khmelonmix::khmelonmix_status,
             khmelonmix::khmelonmix_update_status,
             khmelonmix::open_khmelonmix_assets_download,
@@ -1200,6 +1235,10 @@ pub fn run() {
             mod_presentation::get_mod_presentation,
             mod_presentation::open_mod_repository,
             mod_presentation::get_mod_files,
+            theme_art::get_theme_art,
+            mod_catalog::mod_catalog,
+            mod_catalog::mod_catalog_details,
+            mod_catalog::open_catalog_mod,
             import_mod_package,
             import_jobs::cancel_mod_operation,
             import_jobs::validate_repository_lua,

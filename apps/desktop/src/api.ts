@@ -4,7 +4,10 @@ import { invokeImport, type ImportOperation } from "./importOperation";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  Catalog,
+  CatalogDetails,
   DiscoveryResponse,
+  ThemeArt,
   ExternalDownloadResponse,
   RepositoryReview,
   InstallationCandidate,
@@ -66,6 +69,25 @@ export async function discoverInstallations(): Promise<DiscoveryResponse> {
     return browserPreview;
   }
   return invoke<DiscoveryResponse>("discover_installations");
+}
+
+export async function getModCatalog(refresh: boolean): Promise<Catalog> {
+  if (!isDesktopRuntime()) return { mods: [], complete: true };
+  return invoke<Catalog>("mod_catalog", { refresh });
+}
+
+export async function getCatalogDetails(repository: string): Promise<CatalogDetails> {
+  if (!isDesktopRuntime()) return { icon: null, importable: true };
+  return invoke<CatalogDetails>("mod_catalog_details", { repository });
+}
+
+export async function openCatalogMod(repository: string): Promise<void> {
+  if (isDesktopRuntime()) await invoke("open_catalog_mod", { repository });
+}
+
+export async function getThemeArt(theme: string, installations: string[] | null): Promise<ThemeArt | null> {
+  if (!isDesktopRuntime()) return null;
+  return invoke<ThemeArt | null>("get_theme_art", { theme, installations });
 }
 
 export async function chooseInstallationRoot(): Promise<string | null> {
@@ -346,10 +368,6 @@ export async function importReviewedRepository(
   }, operation);
 }
 
-export interface LuaCheck { target: string; valid: boolean; error: string | null }
-export async function validateRepositoryLua(token: string, operation: ImportOperation): Promise<LuaCheck[]> {
-  return invokeImport<LuaCheck[]>("validate_repository_lua", { token }, operation);
-}
 
 export async function removeModPackage(
   modId: string,

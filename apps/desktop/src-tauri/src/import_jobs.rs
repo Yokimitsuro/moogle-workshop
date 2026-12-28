@@ -105,8 +105,9 @@ enum Request {
         directory: PathBuf,
         game: Option<String>,
     },
-    Verify {
-        path: String,
+    ImportLocal {
+        path: PathBuf,
+        directory: PathBuf,
     },
     Lua {
         repository: DetachedRepository,
@@ -119,7 +120,6 @@ enum Output {
     PakReview(crate::unreal_pak_package::PakSourceReview),
     Artifact(Artifact),
     Artifacts(Vec<Artifact>),
-    Record(PackageRecord),
     Lua(Vec<LuaCheck>),
 }
 
@@ -331,7 +331,23 @@ fn is_owned_staging_name(name: &str) -> bool {
         && name[4..].bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
-fn cleanup_stale_staging_root(root: &Path, now: SystemTime) -> Result<usize, String> {
+/// Work folder of one profile preparation. Closing Windows or a crash halfway leaves it behind
+/// with several gigabytes inside.
+fn is_owned_install_staging_name(name: &str) -> bool {
+    name.strip_prefix("moogle-")
+        .and_then(|rest| rest.rsplit_once("-stage-"))
+        .is_some_and(|(game, suffix)| {
+            !game.is_empty()
+                && suffix.len() == 6
+                && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+}
+
+fn cleanup_stale_staging_root(
+    root: &Path,
+    now: SystemTime,
+    is_owned: fn(&str) -> bool,
+) -> Result<usize, String> {
     let metadata = match fs::symlink_metadata(root) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
@@ -349,7 +365,7 @@ fn cleanup_stale_staging_root(root: &Path, now: SystemTime) -> Result<usize, Str
         let Some(name) = name.to_str() else {
             continue;
         };
-        if !is_owned_staging_name(name) {
+        if !is_owned(name) {
             continue;
         }
         let path = entry.path();
@@ -372,12 +388,20 @@ fn cleanup_stale_staging_root(root: &Path, now: SystemTime) -> Result<usize, Str
 }
 
 pub fn cleanup_stale_staging(app: &tauri::AppHandle) -> Result<usize, String> {
-    let root = app
+    let now = SystemTime::now();
+    let imports = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?
         .join("import-staging");
-    cleanup_stale_staging_root(&root, SystemTime::now())
+    let installs = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?
+        .join("pc-hd-staging");
+    let imports = cleanup_stale_staging_root(&imports, now, is_owned_staging_name);
+    let installs = cleanup_stale_staging_root(&installs, now, is_owned_install_staging_name);
+    Ok(imports? + installs?)
 }
 
 fn retain_review(
@@ -600,13 +624,20 @@ pub fn download(
 
 pub fn import_local(app: tauri::AppHandle, id: String, path: String) -> Result<ModSummary, String> {
     let job = Job::start(&app, id)?;
-    let Output::Record(record) = worker(&job, Request::Verify { path })? else {
+    let directory = session(&app)?;
+    let Output::Artifact(artifact) = worker(
+        &job,
+        Request::ImportLocal {
+            path: PathBuf::from(path),
+            directory: directory.path().to_owned(),
+        },
+    )?
+    else {
         return Err("Unexpected worker result".into());
     };
-    let lock = app.state::<LibraryWrite>();
-    let _guard = lock.lock().map_err(|error| error.to_string())?;
-    job.commit()?;
-    save_record(&app, record)
+    publish(&app, &job, directory.path(), artifact)?
+        .imported_mod
+        .ok_or_else(|| "Import worker returned an unverified package".into())
 }
 
 #[tauri::command]
@@ -831,17 +862,44 @@ fn import_repository_graph_with(
     Ok(graph.output)
 }
 
-fn save_record(app: &tauri::AppHandle, record: PackageRecord) -> Result<ModSummary, String> {
-    let mut summary = mod_summary_from_record(&record);
-    let store = app_library_store(app)?;
-    let mut library = store.load().map_err(|error| error.to_string())?;
-    library
-        .import_package(record.clone())
-        .map_err(|error| error.to_string())?;
-    summary.auto_profile_id =
-        default_profile::prepare(&mut library, &record)?.map(|id| id.to_string());
-    store.save(&library).map_err(|error| error.to_string())?;
-    Ok(summary)
+/// Copies a user-selected package into staging and verifies that copy, so the
+/// library never depends on a file the user may move, change or delete.
+fn stage_local_package(
+    source: &Path,
+    directory: &Path,
+    progress: &dyn Fn(&str, u64, Option<u64>),
+    verify: &dyn Fn(String) -> Result<PackageRecord, String>,
+) -> Result<Artifact, String> {
+    let (source, _) = open_local_package(display_path(source))?;
+    let mut input = File::open(&source).map_err(|error| error.to_string())?;
+    let total = input.metadata().map_err(|error| error.to_string())?.len();
+    let path = directory.join("local.khmod");
+    let mut output = File::create_new(&path).map_err(|error| error.to_string())?;
+    let mut buffer = vec![0; 256 * 1024];
+    let mut size = 0;
+    let mut digest = Sha256::new();
+    progress("copying", 0, Some(total));
+    loop {
+        let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
+        if count == 0 {
+            break;
+        }
+        output
+            .write_all(&buffer[..count])
+            .map_err(|error| error.to_string())?;
+        digest.update(&buffer[..count]);
+        size += count as u64;
+        progress("copying", size, Some(total));
+    }
+    drop(output);
+    let record = verify(display_path(&path))?;
+    Ok(Artifact {
+        path,
+        kind: "khmod".into(),
+        sha256: format!("{:x}", digest.finalize()),
+        size,
+        record: Some(record),
+    })
 }
 
 fn publish(
@@ -966,6 +1024,7 @@ fn publish_many(
     let lock = app.state::<LibraryWrite>();
     let _guard = lock.lock().map_err(|error| error.to_string())?;
     let mut summaries = Vec::new();
+    let mut replaced = Vec::new();
     let candidate = if verified {
         let store = app_library_store(app)?;
         let mut library = store.load().map_err(|error| error.to_string())?;
@@ -976,6 +1035,13 @@ fn publish_many(
                 .as_mut()
                 .expect("verified artifact has a record");
             record.path = item.target.clone();
+            replaced.extend(
+                library
+                    .packages
+                    .iter()
+                    .filter(|existing| existing.key == record.key)
+                    .map(|existing| existing.path.clone()),
+            );
             library
                 .import_package(record.clone())
                 .map_err(|error| error.to_string())?;
@@ -1011,14 +1077,16 @@ fn publish_many(
             }
         }
     }
-    if let Some(library) = candidate
-        && let Err(error) = app_library_store(app)?.save(&library)
-    {
-        let cleanup = cleanup_published(&published);
-        return Err(match cleanup {
-            Some(cleanup) => format!("{error}. Imported package cleanup failed: {cleanup}"),
-            None => error.to_string(),
-        });
+    if let Some(library) = candidate {
+        if let Err(error) = app_library_store(app)?.save(&library) {
+            let cleanup = cleanup_published(&published);
+            return Err(match cleanup {
+                Some(cleanup) => format!("{error}. Imported package cleanup failed: {cleanup}"),
+                None => error.to_string(),
+            });
+        }
+        // Importing the same release again replaces its entry, so its earlier copy is unused.
+        package_copies::remove_unused(&destination, &library, &replaced);
     }
     let imported_mod = summaries.pop();
     Ok(ExternalDownloadResponse {
@@ -1195,7 +1263,9 @@ pub fn run_worker_if_requested() -> bool {
                     record,
                 }))
             }
-            Request::Verify { path } => Ok(Output::Record(verify(path)?)),
+            Request::ImportLocal { path, directory } => Ok(Output::Artifact(stage_local_package(
+                &path, &directory, &progress, &verify,
+            )?)),
             Request::Lua { repository } => {
                 let total = repository.review.scripts.len() as u64;
                 let mut checks = Vec::new();
@@ -1244,7 +1314,8 @@ mod tests {
         let after_retention = SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1);
 
         assert_eq!(
-            cleanup_stale_staging_root(root.path(), after_retention).unwrap(),
+            cleanup_stale_staging_root(root.path(), after_retention, is_owned_staging_name)
+                .unwrap(),
             1
         );
         assert!(!old.exists());
@@ -1259,10 +1330,40 @@ mod tests {
         fs::write(recent.join("payload.bin"), b"recent").unwrap();
 
         assert_eq!(
-            cleanup_stale_staging_root(root.path(), SystemTime::now()).unwrap(),
+            cleanup_stale_staging_root(root.path(), SystemTime::now(), is_owned_staging_name)
+                .unwrap(),
             0
         );
         assert!(recent.exists());
+    }
+
+    #[test]
+    fn an_interrupted_preparation_does_not_keep_its_work_folder_forever() {
+        let root = tempfile::tempdir().unwrap();
+        let interrupted = root.path().join("moogle-kh2-final-mix-stage-OAWWdc");
+        let runtime_cache = root.path().join("runtime-cache");
+        fs::create_dir_all(&interrupted).unwrap();
+        fs::create_dir_all(&runtime_cache).unwrap();
+        fs::write(interrupted.join("5.pkg"), b"rebuilt package").unwrap();
+        let clean = |now| {
+            cleanup_stale_staging_root(root.path(), now, is_owned_install_staging_name).unwrap()
+        };
+
+        assert_eq!(clean(SystemTime::now()), 0);
+        assert!(interrupted.exists());
+        assert_eq!(
+            clean(SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1)),
+            1
+        );
+        assert!(!interrupted.exists());
+        assert!(runtime_cache.exists());
+        for name in [
+            "moogle--stage-Ab12cd",
+            "moogle-kh2-stage-short",
+            "kh2-stage-Ab12cd",
+        ] {
+            assert!(!is_owned_install_staging_name(name), "accepted {name}");
+        }
     }
 
     #[test]
@@ -1345,6 +1446,44 @@ mod tests {
         let (_, package) = open_local_package(path)?;
         package.verify_all().map_err(|error| error.to_string())?;
         Ok(package_record(&package))
+    }
+
+    #[test]
+    fn local_packages_are_verified_from_a_copy_independent_of_the_original() {
+        let temp = tempfile::tempdir().unwrap();
+        let checkout = temp.path().join("checkout");
+        write_repository(&checkout, &[]);
+        let original = detached_repository(&checkout, "owner/local", &[])
+            .finish(&temp.path().join("downloads"), None, &|_, _, _| {})
+            .unwrap()
+            .package_path;
+        let bytes = fs::read(&original).unwrap();
+        let staging = temp.path().join("staging");
+        fs::create_dir(&staging).unwrap();
+
+        let artifact =
+            stage_local_package(&original, &staging, &|_, _, _| {}, &verify_fixture).unwrap();
+
+        assert_eq!(fs::read(&original).unwrap(), bytes);
+        fs::remove_file(&original).unwrap();
+        assert!(artifact.path.starts_with(&staging));
+        assert_eq!(fs::read(&artifact.path).unwrap(), bytes);
+        assert_eq!(artifact.size, bytes.len() as u64);
+        assert_eq!(artifact.sha256, format!("{:x}", Sha256::digest(&bytes)));
+        let record = artifact.record.unwrap();
+        assert_eq!(record.path, artifact.path.canonicalize().unwrap());
+        verify_fixture(display_path(&record.path)).unwrap();
+    }
+
+    #[test]
+    fn damaged_local_packages_are_rejected_before_they_are_copied() {
+        let temp = tempfile::tempdir().unwrap();
+        let original = temp.path().join("broken.khmod");
+        fs::write(&original, b"not a package").unwrap();
+        let staging = temp.path().join("staging");
+        fs::create_dir(&staging).unwrap();
+        assert!(stage_local_package(&original, &staging, &|_, _, _| {}, &verify_fixture).is_err());
+        assert_eq!(fs::read_dir(&staging).unwrap().count(), 0);
     }
 
     #[test]

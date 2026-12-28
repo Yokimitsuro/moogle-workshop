@@ -1,5 +1,6 @@
 //! Desktop orchestration. Cooperative cancellation, durable engine journals.
 use super::{LibraryWrite, app_library_store};
+use crate::approved_code::{ApprovedCode, Review, ReviewedMod, external_code};
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_adapter_kh1_pc::lua_backend;
 use moogle_adapter_kh1_pc::{
@@ -21,7 +22,6 @@ use sha2::{Digest as _, Sha256};
 use std::io::Write;
 use std::path::Path;
 #[cfg(any(windows, test))]
-use std::path::PathBuf;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU8, Ordering},
@@ -41,8 +41,9 @@ pub enum Preparation {
         panacea_version: Option<String>,
         #[serde(rename = "installPanacea")]
         install_panacea: bool,
-        scripts: Vec<String>,
-        plugins: Vec<String>,
+        mods: Vec<ReviewedMod>,
+        #[serde(rename = "loaderChanged")]
+        loader_changed: bool,
         #[serde(rename = "existingRuntime")]
         existing_runtime: bool,
         #[serde(rename = "replacementFiles")]
@@ -54,6 +55,9 @@ pub enum Preparation {
 mod pipeline_tests;
 #[path = "profile_play.rs"]
 pub(crate) mod play;
+#[cfg(test)]
+#[path = "profile_speed_tests.rs"]
+mod speed_tests;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -510,10 +514,10 @@ pub async fn run_profile_install(
     tauri::async_runtime::spawn_blocking(move || {
         let _running = running;
         let root = Path::new(&root);
-        require_stopped_clients()?;
+        require_stopped_clients(root)?;
         let steam = moogle_store_steam::ensure_installation_idle(root)?;
         let mut guard = || {
-            require_stopped_clients()?;
+            require_stopped_clients(root)?;
             if moogle_store_steam::ensure_installation_idle(root)? != steam {
                 return Err(
                     "Steam changed the installation metadata. No further changes will be applied."
@@ -546,11 +550,21 @@ pub async fn run_profile_install(
     .map_err(|e| e.to_string())?
 }
 
+/// Opens the recovery data of the profiles, if there is any. Another mod manager
+/// may have rewritten the runtime settings since they were installed.
+fn profile_installer(root: &Path) -> Result<Option<FileInstaller>> {
+    let mut installer = FileInstaller::open_existing(root).map_err(|error| error.to_string())?;
+    if let Some(installer) = &mut installer {
+        installer.set_shared_files(lua_backend::shared_file);
+    }
+    Ok(installer)
+}
+
 fn restore_originals(
     root: &Path,
     observer: &mut dyn FnMut(InstallEvent) -> InstallControl,
 ) -> Result<()> {
-    let Some(mut installer) = FileInstaller::open_existing(root).map_err(|e| e.to_string())? else {
+    let Some(mut installer) = profile_installer(root)? else {
         return Ok(());
     };
     // Incomplete transactions first. Committed snapshots are restored before switching.
@@ -569,9 +583,7 @@ fn restore_originals(
 }
 
 fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
-    let (entries, total, cancellable) = if let Some(installer) =
-        FileInstaller::open_existing(root).map_err(|error| error.to_string())?
-    {
+    let (entries, total, cancellable) = if let Some(installer) = profile_installer(root)? {
         let mut entries = 0_usize;
         let mut total = 0_u64;
         let mut cancellable = true;
@@ -866,7 +878,7 @@ fn apply(
         job,
         before_commit,
         false,
-        None,
+        None, None,
     )? {
         Preparation::Ready => Ok(()),
         Preparation::LuaConsent { .. } => Err("Native runtime installation or external code requires explicit consent. Use Play to review and approve this profile.".into()),
@@ -884,6 +896,7 @@ fn apply_with_runtime(
     before_commit: &mut dyn FnMut() -> Result<()>,
     prefer_direct_overlays: bool,
     lua_consent_key: Option<&str>,
+    approved: Option<&ApprovedCode>,
 ) -> Result<Preparation> {
     let profile = library
         .profiles
@@ -975,7 +988,7 @@ fn apply_with_runtime(
         }
         packages.0.push(package);
     }
-    let (asset_plan, scripts, plugins) =
+    let (reviewed_assets, scripts, plugins) =
         lua_backend::partition(&outcome.plan, game).map_err(|e| e.to_string())?;
     // An older native snapshot may contain already-patched HED/PKG files. Keep
     // structured recipes native for that one transition so an overlay is never
@@ -983,16 +996,18 @@ fn apply_with_runtime(
     let prefer_structured_overlays =
         prefer_direct_overlays && !has_managed_container_snapshot(root)?;
     let (asset_plan, overlays) = adapter.partition_panacea_overlays(
-        &asset_plan,
+        &reviewed_assets,
         prefer_direct_overlays,
         prefer_structured_overlays,
         &mut |event| job.report_work(event.phase, event.completed, event.total),
     )?;
+    // A committed selection is reused only while every installed file is intact.
+    let mut intact = true;
     let loader_state = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
         let mut managed = Vec::new();
-        if let Some(installer) = FileInstaller::open_existing(root).map_err(|e| e.to_string())? {
+        if let Some(installer) = profile_installer(root)? {
             let journals = installer
                 .transactions()
                 .map_err(|e| e.to_string())?
@@ -1016,15 +1031,11 @@ fn apply_with_runtime(
                 job.begin_work(entries, total);
             }
             for journal in journals {
-                installer
-                    .verify_committed(journal.id, &mut |e| job.event(e))
+                let inspection = installer
+                    .inspect_committed(journal.id, &mut |e| job.event(e))
                     .map_err(|e| e.to_string())?;
-                managed.extend(journal.entries.into_iter().map(|entry| {
-                    (
-                        entry.destination.as_path().to_string_lossy().into_owned(),
-                        entry.original_digest,
-                    )
-                }));
+                intact &= inspection.intact;
+                managed.extend(lua_backend::managed_originals(inspection));
             }
             if !managed.is_empty() {
                 job.report_terminal("verified");
@@ -1043,12 +1054,42 @@ fn apply_with_runtime(
             .map_err(|e| e.to_string())?,
         )
     };
+    let profile_cache = stage
+        .parent()
+        .ok_or("Profile staging directory has no parent")?
+        .join("pc-hd-profile-cache");
+    // Everything that determines the prepared files, and nothing else: another
+    // mod manager may rewrite the runtime settings without invalidating them.
+    let cache_key = moogle_domain::Digest::new(
+        Sha256::digest(
+            serde_json::to_vec(&(
+                "pc-hd-profile-data-v1",
+                game,
+                reviewed_assets.operations(),
+                asset_plan.operations(),
+                overlays
+                    .iter()
+                    .map(lua_backend::Overlay::destination)
+                    .collect::<Vec<_>>(),
+                overlays
+                    .iter()
+                    .any(lua_backend::Overlay::reads_original_files)
+                    .then(|| adapter.fingerprint()),
+                plugins
+                    .iter()
+                    .map(|plugin| (&plugin.destination, &plugin.content))
+                    .collect::<Vec<_>>(),
+            ))
+            .map_err(|e| e.to_string())?,
+        )
+        .into(),
+    );
     // Include the verified, ordered content, game, language and executable identity.
     // A renamed profile does not cause rebuilding; toggles/order/content changes do.
     let key = moogle_domain::Digest::new(
         Sha256::digest(
             serde_json::to_vec(&(
-                "pc-hd-selection-v10",
+                "pc-hd-selection-v11",
                 lua_backend::ARCHIVE_SHA256,
                 moogle_external_tools::panacea::ARCHIVE_SHA256,
                 loader_state.as_ref().map(|state| state.originals()),
@@ -1066,10 +1107,6 @@ fn apply_with_runtime(
         )
         .into(),
     );
-    let profile_cache = stage
-        .parent()
-        .ok_or("Profile staging directory has no parent")?
-        .join("pc-hd-profile-cache");
     if let Some(installer) = FileInstaller::open_existing(root).map_err(|e| e.to_string())? {
         let installed = installer
             .transactions()
@@ -1077,13 +1114,13 @@ fn apply_with_runtime(
             .into_iter()
             .filter(|j| j.state() == TransactionState::Committed)
             .collect::<Vec<_>>();
-        if installed.len() == 1 && installed[0].selection_key == Some(key) {
+        if intact && installed.len() == 1 && installed[0].selection_key == Some(key) {
             let cache_ready = if prefer_direct_overlays
                 && loader_state
                     .as_ref()
                     .is_some_and(lua_backend::LoaderState::uses_profile_cache)
             {
-                lua_backend::verify_profile_cache(&profile_cache, key, &mut |event| {
+                lua_backend::verify_profile_cache(&profile_cache, cache_key, &mut |event| {
                     job.report_work(event.phase, event.completed, event.total)
                 })
                 .map_err(|error| error.to_string())?
@@ -1115,6 +1152,7 @@ fn apply_with_runtime(
             job.report_work(e.phase, e.completed, e.total)
         })
         .map_err(|e| e.to_string())?;
+    let mut authorized = Vec::new();
     let backend_files = if scripts.is_empty() && plugins.is_empty() && overlays.is_empty() {
         None
     } else {
@@ -1122,7 +1160,13 @@ fn apply_with_runtime(
             .as_ref()
             .is_some_and(|state| state.requires_panacea_install());
         let needs_native_consent = !scripts.is_empty() || !plugins.is_empty() || install_panacea;
-        if needs_native_consent && lua_consent_key != Some(key.to_string().as_str()) {
+        let state = loader_state.as_ref().ok_or("Lua review missing")?;
+        let code = external_code(game, &scripts, &plugins, state, library);
+        let review = Review::new(&code, approved);
+        if needs_native_consent
+            && !review.approved
+            && lua_consent_key != Some(key.to_string().as_str())
+        {
             return Ok(Preparation::LuaConsent {
                 key: key.to_string(),
                 version: lua_backend::VERSION.into(),
@@ -1136,17 +1180,18 @@ fn apply_with_runtime(
                     .as_ref()
                     .map(|state| state.replacement_files())
                     .unwrap_or_default(),
-                scripts: scripts
-                    .iter()
-                    .map(|s| format!("{} — {}", s.content.package, s.target))
-                    .collect(),
-                plugins: plugins
-                    .iter()
-                    .map(|plugin| format!("{} — {}", plugin.content.package, plugin.target))
-                    .collect(),
+                mods: review.mods,
+                loader_changed: review.loader_changed,
             });
         }
-        let state = loader_state.as_ref().ok_or("Lua review missing")?;
+        if needs_native_consent {
+            authorized = code;
+        }
+        let mut inputs = lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
+            .with_originals(adapter.original_assets());
+        if prefer_direct_overlays {
+            inputs = inputs.with_profile_cache(&profile_cache, cache_key);
+        }
         let files = if state.requires_panacea_install() {
             let archive =
                 crate::panacea_download::load(&stage.join("runtime-cache"), &mut |done, total| {
@@ -1167,8 +1212,7 @@ fn apply_with_runtime(
                 lua_archive.as_deref(),
                 root,
                 game,
-                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
-                    .with_originals(adapter.original_assets()),
+                inputs,
                 &packages,
                 &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
@@ -1176,8 +1220,7 @@ fn apply_with_runtime(
             lua_backend::BackendFiles::prepare_existing_with_overlays(
                 root,
                 game,
-                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays)
-                    .with_originals(adapter.original_assets()),
+                inputs,
                 &packages,
                 &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
@@ -1190,7 +1233,7 @@ fn apply_with_runtime(
                 &archive,
                 root,
                 game,
-                lua_backend::BackendInputs::new(&scripts, &plugins, &overlays),
+                inputs,
                 &packages,
                 &mut |e| job.report_work(e.phase, e.completed, e.total),
             )
@@ -1216,20 +1259,11 @@ fn apply_with_runtime(
         .map_err(|e| e.to_string())?;
     if let Some(files) = backend_files {
         let reviewed = loader_state.as_ref().ok_or("Lua review missing")?;
-        built = if prefer_direct_overlays {
-            built.with_cached_lua_backend_and_overlays(
-                files,
-                reviewed,
-                &profile_cache,
-                key,
-                &mut |e| job.report_work(e.phase, e.completed, e.total),
-            )
-        } else {
-            built.with_lua_backend_and_overlays(files, reviewed, &packages, &mut |e| {
+        built = built
+            .with_lua_backend_and_overlays(files, reviewed, &mut |e| {
                 job.report_work(e.phase, e.completed, e.total)
             })
-        }
-        .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?;
     }
     if built.build().changes.is_empty() {
         return Ok(Preparation::Ready);
@@ -1263,6 +1297,15 @@ fn apply_with_runtime(
         .ok_or("Committed journal missing")?
         .remember_selection(transaction, key)
         .map_err(|e| e.to_string())?;
+    if let Some(approved) = approved {
+        // The game is ready. If this cannot be saved, the next change asks again.
+        let _ = approved.remember(&authorized);
+    }
+    if prefer_direct_overlays && profile_cache.is_dir() {
+        // The switch is complete. Old prepared files only cost disk space, so
+        // a failure here is retried by the next switch.
+        let _ = lua_backend::prune_profile_caches(&profile_cache);
+    }
     Ok(Preparation::Ready)
 }
 
@@ -1456,44 +1499,36 @@ fn apply_unreal(
 }
 
 /// Games must be stopped. Steam is allowed; its installation metadata is checked separately.
-/// Fixed system executable and arguments; no user paths in a shell command.
-pub(super) fn require_stopped_clients() -> Result<()> {
+/// The Epic launcher only matters when Steam's manifest does not prove that Steam owns `root`:
+/// it updates its own games, never those of another store.
+pub(super) fn require_stopped_clients(root: &Path) -> Result<()> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
-        let system =
-            std::env::var_os("SystemRoot").ok_or("Windows system directory unavailable")?;
-        let output = Command::new(PathBuf::from(system).join("System32/tasklist.exe"))
-            .args(["/FO", "CSV", "/NH"])
-            .creation_flags(0x08000000)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !output.status.success() || output.stdout.len() > 4 * 1024 * 1024 {
-            return Err("Could not verify that the game is stopped.".into());
-        }
-        stopped_from_tasklist(&String::from_utf8_lossy(&output.stdout))
+        let programs = moogle_process_memory::running_programs()
+            .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
+        let steam_owned = matches!(
+            moogle_store_steam::ensure_installation_idle(root),
+            Ok(Some(_))
+        );
+        require_closed_games(&programs, steam_owned)
     }
     #[cfg(not(windows))]
     {
+        let _ = root;
         Err("Installation on Linux/macOS is gated until game and store-process checks are implemented.".into())
     }
 }
 
 #[cfg(any(windows, test))]
-fn stopped_from_tasklist(output: &str) -> Result<()> {
-    let mut count = 0;
-    for line in output.lines().filter(|l| !l.trim().is_empty()) {
-        let name = line
-            .strip_prefix('"')
-            .and_then(|s| s.split_once("\",\"").map(|v| v.0))
-            .ok_or("Could not read Windows process information; installation is blocked.")?;
-        count += 1;
+fn require_closed_games(programs: &[String], steam_owned: bool) -> Result<()> {
+    if programs.is_empty() {
+        return Err("No process information available; installation is blocked.".into());
+    }
+    for name in programs {
         let name = name.to_ascii_lowercase();
         if name.starts_with("kingdom hearts")
-            || name.starts_with("epicgames")
-            || name.starts_with("epicwebhelper")
+            || (!steam_owned
+                && (name.starts_with("epicgames") || name.starts_with("epicwebhelper")))
             || name.starts_with("kh_")
             || name == "melonmix.exe"
         {
@@ -1501,9 +1536,6 @@ fn stopped_from_tasklist(output: &str) -> Result<()> {
                 "Close {name} before preparing mods. Keep the game closed until preparation finishes. Steam can remain open."
             ));
         }
-    }
-    if count == 0 {
-        return Err("No process information available; installation is blocked.".into());
     }
     Ok(())
 }
@@ -1514,19 +1546,25 @@ mod tests {
     #[test]
     fn process_gate_is_conservative_and_fails_closed() {
         // The idle privileged helper is not the client that requests game updates.
-        assert!(stopped_from_tasklist("\"SteamService.exe\",\"3\"").is_ok());
-        assert!(stopped_from_tasklist("\"steam.exe\",\"4\"\n\"steamwebhelper.exe\",\"7\"").is_ok());
-        assert!(
-            stopped_from_tasklist("\"explorer.exe\",\"3\",\"Console\",\"1\",\"100 K\"").is_ok()
-        );
-        for value in [
-            "",
-            "ERROR: denied",
-            "\"KINGDOM HEARTS FINAL MIX.exe\",\"5\"",
-            "\"EpicGamesLauncher.exe\",\"6\"",
-            "\"MelonMix.exe\",\"7\"",
+        let check = |names: &[&str], steam_owned| {
+            let names = names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>();
+            require_closed_games(&names, steam_owned)
+        };
+        assert!(check(&["SteamService.exe"], false).is_ok());
+        assert!(check(&["steam.exe", "steamwebhelper.exe", "explorer.exe"], false).is_ok());
+        assert!(check(&[], false).is_err() && check(&[], true).is_err());
+        for name in [
+            "KINGDOM HEARTS FINAL MIX.exe",
+            "EpicGamesLauncher.exe",
+            "MelonMix.exe",
         ] {
-            assert!(stopped_from_tasklist(value).is_err(), "{value}");
+            let names = ["explorer.exe", name];
+            assert!(check(&names, false).is_err(), "{name}");
+            // Steam ownership only excuses the Epic launcher, never a running game.
+            assert_eq!(check(&names, true).is_ok(), name.contains("Epic"), "{name}");
         }
     }
     #[test]

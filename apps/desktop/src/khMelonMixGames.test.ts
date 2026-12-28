@@ -5,6 +5,7 @@ import {
   khMelonMixLaunchId,
   KH_DAYS_GAME_ID,
   KH_RECODED_GAME_ID,
+  needsRoms,
 } from "./khMelonMixGames";
 import type { KhMelonMixStatus } from "./types";
 
@@ -34,6 +35,16 @@ describe("KHMelonMix game scope", () => {
     expect(availableKhMelonMixGames(status({ installed: false }))).toEqual([]);
     expect(availableKhMelonMixGames(status({ recodedAvailable: false })))
       .toEqual([KH_DAYS_GAME_ID]);
+  });
+
+  it("asks for the ROMs again when the chosen folder no longer has them", () => {
+    const none = { daysAvailable: false, recodedAvailable: false };
+    expect(needsRoms(status())).toBe(false);
+    expect(needsRoms(status({ daysAvailable: false }))).toBe(false);
+    expect(needsRoms(status(none))).toBe(true);
+    expect(needsRoms(status({ ...none, romDirectory: null }))).toBe(true);
+    // A damaged ROM already has its own message.
+    expect(needsRoms(status({ ...none, issue: "invalid Nintendo DS ROM" }))).toBe(false);
   });
 
   it("maps stable profile game ids to launch arguments", () => {

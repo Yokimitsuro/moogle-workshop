@@ -39,6 +39,22 @@ selected cache. Playing without a profile no longer restores or deletes hundreds
 of overlay payloads; an older snapshot pays that cost once through the normal safe
 restore path.
 
+### Speed of a change
+
+- Prepared files are keyed by what determines their bytes (ordered operations,
+  plugins, game and, when a recipe reads them, the original files), not by the
+  runtime settings. Rewritten settings never cause a rebuild.
+- Packages, prepared files and cache verification use up to 12 threads. Every
+  package keeps its parsed directory, and direct files are hashed while they are
+  written straight to their final place in the unpublished cache.
+- Files that an earlier prepared profile already holds are shared with a hard
+  link after their hash is verified, so adding or removing one mod costs only the
+  files that differ. Folders used by native plugins are never shared.
+- Prepared files are not flushed one by one. They are a cache: a power failure
+  can only leave a folder that fails verification and is rebuilt.
+- After a committed change, the six most recently used caches and the newest of
+  each installation stay; older ones are deleted.
+
 No profile or an entirely disabled supported profile restores its owned changes
 before launch. Launching an unsupported game in the collection does not restore
 another game's managed snapshot.
@@ -57,8 +73,8 @@ and launch. The manager never edits Steam metadata or terminates Steam.
 
 These checks and destination hashes do not create an OS-level exclusion against
 Steam starting an update at an arbitrary moment. Keep game updates/verification
-stopped during preparation. Epic's conservative launcher-process gate remains
-until an equivalent store-specific update check exists. Linux writes remain gated.
+stopped during preparation. A running Epic launcher blocks every installation that
+is not proven to belong to Steam, until an equivalent store-specific update check exists. Linux writes remain gated.
 
 ## Cancellation and validation
 
@@ -67,6 +83,11 @@ progress must finish; cancellation after a committed snapshot stops launch but
 does not undo that completed installation. If a switch fails after restoration,
 the game may be back on originals; the error is shown and launch is blocked.
 External edits are never overwritten to force recovery.
+
+The one exception is the shared runtime configuration (`LuaBackend.toml` and
+`panacea_settings.txt`). OpenKH Mods Manager rewrites both whenever it starts a
+game, so a changed copy is expected: it is kept as the new original, the rest of
+the previous profile is restored, and Play continues. Game containers stay strict.
 
 Regression cases were added for receipt reuse, profile changes, disable-all,
 no-profile, wrong-game isolation, unsupported switches, cancellation and Steam

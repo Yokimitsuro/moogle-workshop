@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
+import { explainError } from "./nativeErrors";
+import { transferSize } from "./transferSize";
 import "./installation.css";
 import type { ProfileSummary } from "./types";
 
@@ -20,6 +22,7 @@ export function installProgressPercent(progress: InstallProgress | null): number
 
 export function installProgressDetail(progress: InstallProgress | null): string | null {
   if (!progress) return null;
+  if (progress.phase.startsWith("downloading-")) return transferSize(progress.completed, progress.total);
   const details = [];
   if (progress.entries > 0) {
     details.push(`${Math.min(progress.entry, progress.entries)}/${progress.entries}`);
@@ -145,11 +148,12 @@ export function ProfileInstallation({ root, profile, onClose }: {
   return <dialog ref={dialog} className="profile-launch-dialog installation-dialog" data-controller-dialog
     aria-labelledby="installation-title" onCancel={(event) => { event.preventDefault(); if (!running.current) onClose(); }}>
     <h2 id="installation-title">{t("Recuperación de la instalación")}</h2>
-    <p>KINGDOM HEARTS FINAL MIX · Image/dt</p>
     {profile && <p>{t("Perfil")}: <strong>{profile.name}</strong></p>}
     <code className="installation-root">{root}</code>
-    <p>{t("Se reconstruyen solo los contenedores afectados, con copia de seguridad. Esta función es experimental; todavía no se ha validado jugando en una instalación real.")}</p>
-    <p>{t("Los scripts Lua y otros cambios no compatibles bloquean el perfil completo. No se omiten mods.")}</p>
+    {profile ? <>
+      <p>{t("Se reconstruyen solo los contenedores afectados, con copia de seguridad. Esta función es experimental; todavía no se ha validado jugando en una instalación real.")}</p>
+      <p>{t("Los scripts Lua y otros cambios no compatibles bloquean el perfil completo. No se omiten mods.")}</p>
+    </> : <p>{t("Devuelve los archivos del juego a como estaban antes de usar mods. Tus mods y perfiles se conservan.")}</p>}
     <div className="installation-status" role="status">
       {statusError ? t("No se pudo leer la recuperación. No se permite instalar.")
         : !status ? t("Comprobando instalación…")
@@ -162,7 +166,7 @@ export function ProfileInstallation({ root, profile, onClose }: {
       <ul className="installation-files">{status.transactions.flatMap((entry) =>
         entry.files.map((file) => <li key={entry.id + file}><code>{file}</code></li>))}</ul>
     </details>}
-    {error && <p className="installation-error" role="alert">{error}</p>}
+    {error && <p className="installation-error" role="alert">{explainError(error)}</p>}
     {result && <p className="installation-result" role="status">{result}</p>}
     {busy && <div className="installation-progress" aria-live="polite">
       <div className="installation-progress-header">

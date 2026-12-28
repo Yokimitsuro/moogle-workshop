@@ -30,8 +30,9 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 
 ## Deferred capabilities
 
-- Any integrated catalog, plus a Moogle Workshop-hosted server, accounts,
-  uploads, reviews, and social functionality.
+- A Moogle Workshop-hosted server, accounts, uploads, reviews, and social
+  functionality. The [catalog](external-mod-sources.md#catalog) only lists public
+  GitHub repositories.
 - Arbitrary executable plugins. Lua inventory and an optional approved external
   runtime are implemented; the independent restricted execution worker still
   requires a validated game/build contract (see [Lua runtime](lua-runtime.md)).

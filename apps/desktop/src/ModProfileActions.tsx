@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { compatibleVariant, profilesUsingRelease } from "./gameScope";
 import { t } from "./i18n";
+import { explainError } from "./nativeErrors";
 import type { ModSummary, ProfileSummary } from "./types";
 
 export function ProfileModPicker({ profile, mods, busy, error, onAssign, onClose, onBrowse }: {
@@ -44,7 +45,7 @@ export function ProfileModPicker({ profile, mods, busy, error, onAssign, onClose
       })}
       {!compatible.length && <p>{t("No hay mods compatibles importados. Añádelos desde Mis mods o mediante URL.")}</p>}
     </div>
-    {error && <p className="mod-action-error" role="alert">{t(error)}</p>}
+    {error && <p className="mod-action-error" role="alert">{explainError(error)}</p>}
     <div className="profile-launch-actions">
       <button type="button" className="secondary-button" disabled={busy} onClick={onBrowse}>{t("Mis mods")}</button>
       <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={onClose}>{t("Cerrar")}</button>
@@ -100,9 +101,9 @@ export function ModProfileActions({ kind, mod, profiles, busy, error, onAssign, 
     </> : <>
       <p>{affected.length ? t("Este mod se quitará de los siguientes perfiles:") : t("Este mod no está vinculado a ningún perfil.")}</p>
       {!!affected.length && <ul className="mod-profile-affected">{affected.map((profile) => <li key={profile.id}>{profile.name}</li>)}</ul>}
-      <p>{t("El archivo original y los archivos del juego se conservarán.")}</p>
+      <p>{t("Se borrará la copia que guarda Moogle Workshop. Tu archivo original y los archivos del juego se conservan.")}</p>
     </>}
-    {error && <p className="mod-action-error" role="alert">{t(error)}</p>}
+    {error && <p className="mod-action-error" role="alert">{explainError(error)}</p>}
     <div className="profile-launch-actions">
       <button type="button" autoFocus className="secondary-button" disabled={busy} onClick={onClose}>{t("Cerrar")}</button>
       {kind === "remove" && <button type="button" className="danger-button" disabled={busy} onClick={onRemove}>

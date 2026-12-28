@@ -2105,6 +2105,32 @@ fn enforces_configured_entry_limits_before_streaming() {
 }
 
 #[test]
+fn an_almost_empty_file_is_not_mistaken_for_a_bomb() {
+    // Zeros compress about as well as Deflate allows, close to 1032:1.
+    let empty = vec![0_u8; 8 * 1024 * 1024];
+    let directory = TempDir::new().expect("create temp directory");
+    let path = write_package(
+        &directory,
+        &manifest(digest(&empty), empty.len()),
+        &[("content/example.bin", &empty)],
+    );
+    assert!(std::fs::metadata(&path).unwrap().len() < empty.len() as u64 / 500);
+    ModPackage::open(&path, &PackageLimits::default())
+        .unwrap()
+        .verify_all()
+        .unwrap();
+
+    let limits = PackageLimits {
+        max_compression_ratio: 500,
+        ..PackageLimits::default()
+    };
+    assert!(matches!(
+        ModPackage::open(&path, &limits),
+        Err(PackageError::CompressionRatioExceeded { .. })
+    ));
+}
+
+#[test]
 fn ordered_list_patch_set_is_verified_and_preserved() {
     const FIRST: &[u8] = b"0: first.mdls\n";
     const SECOND: &[u8] = b"0: second.mdls\n";

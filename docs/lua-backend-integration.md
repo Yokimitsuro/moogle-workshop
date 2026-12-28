@@ -27,15 +27,25 @@ The independent restricted worker remains separate and is not enabled by Play.
 
 1. Play verifies the complete profile and existing installation before returning
    a Lua review. Review/import alone never downloads a runtime or runs scripts.
-2. A separate unchecked acknowledgement lists Lua scripts and DLL plugins,
-   explains unsandboxed native execution,
-   filesystem/memory access, possible Discord/network effects and save backups.
+2. A separate unchecked acknowledgement names the mods that run code and explains
+   that they run inside the game, can open files or use the network, and that
+   saves should be backed up. Their scripts and plugin files, the loader versions
+   and the files to be replaced are listed under **Technical details**, folded.
    Only an explicit Authorize and play click continues.
 3. Consent binds the ordered operations/content hashes, profile, game, edition,
    package language, executable hash, root, original loader/config hashes and
-   runtime version/hash. Changed selections require another review. A committed
-   identical selection is rehashed and reused without rebuilding; its successful
-   receipt records that approval.
+   runtime version/hash. A committed identical selection is rehashed and reused
+   without rebuilding.
+   After a successful Play, the approved code is remembered in
+   `approved-code.json`, next to the library: one entry per script, plugin file
+   and loader, each with its game, name, SHA-256 and the mods that brought it.
+   Mod names are only for display; they never decide. A later selection skips the
+   review only when every item it would run, download or temporarily replace has
+   its own entry. Otherwise the whole review appears again and marks the mods
+   that are new or changed. Order, mods without code and rewritten settings do not matter. A review
+   that was not accepted, or a Play that failed, records nothing. A missing,
+   damaged or oversized file approves nothing. **Settings > Approved mods**
+   lists the mod names, folded, and forgets every entry.
 4. If no compatible existing runtime is present, download the required pinned
    releases directly from their public repositories, with bounded HTTPS
    redirects, 10-second connect and 120-second total timeouts, cancellation
@@ -74,7 +84,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    files. The full upstream archive is cached but not bundled or redistributed.
 8. Approved native profile files are materialized in an immutable, content-keyed
    application cache outside the game installation under
-   `<profile-cache>/<selection>/content/<game>/dll/<relative-path>`; both legacy
+   `<profile-cache>/<content-key>/content/<game>/dll/<relative-path>`; both legacy
    `dlls/` and runtime `dll/` manifest prefixes normalize to that single tree. Every relative
    component is validated and traversal is rejected. The manager verifies the
    reviewed size/hash and every DLL's AMD64 PE32+ header without loading it.
@@ -84,9 +94,14 @@ The independent restricted worker remains separate and is not enabled by Play.
    It transactionally changes only `mod_path` in `panacea_settings.txt`, preserving
    the other lines, so Panacea reads the selected game's cached plugin set. The
    cache is published atomically before the settings transaction can activate it,
-   and every cached file is rehashed before an unchanged profile is reused.
+   and every cached file is rehashed before an unchanged profile is reused. A
+   changed, incomplete or malformed cache is never reused: it is discarded and
+   rebuilt from the verified packages, so settings that a plugin wrote inside the
+   cache return to the packaged version.
    Returning to vanilla restores the exact previous settings bytes without walking
-   every cached payload. A plugin profile never silently falls back to standalone
+   every cached payload. If another manager rewrote `panacea_settings.txt` or
+   `LuaBackend.toml` in the meantime, its version is kept instead, together with
+   the runtime files it may now rely on. A plugin profile never silently falls back to standalone
    LuaBackend.
 9. Required direct copy/add targets missing from the native HED/PKG indexes are
    streamed into the selected immutable cache at `<game>/<virtual-path>`. Profiles launched
@@ -117,7 +132,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    Settings and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
    files in the reserved manager tree fail closed before restoration or staging.
 10. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
-   replacement review with an unchecked acknowledgement and **Back up and play**.
+   replacement review with an unchecked acknowledgement.
    Their exact bytes are backed up by the same recoverable transaction before
    replacement. Configuration is opaque: it is not parsed, executed or adopted.
    Originals are bounded to 64 MiB per file and hashed before consent, checked
@@ -153,7 +168,7 @@ scripts initialize and receive frame callbacks from low to high priority so that
 the topmost mod writes last. No script is evaluated during compilation/review.
 Bounds are 128 scripts, 256 KiB per UTF-8 source, 4 MiB in total.
 
-The selected game is part of the consent receipt and the generated configuration.
+The selected game is part of every remembered approval and the generated configuration.
 A game approval cannot be reused for another game, and switching games restores the prior
 snapshot before staging the newly selected game's configuration.
 

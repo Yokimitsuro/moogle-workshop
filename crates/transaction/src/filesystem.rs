@@ -1,7 +1,7 @@
 //! Local replacement/addition engine with adapter-supplied snapshot validation.
 use crate::filesystem_io::*;
 use crate::{
-    InstallationId, JournalEntry, PatchPlan, StagedBuild, StagedBuildError, TransactionId,
+    Digest, InstallationId, JournalEntry, PatchPlan, StagedBuild, StagedBuildError, TransactionId,
     TransactionJournal, TransactionState,
 };
 use serde::{Deserialize, Serialize};
@@ -9,8 +9,28 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tempfile::NamedTempFile;
 use thiserror::Error;
+
+/// Status checks hold the installation lock for a few milliseconds, so opening
+/// waits this long before it reports the installation as busy.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+const LOCK_RETRY: Duration = Duration::from_millis(20);
+
+fn lock_file(lock: &File) -> Result<(), InstallError> {
+    let deadline = Instant::now() + LOCK_WAIT;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(LOCK_RETRY);
+            }
+            Err(fs::TryLockError::WouldBlock) => return Err(InstallError::Busy),
+            Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallControl {
@@ -93,12 +113,45 @@ struct Record {
     created_directories: Vec<crate::InstallPath>,
 }
 
+/// A destination that other programs may also manage, such as the settings of a
+/// loader. Every other destination keeps the strict rule: an unknown version
+/// stops the restoration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharedFile {
+    /// A version written by another program is kept as it is.
+    Settings,
+    /// Like `Settings`. In addition, a file that this transaction added stays
+    /// once another program has written any shared file, because that program
+    /// now relies on it.
+    Runtime,
+}
+
+/// Classifies an installation-relative path written with forward slashes.
+pub type SharedFiles = fn(&str) -> Option<SharedFile>;
+
+/// One destination of a committed transaction, compared with the disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InspectedFile {
+    pub destination: crate::InstallPath,
+    pub original_digest: Option<Digest>,
+    /// Restoring leaves the current file alone: it belongs to another program.
+    pub kept: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inspection {
+    pub files: Vec<InspectedFile>,
+    /// Every destination still holds exactly what the transaction installed.
+    pub intact: bool,
+}
+
 /// Holds an OS lock until dropped. Application/game files must not be modified
 /// by another program during a transaction. See the documented threat model.
 pub struct FileInstaller {
     root: PathBuf,
     workspace: PathBuf,
     installation: InstallationId,
+    shared: SharedFiles,
     _lock: File,
     #[cfg(test)]
     available_override: Option<u64>,
@@ -111,6 +164,8 @@ enum RollbackAction {
     RestoreReplacement,
     ResumeReplacement,
     FinishReplacement,
+    RestoreMissing,
+    KeepExternal,
 }
 
 impl FileInstaller {
@@ -142,6 +197,52 @@ impl FileInstaller {
 
     pub fn installation_id(&self) -> InstallationId {
         self.installation
+    }
+
+    /// Declares the destinations that other programs may also manage.
+    /// Without a declaration no destination is shared.
+    pub fn set_shared_files(&mut self, shared: SharedFiles) {
+        self.shared = shared;
+    }
+
+    fn shared_file(&self, entry: &JournalEntry) -> Option<SharedFile> {
+        let path = entry.destination.as_path().to_str()?.replace('\\', "/");
+        (self.shared)(&path)
+    }
+
+    /// Whether another program has written this destination, given its current
+    /// digest. A file that is missing or holds the original needs no exception.
+    fn written_by_another_program(&self, entry: &JournalEntry, current: Option<Digest>) -> bool {
+        current.is_some_and(|current| {
+            current != entry.new_digest && Some(current) != entry.original_digest
+        }) && self.shared_file(entry).is_some()
+    }
+
+    /// Checks a restored destination. Another program may write a shared file
+    /// right after its original is back; its version stays.
+    fn expect_restored(
+        &self,
+        entry: &JournalEntry,
+        target: &Path,
+        observer: &mut Observer<'_>,
+        index: usize,
+    ) -> Result<(), InstallError> {
+        let current = match hash_phase(target, observer, "restoring", index) {
+            // Its length changed while it was being read.
+            Err(InstallError::Changed(_)) if self.shared_file(entry).is_some() => return Ok(()),
+            result => result?,
+        };
+        if current != entry.original_digest && !self.written_by_another_program(entry, current) {
+            return Err(InstallError::Changed(target.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// Whether an intact destination stays because another program relies on it.
+    fn relied_on_by_another_program(&self, entry: &JournalEntry, current: Option<Digest>) -> bool {
+        entry.original_digest.is_none()
+            && current == Some(entry.new_digest)
+            && self.shared_file(entry) == Some(SharedFile::Runtime)
     }
 
     /// Opens an existing installation, not a drive root. Ancestors of the
@@ -190,15 +291,12 @@ impl FileInstaller {
         let lock_path = workspace.join("lock");
         node(&lock_path, false)?;
         let lock = File::options().read(true).write(true).open(lock_path)?;
-        match lock.try_lock() {
-            Ok(()) => (),
-            Err(std::fs::TryLockError::WouldBlock) => return Err(InstallError::Busy),
-            Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
-        }
+        lock_file(&lock)?;
         Ok(Self {
             root,
             workspace,
             installation,
+            shared: |_| None,
             _lock: lock,
             #[cfg(test)]
             available_override: None,
@@ -560,7 +658,51 @@ impl FileInstaller {
         Ok(())
     }
 
-    /// Returns the exact byte count read by [`Self::verify_committed`].
+    /// Read-only check before reusing or replacing a committed transaction.
+    /// Shared files may have changed; any other change is an error.
+    pub fn inspect_committed(
+        &self,
+        id: TransactionId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Inspection, InstallError> {
+        let record = self.load(id)?;
+        if record.journal.state() != TransactionState::Committed {
+            return Err(InstallError::Invalid("transaction is not committed"));
+        }
+        let mut digests = Vec::with_capacity(record.journal.entries.len());
+        for (index, entry) in record.journal.entries.iter().enumerate() {
+            let target = destination_at(&self.root, &entry.destination, true)?.0;
+            let current = hash(&target, observer, index)?;
+            if current != Some(entry.new_digest) && self.shared_file(entry).is_none() {
+                return Err(InstallError::Changed(target));
+            }
+            digests.push(current);
+        }
+        let entries = &record.journal.entries;
+        let taken_over = entries
+            .iter()
+            .zip(&digests)
+            .any(|(entry, current)| self.written_by_another_program(entry, *current));
+        Ok(Inspection {
+            intact: entries
+                .iter()
+                .zip(&digests)
+                .all(|(entry, current)| *current == Some(entry.new_digest)),
+            files: entries
+                .iter()
+                .zip(&digests)
+                .map(|(entry, current)| InspectedFile {
+                    destination: entry.destination.clone(),
+                    original_digest: entry.original_digest,
+                    kept: self.written_by_another_program(entry, *current)
+                        || (taken_over && self.relied_on_by_another_program(entry, *current)),
+                })
+                .collect(),
+        })
+    }
+
+    /// Returns an upper bound for the byte count read by [`Self::verify_committed`]
+    /// and [`Self::inspect_committed`]. A missing file counts as empty.
     /// This is a read-only estimate for a global progress indicator.
     pub fn estimated_verify_work(&self, id: TransactionId) -> Result<(usize, u64), InstallError> {
         let record = self.load(id)?;
@@ -569,10 +711,13 @@ impl FileInstaller {
         }
         let mut total = 0_u64;
         for entry in &record.journal.entries {
-            let target = file_at(&self.root, &entry.destination)?;
-            total = total
-                .checked_add(node(&target, false)?.len())
-                .ok_or(InstallError::Limit)?;
+            let target = destination_at(&self.root, &entry.destination, true)?.0;
+            let length = match node(&target, false) {
+                Ok(metadata) => metadata.len(),
+                Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => 0,
+                Err(error) => return Err(error),
+            };
+            total = total.checked_add(length).ok_or(InstallError::Limit)?;
         }
         Ok((record.journal.entries.len(), total))
     }
@@ -593,11 +738,7 @@ impl FileInstaller {
         let directory = self.directory(id);
         let mut total = 0_u64;
         for (index, entry) in record.journal.entries.iter().enumerate() {
-            let (target, _) = destination_at(
-                &self.root,
-                &entry.destination,
-                entry.original_digest.is_none(),
-            )?;
+            let (target, _) = destination_at(&self.root, &entry.destination, true)?;
             let current = match node(&target, false) {
                 Ok(metadata) => metadata.len(),
                 Err(InstallError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => 0,
@@ -641,6 +782,10 @@ impl FileInstaller {
     }
 
     /// Restores only known installed hashes. Unknown external edits stop recovery.
+    /// A file that is no longer there cannot be overwritten, so its verified
+    /// original is put back, together with any parent directory it needs.
+    /// Files declared with [`Self::set_shared_files`] are the exception: a
+    /// version written by another program stays.
     /// A committed snapshot has a cancellable read-only preflight. Cancellation
     /// is ignored after `RollingBack` is durable so restoration cannot stop halfway.
     pub fn rollback(
@@ -671,19 +816,24 @@ impl FileInstaller {
                     }
                 };
                 let mut actions = Vec::with_capacity(record.journal.entries.len());
+                let mut relied_on = Vec::new();
                 // Validate every current file and recovery source before
                 // changing state or restoring any destination.
                 for (i, entry) in record.journal.entries.iter().enumerate() {
-                    let target = destination_at(
-                        &self.root,
-                        &entry.destination,
-                        entry.original_digest.is_none(),
-                    )?
-                    .0;
+                    let target = destination_at(&self.root, &entry.destination, true)?.0;
                     let current = hash(&target, &mut preflight, i)?;
                     let working = directory.join(format!("working/restore-{i}.bin"));
                     let held = hash(&working, &mut preflight, i)?;
+                    if self.relied_on_by_another_program(entry, current) {
+                        relied_on.push(i);
+                    }
                     let action = match entry.original_digest {
+                        _ if self.written_by_another_program(entry, current) => {
+                            if held.is_some_and(|held| held != entry.new_digest) {
+                                return Err(InstallError::Changed(working));
+                            }
+                            RollbackAction::KeepExternal
+                        }
                         None => match (current, held) {
                             (Some(current), None) if current == entry.new_digest => {
                                 RollbackAction::RemoveAdded
@@ -723,7 +873,7 @@ impl FileInstaller {
                             RollbackAction::RestoreReplacement
                         }
                         Some(original) if current.is_none() => {
-                            if held != Some(entry.new_digest) {
+                            if held.is_some_and(|held| held != entry.new_digest) {
                                 return Err(InstallError::Changed(working));
                             }
                             let backup = entry
@@ -736,11 +886,20 @@ impl FileInstaller {
                                 &mut preflight,
                                 i,
                             )?;
-                            RollbackAction::ResumeReplacement
+                            if held.is_some() {
+                                RollbackAction::ResumeReplacement
+                            } else {
+                                RollbackAction::RestoreMissing
+                            }
                         }
                         _ => return Err(InstallError::Changed(target)),
                     };
                     actions.push(action);
+                }
+                if actions.contains(&RollbackAction::KeepExternal) {
+                    for i in relied_on {
+                        actions[i] = RollbackAction::KeepExternal;
+                    }
                 }
                 // Catch cancellation requested after the last streamed block but
                 // before the point where rollback becomes non-cancellable.
@@ -768,14 +927,35 @@ impl FileInstaller {
             }
             for (i, entry) in record.journal.entries.iter().enumerate().rev() {
                 never_cancel(InstallEvent::BeforeRestore(i));
-                let (target, _) = destination_at(
-                    &self.root,
-                    &entry.destination,
-                    entry.original_digest.is_none(),
-                )?;
+                let (target, missing) = destination_at(&self.root, &entry.destination, true)?;
                 let working = directory.join(format!("working/restore-{i}.bin"));
+                if matches!(
+                    actions[i],
+                    RollbackAction::ResumeReplacement | RollbackAction::RestoreMissing
+                ) {
+                    for parent in &missing {
+                        let parent = self.root.join(parent.as_path());
+                        fs::create_dir(&parent)?;
+                        sync_directory(parent.parent().unwrap())?;
+                    }
+                }
                 match actions[i] {
                     RollbackAction::Done => {}
+                    RollbackAction::KeepExternal => {
+                        // An interrupted swap may have left our own displaced
+                        // file behind. Only those exact bytes are discarded.
+                        if working.try_exists()? {
+                            expect_hash_phase(
+                                &working,
+                                Some(entry.new_digest),
+                                &mut never_cancel,
+                                "restoring",
+                                i,
+                            )?;
+                            fs::remove_file(&working)?;
+                            sync_directory(working.parent().unwrap())?;
+                        }
+                    }
                     RollbackAction::RemoveAdded => {
                         // Only the exact file introduced by this transaction is removed.
                         expect_hash_phase(
@@ -796,9 +976,6 @@ impl FileInstaller {
                                 .as_ref()
                                 .ok_or(InstallError::Invalid("replacement backup mapping"))?,
                         )?;
-                        let original = entry
-                            .original_digest
-                            .ok_or(InstallError::Invalid("replacement original digest"))?;
                         // A second current-target check closes the cancellable
                         // preflight race. Both renames remain on the installation
                         // volume, so no multi-GiB restoration copy is required.
@@ -815,13 +992,9 @@ impl FileInstaller {
                         fs::rename(&backup, &target)?;
                         sync_directory(backup.parent().unwrap())?;
                         sync_directory(target.parent().unwrap())?;
-                        if let Err(cause) = expect_hash_phase(
-                            &target,
-                            Some(original),
-                            &mut never_cancel,
-                            "restoring",
-                            i,
-                        ) {
+                        if let Err(cause) =
+                            self.expect_restored(entry, &target, &mut never_cancel, i)
+                        {
                             let recovery = (|| -> Result<(), InstallError> {
                                 fs::rename(&target, &backup)?;
                                 fs::rename(&working, &target)?;
@@ -849,9 +1022,6 @@ impl FileInstaller {
                                 .as_ref()
                                 .ok_or(InstallError::Invalid("replacement backup mapping"))?,
                         )?;
-                        let original = entry
-                            .original_digest
-                            .ok_or(InstallError::Invalid("replacement original digest"))?;
                         // Verify the displaced installed file so it remains a
                         // trustworthy fallback until publication succeeds.
                         expect_hash_phase(
@@ -864,13 +1034,9 @@ impl FileInstaller {
                         fs::rename(&backup, &target)?;
                         sync_directory(backup.parent().unwrap())?;
                         sync_directory(target.parent().unwrap())?;
-                        if let Err(cause) = expect_hash_phase(
-                            &target,
-                            Some(original),
-                            &mut never_cancel,
-                            "restoring",
-                            i,
-                        ) {
+                        if let Err(cause) =
+                            self.expect_restored(entry, &target, &mut never_cancel, i)
+                        {
                             let recovery = (|| -> Result<(), InstallError> {
                                 fs::rename(&target, &backup)?;
                                 fs::rename(&working, &target)?;
@@ -890,17 +1056,34 @@ impl FileInstaller {
                         fs::remove_file(&working)?;
                         sync_directory(working.parent().unwrap())?;
                     }
+                    RollbackAction::RestoreMissing => {
+                        let backup = file_at(
+                            &directory,
+                            entry
+                                .backup_path
+                                .as_ref()
+                                .ok_or(InstallError::Invalid("replacement backup mapping"))?,
+                        )?;
+                        // The target must still be absent: a rename would
+                        // replace a file that appeared after the preflight.
+                        expect_hash_phase(&target, None, &mut never_cancel, "restoring", i)?;
+                        fs::rename(&backup, &target)?;
+                        sync_directory(backup.parent().unwrap())?;
+                        sync_directory(target.parent().unwrap())?;
+                        if let Err(cause) =
+                            self.expect_restored(entry, &target, &mut never_cancel, i)
+                        {
+                            fs::rename(&target, &backup)?;
+                            sync_directory(backup.parent().unwrap())?;
+                            sync_directory(target.parent().unwrap())?;
+                            return Err(cause);
+                        }
+                    }
                     RollbackAction::FinishReplacement => {
                         // Publication was already verified before the process
                         // stopped. Revalidate both sides before discarding the
                         // displaced installed bytes.
-                        expect_hash_phase(
-                            &target,
-                            entry.original_digest,
-                            &mut never_cancel,
-                            "restoring",
-                            i,
-                        )?;
+                        self.expect_restored(entry, &target, &mut never_cancel, i)?;
                         expect_hash_phase(
                             &working,
                             Some(entry.new_digest),
@@ -917,13 +1100,7 @@ impl FileInstaller {
                     actions[i],
                     RollbackAction::Done | RollbackAction::RemoveAdded
                 ) {
-                    expect_hash_phase(
-                        &target,
-                        entry.original_digest,
-                        &mut never_cancel,
-                        "restoring",
-                        i,
-                    )?;
+                    self.expect_restored(entry, &target, &mut never_cancel, i)?;
                 }
             }
             for parent in record.created_directories.iter().rev() {

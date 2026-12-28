@@ -5,8 +5,8 @@ of Kingdom Hearts. It imports community packages, keeps mods in reusable
 game-scoped profiles, prepares the selected profile transactionally, and starts
 the individual game from the same interface.
 
-Moogle Workshop is an unofficial community project. It is not affiliated with
-or endorsed by Square Enix or Disney.
+Moogle Workshop is a community project. It is not affiliated with or endorsed by
+Square Enix or Disney.
 
 > [!WARNING]
 > Development builds are experimental. The adapters have extensive synthetic
@@ -35,6 +35,8 @@ or endorsed by Square Enix or Disney.
 - Install explicitly approved Lua and DLL runtime components transactionally for
   compatible profiles.
 - Navigate with mouse, keyboard, or controller while the application is focused.
+- Choose one of fourteen color themes in Settings: the default and one for each
+  Kingdom Hearts game, with pictures read from the installed games when possible.
 - Detect the operating-system language and fall back to English. English,
   Spanish, Japanese, French, German, Italian, and Portuguese are included.
 - Check for signed Moogle Workshop updates and for separately verified optional

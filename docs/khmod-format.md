@@ -774,7 +774,7 @@ The current reader defaults are:
 | Manifest size | 64 MiB |
 | One uncompressed entry | 16 GiB |
 | Total uncompressed data | 17 GiB |
-| Compression ratio | 500:1 |
+| Compression ratio | 1,032:1 (the most Deflate can reach) |
 
 Limits are defense-in-depth against resource exhaustion and ZIP bombs. The
 manifest allowance accounts for normalized packages with thousands of explicit

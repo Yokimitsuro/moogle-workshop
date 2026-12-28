@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
+import { explainError } from "./nativeErrors";
 import { cancellationProgressLabel, installPhaseLabel, installProgressDetail, installProgressPercent,
   type InstallProgress } from "./ProfileInstallation";
 import type { ProfileSummary } from "./types";
 import "./installation.css";
 
 type PlayResult = { status: "ready" } | { status: "luaConsent"; key: string; version: string;
-  panaceaVersion: string | null; installPanacea: boolean; scripts: string[]; plugins: string[];
+  panaceaVersion: string | null; installPanacea: boolean; mods: ReviewedMod[]; loaderChanged: boolean;
   replacementFiles: string[]; existingRuntime: boolean };
+type ReviewedMod = { name: string; changed: boolean; files: string[] };
 
 export function profilePreparationExitAction(progress: InstallProgress | null): "cancel" | "background" {
   return progress?.cancellable === false ? "background" : "cancel";
@@ -109,7 +111,6 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     <h2 id="prepare-play-title">{t("Preparando el juego")}</h2>
     <p>{gameName}</p>
     <p>{t("Perfil")}: <strong>{profile?.name ?? t("Sin perfil")}</strong></p>
-    <p>{t("Los cambios de mods se aplican antes de jugar. Si el perfil no ha cambiado, no se reconstruye.")}</p>
     {luaConsent && !busy && <LuaConsentReview luaConsent={luaConsent} acknowledged={acknowledged} setAcknowledged={setAcknowledged} />}
     {busy && <div className="installation-progress" role="status">
       <div className="installation-progress-header">
@@ -121,10 +122,10 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
       <progress aria-label={t("Procesando archivos…")} max={100} value={percent} />
       <p>{t("No cierres la aplicación ni inicies el juego hasta terminar.")}</p>
     </div>}
-    {error && <p className="installation-error" role="alert">{error}</p>}
+    {error && <p className="installation-error" role="alert">{explainError(error)}</p>}
     <div className="profile-launch-actions">
       {luaConsent && !busy && <button type="button" className="primary-button" disabled={!acknowledged}
-        onClick={approveLua}>{luaConsent.replacementFiles.length > 0 ? t("Guardar copia y jugar") : t("Autorizar y jugar")}</button>}
+        onClick={approveLua}>{t("Autorizar y jugar")}</button>}
       {busy && <button type="button" className="secondary-button" autoFocus
         disabled={cancelling} onClick={() => void cancel()}>
         {t(profilePreparationExitAction(progress) === "background" ? "Continuar en segundo plano" : "Cancelar")}
@@ -161,7 +162,7 @@ export function BackgroundRestoration({ gameName, busy, error, progress, onClose
       <div><span>{cancellationProgressLabel(progress)}</span>{detail && <span>{detail}</span>}</div>
       <progress aria-label={t("Procesando archivos…")} max={100} value={percent} />
     </div>}
-    {!busy && error && <p className="installation-error">{error}</p>}
+    {!busy && error && <p className="installation-error">{explainError(error)}</p>}
     {!busy && <button type="button" className="secondary-button" data-close-installation
       onClick={onClose}>{t("Cerrar")}</button>}
   </aside>;
@@ -171,36 +172,42 @@ export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: 
   luaConsent: Extract<PlayResult, { status: "luaConsent" }>;
   acknowledged: boolean; setAcknowledged: (value: boolean) => void;
 }) {
+  const { mods, installPanacea, existingRuntime, replacementFiles } = luaConsent;
+  const replacesLoader = replacementFiles.some((file) => /\.dll$/i.test(file));
+  // Plugins run on Panacea alone; only scripts bring LuaBackend with it.
+  const usesLua = mods.some((mod) => mod.files.some((file) => /\.lua$/i.test(file)));
   return <section className="lua-runtime-consent">
-      <h3>{t("Este perfil ejecuta código externo")}</h3>
-      <p>{luaConsent.installPanacea
-        ? (luaConsent.scripts.length > 0
-          ? t("Se descargarán Panacea {panaceaVersion} y LuaBackend Hook {version} de sus repositorios oficiales. Ambos paquetes se verificarán antes de modificar el juego.", { panaceaVersion: luaConsent.panaceaVersion ?? "", version: luaConsent.version })
-          : t("Se descargará Panacea {version} de su repositorio oficial y se verificará antes de modificar el juego.", { version: luaConsent.panaceaVersion ?? "" }))
-        : luaConsent.existingRuntime
-          ? t("Se reutilizará el runtime compatible ya instalado. No se sustituirá ni descargará ninguna DLL del cargador.")
-          : t("Se descargará LuaBackend Hook {version} de su repositorio oficial y se verificará su hash.", { version: luaConsent.version })}</p>
-      <p>{t("Los scripts Lua y plugins DLL se ejecutan dentro del juego, sin aislamiento. Los archivos auxiliares son utilizados por esos plugins. Pueden modificar memoria, acceder a archivos y conectarse a servicios externos. Usa solo mods de confianza y conserva una copia de tus partidas.")}</p>
-      {luaConsent.scripts.length > 0 && <details><summary>{t("Scripts que se ejecutarán ({count})", { count: luaConsent.scripts.length })}</summary>
-        <ul className="lua-script-list">{luaConsent.scripts.map((script) => <li key={script}>{script}</li>)}</ul>
-      </details>}
-      {luaConsent.plugins.length > 0 && <details><summary>{t("Archivos nativos del perfil ({count})", { count: luaConsent.plugins.length })}</summary>
-        <ul className="lua-script-list">{luaConsent.plugins.map((plugin) => <li key={plugin}>{plugin}</li>)}</ul>
-      </details>}
-      <p>{t("Solo se cargará el código externo de este perfil. Al desactivar los mods y jugar se restaurará exactamente la configuración anterior.")}</p>
-      {luaConsent.installPanacea && <p>{t("El cargador, sus dependencias, la configuración y los archivos del perfil se instalarán en una sola transacción recuperable. Al jugar sin este perfil se restaurará el estado anterior.")}</p>}
-      {luaConsent.replacementFiles.length > 0 && <div role="note">
-        <h4>{t(luaConsent.existingRuntime ? "Configuración existente detectada" : "Cargador existente detectado")}</h4>
-        <p>{luaConsent.existingRuntime
-          ? t("Se guardará una copia de la configuración indicada antes de activar este perfil. Las DLL del runtime permanecerán intactas y la configuración anterior se restaurará al volver a jugar sin perfil.")
-          : t("Se guardará una copia de estos archivos antes de sustituirlos. El cargador se comparte con los juegos de esta colección; su configuración anterior quedará desactivada hasta restaurarla.")}</p>
-        <ul>{luaConsent.replacementFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
+    <h3>{mods.length > 0 ? t("Este perfil incluye mods que ejecutan código")
+      : t("Este perfil necesita un cargador de mods")}</h3>
+    {mods.length > 0 && <>
+      <ul className="lua-mod-list">{mods.map((mod, index) => <li key={index}>
+        <strong>{mod.name}</strong>{mod.changed && <span>{t("Nuevo o cambiado")}</span>}
+      </li>)}</ul>
+      <p>{t("Funcionan dentro del juego y pueden abrir tus archivos o conectarse a internet. Usa solo mods de confianza y guarda una copia de tus partidas.")}</p>
+    </>}
+    {luaConsent.loaderChanged && <p>{t("El cargador de mods ha cambiado desde tu última autorización.")}</p>}
+    {installPanacea
+      ? <p>{t("Se instalará el cargador de mods de OpenKH. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.")}</p>
+      : !existingRuntime && <p>{t("Se descargará e instalará LuaBackend, el cargador que usan estos mods. Al jugar sin mods se quita.")}</p>}
+    {replacesLoader && <p>{t("El cargador que ya tienes se guardará y volverá al jugar sin mods. Hasta entonces no funcionará en los juegos de esta colección.")}</p>}
+    <p>{t("Solo se te volverá a preguntar si algo cambia. Puedes retirar el permiso en Ajustes.")}</p>
+    <details className="lua-technical-details">
+      <summary>{t("Detalles técnicos")}</summary>
+      {mods.map((mod, index) => <div key={index}>
+        <strong>{mod.name}</strong>
+        <ul className="lua-script-list">{mod.files.map((file) => <li key={file}>{file}</li>)}</ul>
+      </div>)}
+      {!existingRuntime && <p>{[installPanacea && `Panacea ${luaConsent.panaceaVersion ?? ""}`,
+        (!installPanacea || usesLua) && `LuaBackend Hook ${luaConsent.version}`].filter(Boolean).join(" · ")}</p>}
+      {replacementFiles.length > 0 && <div>
+        <strong>{t("Archivos que se guardan y se recuperan al jugar sin mods")}</strong>
+        <ul className="lua-script-list">{replacementFiles.map((file) => <li key={file}>{file}</li>)}</ul>
       </div>}
-      <label className="lua-consent-checkbox"><input type="checkbox" checked={acknowledged}
-        onChange={(event) => setAcknowledged(event.target.checked)} />
-        <span>{luaConsent.replacementFiles.length > 0
-          ? t("Confío en este código externo y autorizo sustituir temporalmente los archivos indicados conservando una copia recuperable.")
-          : t("Confío en este código externo y autorizo instalar el runtime para este perfil.")}</span>
-      </label>
+    </details>
+    <label className="lua-consent-checkbox"><input type="checkbox" checked={acknowledged}
+      onChange={(event) => setAcknowledged(event.target.checked)} />
+      <span>{mods.length > 0 ? t("Confío en estos mods y quiero usarlos.")
+        : t("Quiero instalar el cargador de mods.")}</span>
+    </label>
   </section>;
 }

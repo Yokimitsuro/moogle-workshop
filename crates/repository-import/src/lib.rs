@@ -36,7 +36,8 @@ const MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 100_000;
 const MAX_COMPRESSION_RATIO: u64 = 200;
-const COMPRESSION_RATIO_GRACE: u64 = 1024 * 1024;
+/// Game files can be almost empty, so only large entries are suspicious.
+const COMPRESSION_RATIO_GRACE: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryImport {
@@ -483,11 +484,15 @@ pub fn inspect_repository_with_progress(
     let limit_exceeded = Cell::new(false);
     let mut callbacks = RemoteCallbacks::new();
     callbacks.transfer_progress(|stats| {
-        progress(
-            "downloading",
-            stats.received_objects() as u64,
-            Some(stats.total_objects() as u64),
+        let (stage, completed, total) = transfer_step(
+            stats.received_bytes() as u64,
+            (
+                stats.received_objects() as u64,
+                stats.total_objects() as u64,
+            ),
+            (stats.indexed_deltas() as u64, stats.total_deltas() as u64),
         );
+        progress(stage, completed, total);
         let within_limits =
             stats.received_bytes() <= MAX_RECEIVED_BYTES && stats.total_objects() <= MAX_OBJECTS;
         limit_exceeded.set(!within_limits);
@@ -517,6 +522,24 @@ pub fn inspect_repository_with_progress(
         return Err(ImportError::Submodules);
     }
     prepare_checkout(checkout, url, commit, progress)
+}
+
+/// Git announces how many objects are coming, but not their size. The share of
+/// objects received tells how far the download is, so the total of the
+/// `receiving` stage is only an estimate that keeps that share.
+fn transfer_step(
+    received_bytes: u64,
+    (received, objects): (u64, u64),
+    (applied, deltas): (u64, u64),
+) -> (&'static str, u64, Option<u64>) {
+    if received > 0 && received == objects && deltas > 0 {
+        return ("extracting", applied, Some(deltas));
+    }
+    let estimate = u128::from(received_bytes) * u128::from(objects);
+    let total = estimate
+        .checked_div(u128::from(received))
+        .and_then(|total| u64::try_from(total).ok());
+    ("receiving", received_bytes, total)
 }
 
 /// Safely extracts a local legacy ZIP into app-owned temporary storage and
@@ -1824,6 +1847,11 @@ fn safe_virtual_path(value: &str) -> Result<(), ImportError> {
     Ok(())
 }
 
+/// The game meant by one of the names authors use, such as `ddd` or `kh3d`.
+pub fn known_game(name: &str) -> Option<&'static str> {
+    map_game(name).ok().map(|(game, _)| game)
+}
+
 fn map_game(game: &str) -> Result<(&'static str, &'static str), ImportError> {
     match game.trim().to_ascii_lowercase().as_str() {
         "kh1" | "kh1-final-mix" => Ok(("kh1-final-mix", "pc-hd-1.5-2.5")),
@@ -1991,13 +2019,14 @@ fn repository_id(url: &Url) -> String {
     clean.chars().take(128).collect()
 }
 
+/// Every mod imported from `url` has this identifier, a dot and its game.
+pub fn package_id_prefix(url: &Url) -> String {
+    repository_id(url).chars().take(88).collect()
+}
+
 fn scoped_repository_id(url: &Url, game: &str) -> String {
     // Explicit choices for a manifest without a game must never share a cache key.
-    format!(
-        "{}.{}",
-        repository_id(url).chars().take(88).collect::<String>(),
-        game
-    )
+    format!("{}.{game}", package_id_prefix(url))
 }
 
 fn translate_dependencies(
@@ -2075,6 +2104,27 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_git_download_advances_with_the_objects_received() {
+        assert_eq!(
+            transfer_step(900, (0, 640), (0, 0)),
+            ("receiving", 900, None)
+        );
+        assert_eq!(
+            transfer_step(96_000_000, (320, 640), (0, 0)),
+            ("receiving", 96_000_000, Some(192_000_000))
+        );
+        assert_eq!(
+            transfer_step(213, (640, 640), (0, 0)),
+            ("receiving", 213, Some(213))
+        );
+        assert_eq!(
+            transfer_step(213, (640, 640), (5, 17)),
+            ("extracting", 5, Some(17))
+        );
+        assert_eq!(transfer_step(0, (0, 0), (0, 0)), ("receiving", 0, None));
+    }
 
     fn write_legacy_zip(path: &Path, entries: &[(&str, &[u8])]) {
         let file = File::create(path).unwrap();
@@ -2325,7 +2375,7 @@ mod tests {
         let source = tempfile::tempdir().unwrap();
         let staging = tempfile::tempdir().unwrap();
         let archive = source.path().join("ratio.zip");
-        let payload = vec![b'A'; 2 * 1024 * 1024];
+        let payload = vec![b'A'; 100 * 1024 * 1024];
         write_legacy_zip(
             &archive,
             &[

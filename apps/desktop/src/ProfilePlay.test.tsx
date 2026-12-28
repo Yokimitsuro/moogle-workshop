@@ -4,62 +4,69 @@ import { BackgroundRestoration, LuaConsentReview, isExpectedCancellation,
   profilePreparationExitAction } from "./ProfilePlay";
 import { setLocalePreference } from "./i18n";
 
-const review = { status: "luaConsent" as const, key: "review-key", version: "v1.9.1-hook",
-  panaceaVersion: null, installPanacea: false, scripts: ["example — scripts/example.lua"],
-  plugins: [] as string[], replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"], existingRuntime: false };
-const render = (replacementFiles: string[], acknowledged = false) => renderToStaticMarkup(
-  <LuaConsentReview luaConsent={{ ...review, replacementFiles }} acknowledged={acknowledged}
+type Review = Parameters<typeof LuaConsentReview>[0]["luaConsent"];
+const review: Review = { status: "luaConsent", key: "review-key", version: "v1.9.1-hook",
+  panaceaVersion: null, installPanacea: false, loaderChanged: false, existingRuntime: false,
+  mods: [{ name: "Example", changed: false, files: ["scripts/example.lua"] }],
+  replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"] };
+const render = (changes: Partial<Review> = {}, acknowledged = false) => renderToStaticMarkup(
+  <LuaConsentReview luaConsent={{ ...review, ...changes }} acknowledged={acknowledged}
     setAcknowledged={() => { throw new Error("Rendering must not grant consent"); }} />,
 );
+/** What is on screen before anybody opens the technical details. */
+const visible = (html: string) => html.replace(/<details[\s\S]*?<\/details>/g, "");
 
-describe("Lua replacement review", () => {
+describe("review of mods that run code", () => {
   beforeEach(() => setLocalePreference("en"));
-  it("lists both originals and explains backup and shared configuration without preselecting consent", () => {
-    const html = render(review.replacementFiles);
-    expect(html).toContain("DBGHELP.dll");
-    expect(html).toContain("LuaBackend.toml");
-    expect(html).toContain("backed up before replacement");
-    expect(html).toContain("shared by games in this collection");
-    expect(html).toContain("recoverable backup");
-    expect(html).not.toContain('checked=""');
-    expect(render(review.replacementFiles, true)).toContain('checked=""');
+  it("names the mods and keeps every file behind the technical details", () => {
+    const html = render();
+    expect(visible(html)).toContain("<strong>Example</strong>");
+    expect(visible(html)).toContain("Only use mods you trust");
+    for (const file of ["scripts/example.lua", "DBGHELP.dll", "LuaBackend.toml", "v1.9.1-hook"]) {
+      expect(html).toContain(file);
+      expect(visible(html)).not.toContain(file);
+    }
+    expect(html).not.toContain("<details open");
   });
-
-  it("explains reuse without claiming that another loader will be downloaded or replaced", () => {
-    const html = renderToStaticMarkup(<LuaConsentReview
-      luaConsent={{ ...review, existingRuntime: true, replacementFiles: ["LuaBackend.toml"] }}
-      acknowledged={false} setAcknowledged={() => undefined} />);
-    expect(html).toContain("compatible runtime already installed");
-    expect(html).toContain("runtime DLLs will remain unchanged");
-    expect(html).not.toContain("downloaded from its official repository");
-    expect(html).not.toContain("DBGHELP.dll");
+  it("never preselects the approval", () => {
+    expect(render()).not.toContain('checked=""');
+    expect(render({}, true)).toContain('checked=""');
   });
-  it("does not claim replacement when installing into a clean folder", () => {
-    const html = render([]);
-    expect(html).not.toContain("Existing loader detected");
-    expect(html).toContain("authorize installing the runtime");
+  it("says what happens to a loader that is replaced, and only then", () => {
+    expect(visible(render())).toContain("The loader you already have will be saved");
+    expect(render({ replacementFiles: [] })).not.toContain("The loader you already have");
+    const reused = render({ existingRuntime: true, replacementFiles: ["LuaBackend.toml"] });
+    expect(reused).not.toContain("The loader you already have");
+    expect(reused).not.toContain("downloaded");
+    expect(reused).toContain("LuaBackend.toml");
   });
-  it("renders file labels as inert text", () => {
-    expect(render(["<script>bad()</script>"])).toContain("&lt;script&gt;");
-    expect(render(["<script>bad()</script>"])).not.toContain("<script>");
+  it("marks only the mods that changed since the last approval", () => {
+    expect(render()).not.toContain("New or changed");
+    const html = render({ mods: [...review.mods,
+      { name: "<b>Other</b>", changed: true, files: ["dlls/<i>other</i>.dll"] }] });
+    expect(html.match(/New or changed/g)).toHaveLength(1);
+    expect(html.indexOf("New or changed")).toBeGreaterThan(html.indexOf("&lt;b&gt;Other"));
+    expect(html).toContain("dlls/&lt;i&gt;other");
+    expect(render()).not.toContain("loader has changed");
+    expect(visible(render({ loaderChanged: true }))).toContain("loader has changed");
   });
-  it("lists native plugins separately and requires the same explicit trust", () => {
-    const html = renderToStaticMarkup(<LuaConsentReview
-      luaConsent={{ ...review, scripts: [], plugins: ["example — dlls/example.dll"], existingRuntime: true, replacementFiles: ["panacea_settings.txt"] }}
-      acknowledged={false} setAcknowledged={() => undefined} />);
-    expect(html).toContain("Native profile files (1)");
-    expect(html).toContain("dlls/example.dll");
-    expect(html).toContain("external code");
-    expect(html).not.toContain('checked=""');
+  it("renders file names as inert text", () => {
+    const html = render({ replacementFiles: ["<script>bad()</script>"] });
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).not.toContain("<script>");
   });
-  it("explains the pinned Panacea installation and transaction before consent", () => {
-    const html = renderToStaticMarkup(<LuaConsentReview
-      luaConsent={{ ...review, panaceaVersion: "release2-1691", installPanacea: true,
-        scripts: [], plugins: [], replacementFiles: [] }}
-      acknowledged={false} setAcknowledged={() => undefined} />);
-    expect(html).toContain("Panacea release2-1691 will be downloaded");
-    expect(html).toContain("single recoverable transaction");
-    expect(html).not.toContain('checked=""');
+  it("announces downloads before they are approved", () => {
+    expect(visible(render())).toContain("LuaBackend, the loader these mods use, will be downloaded");
+    const panacea = { panaceaVersion: "release2-1691", installPanacea: true, replacementFiles: [] };
+    const empty = render({ ...panacea, mods: [] });
+    expect(visible(empty)).toContain("about 80 MB are downloaded");
+    expect(visible(empty)).toContain("I want to install the mod loader.");
+    expect(empty).toContain("Panacea release2-1691");
+    expect(empty).not.toContain("LuaBackend");
+    const plugin = render({ ...panacea, mods: [{ name: "Plugin", changed: false, files: ["dlls/a.dll"] }] });
+    expect(plugin).toContain("Panacea release2-1691");
+    expect(plugin).not.toContain("LuaBackend");
+    expect(render(panacea)).toContain("Panacea release2-1691 · LuaBackend Hook v1.9.1-hook");
   });
 });
 

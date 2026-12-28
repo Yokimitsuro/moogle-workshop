@@ -1,38 +1,39 @@
-
 .installation-dialog { width: min(680px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
-.installation-root { display: block; padding: 12px; background: #090e19; border-radius: 10px; overflow-wrap: anywhere; font-size: 12px; }
-.installation-status { margin: 16px 0; padding: 14px; border: 1px solid #3c4861; border-radius: 10px; font-size: 14px; }
-.installation-dialog p { font-size: 14px; line-height: 1.5; }
-.installation-consent { display: flex; gap: 12px; align-items: start; margin: 20px 0; font-size: 14px; line-height: 1.5; }
-.installation-consent input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #809cff; }
-.installation-error { color: #ffaaaa; overflow-wrap: anywhere; }
-.installation-result { color: #64dfb8; }
-.installation-files { max-height: 170px; overflow-y: auto; overflow-wrap: anywhere; font-size: 12px; }
-.installation-progress progress { width: 100%; height: 16px; accent-color: #75d4bc; }
-.installation-progress small { display: block; font-size: 12px; color: #a8b7d6; }
+.installation-root { display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--sunken); font-size: 12.5px; overflow-wrap: anywhere; }
+.installation-status { margin: 16px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.installation-consent { display: flex; gap: 12px; align-items: start; margin: 20px 0; }
+.installation-consent input { width: 22px; height: 22px; flex-shrink: 0; margin: 0; }
+.installation-error { color: var(--danger); overflow-wrap: anywhere; }
+.installation-result { color: var(--success); }
+.installation-files { max-height: 170px; overflow-y: auto; overflow-wrap: anywhere; font-size: 12.5px; }
+.installation-progress progress { width: 100%; height: 16px; }
+.installation-progress small { display: block; color: var(--muted); font-size: 12.5px; }
 .installation-progress-header { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
-.installation-progress-header span { color: #a8b7d6; font-variant-numeric: tabular-nums; }
-.installation-dialog .profile-launch-actions { flex-wrap: wrap; }
-.lua-runtime-consent { border: 1px solid #827345; border-radius: 12px; padding: 16px; margin: 18px 0; }
+.installation-progress-header span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.lua-runtime-consent { border: 1px solid rgb(var(--warning-rgb) / 0.4); border-radius: 13px; padding: 16px; margin: 18px 0; background: rgb(var(--warning-rgb) / 0.05); }
 .lua-runtime-consent h3 { margin-top: 0; }
-.lua-script-list { max-height: 150px; overflow-y: auto; overflow-wrap: anywhere; font-size: 0.85rem; padding-left: 22px; }
+.lua-script-list { max-height: 150px; overflow-y: auto; overflow-wrap: anywhere; font-size: 12.5px; padding-left: 22px; }
+.lua-mod-list { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.lua-mod-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; overflow-wrap: anywhere; }
+.lua-mod-list span { padding: 2px 9px; border-radius: 999px; color: var(--warning); background: rgb(var(--warning-rgb) / 0.12); font-size: 12px; font-weight: 650; }
+.lua-technical-details { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.lua-technical-details summary { padding: 4px 0; }
+.lua-technical-details > div, .lua-technical-details > p { margin: 8px 0 0; }
+.lua-technical-details .lua-script-list { margin: 4px 0 0; }
 .lua-consent-checkbox { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
-.lua-consent-checkbox input { flex: 0 0 auto; margin-top: 4px; }
+.lua-consent-checkbox input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
 .background-restoration {
   position: fixed; right: 24px; bottom: 24px; z-index: 120;
   display: grid; width: min(520px, calc(100vw - 48px)); gap: 12px;
-  padding: 16px; border: 1px solid #7189c7; border-radius: 14px;
-  background: #111827; color: #e8edfb; box-shadow: 0 18px 55px #000b;
+  padding: 18px; border: 1px solid var(--line-strong); border-radius: 16px;
+  background: var(--raised); box-shadow: 0 18px 55px rgb(0 0 0 / 0.6);
 }
 .background-restoration-copy { display: grid; gap: 4px; }
-.background-restoration-copy > span { color: #aebbd3; font-size: 13px; }
-.background-restoration-copy small { color: #c6d1e7; line-height: 1.45; }
+.background-restoration-copy > span { color: var(--muted); }
+.background-restoration-copy small { color: var(--text-soft); font-size: 12.5px; }
 .background-restoration-progress > div {
   display: flex; justify-content: space-between; gap: 12px; margin-bottom: 7px;
-  color: #b9c8e8; font-size: 12px;
+  color: var(--text-soft); font-size: 12.5px;
 }
-.background-restoration-progress progress { width: 100%; height: 11px; accent-color: #75d4bc; }
+.background-restoration-progress progress { width: 100%; height: 11px; }
 .background-restoration > button { justify-self: end; }
-@media (max-width: 640px) {
-  .background-restoration { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
-}

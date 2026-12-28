@@ -1,8 +1,9 @@
 # Local mod library and profiles
 
 The manager keeps package discovery separate from game modification. Importing a
-`.khmod` records validated metadata and its absolute local path; it does not
-extract package contents or write to a game installation.
+`.khmod` copies the package into the application library and records its validated
+metadata and absolute path; it does not extract package contents or write to a
+game installation.
 
 ## Schema v1
 
@@ -24,6 +25,10 @@ directory. The model itself performs no filesystem writes.
 Priorities are ordered from lowest to highest precedence, matching patch-plan
 ordering. Equal priorities are resolved deterministically by package identity
 and variant ID.
+
+When a required dependency has several matching releases, assignment uses the
+highest semantic version. Build metadata carries no order, and every Git import is
+`0.0.0+git.<commit>`, so equal versions are decided by the most recent import.
 
 Game-specific compatibility remains declarative. Profiles and library records
 use stable game and edition identifiers, while adapters retain responsibility

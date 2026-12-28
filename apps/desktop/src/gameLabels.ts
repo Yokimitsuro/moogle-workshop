@@ -9,4 +9,18 @@ export const gameLabels: Record<string, string> = {
   "kh3-remind": "KINGDOM HEARTS III + Re Mind",
   "kh-358-2-days": "KINGDOM HEARTS 358/2 Days",
   "kh-recoded": "KINGDOM HEARTS Re:coded",
+  "kh-melody-of-memory": "KINGDOM HEARTS Melody of Memory",
+};
+
+export const shortGameLabels: Record<string, string> = {
+  "kh1-final-mix": "KH I",
+  "kh-re-chain-of-memories": "Re:CoM",
+  "kh2-final-mix": "KH II",
+  "kh-birth-by-sleep-final-mix": "BBS",
+  "kh-dream-drop-distance-hd": "DDD",
+  "kh-0.2-birth-by-sleep": "0.2",
+  "kh3-remind": "KH III",
+  "kh-358-2-days": "Days",
+  "kh-recoded": "Re:coded",
+  "kh-melody-of-memory": "MoM",
 };

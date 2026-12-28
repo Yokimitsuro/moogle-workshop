@@ -9,9 +9,23 @@
     />
     <meta name="theme-color" content="#080b14" />
     <title>Moogle Workshop</title>
+    <!-- Painted before the application script runs; React replaces it. -->
+    <style>
+      html { background: #080b14; }
+      .startup {
+        display: grid;
+        min-height: 100vh;
+        place-items: center;
+        color: #8e97aa;
+        font: 600 18px/1.4 "Segoe UI", system-ui, sans-serif;
+        animation: startup 1.2s ease-in-out infinite alternate;
+      }
+      @keyframes startup { to { opacity: 0.45; } }
+      @media (prefers-reduced-motion: reduce) { .startup { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="startup">Moogle Workshop</div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

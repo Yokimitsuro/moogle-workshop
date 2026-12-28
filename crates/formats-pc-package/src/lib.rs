@@ -414,7 +414,8 @@ pub fn copy_range(
     let mut hasher = Sha256::new();
     // Rebuilding multi-gigabyte packages is sequential I/O. Keep the buffer on
     // the heap and use fewer read/write calls without changing hash semantics.
-    let mut buffer = vec![0; 1024 * 1024];
+    // Most assets are far smaller than one full buffer.
+    let mut buffer = vec![0; length.clamp(1, 1024 * 1024) as usize];
     let mut done = 0;
     check(control, 0, length)?;
     while done < length {

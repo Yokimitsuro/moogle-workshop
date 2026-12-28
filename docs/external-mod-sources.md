@@ -6,10 +6,34 @@ adapters are implemented as described below.
 
 ## Product boundary
 
-Moogle Workshop does not include or query an external mod catalog. A network
-request happens only after the user provides a source and explicitly requests
-its download. Local `.khmod` inspection and profile planning never require the
+A mod is downloaded only after the user provides or chooses a source and
+explicitly requests its download. The catalog described below lists public GitHub
+repositories; it is loaded when the user opens it. Local `.khmod` inspection and profile planning never require the
 network.
+
+## Catalog
+
+The catalog lists GitHub repositories that carry the topic `moogle-workshop` and
+a game topic. Both are required, so a repository that only has `openkh-mod` is
+not shown. Personal builds with the `openkh-catalog` feature also list those;
+published builds never enable it. The game topic is any name the importer
+accepts in `mod.yml`: `kh1`, `kh2`, `recom` or `com`, `bbs`, `kh3d` or `ddd`,
+`kh02` and `kh3`. Games whose mods cannot be added yet have `khmom` (Melody of
+Memory), `khdays` and `khrecoded`.
+
+A repository without `mod.yml` in its root cannot be added, for example a mod
+with its own installer. It is still listed, but its only action opens its GitHub
+page, as for every mod of the games that cannot be added yet.
+
+GitHub answers ten searches a minute without an account. One load therefore asks
+for every repository with the mod topic, 100 per page and ten pages at most,
+and games, text search and order are applied locally. The list is kept in memory
+for 15 minutes. When a card is scrolled into view, the application checks for
+`mod.yml` and reads the picture from `icon.png`, with the same size and format checks as packaged icons.
+
+Being listed is not a review. Adding a mod fills in its link in Add mods and
+follows the same acknowledgement, inspection and import as any other source. The
+interface passes only `Owner/Name` to the native side, which builds the address.
 
 ## Accepted source references
 

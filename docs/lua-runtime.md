@@ -77,8 +77,9 @@ their own logs and allocations. Instruction hooks alone cannot safely terminate
 every script (for example, protected-call loops): any live use MUST be in a
 supervised process with an independent deadline and revocation channel.
 
-The desktop's explicit Check Lua action currently compiles syntax ONLY in a
-hidden helper process. It checks the previously reviewed script digest, does
+The desktop's native `validate_repository_lua` command compiles syntax ONLY in a
+hidden helper process. The interface does not offer it: a syntax result does not
+help somebody decide whether to use a mod. It checks the previously reviewed script digest, does
 not execute top-level statements or lifecycle callbacks, has a ten-second worker
 deadline, and supports cancellation. A syntax-valid result is not a safety or
 game-compatibility claim.

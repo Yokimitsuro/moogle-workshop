@@ -85,6 +85,10 @@ export function translate(key: string, language: Locale, values: Record<string, 
     Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : placeholder);
 }
 
+export function currentLocale(): Locale {
+  return locale;
+}
+
 export function t(key: string, values?: Record<string, string | number>): string {
   return translate(key, locale, values);
 }

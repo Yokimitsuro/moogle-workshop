@@ -1,0 +1,54 @@
+import { t } from "./i18n";
+
+/** Native errors are technical English. The ones a player can meet and solve get a plain explanation. */
+const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
+  [/^Close epic\S* before preparing mods/i, () =>
+    t("Cierra Epic Games Launcher del todo y vuelve a intentarlo. Suele quedarse abierto junto al reloj de Windows.")],
+  [/^Close (.+?) before preparing mods/i, (match) =>
+    t("Cierra {program} y vuelve a intentarlo.", { program: match[1] ?? "" })],
+  [/^invalid Zip archive/i, () => t("Este archivo está dañado o no es un mod compatible.")],
+  [/ZIP archive contains an unsafe entry/i, () =>
+    t("Este ZIP guarda las rutas de forma no válida. Descomprímelo, vuelve a comprimirlo con el Explorador de Windows e inténtalo otra vez.")],
+  [/^Steam (?:has (?:a pending|unfinished)|changed the)/i, () =>
+    t("Steam está actualizando o comprobando el juego. Espera a que termine y vuelve a intentarlo.")],
+  [/interrupted installation/i, () =>
+    t("La última preparación quedó a medias. Restaura los archivos originales en Ajustes antes de jugar.")],
+  [/^another installer is using/i, () =>
+    t("La instalación está ocupada. Espera unos segundos y vuelve a intentarlo.")],
+  [/^Package changed since import/i, () =>
+    t("El archivo de un mod ha cambiado desde que lo añadiste. Bórralo de Mis mods y vuelve a añadirlo.")],
+  [/^Resolve profile compatibility problems/i, () =>
+    t("Este perfil tiene mods incompatibles entre sí. Mira la vista previa de cambios para ver cuáles.")],
+  [/^Installing mods for this game is not supported yet/i, () =>
+    t("Todavía no se pueden instalar mods en este juego.")],
+  [/^KHMelonMix is missing from '(.+)'$/i, (match) =>
+    t("KHMelonMix ya no está en su carpeta: {folder}. Si la moviste o le cambiaste el nombre, devuélvela a ese sitio. Si no la tienes, pulsa Instalar KHMelonMix.", { folder: match[1] ?? "" })],
+  [/^invalid ROM directory/i, () =>
+    t("No se encuentra tu carpeta de ROMs. Pulsa Elegir carpeta de ROMs y dinos dónde está ahora.")],
+  [/^invalid Nintendo DS ROM: '(.+?)'/i, (match) =>
+    t("{file} está dañado o no es una ROM de Nintendo DS. Cámbialo por una copia correcta.", { file: match[1] ?? "" })],
+  [/^file is missing, modified, or failed verification: (?:\\\\\?\\)?(.+)$/i, (match) =>
+    t("Otro programa ha cambiado este archivo. Por seguridad no se puede continuar: {file}", { file: match[1] ?? "" })],
+  [/^(?:KHMelonMix .*cancelled|installation operation cancelled safely)$/i, () =>
+    t("Operación cancelada.")],
+  [/^No downloaded KHMelonMix assets were found/i, () =>
+    t("No encontramos los archivos de audio y vídeo en tu carpeta Descargas. Pulsa Abrir descarga en Drive, espera a que termine y vuelve a intentarlo.")],
+  [/^Another MelonMix\.exe was already in the game/i, () =>
+    t("Ya tienes otra versión de MelonMix.exe en el juego. Si instalas esta, la tuya se guarda y vuelve al desinstalar.")],
+  [/^GitHub search limit reached/i, () =>
+    t("GitHub solo permite unas pocas búsquedas por minuto. Espera un minuto y vuelve a intentarlo.")],
+  [/^GitHub could not be reached/i, () =>
+    t("No se puede conectar con GitHub. Comprueba tu conexión a internet y vuelve a intentarlo.")],
+  [/^(?:GitHub answered with an error|Unexpected GitHub answer)/i, () =>
+    t("GitHub no responde bien ahora mismo. Vuelve a intentarlo dentro de un rato.")],
+  [/^A different file already exists at the KHMelonMix/i, () =>
+    t("En la carpeta de KHMelonMix hay otro MelonMix.exe distinto del oficial.")],
+];
+
+export function explainError(message: string): string {
+  for (const [pattern, explain] of explanations) {
+    const match = pattern.exec(message);
+    if (match) return explain(match);
+  }
+  return t(message);
+}

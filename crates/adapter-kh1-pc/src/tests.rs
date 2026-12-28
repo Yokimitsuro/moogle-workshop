@@ -4956,7 +4956,7 @@ fn panacea_data_overlay_is_streamed_installed_and_restored_in_one_transaction() 
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -5011,21 +5011,21 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
     )
     .unwrap();
     let provider = Provider(bytes);
+    let cache = fixture.stage.join("profile-cache");
+    let selection = Digest::new([0x42; 32]);
     let runtime = lua_backend::BackendFiles::prepare_existing_with_overlays(
         &fixture.game,
         GAME,
-        lua_backend::BackendInputs::new(&[], &[], &overlays),
+        lua_backend::BackendInputs::new(&[], &[], &overlays).with_profile_cache(&cache, selection),
         &provider,
         &mut |_| true,
     )
     .unwrap();
-    let cache = fixture.stage.join("profile-cache");
-    let selection = Digest::new([0x42; 32]);
     let built = fixture
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_cached_lua_backend_and_overlays(runtime, &reviewed, &cache, selection, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     assert_eq!(built.build().changes.len(), 1);
     let transaction = built
@@ -5049,11 +5049,13 @@ fn panacea_profile_cache_keeps_payload_outside_the_game_transaction() {
     let mut changed = fs::read(&cached).unwrap();
     changed[0] ^= 0xff;
     fs::write(&cached, &changed).unwrap();
-    assert!(matches!(
-        lua_backend::verify_profile_cache(&cache, selection, &mut |_| true),
-        Err(Error::Changed)
-    ));
+    assert!(!lua_backend::verify_profile_cache(&cache, selection, &mut |_| true).unwrap());
     fs::write(&cached, bytes).unwrap();
+    // Cancelling is not evidence of damage and must not trigger a rebuild.
+    assert!(matches!(
+        lua_backend::verify_profile_cache(&cache, selection, &mut |_| false),
+        Err(Error::Cancelled)
+    ));
 
     FileInstaller::open_existing(&fixture.game)
         .unwrap()
@@ -5103,7 +5105,7 @@ fn missing_panacea_is_installed_with_overlay_and_fully_restored() {
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -5224,7 +5226,7 @@ fn missing_constructible_root_bar_is_prepared_installed_and_restored_as_an_overl
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -5319,7 +5321,7 @@ fn existing_root_bar_recipe_is_materialized_as_an_overlay_without_rebuilding_pac
     let built = adapter
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -5413,7 +5415,7 @@ fn existing_root_list_patches_are_materialized_as_one_overlay_without_rebuilding
     let built = adapter
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -5505,7 +5507,7 @@ fn copy_original_is_materialized_as_an_overlay_without_rebuilding_packages() {
     let built = adapter
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)
@@ -5617,7 +5619,7 @@ fn missing_root_bar_recipe_can_use_a_preceding_verified_replacement_as_its_base(
         .adapter()
         .prepare(&native, &provider, &fixture.stage, &mut |_| true)
         .unwrap()
-        .with_lua_backend_and_overlays(runtime, &reviewed, &provider, &mut |_| true)
+        .with_lua_backend_and_overlays(runtime, &reviewed, &mut |_| true)
         .unwrap();
     let transaction = built
         .install(&mut |_| true, &mut |_| InstallControl::Continue)

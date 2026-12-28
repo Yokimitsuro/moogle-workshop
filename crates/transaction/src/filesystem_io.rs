@@ -186,7 +186,8 @@ fn stream(
     let mut hasher = Sha256::new();
     // Large PC containers are commonly several GiB. A heap buffer keeps stack
     // usage bounded while reducing syscall overhead for every verified pass.
-    let mut buffer = vec![0; 1024 * 1024];
+    // One extra byte lets a grown file be noticed without a second pass.
+    let mut buffer = vec![0; size.saturating_add(1).min(1024 * 1024) as usize];
     let mut completed = 0u64;
     emit(
         observer,

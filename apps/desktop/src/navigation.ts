@@ -11,10 +11,11 @@ export function libraryGames(products: ProductSlot[], collection: LibraryCollect
   );
 }
 
-export type ActiveView = "library" | "source" | "mods" | "profiles" | "settings";
+export type ActiveView = "library" | "catalog" | "source" | "mods" | "profiles" | "settings";
 
 const views = new Set<ActiveView>([
   "library",
+  "catalog",
   "source",
   "mods",
   "profiles",

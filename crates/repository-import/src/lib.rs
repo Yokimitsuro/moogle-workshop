@@ -2440,6 +2440,41 @@ mod tests {
     }
 
     #[test]
+    fn pc_image_recipe_packages_only_the_declared_high_definition_source() {
+        let checkout = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(checkout.path().join("images")).unwrap();
+        fs::write(
+            checkout.path().join("images/example-hd.png"),
+            synthetic_rgba_png(),
+        )
+        .unwrap();
+        fs::write(
+            checkout.path().join("mod.yml"),
+            "title: HD image fixture\ngame: kh2\nassets:\n- name: image/example.imd\n  method: imgd\n  source:\n  - name: images/console-fallback.png\n    highdef: images/example-hd.png\n",
+        )
+        .unwrap();
+
+        let imported = translate_checkout(
+            checkout.path(),
+            &Url::parse("https://example.org/team/hd-image-fixture").unwrap(),
+            "0123456789abcdef",
+            output.path(),
+            None,
+        )
+        .unwrap();
+        let package = moogle_mod_package::ModPackage::open(
+            &imported.package_path,
+            &moogle_mod_package::PackageLimits::default(),
+        )
+        .unwrap();
+        package.verify_all().unwrap();
+        let mut archive = zip::ZipArchive::new(File::open(imported.package_path).unwrap()).unwrap();
+        assert!(archive.by_name("content/source/00000000.bin").is_ok());
+        assert_eq!(archive.len(), 2);
+    }
+
+    #[test]
     fn imgz_recipes_become_indexed_package_transforms() {
         let checkout = tempfile::tempdir().unwrap();
         let output = tempfile::tempdir().unwrap();

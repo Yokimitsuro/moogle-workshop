@@ -668,7 +668,12 @@ impl LegacyManifest {
                 ));
             }
             Ok(NativeImageSource {
-                path: source.name.clone(),
+                // Legacy image recipes may carry a PC-specific high-definition
+                // source alongside the original console-sized image. This
+                // importer only materializes PC variants, so prefer that source
+                // when present instead of silently packaging the low-resolution
+                // fallback.
+                path: source.highdef.as_ref().unwrap_or(&source.name).clone(),
                 swizzled: source.is_swizzled,
             })
         }
@@ -737,7 +742,7 @@ impl LegacyManifest {
                 images.push(NativeIndexedImageSource {
                     index,
                     image: NativeImageSource {
-                        path: source.name.clone(),
+                        path: source.highdef.as_ref().unwrap_or(&source.name).clone(),
                         swizzled: source.is_swizzled,
                     },
                 });
@@ -2266,7 +2271,7 @@ mod tests {
     #[test]
     fn translates_imgd_and_fac_recipes_with_swizzle_metadata() {
         let manifest = parse(
-            b"title: Synthetic\nassets:\n- name: image/example.imd\n  method: imgd\n  source:\n  - name: images/example.png\n    isSwizzled: true\n- name: image/group.fac\n  method: fac\n  source:\n  - name: images/first.png\n  - name: images/second.imd\n",
+            b"title: Synthetic\nassets:\n- name: image/example.imd\n  method: imgd\n  source:\n  - name: images/example.png\n    highdef: images/example-hd.png\n    isSwizzled: true\n- name: image/group.fac\n  method: fac\n  source:\n  - name: images/first.png\n  - name: images/second.imd\n",
         )
         .unwrap();
         assert!(manifest.unsupported_methods().is_empty());
@@ -2274,7 +2279,7 @@ mod tests {
         assert!(matches!(
             &assets[0].action,
             NativeAction::Imgd(NativeImageSource { path, swizzled })
-                if path == "images/example.png" && *swizzled
+                if path == "images/example-hd.png" && *swizzled
         ));
         assert!(matches!(
             &assets[1].action,
@@ -2297,7 +2302,7 @@ mod tests {
     #[test]
     fn imgz_zero_and_omitted_indices_continue_the_source_cursor() {
         let manifest = parse(
-            b"title: Synthetic\nassets:\n- name: image/example.imz\n  method: imgz\n  source:\n  - name: images/first.png\n  - name: images/second.png\n    index: 0\n  - name: images/fifth.png\n    index: 4\n  - name: images/sixth.png\n",
+            b"title: Synthetic\nassets:\n- name: image/example.imz\n  method: imgz\n  source:\n  - name: images/first.png\n  - name: images/second.png\n    highdef: images/second-hd.png\n    index: 0\n  - name: images/fifth.png\n    index: 4\n  - name: images/sixth.png\n",
         )
         .unwrap();
         let assets = manifest.native_assets().unwrap();
@@ -2308,5 +2313,6 @@ mod tests {
             images.iter().map(|image| image.index).collect::<Vec<_>>(),
             [0, 1, 4, 5]
         );
+        assert_eq!(images[1].image.path, "images/second-hd.png");
     }
 }

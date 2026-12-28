@@ -23,7 +23,9 @@ and its bounds, validation, error model and tests are original to this project.
 `method: imd` and `method: imgd` accept exactly one PNG or IMGD source.
 `method: fac` accepts one or more such sources in declared order. They work at
 the manifest root and inside a supported BAR recipe. `isSwizzled` is accepted
-only on an image source.
+only on an image source. A legacy image source may also declare `highdef`; PC
+imports prefer that path over the console-sized `name` fallback and package
+only the selected source.
 
 `method: imz` and `method: imgz` patch an existing IMGZ container. Each source
 may declare `index`; following sources without an index continue sequentially.

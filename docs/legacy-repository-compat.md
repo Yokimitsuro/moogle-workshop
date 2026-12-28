@@ -248,9 +248,10 @@ Supported fields:
   `multi` destination. The selected adapter skips only a target that is absent
   from that verified installation; malformed or ambiguous existing targets
   still reject the complete plan before staging;
-- a normalized `source.highdef` path is accepted as legacy image metadata. It
-  is not treated as a second replacement because the current portable recipe
-  contract does not define an independent high-definition target;
+- a normalized `source.highdef` path is accepted on IMGD, FAC and IMGZ image
+  inputs. PC imports prefer that source over the console-sized `name` fallback,
+  then compile only the selected image into the verified package payload. It is
+  not treated as a second replacement or silently installed alongside it;
 - root `language`, `isSwizzled`, and `index` fields are accepted because they are
   part of the public recursive asset schema, but remain source-only metadata and
   do not change a root recipe;

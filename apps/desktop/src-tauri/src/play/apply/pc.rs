@@ -1,0 +1,354 @@
+//! Profiles of the PC collections. The files go inside the packages of the game or in a
+//! folder that Panacea reads.
+
+use moogle_adapter_pc::lua_backend::{self, BackendFiles, BackendInputs, LoaderState, Overlay};
+use moogle_adapter_pc::{InstalledFiles, PcAdapter, PlanParts, has_changed_packages};
+use moogle_adapter_pc::{inspect_installed, open_installer};
+use moogle_domain::{Digest, PatchPlan};
+use moogle_external_tools::panacea;
+use moogle_profile_planner::ProfilePackages;
+use moogle_transaction::TransactionState;
+use std::path::PathBuf;
+
+use super::install::{find_installed, install, key_of, restore_previous, verify};
+use super::{BeforeWrite, Preparation, Request, Target};
+use crate::downloads;
+use crate::play::approved_code::{ExternalCode, Review, external_code};
+use crate::play::{Explain, Result};
+
+pub(super) fn apply(
+    request: &Request<'_>,
+    target: &Target<'_>,
+    before_write: &mut BeforeWrite<'_>,
+) -> Result<Preparation> {
+    let selection = Selection::read(request, target)?;
+    if selection.is_installed()? {
+        before_write()?;
+        return Ok(Preparation::Ready);
+    }
+    // This must fail before the current profile is taken out.
+    selection
+        .adapter
+        .validate_plan(&selection.parts.native, &mut |event| {
+            request.job.build_event(event)
+        })
+        .explain()?;
+    let mut code = Vec::new();
+    let mut runtime = None;
+    if let Some(loader) = &selection.loader {
+        code = match selection.review(loader) {
+            Ok(code) => code,
+            Err(consent) => return Ok(consent),
+        };
+        runtime = Some((selection.runtime_files(loader)?, loader));
+    }
+    restore_previous(request, before_write)?;
+    selection.install(runtime, before_write)?;
+    if let Some(approved) = request.approved
+        && !code.is_empty()
+    {
+        // The game is ready. If this fails, the person is asked again next time.
+        let _ = approved.remember(&code);
+    }
+    Ok(Preparation::Ready)
+}
+
+/// A checked profile.
+struct Selection<'a> {
+    request: &'a Request<'a>,
+    target: &'a Target<'a>,
+    adapter: PcAdapter,
+    parts: PlanParts,
+    packages: ProfilePackages,
+    /// Panacea or LuaBackend, if the profile needs them.
+    loader: Option<LoaderState>,
+    installed: InstalledFiles,
+    key: Digest,
+    /// The files for Panacea stay here, to change of profile quickly.
+    cache: PathBuf,
+    cache_key: Digest,
+}
+
+fn open_adapter(request: &Request<'_>, target: &Target<'_>) -> Result<PcAdapter> {
+    PcAdapter::open(
+        target.game,
+        request.root,
+        request.language,
+        target.installation,
+        &mut |event| request.job.build_event(event),
+    )
+    .explain()
+}
+
+impl<'a> Selection<'a> {
+    fn read(request: &'a Request<'a>, target: &'a Target<'a>) -> Result<Self> {
+        let job = request.job;
+        let direct = request.prefer_direct_overlays;
+        let adapter = open_adapter(request, target)?;
+        let (plan, packages) = request.plan(target, adapter.fingerprint())?;
+        // Files that are made from the original ones cannot be made from changed packages.
+        let structured = direct && !has_changed_packages(request.root).explain()?;
+        let parts = adapter
+            .split_plan(&plan, direct, structured, &mut |event| {
+                job.build_event(event)
+            })
+            .explain()?;
+        let mut installed = InstalledFiles::default();
+        let mut loader = None;
+        if parts.needs_runtime() {
+            installed = check_installed_files(request)?;
+            let state = lua_backend::inspect_installation_with_overlays(
+                request.root,
+                &installed.originals,
+                target.game,
+                !parts.scripts.is_empty(),
+                &parts.plugins,
+                &parts.overlays,
+                &mut |event| job.build_event(event),
+            );
+            loader = Some(state.explain()?);
+        }
+        let cache = request
+            .stage
+            .parent()
+            .ok_or("Profile staging directory has no parent")?
+            .join("pc-hd-profile-cache");
+        Ok(Self {
+            key: selection_key(request, target, &adapter, &plan, loader.as_ref())?,
+            cache_key: cache_key(target, &adapter, &parts)?,
+            request,
+            target,
+            adapter,
+            parts,
+            packages,
+            loader,
+            installed,
+            cache,
+        })
+    }
+
+    /// The game already has this profile, and nobody has changed its files.
+    fn is_installed(&self) -> Result<bool> {
+        let job = self.request.job;
+        if !self.installed.intact {
+            return Ok(false);
+        }
+        let Some((installer, id)) = find_installed(self.request.root, self.key)? else {
+            return Ok(false);
+        };
+        let Some(loader) = &self.loader else {
+            verify(&installer, id, job)?;
+            return Ok(true);
+        };
+        if !self.request.prefer_direct_overlays || !loader.uses_profile_cache() {
+            return Ok(true);
+        }
+        let is_ready =
+            lua_backend::verify_profile_cache(&self.cache, self.cache_key, &mut |event| {
+                job.build_event(event)
+            })
+            .explain()?;
+        if !is_ready {
+            job.report("rebuilding-profile-cache", 0, 0);
+        }
+        Ok(is_ready)
+    }
+
+    /// The accepted code, or what the person must accept.
+    fn review(&self, loader: &LoaderState) -> std::result::Result<Vec<ExternalCode>, Preparation> {
+        let PlanParts {
+            scripts, plugins, ..
+        } = &self.parts;
+        let install_panacea = loader.requires_panacea_install();
+        if scripts.is_empty() && plugins.is_empty() && !install_panacea {
+            return Ok(Vec::new());
+        }
+        let code = external_code(
+            self.target.game,
+            scripts,
+            plugins,
+            loader,
+            self.request.library,
+        );
+        let review = Review::new(&code, self.request.approved);
+        let key = self.key.to_string();
+        if review.approved || self.request.consent == Some(key.as_str()) {
+            return Ok(code);
+        }
+        Err(Preparation::LuaConsent {
+            key,
+            version: lua_backend::VERSION.into(),
+            panacea_version: install_panacea.then(|| panacea::VERSION.into()),
+            install_panacea,
+            mods: review.mods,
+            loader_changed: review.loader_changed,
+            existing_runtime: loader.reuses_existing_runtime(),
+            replacement_files: loader.replacement_files(),
+        })
+    }
+
+    /// Prepares the files that Panacea and LuaBackend load. It downloads them if they are not
+    /// in the game.
+    fn runtime_files(&self, loader: &LoaderState) -> Result<BackendFiles> {
+        let job = self.request.job;
+        let parts = &self.parts;
+        let (root, game) = (self.request.root, self.target.game);
+        let mut inputs = BackendInputs::new(&parts.scripts, &parts.plugins, &parts.overlays)
+            .with_originals(&self.adapter);
+        if self.request.prefer_direct_overlays {
+            inputs = inputs.with_profile_cache(&self.cache, self.cache_key);
+        }
+        let observer = &mut |event| job.build_event(event);
+        let downloads = self.request.stage.join("runtime-cache");
+        let download_lua = || {
+            downloads::lua_backend::load(&downloads, &mut |done, total| {
+                job.report("downloading-lua", done, total)
+            })
+        };
+        let files = if loader.requires_panacea_install() {
+            let archive = downloads::panacea::load(&downloads, &mut |done, total| {
+                job.report("downloading-panacea", done, total)
+            })?;
+            let panacea = panacea::decode_windows_x86_64(&archive).explain()?;
+            let has_scripts = !parts.scripts.is_empty();
+            let lua = has_scripts.then(download_lua).transpose()?;
+            BackendFiles::prepare_managed_panacea(
+                panacea,
+                lua.as_deref(),
+                root,
+                game,
+                inputs,
+                &self.packages,
+                observer,
+            )
+        } else if loader.reuses_existing_runtime() {
+            BackendFiles::prepare_existing_with_overlays(
+                root,
+                game,
+                inputs,
+                &self.packages,
+                observer,
+            )
+        } else {
+            BackendFiles::prepare_with_overlays(
+                &download_lua()?,
+                root,
+                game,
+                inputs,
+                &self.packages,
+                observer,
+            )
+        };
+        files.explain()
+    }
+
+    fn install(
+        &self,
+        runtime: Option<(BackendFiles, &LoaderState)>,
+        before_write: &mut BeforeWrite<'_>,
+    ) -> Result<()> {
+        let Self {
+            request, target, ..
+        } = self;
+        let job = request.job;
+        // The packages of the game are the original ones again.
+        let adapter = open_adapter(request, target)?;
+        let mut built = adapter
+            .prepare(
+                &self.parts.native,
+                &self.packages,
+                request.stage,
+                &mut |event| job.build_event(event),
+            )
+            .explain()?;
+        if let Some((files, loader)) = runtime {
+            built = built
+                .with_lua_backend_and_overlays(files, loader, &mut |event| job.build_event(event))
+                .explain()?;
+        }
+        if built.build().changes.is_empty() {
+            return Ok(());
+        }
+        install(request, self.key, built.build(), before_write, |observer| {
+            built.install(&mut |event| job.build_event(event), observer)
+        })?;
+        if request.prefer_direct_overlays && self.cache.is_dir() {
+            // Old files only take space. If this fails, the next change tries again.
+            let _ = lua_backend::prune_profile_caches(&self.cache);
+        }
+        Ok(())
+    }
+}
+
+/// Reads all the files that the current profile put in the game.
+fn check_installed_files(request: &Request<'_>) -> Result<InstalledFiles> {
+    let job = request.job;
+    let Some(installer) = open_installer(request.root).explain()? else {
+        return Ok(InstalledFiles::default());
+    };
+    let mut committed = installer.transactions().explain()?;
+    committed.retain(|journal| journal.state() == TransactionState::Committed);
+    let (mut entries, mut total) = (0, 0);
+    for journal in &committed {
+        let (files, bytes) = installer.estimated_verify_work(journal.id).explain()?;
+        entries += files;
+        total += bytes;
+    }
+    if !committed.is_empty() {
+        job.begin_work(entries, total);
+    }
+    let installed = inspect_installed(&installer, &mut |event| job.event(event)).explain()?;
+    if !installed.originals.is_empty() {
+        job.report_terminal("verified");
+    }
+    Ok(installed)
+}
+
+/// Everything that changes the prepared files. The settings that another mod manager can
+/// write are not here.
+fn cache_key(target: &Target<'_>, adapter: &PcAdapter, parts: &PlanParts) -> Result<Digest> {
+    let overlays = &parts.overlays;
+    let reads_original_files = overlays.iter().any(Overlay::reads_original_files);
+    key_of(&(
+        "pc-hd-profile-data-v1",
+        target.game,
+        parts.assets.operations(),
+        parts.native.operations(),
+        overlays
+            .iter()
+            .map(Overlay::destination)
+            .collect::<Vec<_>>(),
+        reads_original_files.then(|| adapter.fingerprint()),
+        parts
+            .plugins
+            .iter()
+            .map(|plugin| (&plugin.destination, &plugin.content))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// It changes with the mods, their order, the options and the version of the game. It does
+/// not change with the name of the profile.
+fn selection_key(
+    request: &Request<'_>,
+    target: &Target<'_>,
+    adapter: &PcAdapter,
+    plan: &PatchPlan,
+    loader: Option<&LoaderState>,
+) -> Result<Digest> {
+    key_of(&(
+        "pc-hd-selection-v11",
+        lua_backend::ARCHIVE_SHA256,
+        panacea::ARCHIVE_SHA256,
+        loader.map(LoaderState::originals),
+        loader.map(LoaderState::runtime_identity),
+        request.root.canonicalize().explain()?,
+        target.profile,
+        target.game,
+        target.edition,
+        request.prefer_direct_overlays,
+        request.language,
+        adapter.executable_digest(),
+        plan.operations(),
+    ))
+}

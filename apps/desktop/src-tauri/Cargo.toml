@@ -22,7 +22,7 @@ tauri-build = { version = "=2.6.3", features = [] }
 [dependencies]
 base64 = "0.22"
 moogle-adapter-api = { path = "../../../crates/adapter-api" }
-moogle-adapter-kh1-pc = { path = "../../../crates/adapter-kh1-pc" }
+moogle-adapter-pc = { path = "../../../crates/adapter-pc" }
 moogle-adapter-unreal-pak = { path = "../../../crates/adapter-unreal-pak" }
 moogle-transaction = { path = "../../../crates/transaction" }
 moogle-domain = { path = "../../../crates/domain" }

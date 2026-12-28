@@ -1,5 +1,15 @@
 use super::*;
-use moogle_domain::{ModId, PatchOperation, VirtualPath};
+use moogle_adapter_api::{AdapterError, ContentProvider};
+use moogle_domain::{
+    AssetTarget, ContentRef, Digest, InstallationId, ModId, PatchAction, PatchOperation, PatchPlan,
+    VirtualPath,
+};
+use moogle_transaction::{FileInstaller, InstallControl};
+use sha2::{Digest as _, Sha256};
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use tempfile::TempDir;
 
 struct Provider(Vec<(Digest, Vec<u8>)>);
 

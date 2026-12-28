@@ -3,37 +3,32 @@ use std::path::Path;
 use std::sync::Arc;
 use tauri::Manager;
 
-use super::Result;
-use super::apply::apply;
+use super::apply::Request;
 use super::clients::require_stopped_clients;
 use super::jobs::{Job, Jobs, Progress, Running};
 use super::restore::restore_originals_for_job;
 use super::status::{Status, status};
+use super::{Explain, Result};
 use crate::library::store::{LibraryWrite, app_library_store};
 
 #[tauri::command]
 pub async fn profile_install_status(root: String) -> Result<Status> {
     tauri::async_runtime::spawn_blocking(move || status(Path::new(&root)))
         .await
-        .map_err(|e| e.to_string())?
+        .explain()?
 }
 
 #[tauri::command]
 pub fn profile_install_progress(jobs: tauri::State<'_, Jobs>) -> Result<Option<Progress>> {
-    let slot = jobs.0.lock().map_err(|e| e.to_string())?;
+    let slot = jobs.0.lock().explain()?;
     slot.as_ref()
-        .map(|j| {
-            j.progress
-                .lock()
-                .map(|p| p.clone())
-                .map_err(|e| e.to_string())
-        })
+        .map(|j| j.progress.lock().map(|p| p.clone()).explain())
         .transpose()
 }
 
 #[tauri::command]
 pub fn cancel_profile_install(jobs: tauri::State<'_, Jobs>, operation_id: String) -> Result<()> {
-    let slot = jobs.0.lock().map_err(|e| e.to_string())?;
+    let slot = jobs.0.lock().explain()?;
     let job = slot.as_ref().ok_or("No installation is running")?;
     if job.operation_id != operation_id {
         return Err("Operation changed".into());
@@ -68,13 +63,11 @@ pub async fn run_profile_install(
             "Confirm the installation folder, close the game and pause game updates first.".into(),
         );
     }
-    operation_id
-        .parse::<TransactionId>()
-        .map_err(|e| e.to_string())?;
+    operation_id.parse::<TransactionId>().explain()?;
     let job = Arc::new(Job::new(operation_id, !restore));
     {
         let jobs = app.state::<Jobs>();
-        let mut slot = jobs.0.lock().map_err(|e| e.to_string())?;
+        let mut slot = jobs.0.lock().explain()?;
         if slot.is_some() {
             return Err("An installation is already running.".into());
         }
@@ -102,20 +95,27 @@ pub async fn run_profile_install(
             let profile = profile_id
                 .ok_or("Select a profile first")?
                 .parse::<ProfileId>()
-                .map_err(|e| e.to_string())?;
+                .explain()?;
             let library_write = app.state::<LibraryWrite>();
-            let _guard = library_write.lock().map_err(|e| e.to_string())?;
-            let library = app_library_store(&app)?.load().map_err(|e| e.to_string())?;
-            let stage = app
-                .path()
-                .app_cache_dir()
-                .map_err(|e| e.to_string())?
-                .join("pc-hd-staging");
-            std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
-            apply(&library, profile, root, &language, &stage, &job, &mut guard)?;
+            let _guard = library_write.lock().explain()?;
+            let library = app_library_store(&app)?.load().explain()?;
+            let stage = app.path().app_cache_dir().explain()?.join("pc-hd-staging");
+            std::fs::create_dir_all(&stage).explain()?;
+            let request = Request {
+                library: &library,
+                profile: Some(profile),
+                root,
+                language: &language,
+                stage: &stage,
+                job: &job,
+                prefer_direct_overlays: false,
+                consent: None,
+                approved: None,
+            };
+            request.apply_without_review(&mut guard)?;
         }
         status(root)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .explain()?
 }

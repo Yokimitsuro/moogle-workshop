@@ -1,4 +1,4 @@
-use moogle_adapter_kh1_pc::{BBS_GAME, DDD_GAME, EDITION, GAME, KH2_GAME, RECOM_GAME};
+use moogle_adapter_pc::{BBS_GAME, DDD_GAME, KH1_GAME, KH2_GAME, RECOM_GAME, edition_for_game};
 use moogle_domain::{Digest, EditionId, GameId, ProfileId};
 use moogle_formats_pc_package::path_hash;
 use moogle_library::ModLibrary;
@@ -12,9 +12,9 @@ use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
 use crate::play::Result;
-use crate::play::adapter::edition_for_game;
-use crate::play::apply::apply;
+use crate::play::apply::{BeforeWrite, Preparation, Request};
 use crate::play::jobs::Job;
+use crate::play::launch::prepare_for_play;
 
 fn put(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
@@ -114,7 +114,7 @@ pub(super) struct Fixture {
 impl Fixture {
     pub(super) fn new() -> Self {
         Self::new_for(
-            GAME,
+            KH1_GAME,
             "KINGDOM HEARTS FINAL MIX.exe",
             &[
                 "kh1_first",
@@ -279,22 +279,46 @@ sha256 = "{hash}"
             .unwrap();
     }
 
+    pub(super) fn request(&self) -> Request<'_> {
+        Request {
+            library: &self.library,
+            profile: Some(self.profile),
+            root: &self.root,
+            language: "dt",
+            stage: &self.stage,
+            job: &self.job,
+            prefer_direct_overlays: false,
+            consent: None,
+            approved: None,
+        }
+    }
+
     pub(super) fn apply(&self) -> Result<()> {
-        apply(
-            &self.library,
-            self.profile,
-            &self.root,
-            "dt",
-            &self.stage,
-            &self.job,
-            &mut || Ok(()),
-        )
+        self.request().apply_without_review(&mut || Ok(()))
+    }
+
+    /// The Play button. Nobody accepts the review.
+    pub(super) fn play(
+        &self,
+        profile: Option<ProfileId>,
+        game: &str,
+        before_write: &mut BeforeWrite<'_>,
+    ) -> Result<()> {
+        let request = Request {
+            profile,
+            ..self.request()
+        };
+        match prepare_for_play(&request, game, before_write)? {
+            Preparation::Ready => Ok(()),
+            Preparation::LuaConsent { .. } => Err("Lua runtime consent required".into()),
+        }
     }
 
     pub(super) fn add_bbs_arc(&mut self) {
         assert_eq!(self.game, BBS_GAME);
         let bytes = b"replacement";
         let hash = Digest::new(Sha256::digest(bytes).into());
+        let edition = edition_for_game(BBS_GAME).unwrap();
         let manifest = format!(
             r#"format_version = 2
 id = "bbs.arc.mod"
@@ -304,7 +328,7 @@ authors = ["Moogle Workshop tests"]
 [[variants]]
 id = "default"
 games = ["{BBS_GAME}"]
-editions = ["{EDITION}"]
+editions = ["{edition}"]
 [[variants.operations]]
 kind = "transform"
 target = {{ path = "bbs_room0.arc", partition = "bbs_first" }}

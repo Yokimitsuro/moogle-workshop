@@ -12,7 +12,9 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::fixture::pe;
+use crate::play::apply::{Preparation, Request};
 use crate::play::jobs::Job;
+use crate::play::launch::prepare_for_play;
 use crate::play::status::status;
 
 struct UnrealFixture {
@@ -103,22 +105,29 @@ impl UnrealFixture {
             bytes,
         }
     }
+
+    fn play(&self, profile: Option<ProfileId>) {
+        let request = Request {
+            library: &self.library,
+            profile,
+            root: &self.root,
+            language: "dt",
+            stage: &self.stage,
+            job: &self.job,
+            prefer_direct_overlays: false,
+            consent: None,
+            approved: None,
+        };
+        let prepared = prepare_for_play(&request, self.game, &mut || Ok(())).unwrap();
+        assert!(matches!(prepared, Preparation::Ready));
+    }
 }
 
 #[test]
 fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
     for game in [BBS_02_GAME, KH3_GAME] {
         let fixture = UnrealFixture::new(game);
-        crate::play::launch::prepare_for_play(
-            &fixture.library,
-            Some(fixture.profile),
-            fixture.game,
-            &fixture.root,
-            &fixture.stage,
-            &fixture.job,
-            &mut || Ok(()),
-        )
-        .unwrap();
+        fixture.play(Some(fixture.profile));
         let first = status(&fixture.root).unwrap();
         assert_eq!(first.transactions.len(), 1);
         assert_eq!(first.transactions[0].files.len(), 1);
@@ -128,31 +137,13 @@ fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
         let installed = fixture.root.join(&first.transactions[0].files[0]);
         assert_eq!(fs::read(&installed).unwrap(), fixture.bytes);
 
-        crate::play::launch::prepare_for_play(
-            &fixture.library,
-            Some(fixture.profile),
-            fixture.game,
-            &fixture.root,
-            &fixture.stage,
-            &fixture.job,
-            &mut || Ok(()),
-        )
-        .unwrap();
+        fixture.play(Some(fixture.profile));
         assert_eq!(
             status(&fixture.root).unwrap().transactions[0].id,
             first.transactions[0].id
         );
 
-        crate::play::launch::prepare_for_play(
-            &fixture.library,
-            None,
-            fixture.game,
-            &fixture.root,
-            &fixture.stage,
-            &fixture.job,
-            &mut || Ok(()),
-        )
-        .unwrap();
+        fixture.play(None);
         assert!(status(&fixture.root).unwrap().transactions.is_empty());
         assert!(
             FileInstaller::open_existing(&fixture.root)

@@ -15,7 +15,7 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("La última preparación quedó a medias. Restaura los archivos originales en Ajustes antes de jugar.")],
   [/^another installer is using/i, () =>
     t("La instalación está ocupada. Espera unos segundos y vuelve a intentarlo.")],
-  [/^Package changed since import/i, () =>
+  [/^package .+ changed since it was imported/i, () =>
     t("El archivo de un mod ha cambiado desde que lo añadiste. Bórralo de Mis mods y vuelve a añadirlo.")],
   [/^Resolve profile compatibility problems/i, () =>
     t("Este perfil tiene mods incompatibles entre sí. Mira la vista previa de cambios para ver cuáles.")],

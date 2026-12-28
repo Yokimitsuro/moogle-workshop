@@ -11,10 +11,10 @@ mod tests;
 
 pub use digest::{Digest, DigestParseError};
 pub use ids::{
-    AdapterId, AssetKey, AssetNamespace, AssetPartition, EditionId, GameId, IdError,
-    InstallationId, ModId, PlanId, ProfileId, StoreId, TransactionId,
+    AssetKey, AssetNamespace, AssetPartition, EditionId, GameId, IdError, InstallationId, ModId,
+    PlanId, ProfileId, StoreId, TransactionId,
 };
-pub use installation::{DetectionEvidence, GameBuild, GameInstallation, HostPlatform};
+pub use installation::{DetectionEvidence, HostPlatform};
 pub use paths::{InstallPath, InstallPathError, VirtualPath, VirtualPathError};
 pub use plan::{AssetTarget, ContentRef, PatchAction, PatchOperation, PatchPlan, PlanError};
 pub use recipe::{

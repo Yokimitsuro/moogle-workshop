@@ -3,7 +3,7 @@ use moogle_transaction::{FileInstaller, TransactionState};
 use serde::Serialize;
 use std::path::Path;
 
-use super::Result;
+use super::{Explain, Result};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,14 +20,14 @@ pub(super) struct Transaction {
 }
 
 pub fn status(root: &Path) -> Result<Status> {
-    let Some(installer) = FileInstaller::open_existing(root).map_err(|e| e.to_string())? else {
+    let Some(installer) = FileInstaller::open_existing(root).explain()? else {
         return Ok(Status {
             transactions: vec![],
         });
     };
     let transactions = installer
         .transactions()
-        .map_err(|e| e.to_string())?
+        .explain()?
         .into_iter()
         .filter(|j| j.state() != TransactionState::RolledBack)
         .map(|j| Transaction {

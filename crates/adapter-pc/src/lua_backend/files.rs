@@ -1,0 +1,131 @@
+//! Names and places of the files that this module installs.
+
+use moogle_adapter_api::Observer;
+use moogle_domain::Digest;
+use moogle_transaction::{Inspection, SharedFile};
+use sha2::{Digest as _, Sha256};
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+
+use crate::content::PayloadWriter;
+use crate::error::{Error, Result};
+
+pub const VERSION: &str = "v1.9.1-hook";
+pub const DOWNLOAD: &str =
+    "https://github.com/Sirius902/LuaBackend/releases/download/v1.9.1-hook/DBGHELP.zip";
+pub const ARCHIVE_SHA256: &str = "61889ff6f7af080d9f65db8c5ded8e3521311999aaa23e2b62d9cf172d818fd0";
+pub const ARCHIVE_SIZE: usize = 440843;
+pub const SCRIPT_DIR: &str = ".moogle-lua-kh1";
+pub const PANACEA_MOD_DIR: &str = ".moogle-panacea";
+pub const OWNED_FILES: [&str; 3] = [
+    "DBGHELP.dll",
+    "LuaBackend.toml",
+    ".moogle-lua-kh1/profile.lua",
+];
+const LUA_BACKEND_SETTINGS: &str = "LuaBackend.toml";
+pub(super) const PANACEA_SETTINGS: &str = "panacea_settings.txt";
+pub(super) const PANACEA_RUNTIME: &str = "DBGHELP.dll";
+pub(super) const PANACEA_LUA_BACKEND: &str = "LuaBackend.dll";
+
+/// Whether this module installs a file with this path. Recovery uses it, so keep it
+/// in step with the paths below.
+pub fn is_managed_install_path(path: &str) -> bool {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    if OWNED_FILES
+        .iter()
+        .copied()
+        .chain([PANACEA_SETTINGS, PANACEA_LUA_BACKEND])
+        .chain(moogle_external_tools::panacea::destinations())
+        .any(|owned| owned.eq_ignore_ascii_case(&path))
+    {
+        return true;
+    }
+
+    let Some(relative) = path.strip_prefix(&format!("{PANACEA_MOD_DIR}/")) else {
+        return false;
+    };
+    if relative.is_empty() || relative.len() > 4_096 {
+        return false;
+    }
+    let mut components = relative.split('/');
+    if !matches!(
+        components.next(),
+        Some("kh1" | "recom" | "kh2" | "bbs" | "kh3d")
+    ) {
+        return false;
+    }
+    let remainder = components.collect::<Vec<_>>();
+    !remainder.is_empty()
+        && remainder.iter().all(|component| {
+            !component.is_empty()
+                && *component != "."
+                && *component != ".."
+                && component.len() <= 255
+                && !component.contains(':')
+        })
+}
+
+/// Files that OpenKH Mods Manager also uses and rewrites each time it starts a game.
+/// A different version is normal. Everything else here is only ours.
+pub fn shared_file(path: &str) -> Option<SharedFile> {
+    if [LUA_BACKEND_SETTINGS, PANACEA_SETTINGS]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(path))
+    {
+        return Some(SharedFile::Settings);
+    }
+    [PANACEA_RUNTIME, PANACEA_LUA_BACKEND]
+        .into_iter()
+        .chain(moogle_external_tools::panacea::destinations())
+        .any(|name| name.eq_ignore_ascii_case(path))
+        .then_some(SharedFile::Runtime)
+}
+
+/// Installed files with their original digests, as [`inspect_installation`]
+/// expects them. A file that another program has taken over is not managed.
+pub fn managed_originals(inspection: Inspection) -> Vec<(String, Option<Digest>)> {
+    inspection
+        .files
+        .into_iter()
+        .filter(|file| !file.kept)
+        .map(|file| {
+            (
+                file.destination.as_path().to_string_lossy().into_owned(),
+                file.original_digest,
+            )
+        })
+        .collect()
+}
+
+pub(super) fn normalized_panacea_path(path: &Path) -> Result<&str> {
+    let path = path
+        .to_str()
+        .ok_or(Error::Invalid("non-Unicode Panacea mod path"))?;
+    let path = path.strip_prefix("\\\\?\\").unwrap_or(path);
+    if path.contains(['\r', '\n']) {
+        return Err(Error::Invalid("invalid Panacea mod path"));
+    }
+    Ok(path)
+}
+
+pub(super) fn copy_verified_file(
+    path: &Path,
+    size: u64,
+    digest: Digest,
+    output: &mut dyn Write,
+    observer: &mut Observer<'_>,
+) -> Result<()> {
+    let mut writer = PayloadWriter {
+        file: output,
+        expected: size,
+        written: 0,
+        hash: Sha256::new(),
+        observer,
+    };
+    std::io::copy(&mut File::open(path)?, &mut writer)?;
+    if writer.written != writer.expected || Digest::new(writer.hash.finalize().into()) != digest {
+        return Err(Error::Changed);
+    }
+    Ok(())
+}

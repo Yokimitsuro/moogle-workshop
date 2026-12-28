@@ -7,7 +7,7 @@
 //!   `kh2-final-mix:a8f3|kh2-final-mix:a8f3,f0af|-`. Each mod is the start of its
 //!   file name; `-` restores the original files.
 
-use moogle_adapter_kh1_pc::KH2_GAME;
+use moogle_adapter_pc::{KH2_GAME, edition_for_game};
 use moogle_domain::{EditionId, GameId};
 use moogle_library::ModLibrary;
 use moogle_mod_package::{ModPackage, PackageLimits};
@@ -17,9 +17,9 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use super::adapter::edition_for_game;
-use super::apply::Preparation;
+use super::apply::{Preparation, Request};
 use super::jobs::Job;
+use super::launch::prepare_for_play;
 
 fn setting(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
@@ -106,18 +106,18 @@ fn play_timings() {
         loop {
             let job = Job::new("speed".into(), true);
             let (result, elapsed, mut phases) = timed(&job, || {
-                crate::play::launch::prepare_for_play_with_runtime(
-                    &library,
+                let request = Request {
+                    library: &library,
                     profile,
-                    game,
-                    &root,
-                    &stage,
-                    &job,
-                    &mut || Ok(()),
-                    true,
-                    consent.as_deref(),
-                    None,
-                )
+                    root: &root,
+                    language: "dt",
+                    stage: &stage,
+                    job: &job,
+                    prefer_direct_overlays: true,
+                    consent: consent.as_deref(),
+                    approved: None,
+                };
+                prepare_for_play(&request, game, &mut || Ok(()))
             });
             phases.sort_by_key(|(_, micros)| std::cmp::Reverse(*micros));
             let detail = phases

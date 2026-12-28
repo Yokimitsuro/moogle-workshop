@@ -142,7 +142,7 @@ fn build_plan_preview(
             conflict_offset: 0,
             operation_count,
             required_staging_bytes: outcome.plan.required_staging_bytes(),
-            verified_packages: prepared.verified_packages,
+            verified_packages: prepared.packages.len(),
             conflict_count,
             installation_bound: false,
             operations,

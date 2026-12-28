@@ -105,11 +105,6 @@ string_id!(
     "Stable identifier for a store, emulator, or distribution source."
 );
 
-string_id!(
-    AdapterId,
-    "Stable identifier for a game adapter implementation."
-);
-
 string_id!(ModId, "Stable identifier for a mod package.");
 
 string_id!(

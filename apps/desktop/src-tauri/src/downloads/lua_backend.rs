@@ -1,6 +1,6 @@
 //! Only the explicitly approved, pinned standalone runtime can be downloaded.
 
-use moogle_adapter_kh1_pc::lua_backend::{ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD};
+use moogle_adapter_pc::lua_backend::{ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD};
 use std::path::Path;
 
 use crate::downloads::pinned::Spec;

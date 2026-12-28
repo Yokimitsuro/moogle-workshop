@@ -4,7 +4,6 @@ use moogle_transaction::{FileInstaller, InstallControl, TransactionState};
 use std::fs;
 
 use super::fixture::Fixture;
-use crate::play::apply::apply;
 use crate::play::restore::restore_originals;
 use crate::play::status::{ensure_launchable, status};
 
@@ -14,21 +13,13 @@ fn interrupted_commit_blocks_launch_and_recovers_without_the_profile() {
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     let mut checks = 0;
     let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _ = apply(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || {
-                checks += 1;
-                if checks == 4 {
-                    panic!("synthetic crash between pair replacements");
-                }
-                Ok(())
-            },
-        );
+        let _ = f.request().apply_without_review(&mut || {
+            checks += 1;
+            if checks == 4 {
+                panic!("synthetic crash between pair replacements");
+            }
+            Ok(())
+        });
     }));
     assert!(stopped.is_err());
     assert!(ensure_launchable(&f.root).is_err());
@@ -43,23 +34,17 @@ fn game_start_during_commit_rolls_back_and_reports_non_cancellable_restore() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     let mut checks = 0;
-    let error = apply(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || {
+    let error = f
+        .request()
+        .apply_without_review(&mut || {
             checks += 1;
             if checks == 4 {
                 Err("Game started".into())
             } else {
                 Ok(())
             }
-        },
-    )
-    .unwrap_err();
+        })
+        .unwrap_err();
     assert!(error.contains("Game started"));
     assert!(!f.job.progress.lock().unwrap().cancellable);
     f.original();
@@ -125,17 +110,10 @@ fn changed_game_process_before_commit_leaves_originals_and_no_journal() {
     let mut f = Fixture::new();
     f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
     assert!(
-        apply(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || Err("Game started".into())
-        )
-        .unwrap_err()
-        .contains("Game started")
+        f.request()
+            .apply_without_review(&mut || Err("Game started".into()))
+            .unwrap_err()
+            .contains("Game started")
     );
     f.original();
     assert!(FileInstaller::open_existing(&f.root).unwrap().is_none());
@@ -245,19 +223,12 @@ fn cancellation_during_a_switch_preserves_the_previous_snapshot_and_can_retry() 
     // The application uses a new job for each launch; here the same one is reused.
     f.job.reopen_cancellation();
     assert!(
-        apply(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || {
+        f.request()
+            .apply_without_review(&mut || {
                 assert!(f.job.request_cancellation());
                 Ok(())
-            }
-        )
-        .is_err()
+            })
+            .is_err()
     );
     let installer = FileInstaller::open_existing(&f.root).unwrap().unwrap();
     let installed = installer.transactions().unwrap();

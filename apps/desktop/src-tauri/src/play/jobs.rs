@@ -1,3 +1,4 @@
+use moogle_adapter_pc::BuildEvent;
 use moogle_transaction::{InstallControl, InstallEvent, TransactionState};
 use serde::Serialize;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -219,6 +220,11 @@ impl Job {
             }
         }
         !self.cancellation_requested()
+    }
+
+    /// Progress of the adapters of the games.
+    pub(super) fn build_event(&self, event: BuildEvent) -> bool {
+        self.report_work(event.phase, event.completed, event.total)
     }
 
     fn report_bytes(&self, phase: &str, entry: usize, completed: u64, total: u64) -> bool {

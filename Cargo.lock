@@ -2562,12 +2562,11 @@ name = "moogle-adapter-api"
 version = "0.1.0"
 dependencies = [
  "moogle-domain",
- "moogle-transaction",
  "thiserror 2.0.20",
 ]
 
 [[package]]
-name = "moogle-adapter-kh1-pc"
+name = "moogle-adapter-pc"
 version = "0.1.0"
 dependencies = [
  "fs2",
@@ -2818,6 +2817,7 @@ dependencies = [
 name = "moogle-profile-planner"
 version = "0.1.0"
 dependencies = [
+ "moogle-adapter-api",
  "moogle-domain",
  "moogle-library",
  "moogle-mod-package",
@@ -2931,7 +2931,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "moogle-adapter-api",
- "moogle-adapter-kh1-pc",
+ "moogle-adapter-pc",
  "moogle-domain",
  "moogle-formats-pc-package",
  "moogle-installation-pc",
@@ -2950,7 +2950,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "moogle-adapter-api",
- "moogle-adapter-kh1-pc",
+ "moogle-adapter-pc",
  "moogle-adapter-unreal-pak",
  "moogle-domain",
  "moogle-external-tools",

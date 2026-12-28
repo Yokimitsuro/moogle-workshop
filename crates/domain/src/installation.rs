@@ -1,10 +1,7 @@
 //! A game that was found on this computer.
 
-use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-
-use crate::ids::{EditionId, GameId, InstallationId, StoreId};
 
 /// Supported host operating system for installation discovery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,32 +25,4 @@ pub struct DetectionEvidence {
     pub path: PathBuf,
     /// Human-readable observed value or digest.
     pub observed: String,
-}
-
-/// Build identity established by adapter-specific evidence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GameBuild {
-    /// A semantic version when the distribution exposes one.
-    pub version: Option<Version>,
-    /// Stable adapter-defined build fingerprint.
-    pub fingerprint: String,
-}
-
-/// A detected installation that has not yet been modified.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GameInstallation {
-    /// Unique local identity.
-    pub id: InstallationId,
-    /// Logical game identity.
-    pub game: GameId,
-    /// Edition or collection identity.
-    pub edition: EditionId,
-    /// Store, emulator, or distribution identity.
-    pub store: StoreId,
-    /// Host path containing the installation.
-    pub root: PathBuf,
-    /// Positively identified build.
-    pub build: GameBuild,
-    /// Evidence used to reach the detection result.
-    pub evidence: Vec<DetectionEvidence>,
 }

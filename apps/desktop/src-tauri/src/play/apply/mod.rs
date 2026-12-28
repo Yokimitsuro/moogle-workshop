@@ -1,0 +1,136 @@
+//! Puts a profile in the game folder.
+
+mod install;
+mod pc;
+mod unreal;
+
+use moogle_domain::{InstallationId, PatchPlan, ProfileId};
+use moogle_library::ModLibrary;
+use moogle_mod_package::PackageLimits;
+use moogle_profile_planner::{ProfilePackages, prepare_profile_plan_with_progress};
+use serde::Serialize;
+use std::path::Path;
+
+use super::approved_code::{ApprovedCode, ReviewedMod};
+use super::jobs::Job;
+use super::restore::restore_originals_for_job;
+use super::{Explain, Result};
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum Preparation {
+    Ready,
+    /// The person must accept the code of the mods first.
+    #[serde(rename_all = "camelCase")]
+    LuaConsent {
+        key: String,
+        version: String,
+        panacea_version: Option<String>,
+        install_panacea: bool,
+        mods: Vec<ReviewedMod>,
+        loader_changed: bool,
+        existing_runtime: bool,
+        replacement_files: Vec<String>,
+    },
+}
+
+/// Called before each change in the game. It fails if the game or its store is open.
+pub(super) type BeforeWrite<'a> = dyn FnMut() -> Result<()> + 'a;
+
+/// What the person wants to play, and with which options.
+pub(super) struct Request<'a> {
+    pub(super) library: &'a ModLibrary,
+    /// Without a profile, the game is played as it came.
+    pub(super) profile: Option<ProfileId>,
+    pub(super) root: &'a Path,
+    pub(super) language: &'a str,
+    /// A folder for temporary files.
+    pub(super) stage: &'a Path,
+    pub(super) job: &'a Job,
+    /// Puts the files in a folder that Panacea reads, instead of inside the packages of the
+    /// game. It is much faster.
+    pub(super) prefer_direct_overlays: bool,
+    /// The review that the person has just accepted.
+    pub(super) consent: Option<&'a str>,
+    /// The code that was accepted before.
+    pub(super) approved: Option<&'a ApprovedCode>,
+}
+
+/// The game of the profile, with the identity of its folder.
+struct Target<'a> {
+    game: &'a str,
+    edition: &'a str,
+    profile: ProfileId,
+    installation: InstallationId,
+}
+
+impl Request<'_> {
+    pub(super) fn apply(&self, before_write: &mut BeforeWrite<'_>) -> Result<Preparation> {
+        let profiles = &self.library.profiles;
+        let profile = profiles
+            .iter()
+            .find(|profile| Some(profile.id) == self.profile)
+            .ok_or("Profile not found")?;
+        let game = profile
+            .game
+            .as_ref()
+            .map(|game| game.as_str())
+            .ok_or("Profile has no target game.")?;
+        let unreal = moogle_adapter_unreal_pak::edition_for_game(game);
+        let edition = unreal
+            .or_else(|| moogle_adapter_pc::edition_for_game(game))
+            .ok_or("Installing mods for this game is not supported yet.")?;
+        if profile.edition.as_str() != edition {
+            return Err(
+                "The profile edition does not match the selected game installation.".into(),
+            );
+        }
+        if !self.job.report("checking", 0, 0) {
+            return Err("Installation cancelled.".into());
+        }
+        if !profile.mods.iter().any(|entry| entry.enabled) {
+            before_write()?;
+            restore_originals_for_job(self.root, self.job)?;
+            return Ok(Preparation::Ready);
+        }
+        let target = Target {
+            game,
+            edition,
+            profile: profile.id,
+            installation: install::installation_id(self.root)?,
+        };
+        if unreal.is_some() {
+            unreal::apply(self, &target, before_write)
+        } else {
+            pc::apply(self, &target, before_write)
+        }
+    }
+
+    /// The same, but it fails if the person must accept something.
+    pub(super) fn apply_without_review(&self, before_write: &mut BeforeWrite<'_>) -> Result<()> {
+        match self.apply(before_write)? {
+            Preparation::Ready => Ok(()),
+            Preparation::LuaConsent { .. } => Err("Native runtime installation or external code requires explicit consent. Use Play to review and approve this profile.".into()),
+        }
+    }
+
+    /// The changes of the profile, and the mods that they come from.
+    fn plan(&self, target: &Target<'_>, fingerprint: &str) -> Result<(PatchPlan, ProfilePackages)> {
+        let prepared = prepare_profile_plan_with_progress(
+            self.library,
+            target.profile,
+            target.installation,
+            &PackageLimits::default(),
+            &mut |done, total| self.job.report("verifying-packages", done, total),
+        )
+        .explain()?;
+        let outcome = prepared
+            .outcome
+            .ok_or("Resolve profile compatibility problems before installing.")?;
+        prepared
+            .packages
+            .check_installation(fingerprint)
+            .explain()?;
+        Ok((outcome.plan, prepared.packages))
+    }
+}

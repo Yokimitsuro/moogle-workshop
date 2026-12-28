@@ -3,7 +3,7 @@
 //! Each entry is one exact file (SHA-256) for one game, so a new version is
 //! reviewed again. If this file is missing or damaged, nothing is approved.
 
-use moogle_adapter_kh1_pc::lua_backend::{LoaderState, Plugin, Script};
+use moogle_adapter_pc::lua_backend::{LoaderState, Plugin, Script};
 use moogle_domain::ContentRef;
 use moogle_library::ModLibrary;
 use serde::{Deserialize, Serialize};

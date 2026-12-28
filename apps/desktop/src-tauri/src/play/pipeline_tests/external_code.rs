@@ -1,12 +1,13 @@
-use moogle_adapter_kh1_pc::{GAME, lua_backend};
+use moogle_adapter_pc::{KH1_GAME, lua_backend};
 use moogle_transaction::{FileInstaller, InstallControl};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::fixture::{Fixture, pe_dll};
-use crate::play::apply::{Preparation, apply_with_runtime};
+use crate::play::apply::{Preparation, Request};
 use crate::play::approved_code::{ApprovedCode, ReviewedMod};
 use crate::play::jobs::Job;
+use crate::play::launch::prepare_for_play;
 use crate::play::restore::{restore_originals, restore_originals_for_job};
 use crate::play::status::status;
 
@@ -26,18 +27,11 @@ fn lua_review_and_stale_consent_do_not_download_or_modify_the_game() {
     let mut f = Fixture::new();
     f.add("script.mod", "scripts/runtime.lua", "");
     let review = |f: &Fixture, consent: Option<&str>| {
-        apply_with_runtime(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || panic!("review must not reach a write boundary"),
-            false,
+        Request {
             consent,
-            None,
-        )
+            ..f.request()
+        }
+        .apply(&mut || panic!("review must not reach a write boundary"))
         .unwrap()
     };
     let shown = review(&f, None);
@@ -147,18 +141,11 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         existing_runtime,
         replacement_files,
         ..
-    } = apply_with_runtime(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || panic!("review must not write"),
-        true,
-        None,
-        None,
-    )
+    } = Request {
+        prefer_direct_overlays: true,
+        ..f.request()
+    }
+    .apply(&mut || panic!("review must not write"))
     .unwrap()
     else {
         panic!("existing runtime review missing")
@@ -170,18 +157,12 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     );
 
     assert!(matches!(
-        apply_with_runtime(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || Ok(()),
-            true,
-            Some(&key),
-            None,
-        )
+        Request {
+            prefer_direct_overlays: true,
+            consent: Some(&key),
+            ..f.request()
+        }
+        .apply(&mut || Ok(()))
         .unwrap(),
         Preparation::Ready
     ));
@@ -213,35 +194,23 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
             .exists()
     );
     assert!(matches!(
-        apply_with_runtime(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || Ok(()),
-            true,
-            Some(&key),
-            None,
-        )
+        Request {
+            prefer_direct_overlays: true,
+            consent: Some(&key),
+            ..f.request()
+        }
+        .apply(&mut || Ok(()))
         .unwrap(),
         Preparation::Ready
     ));
     fs::remove_dir_all(&cached_selection).unwrap();
     assert!(matches!(
-        apply_with_runtime(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || Ok(()),
-            true,
-            Some(&key),
-            None,
-        )
+        Request {
+            prefer_direct_overlays: true,
+            consent: Some(&key),
+            ..f.request()
+        }
+        .apply(&mut || Ok(()))
         .unwrap(),
         Preparation::Ready
     ));
@@ -268,18 +237,12 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     ];
     for (index, damage) in damages.iter().enumerate() {
         damage();
-        let result = apply_with_runtime(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || Ok(()),
-            true,
-            Some(&key),
-            None,
-        );
+        let result = Request {
+            prefer_direct_overlays: true,
+            consent: Some(&key),
+            ..f.request()
+        }
+        .apply(&mut || Ok(()));
         assert!(
             matches!(result, Ok(Preparation::Ready)),
             "damage {index}: {result:?}"
@@ -342,17 +305,16 @@ fn play_with_approvals(f: &Fixture, approved: Option<&ApprovedCode>) -> Option<V
     let mut consent = None;
     let mut reviewed = None;
     loop {
-        let result = crate::play::launch::prepare_for_play_with_runtime(
-            &f.library,
-            Some(f.profile),
+        let result = prepare_for_play(
+            &Request {
+                profile: Some(f.profile),
+                prefer_direct_overlays: true,
+                consent: consent.as_deref(),
+                approved,
+                ..f.request()
+            },
             f.game,
-            &f.root,
-            &f.stage,
-            &f.job,
             &mut || Ok(()),
-            true,
-            consent.as_deref(),
-            approved,
         )
         .unwrap();
         match result {
@@ -446,17 +408,16 @@ fn a_review_that_is_not_accepted_approves_nothing() {
     fs::write(f.root.join("panacea_settings.txt"), b"mod_path=C:\\mods\n").unwrap();
     let store = ApprovedCode::new(f.temp.path().join("approved-code.json"));
     for key in [None, Some("another-review")] {
-        let result = crate::play::launch::prepare_for_play_with_runtime(
-            &f.library,
-            Some(f.profile),
+        let result = prepare_for_play(
+            &Request {
+                profile: Some(f.profile),
+                prefer_direct_overlays: true,
+                consent: key,
+                approved: Some(&store),
+                ..f.request()
+            },
             f.game,
-            &f.root,
-            &f.stage,
-            &f.job,
             &mut || panic!("a review must not write"),
-            true,
-            key,
-            Some(&store),
         )
         .unwrap();
         assert!(matches!(result, Preparation::LuaConsent { .. }));
@@ -505,16 +466,7 @@ fn another_mod_manager_can_rewrite_the_settings_between_games() {
         );
     }
     // Playing without mods gives the other manager its own files back.
-    crate::play::launch::prepare_for_play(
-        &f.library,
-        None,
-        f.game,
-        &f.root,
-        &f.stage,
-        &f.job,
-        &mut || Ok(()),
-    )
-    .unwrap();
+    f.play(None, f.game, &mut || Ok(())).unwrap();
     assert!(settings_of("openkh-again"));
 
     // The same holds for "Restore originals" and for a rewrite while installed.
@@ -543,19 +495,10 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
         existing_runtime,
         replacement_files,
         ..
-    } = apply_with_runtime(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || panic!("consent review must not write"),
-        false,
-        None,
-        None,
-    )
-    .unwrap()
+    } = f
+        .request()
+        .apply(&mut || panic!("consent review must not write"))
+        .unwrap()
     else {
         panic!("native plugin review missing")
     };
@@ -576,18 +519,11 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
     );
 
     assert!(matches!(
-        apply_with_runtime(
-            &f.library,
-            f.profile,
-            &f.root,
-            "dt",
-            &f.stage,
-            &f.job,
-            &mut || Ok(()),
-            false,
-            Some(&key),
-            None,
-        )
+        Request {
+            consent: Some(&key),
+            ..f.request()
+        }
+        .apply(&mut || Ok(()))
         .unwrap(),
         Preparation::Ready
     ));
@@ -621,19 +557,10 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
         mods,
         replacement_files,
         ..
-    } = apply_with_runtime(
-        &fixture.library,
-        fixture.profile,
-        &fixture.root,
-        "dt",
-        &fixture.stage,
-        &fixture.job,
-        &mut || panic!("consent review must not write"),
-        false,
-        None,
-        None,
-    )
-    .unwrap()
+    } = fixture
+        .request()
+        .apply(&mut || panic!("consent review must not write"))
+        .unwrap()
     else {
         panic!("missing Panacea review was not returned")
     };
@@ -673,26 +600,10 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
 
     // Reusing and then disabling a profile must accept every path the adapter
     // placed in its own committed journal.
-    crate::play::launch::prepare_for_play(
-        &fixture.library,
-        Some(fixture.profile),
-        GAME,
-        &fixture.root,
-        &fixture.stage,
-        &fixture.job,
-        &mut || Ok(()),
-    )
-    .unwrap();
-    crate::play::launch::prepare_for_play(
-        &fixture.library,
-        None,
-        GAME,
-        &fixture.root,
-        &fixture.stage,
-        &fixture.job,
-        &mut || Ok(()),
-    )
-    .unwrap();
+    fixture
+        .play(Some(fixture.profile), KH1_GAME, &mut || Ok(()))
+        .unwrap();
+    fixture.play(None, KH1_GAME, &mut || Ok(())).unwrap();
     assert!(!overlay.exists());
     assert_eq!(
         fs::read(fixture.root.join("panacea_settings.txt")).unwrap(),
@@ -706,19 +617,10 @@ fn data_overlay_pipeline_requests_missing_panacea_and_restores_existing_configur
 fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
     let mut f = Fixture::new_kh2();
     f.add("script.mod", "scripts/runtime.lua", "");
-    let result = apply_with_runtime(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || panic!("consent review must not reach a write boundary"),
-        false,
-        None,
-        None,
-    )
-    .unwrap();
+    let result = f
+        .request()
+        .apply(&mut || panic!("consent review must not reach a write boundary"))
+        .unwrap();
     let Preparation::LuaConsent { mods, .. } = result else {
         panic!("KH2 Lua profile did not request explicit consent")
     };
@@ -733,19 +635,10 @@ fn kh2_lua_profile_reaches_explicit_consent_without_partial_installation() {
 fn recom_lua_profile_reaches_explicit_consent_without_partial_installation() {
     let mut f = Fixture::new_recom();
     f.add("script.mod", "scripts/runtime.lua", "");
-    let result = apply_with_runtime(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || panic!("consent review must not reach a write boundary"),
-        false,
-        None,
-        None,
-    )
-    .unwrap();
+    let result = f
+        .request()
+        .apply(&mut || panic!("consent review must not reach a write boundary"))
+        .unwrap();
     let Preparation::LuaConsent { mods, .. } = result else {
         panic!("Re:Chain of Memories Lua profile did not request explicit consent")
     };
@@ -760,19 +653,10 @@ fn recom_lua_profile_reaches_explicit_consent_without_partial_installation() {
 fn bbs_lua_profile_reaches_explicit_consent_without_partial_installation() {
     let mut f = Fixture::new_bbs();
     f.add("script.mod", "scripts/runtime.lua", "");
-    let result = apply_with_runtime(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || panic!("consent review must not reach a write boundary"),
-        false,
-        None,
-        None,
-    )
-    .unwrap();
+    let result = f
+        .request()
+        .apply(&mut || panic!("consent review must not reach a write boundary"))
+        .unwrap();
     let Preparation::LuaConsent { mods, .. } = result else {
         panic!("BBS Lua profile did not request explicit consent")
     };
@@ -787,19 +671,10 @@ fn bbs_lua_profile_reaches_explicit_consent_without_partial_installation() {
 fn ddd_lua_profile_reaches_explicit_consent_without_partial_installation() {
     let mut f = Fixture::new_ddd();
     f.add("script.mod", "scripts/runtime.lua", "");
-    let result = apply_with_runtime(
-        &f.library,
-        f.profile,
-        &f.root,
-        "dt",
-        &f.stage,
-        &f.job,
-        &mut || panic!("consent review must not reach a write boundary"),
-        false,
-        None,
-        None,
-    )
-    .unwrap();
+    let result = f
+        .request()
+        .apply(&mut || panic!("consent review must not reach a write boundary"))
+        .unwrap();
     let Preparation::LuaConsent { mods, .. } = result else {
         panic!("Dream Drop Distance Lua profile did not request explicit consent")
     };

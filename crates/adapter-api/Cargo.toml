@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 moogle-domain = { path = "../domain" }
-moogle-transaction = { path = "../transaction" }
 thiserror.workspace = true
 
 [lints]

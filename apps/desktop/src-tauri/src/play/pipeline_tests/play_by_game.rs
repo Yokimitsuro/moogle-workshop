@@ -1,10 +1,11 @@
-use super::fixture::Fixture;
-use crate::play::status::status;
 use moogle_adapter_kh1_pc::{BBS_GAME, DDD_GAME, RECOM_GAME};
 use moogle_formats_pc_package::{Bundle, Index};
 use moogle_transaction::FileInstaller;
 use std::fs;
 use std::io::Cursor;
+
+use super::fixture::Fixture;
+use crate::play::status::status;
 
 #[test]
 fn bbs_play_restores_a_shared_snapshot_and_rejects_a_wrong_game_profile() {

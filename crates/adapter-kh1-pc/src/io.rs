@@ -1,8 +1,11 @@
-use crate::{BuildEvent, Error, Observer, Result};
+//! Safe paths and digests of the game files.
+
 use moogle_domain::Digest;
 use moogle_formats_pc_package::{MAX_PACKAGE, copy_range};
 use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
+
+use crate::{BuildEvent, Error, Observer, Result};
 
 fn node(path: &Path, directory: bool) -> Result<()> {
     let meta = fs::symlink_metadata(path)?;
@@ -41,10 +44,8 @@ pub fn root(path: &Path) -> Result<PathBuf> {
             _ => (),
         }
     }
-    // The supplied root is the trust boundary. Its ancestors may legitimately
-    // contain platform-managed links (for example, /var on macOS), so resolve
-    // them once instead of rejecting them. Descendants are still checked with
-    // `symlink_metadata` by `file` and may not contain links or reparse points.
+    // The game folder may be reached through links, as `/var` is on macOS, so they are
+    // resolved once here. Links inside the folder are rejected by `file`.
     node(path, true)?;
     let canonical = path.canonicalize()?;
     if canonical.parent().is_none() {

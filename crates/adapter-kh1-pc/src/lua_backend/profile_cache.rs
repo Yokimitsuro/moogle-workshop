@@ -1,12 +1,26 @@
-//! Prepared profile data outside the game installation.
+//! Files of a profile, prepared once and kept outside the game.
 //!
-//! Each key owns one immutable folder with a manifest. A folder is published
-//! with one rename, verified before every use, and rebuilt when it is damaged.
-//! Files are not flushed one by one: a power failure can only produce a folder
-//! that fails verification.
-use super::*;
+//! Each key has one folder with a list of its files. It is checked before every use
+//! and built again when something is missing or damaged.
+
+use moogle_adapter_api::ContentProvider;
+use moogle_domain::Digest;
+use sha2::{Digest as _, Sha256};
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+use super::inputs::MAX_PLUGINS;
+use super::overlays::MAX_OVERLAYS;
+use super::{
+    BackendInputs, OverlayContent, PANACEA_MOD_DIR, check_overlay_sizes, check_overlay_total,
+    in_parallel, materialize_overlay, prepare_plugins,
+};
+use crate::error::{Error, Result};
+use crate::io;
+use crate::progress::Observer;
 
 const MARKER: &str = "manifest-v1.txt";
 const CONTENT: &str = "content";
@@ -168,9 +182,7 @@ fn discard(cache_root: &Path, directory: &Path) -> Result<()> {
     rename_folder(directory, &discarded.path().join("cache"))
 }
 
-/// Verifies every file of a prepared profile. Missing, malformed and changed
-/// folders return `false` so the caller rebuilds them from verified packages;
-/// their contents are never reused.
+/// Checks every file of a prepared profile. `false` means that it must be built again.
 pub fn verify_profile_cache(
     cache_root: &Path,
     key: Digest,
@@ -414,9 +426,8 @@ fn record_use(folder: &Path, installation_root: &Path) {
     );
 }
 
-/// Removes prepared profiles that have not been used for a long time. Call it
-/// after a switch has been committed. The newest folder of each installation
-/// may be active, so it always stays, and so do folders without a usage note.
+/// Deletes prepared profiles that have not been used for a long time. Call it after a
+/// change of profile. The newest folder of each installation always stays.
 pub fn prune_profile_caches(cache_root: &Path) -> Result<usize> {
     let cache_root = io::root(cache_root)?;
     let mut folders = Vec::new();
@@ -451,13 +462,25 @@ pub fn prune_profile_caches(cache_root: &Path) -> Result<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use moogle_adapter_api::ContentProvider;
+    use moogle_domain::{ContentRef, Digest};
+    use sha2::Sha256;
+    use std::fs::File;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::error::{Error, Result};
+    use crate::games::GAME;
+    use crate::lua_backend::{BackendInputs, Overlay, overlay};
 
     /// Serves `content-<package path>` and counts how often it is read.
     #[derive(Default)]
     struct Content(AtomicUsize);
+
     impl ContentProvider for Content {
         fn copy_to(
             &self,
@@ -494,6 +517,7 @@ mod tests {
         temp: TempDir,
         content: Content,
     }
+
     impl Fixture {
         fn new() -> Self {
             let temp = tempfile::tempdir().unwrap();
@@ -503,12 +527,15 @@ mod tests {
                 content: Content::default(),
             }
         }
+
         fn cache(&self) -> PathBuf {
             self.temp.path().join("cache")
         }
+
         fn folder(&self, key: u8) -> PathBuf {
             self.cache().join(Digest::new([key; 32]).to_string())
         }
+
         fn prepare(&self, key: u8, files: &[(&str, &str)]) -> Result<PathBuf> {
             prepare(
                 &self.cache(),
@@ -519,9 +546,11 @@ mod tests {
                 &mut |_| true,
             )
         }
+
         fn verified(&self, key: u8) -> bool {
             verify_profile_cache(&self.cache(), Digest::new([key; 32]), &mut |_| true).unwrap()
         }
+
         fn reads(&self) -> usize {
             self.content.0.load(Ordering::Relaxed)
         }

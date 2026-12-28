@@ -1,6 +1,3 @@
-use super::fixture::pe;
-use crate::play::jobs::Job;
-use crate::play::status::status;
 use moogle_adapter_unreal_pak::{
     BBS_02_GAME, KH3_GAME, edition_for_game as unreal_edition_for_game,
 };
@@ -13,6 +10,10 @@ use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
+
+use super::fixture::pe;
+use crate::play::jobs::Job;
+use crate::play::status::status;
 
 struct UnrealFixture {
     _temp: TempDir,

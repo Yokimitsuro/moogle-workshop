@@ -22,28 +22,36 @@ struct LiveHost {
     game_identity: u32,
     logs: RefCell<VecDeque<String>>,
 }
+
 impl Host for LiveHost {
     fn game_id(&self) -> u32 {
         self.game_identity
     }
+
     fn hertz(&self) -> u32 {
         self.hertz
     }
+
     fn read_byte(&self, address: u64) -> Result<u8, String> {
         self.memory.read(address, 1).map(|b| b[0])
     }
+
     fn write_byte(&self, address: u64, value: u8) -> Result<(), String> {
         self.memory.write(address, &[value])
     }
+
     fn read_memory(&self, address: u64, length: usize) -> Result<Vec<u8>, String> {
         self.memory.read(address, length)
     }
+
     fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), String> {
         self.memory.write(address, bytes)
     }
+
     fn presence(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> {
         Err("Discord presence is not implemented by this KH1 bridge".into())
     }
+
     fn log(&self, text: &str) {
         let mut logs = self.logs.borrow_mut();
         if logs.len() == 128 {
@@ -52,6 +60,7 @@ impl Host for LiveHost {
         logs.push_back(text.chars().take(4096).collect());
     }
 }
+
 pub struct Kh1ScriptSession {
     worker: WorkerSession,
     host: LiveHost,
@@ -59,6 +68,7 @@ pub struct Kh1ScriptSession {
     last_frame: u32,
     stopped: bool,
 }
+
 impl Kh1ScriptSession {
     /// A capability object, not an automatic launch/install operation.
     #[allow(clippy::too_many_arguments)]
@@ -120,6 +130,7 @@ impl Kh1ScriptSession {
             stopped: false,
         })
     }
+
     /// Poll off the UI thread. A wall-clock timer never fabricates game callbacks.
     /// Caller must stop every script in a profile if any session fails.
     pub fn poll(&mut self, current_grant: &Grant, cancel: &AtomicBool) -> Result<bool, String> {
@@ -148,24 +159,30 @@ impl Kh1ScriptSession {
         }
         result
     }
+
     pub fn stop(&mut self) {
         self.stopped = true;
         self.worker.stop();
     }
+
     pub fn take_logs(&self) -> Vec<String> {
         self.host.logs.borrow_mut().drain(..).collect()
     }
+
     pub fn permissions(&self) -> &Permissions {
         &self.grant.permissions
     }
 }
+
 fn frame_counter(host: &LiveHost) -> Result<u32, String> {
     let bytes = host.memory.read(host.frame_counter_rva, 4)?;
     Ok(u32::from_le_bytes(
         bytes.try_into().map_err(|_| "Incomplete frame counter")?,
     ))
 }
+
 struct HexDigest([u8; 32]);
+
 impl std::fmt::LowerHex for HexDigest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for byte in self.0 {

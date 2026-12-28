@@ -1,13 +1,14 @@
+use moogle_adapter_kh1_pc::{GAME, lua_backend};
+use moogle_transaction::{FileInstaller, InstallControl};
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use super::fixture::{Fixture, pe_dll};
 use crate::play::apply::{Preparation, apply_with_runtime};
 use crate::play::approved_code::{ApprovedCode, ReviewedMod};
 use crate::play::jobs::Job;
 use crate::play::restore::{restore_originals, restore_originals_for_job};
 use crate::play::status::status;
-use moogle_adapter_kh1_pc::{GAME, lua_backend};
-use moogle_transaction::{FileInstaller, InstallControl};
-use std::fs;
-use std::path::{Path, PathBuf};
 
 #[test]
 fn unapproved_lua_never_partially_installs_the_compatible_mod() {

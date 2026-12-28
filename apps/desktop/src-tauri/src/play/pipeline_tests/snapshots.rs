@@ -1,11 +1,12 @@
-use super::fixture::Fixture;
-use crate::play::apply::apply;
-use crate::play::restore::restore_originals;
-use crate::play::status::{ensure_launchable, status};
 use moogle_library::ModLibrary;
 use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_transaction::{FileInstaller, InstallControl, TransactionState};
 use std::fs;
+
+use super::fixture::Fixture;
+use crate::play::apply::apply;
+use crate::play::restore::restore_originals;
+use crate::play::status::{ensure_launchable, status};
 
 #[test]
 fn interrupted_commit_blocks_launch_and_recovers_without_the_profile() {

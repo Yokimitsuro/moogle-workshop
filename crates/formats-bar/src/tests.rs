@@ -1,5 +1,7 @@
 use super::*;
+use crate::directory::MAX_CONTAINER;
 use std::cell::Cell;
+use std::fs::{self, File};
 use std::io::Cursor;
 
 // Hand-authored golden layout: header + two 16-byte records + padding + ABC/DE.

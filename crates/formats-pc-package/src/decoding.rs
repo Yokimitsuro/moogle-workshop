@@ -1,4 +1,7 @@
-use super::{Control, PackageError, Result, check};
+//! Decodes the data that the packages hide.
+
+use crate::copy::{Control, check};
+use crate::error::{PackageError, Result};
 use flate2::read::ZlibDecoder;
 use sha2::{Digest as _, Sha256};
 use std::cell::{Cell, RefCell};
@@ -10,9 +13,7 @@ const PREFIX_BYTES: u64 = 256;
 const STREAM_BUFFER: usize = 64 * 1024;
 const ROUND_KEYS: usize = 11;
 
-// Interoperability table recovered from public API input/output vectors. It is
-// data, not copied implementation. The derivation is documented with the
-// synthetic vectors in docs/formats/pc-hed-pkg.md.
+/// How this table was obtained is in `docs/formats/pc-hed-pkg.md`.
 const SUBSTITUTION: [u8; 256] = [
     0x7e, 0x88, 0x97, 0x55, 0x0b, 0x06, 0xf1, 0x08, 0xeb, 0xbb, 0x14, 0x1c, 0xd8, 0x7a, 0xec, 0x41,
     0x34, 0xb2, 0xa3, 0x46, 0xef, 0x6b, 0xfe, 0xe1, 0xcf, 0x53, 0xa5, 0x05, 0x12, 0xd2, 0x8e, 0x52,
@@ -117,11 +118,11 @@ impl<R: Read> Read for EncodedReader<'_, '_, '_, R> {
     }
 }
 
-pub(super) fn copy_encoded(
+/// Copies data whose first bytes are encoded.
+pub(crate) fn copy_encoded(
     input: &mut (impl Read + Seek),
     output: &mut impl Write,
     offset: u64,
-    stored: u64,
     decoded: u64,
     seed: &[u8; 16],
     control: &mut Control<'_>,
@@ -136,11 +137,11 @@ pub(super) fn copy_encoded(
         mask: derive_mask(seed),
         progress: &progress,
     };
-    debug_assert!(stored >= decoded);
     copy_exact(&mut { reader }, output, decoded, &progress).map_err(map_cancelled)
 }
 
-pub(super) fn copy_encoded_zlib(
+/// The same, but it is also compressed.
+pub(crate) fn copy_encoded_zlib(
     input: &mut (impl Read + Seek),
     output: &mut impl Write,
     offset: u64,

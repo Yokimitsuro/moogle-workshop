@@ -1,4 +1,9 @@
 use super::*;
+use crate::error::Result;
+use crate::index::MAX_ENTRIES;
+use crate::size::{padded, u32_at};
+use sha2::{Digest as _, Sha256};
+use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use tempfile::TempDir;
 

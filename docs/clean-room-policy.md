@@ -14,7 +14,8 @@ Moogle Workshop is a new implementation and must remain build-time and runtime i
 
 - Copied or mechanically translated third-party manager source code.
 - References to third-party manager assemblies, packages, executables, configuration, or extracted data directories.
-- Committed copyrighted game files, keys, credentials, or private user data.
+- Committed copyrighted game files, keys, credentials, or private user data. The only
+  exception is the picture of each theme, in `apps/desktop/src/assets/themes`.
 - Tests whose only oracle is calling another manager at runtime.
 
 Public behavior compatibility is acceptable; implementation dependency is not. Format discoveries must be expressed as field specifications and validated by fixtures owned by this project before production code relies on them.

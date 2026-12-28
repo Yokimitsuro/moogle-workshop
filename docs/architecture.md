@@ -40,7 +40,7 @@ crates/
   formats-*/           one crate for each file format
   transaction/         installs files, and can always undo it
   store-steam/ store-epic/ product-catalog/ installation-pc/
-  lua-runtime/ process-memory/ external-tools/ theme-art/ parallel/
+  lua-runtime/ process-memory/ external-tools/ parallel/
 apps/
   cli/                 one file for each group of commands
   desktop/src/         interface

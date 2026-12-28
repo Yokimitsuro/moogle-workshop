@@ -1,11 +1,38 @@
 # Steam Deck validation
 
-Status: designed and covered by cross-platform tests, not yet validated on real
-SteamOS hardware.
+Status: written and covered by tests, not yet validated on real SteamOS hardware.
+
+## How a game starts
+
+Steam can only start the launcher of a collection, so the application starts the game
+with the same programs that Steam uses:
+
+1. It finds the collection in the libraries of Steam and reads
+   `compatdata/<app id>/config_info`. Proton writes there which version of it the
+   collection uses. Without that file, the player is asked to open the collection once
+   from Steam.
+2. It reads the `toolmanifest.vdf` of Proton and of the container that it needs (Steam
+   Linux Runtime), and builds the command from them.
+3. It gives the game access to the application cache, where the files of the profile
+   are, and removes the folders of the AppImage from the variables of the system.
+
+All of this is checked before any game file changes. Steam has to be open. What
+Proton says of the last game is saved in `last-game.log`, in the log folder of the
+application.
+
+Wine uses its own copy of the system libraries unless it is told otherwise, and its
+`imagehlp.dll` needs all of `dbghelp.dll`. For this reason the loaders have other names
+on Linux: Panacea is `version.dll` and LuaBackend is `DINPUT8.dll`.
+`WINEDLLOVERRIDES` tells Wine to use them. The configuration files contain Windows
+paths, where `Z:` is the root of the disk.
 
 ## Already covered
 
-- The desktop and Rust core build on Linux in every CI run.
+- The desktop and Rust core build on Linux in every CI run, with the same tests as on
+  Windows.
+- Every push to `develop` builds an AppImage and opens it once in a virtual screen.
+- The running programs are read from `/proc`, including the games inside Wine, so files
+  do not change while a game is open.
 - Steam discovery checks the native `~/.local/share/Steam`, legacy
   `~/.steam/steam`, and Flatpak Steam locations, then follows bounded
   `libraryfolders.vdf` entries for internal storage and additional libraries.
@@ -22,13 +49,17 @@ SteamOS hardware.
 2. Repeat launch from Desktop Mode and as a non-Steam shortcut in Game Mode.
 3. Detect all three KH products installed through Proton on internal storage
    and a microSD Steam library.
-4. Complete the primary flow with only the built-in controls, including the
+4. Start each game with and without mods: files, Lua scripts and native mods. Check
+   that Exit closes the loading screen and that Steam Input works.
+5. Complete the primary flow with only the built-in controls, including the
    on-screen keyboard for URL entry.
-5. Verify suspend/resume, offline startup, scaling at 1280×800, and clean
+6. Verify suspend/resume, offline startup, scaling at 1280×800, and clean
    uninstall.
-6. Exercise bounded HTTPS quarantine for `.khmod` and KH3 `.pak` sources.
-7. For each future game adapter, validate stage, launch, disable, rollback, and
+7. Exercise bounded HTTPS quarantine for `.khmod` and KH3 `.pak` sources.
+8. For each future game adapter, validate stage, launch, disable, rollback, and
    recovery after an interrupted commit.
+
+Not supported on Linux yet: Steam from Flatpak, the Epic versions and KHMelonMix.
 
 Until this checklist passes, the compatibility matrix remains `researching` for
 Linux/Proton even when CI is green.

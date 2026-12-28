@@ -8,8 +8,9 @@ tests. Building the frontend before Rust compilation also supplies the embedded
 assets required by Tauri's compile-time configuration on every platform.
 
 After all three platform test jobs pass, a push to `main` builds Windows x64,
-Linux x64, macOS arm64, and macOS x64 installers. Pushes to `develop` stop after
-validation and never create a tag, installer, or release. The release workflow
+Linux x64, macOS arm64, and macOS x64 installers. Pushes to `develop` never
+create a tag or a release. After the tests they build one AppImage to try, which stays
+for 14 days as a file of that run. The release workflow
 assigns the monotonic SemVer `0.1.<workflow run number>`, creates tag
 `v<version>`, and uploads every installer to a draft GitHub release. A final job
 publishes it only after all four installers succeed. A failed test prevents the

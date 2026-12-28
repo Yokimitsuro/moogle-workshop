@@ -103,8 +103,8 @@ The pipeline and Play integration have passing synthetic regression coverage,
 including loader review, stale consent, profile switching and recovery.
 Neither has been validated in a real-game play cycle;
 all game/build support rows remain unchanged. See
-[desktop installation](desktop-installation.md). Linux/Steam Deck mutations
-remain gated. Unsupported profile operations block launch; no partial profiles.
+[desktop installation](desktop-installation.md). Linux and Steam Deck use the same
+steps, without evidence from real games. Unsupported profile operations block launch; no partial profiles.
 
 On 2026-08-31 an experimental [PC adapter](pc-adapter.md) connected
 bounded remastered-asset HED/PKG rebuilding to the filesystem transaction engine.
@@ -240,8 +240,8 @@ observed read-only in owned Steam installations. The paths are listed in
 the product catalog. Direct Windows launching validates the requested game and
 bounded PE executable, then starts that executable without collection-launcher
 fallback. Game startup has not yet been tested; Epic layouts and KH3 paths remain
-experimental. Native Linux/Steam Deck direct launching needs explicit Proton
-integration and currently returns an explanatory error, never a collection launch.
+experimental. On Linux the same executables start with the Proton of Steam; this has
+only been tested with synthetic files.
 
 On 2026-08-28, Steam builds 15194255 (1.5+2.5) and 15194283 (2.8) were
 autodetected and passed the bounded collection-executable PE validation on

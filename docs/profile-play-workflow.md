@@ -74,7 +74,7 @@ and launch. The manager never edits Steam metadata or terminates Steam.
 These checks and destination hashes do not create an OS-level exclusion against
 Steam starting an update at an arbitrary moment. Keep game updates/verification
 stopped during preparation. A running Epic launcher blocks every installation that
-is not proven to belong to Steam, until an equivalent store-specific update check exists. Linux writes remain gated.
+is not proven to belong to Steam, until an equivalent store-specific update check exists.
 
 ## Cancellation and validation
 

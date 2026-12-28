@@ -70,31 +70,14 @@ falls back to the default.
 
 ### Pictures
 
-The repository and the installers contain no game artwork. The
-`moogle-theme-art` crate obtains each picture on the user's computer, in this
-order:
+The pictures are in `src/assets/themes`, one for each theme and with its name. They
+are part of the application, so it does not read the games or use the internet to show
+them. They are official pictures of the games and belong to Square Enix and Disney;
+the license of the code does not cover them.
 
-1. The launcher package of an installed collection (`Mare` in HD 1.5+2.5,
-   `Launcher28` in HD 2.8). It is only read.
-2. Steam's local image cache, for the games that have a Steam page.
-3. One fixed public address: Steam's image server, Nintendo's store for Melody of
-   Memory, and the Kingdom Hearts Wiki for Dark Road, Missing-Link and the default
-   theme. Wiki files are accepted only when their SHA-256 matches the catalog.
-
-The result is cropped, encoded again and stored under `theme-art` in the
-application cache, so games are read and servers contacted only once per picture.
-A picture taken from steps 2 or 3 is replaced when the game is installed later.
-`themeArt.ts` shows stored pictures at start and looks for missing ones after the
-installations are known. Without a picture, a theme shows only its colors.
-
-To review the crops against installed games:
-
-```text
-cargo run -p moogle-theme-art --example export -- <folder> --steam <Steam folder> <installation>...
-```
-
-To add a theme, add one entry to `themes` and one to `THEME_ART`; to give a game
-its own colors, map its identifier in `gameThemes`.
+To add a theme, add one entry to `themes` and one picture with the same name. A test
+checks that no picture is missing. To give a game its own colors, map its identifier
+in `gameThemes`.
 
 ## Frontend baseline
 
@@ -105,8 +88,7 @@ this stack.
 
 The app icon is stored as `app-icon.png`: the logo of `src/assets/logo-mw.png` on
 a light tile, because the dark logo alone disappears on a dark taskbar. Desktop
-PNG, ICO, ICNS, and Windows tile sizes are generated from it with `tauri icon`; no
-official game artwork is included.
+PNG, ICO, ICNS, and Windows tile sizes are generated from it with `tauri icon`.
 
 Local development keeps bundling disabled. CI enables native bundles and creates
 one tested release per successful push to `main`; signed updater artifacts are

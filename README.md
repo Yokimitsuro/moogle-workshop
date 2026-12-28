@@ -48,12 +48,18 @@ The [compatibility matrix](docs/compatibility-matrix.md) has the details.
 
 ## Install
 
-You need Windows 10 or 11 (64-bit). The application is a single `.exe`: copy it to
-any folder and open it. It uses Microsoft WebView2, which comes with Windows 11 and
-with updated versions of Windows 10.
+**Windows 10 or 11 (64-bit).** The application is a single `.exe`: copy it to any
+folder and open it. It uses Microsoft WebView2, which comes with Windows 11 and with
+updated versions of Windows 10.
 
-It also builds on Linux and macOS, but there it cannot install mods or start games
-yet.
+**Linux and Steam Deck.** The application is an `.AppImage`: allow it to run as a
+program and open it. This part is new and has not been tried on a real Steam Deck yet.
+
+- Only the games of Steam work, with the Proton version that you chose in Steam.
+- Open each collection once from Steam before using mods, and keep Steam open to play.
+- Steam from Flatpak, Epic and KHMelonMix do not work on Linux yet.
+
+On macOS it cannot install mods or start games yet.
 
 ## Show your mod in the catalog
 
@@ -78,8 +84,8 @@ Without it, the catalog links to your page.
 
 ![Themes and languages in Settings](docs/screenshots/settings.png)
 
-The captures use example mods and do not show the pictures of the games. The
-application takes them from your installed games or from public pages.
+The captures use example mods. The pictures of the themes come with the application
+and belong to their owners, Square Enix and Disney.
 
 ## Build it
 

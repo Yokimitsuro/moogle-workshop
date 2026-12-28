@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// Missing directories are harmless and filtered by discovery. On Windows,
 /// registered client locations take precedence over conventional defaults.
 #[must_use]
-pub fn system_steam_roots(host: &HostPlatform) -> Vec<PathBuf> {
+fn system_steam_roots(host: &HostPlatform) -> Vec<PathBuf> {
     let home = dirs::home_dir();
     let program_files = std::env::var_os("ProgramFiles").map(PathBuf::from);
     let program_files_x86 = std::env::var_os("ProgramFiles(x86)").map(PathBuf::from);

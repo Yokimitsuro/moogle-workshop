@@ -1,6 +1,7 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { gameLabels } from "../../shared/gameLabels";
-import { artVariable, defaultTheme, gameStyle, mix, readTheme, themeIds, themes, themeStyle, themeTokens } from "./themes";
+import { defaultTheme, gameStyle, mix, readTheme, themeIds, themes, themeStyle, themeTokens } from "./themes";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((at) => {
@@ -44,9 +45,11 @@ describe("themes", () => {
     expect(contrast(themes[id].background, themes[id].accent)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("works without a picture until one is loaded", () => {
-    expect(themeTokens("kh2")["--theme-art"]).toBe(`var(${artVariable("kh2")}, none)`);
+  it("brings a picture of its own for each theme", () => {
+    const files = readdirSync(new URL("../../assets/themes/", import.meta.url));
+    expect(files.map((file) => file.replace(/\.\w+$/, "")).sort()).toEqual([...themeIds].sort());
     for (const id of themeIds) {
+      expect(themeTokens(id)["--theme-art"]).toMatch(new RegExp(`^url\\(".*/${id}\\.(jpg|png)"\\)$`));
       expect(themes[id].focus).toBeGreaterThanOrEqual(0);
       expect(themes[id].focus).toBeLessThanOrEqual(100);
     }

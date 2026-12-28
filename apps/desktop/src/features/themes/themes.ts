@@ -62,9 +62,10 @@ export function mix(base: string, tint: string, amount: number): string {
     Math.round(value + (other[index] - value) * amount).toString(16).padStart(2, "0")).join("");
 }
 
-/** The picture arrives later, see `themeArt.ts`; until then only the colors show. */
-const artwork = (id: ThemeId) => `var(${artVariable(id)}, none)`;
-export const artVariable = (id: ThemeId) => `--art-${id}`;
+/** One picture for each theme, named after it. */
+const pictures = import.meta.glob<string>("../../assets/themes/*.{jpg,png}", { eager: true, import: "default", query: "?url" });
+const addresses = new Map(Object.entries(pictures).map(([path, url]) => [path.replace(/^.*\/|\.\w+$/g, ""), url]));
+const artwork = (id: ThemeId) => `url("${addresses.get(id)}")`;
 
 /** Every color used by the stylesheet. Text keeps the same contrast in all themes. */
 export function themeTokens(id: ThemeId): Record<`--${string}`, string> {

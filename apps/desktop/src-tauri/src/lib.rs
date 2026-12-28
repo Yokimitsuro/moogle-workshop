@@ -9,7 +9,6 @@ mod khmelonmix;
 mod library;
 mod play;
 mod profiles;
-mod theme_art;
 
 use tauri::Manager;
 
@@ -77,7 +76,6 @@ pub fn run() {
             library::presentation::get_mod_presentation,
             library::presentation::open_mod_repository,
             library::presentation::get_mod_files,
-            theme_art::get_theme_art,
             catalog::commands::mod_catalog,
             catalog::commands::mod_catalog_details,
             catalog::commands::open_catalog_mod,

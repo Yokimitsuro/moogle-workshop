@@ -6,7 +6,6 @@ import {
 } from "../../api/installations";
 import { errorText } from "../../shared/nativeErrors";
 import type { DiscoveryResponse, ProductSlot } from "../../types";
-import { loadArtwork } from "../themes/themeArt";
 import {
   loadManualRoots,
   restoreManualInstallations,
@@ -33,11 +32,6 @@ export function useInstallations(setError: (error: string | null) => void) {
     }
   }, [setError]);
 
-  // Stored pictures first; missing ones are looked for once the games are known.
-  useEffect(() => { void loadArtwork(null); }, []);
-  useEffect(() => {
-    if (data) void loadArtwork(data.products.flatMap((product) => product.installations.map(({ root }) => root)));
-  }, [data]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function chooseFolder(product: ProductSlot) {

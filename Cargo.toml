@@ -33,7 +33,6 @@ members = [
     "crates/source-download",
     "crates/store-epic",
     "crates/store-steam",
-    "crates/theme-art",
     "crates/transaction",
 ]
 resolver = "3"

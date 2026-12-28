@@ -12,5 +12,5 @@ pub use discovery::discover_steam;
 pub use report::{
     DiscoveryLimits, DiscoveryWarning, SteamDiscoveryReport, SteamProductInstallation,
 };
-pub use roots::{discover_steam_auto, system_steam_roots};
+pub use roots::discover_steam_auto;
 pub use update_guard::ensure_installation_idle;

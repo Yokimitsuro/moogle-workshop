@@ -1,38 +1,48 @@
+/** Settings of a published version. With a public repository for the downloads, updates are on. */
 export function buildReleaseConfig({
   version,
-  endpoint = "",
+  downloads = "",
   publicKey = "",
   privateKey = "",
+  hasToken = false,
 }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error(`RELEASE_VERSION must be SemVer, received '${version}'`);
   }
-  if (endpoint && !endpoint.startsWith("https://")) {
-    throw new Error("MOOGLE_WORKSHOP_UPDATER_ENDPOINT must use HTTPS");
+  if (downloads) {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(downloads)) {
+      throw new Error(`The downloads repository must be owner/name, received '${downloads}'`);
+    }
+    // A version without its key could never be updated, so it must not be published.
+    const missing = Object.entries({
+      MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY: publicKey,
+      TAURI_SIGNING_PRIVATE_KEY: privateKey,
+      MOOGLE_WORKSHOP_DOWNLOADS_TOKEN: hasToken,
+    }).flatMap(([name, value]) => (value ? [] : [name]));
+    if (missing.length) {
+      throw new Error(`Updates need these settings: ${missing.join(", ")}`);
+    }
   }
 
-  const signedUpdater = Boolean(endpoint && publicKey && privateKey);
+  const updates = Boolean(downloads);
   return {
-    signedUpdater,
+    updates,
     config: {
       version,
       bundle: {
         active: true,
-        targets: "all",
-        createUpdaterArtifacts: signedUpdater,
+        // One package for each system, and each of them can update itself.
+        targets: ["nsis", "appimage", "app", "dmg"],
+        createUpdaterArtifacts: updates,
       },
       plugins: {
-        updater: signedUpdater
-          ? {
-              pubkey: publicKey,
-              endpoints: [endpoint],
-              windows: { installMode: "passive" },
-            }
-          : {
-              pubkey: "",
-              endpoints: [],
-              windows: { installMode: "passive" },
-            },
+        updater: {
+          pubkey: updates ? publicKey : "",
+          endpoints: updates
+            ? [`https://github.com/${downloads}/releases/latest/download/latest.json`]
+            : [],
+          windows: { installMode: "passive" },
+        },
       },
     },
   };

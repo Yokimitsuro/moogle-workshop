@@ -30,7 +30,16 @@ test("the Linux package to try is not published", () => {
     workflow.indexOf("  release:"),
   );
   assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/develop'/);
-  assert.doesNotMatch(job, /contents: write|GITHUB_TOKEN|tauri-action/);
+  assert.doesNotMatch(job, /contents: write|TOKEN|gh release/);
+});
+
+test("only the last job publishes, with every file ready", () => {
+  const publish = workflow.slice(workflow.indexOf("  publish:"));
+  assert.match(publish, /needs: release/);
+  assert.equal(workflow.split("contents: write").length - 1, 1);
+  assert.match(publish, /contents: write/);
+  assert.equal(workflow.split("gh release").length - 1, 1);
+  assert.match(publish, /gh release create "v\$RELEASE_VERSION" release\/\*/);
 });
 
 test("the frontend exists before Tauri compile-time checks", () => {

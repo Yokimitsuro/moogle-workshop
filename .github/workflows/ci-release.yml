@@ -67,7 +67,7 @@ jobs:
         run: pnpm --dir apps/desktop test
 
       - name: Test release configuration
-        run: node --test .github/scripts/release-config.test.mjs .github/scripts/workflow-policy.test.mjs
+        run: node --test .github/scripts/*.test.mjs
 
   linux-package:
     name: Linux package to try
@@ -121,11 +121,9 @@ jobs:
           retention-days: 14
 
   release:
-    name: Release (${{ matrix.label }})
+    name: Build (${{ matrix.label }})
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -145,10 +143,11 @@ jobs:
     runs-on: ${{ matrix.platform }}
     env:
       RELEASE_VERSION: 0.1.${{ github.run_number }}
-      MOOGLE_WORKSHOP_UPDATER_ENDPOINT: ${{ vars.MOOGLE_WORKSHOP_UPDATER_ENDPOINT }}
+      MOOGLE_WORKSHOP_DOWNLOADS: ${{ vars.MOOGLE_WORKSHOP_DOWNLOADS }}
       MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY: ${{ vars.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      HAS_DOWNLOADS_TOKEN: ${{ secrets.MOOGLE_WORKSHOP_DOWNLOADS_TOKEN != '' }}
       APPLE_SIGNING_IDENTITY: '-'
     steps:
       - uses: actions/checkout@v7
@@ -189,37 +188,59 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: .github/scripts/prepare-app-image.sh
 
-      - name: Build installers and publish release
-        uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the packages
+        run: pnpm --dir apps/desktop tauri build --config ../../.github/tauri.release.conf.json ${{ matrix.args }}
+
+      - uses: actions/upload-artifact@v7
         with:
-          projectPath: apps/desktop
-          args: --config ../../.github/tauri.release.conf.json ${{ matrix.args }}
-          tagName: v__VERSION__
-          releaseName: Moogle Workshop v__VERSION__
-          releaseBody: |
-            Automated tested build of Moogle Workshop from `${{ github.sha }}`.
-
-            Community project. Not affiliated with or endorsed by Square Enix or Disney.
-
-            Update artifacts are signed only when the updater key and HTTPS channel variables are configured.
-          releaseDraft: true
-          prerelease: false
-          generateReleaseNotes: true
-          uploadUpdaterJson: ${{ env.MOOGLE_WORKSHOP_UPDATER_ENDPOINT != '' && env.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY != '' && env.TAURI_SIGNING_PRIVATE_KEY != '' }}
-          updaterJsonPreferNsis: true
+          name: ${{ matrix.label }}
+          path: |
+            target/release/moogle-workshop-desktop.exe
+            target/release/bundle/nsis/*-setup.exe*
+            target/release/bundle/appimage/*.AppImage*
+            target/*/release/bundle/dmg/*.dmg
+            target/*/release/bundle/macos/*.app.tar.gz*
+          if-no-files-found: error
+          retention-days: 5
 
   publish:
-    name: Publish complete release
+    name: Publish the version
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: release
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      RELEASE_TAG: v0.1.${{ github.run_number }}
+      RELEASE_VERSION: 0.1.${{ github.run_number }}
+      # Without a public repository the version stays in this one, and nothing updates.
+      DOWNLOADS: ${{ vars.MOOGLE_WORKSHOP_DOWNLOADS || github.repository }}
+      UPDATES: ${{ vars.MOOGLE_WORKSHOP_DOWNLOADS != '' }}
     steps:
-      - name: Publish only after every installer succeeds
-        run: gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+
+      - name: Gather the files
+        run: node .github/scripts/collect-release.mjs built release
+
+      - name: Mark the code of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="tags/v$RELEASE_VERSION"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/$tag" --silent 2>/dev/null ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref="refs/$tag" -f sha="$GITHUB_SHA"
+
+      # It is hidden until all of its files are there, and a failure removes it.
+      - name: Publish the files
+        env:
+          GH_TOKEN: ${{ secrets.MOOGLE_WORKSHOP_DOWNLOADS_TOKEN || github.token }}
+        run: |
+          gh release create "v$RELEASE_VERSION" release/* --repo "$DOWNLOADS" --latest \
+            --title "Moogle Workshop $RELEASE_VERSION" --notes-file .github/release-notes.md

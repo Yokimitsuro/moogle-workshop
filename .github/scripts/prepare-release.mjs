@@ -1,15 +1,14 @@
 import { writeFile } from "node:fs/promises";
 import { buildReleaseConfig } from "./release-config.mjs";
 
-const version = process.env.RELEASE_VERSION ?? "";
-const endpoint = process.env.MOOGLE_WORKSHOP_UPDATER_ENDPOINT?.trim() ?? "";
-const publicKey = process.env.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY?.trim() ?? "";
-const privateKey = process.env.TAURI_SIGNING_PRIVATE_KEY?.trim() ?? "";
-const { config, signedUpdater } = buildReleaseConfig({
+const setting = (name) => process.env[name]?.trim() ?? "";
+const version = setting("RELEASE_VERSION");
+const { config, updates } = buildReleaseConfig({
   version,
-  endpoint,
-  publicKey,
-  privateKey,
+  downloads: setting("MOOGLE_WORKSHOP_DOWNLOADS"),
+  publicKey: setting("MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY"),
+  privateKey: setting("TAURI_SIGNING_PRIVATE_KEY"),
+  hasToken: setting("HAS_DOWNLOADS_TOKEN") === "true",
 });
 
 await writeFile(
@@ -18,8 +17,4 @@ await writeFile(
   "utf8",
 );
 
-console.log(
-  signedUpdater
-    ? `Prepared signed updater release ${version}`
-    : `Prepared unsigned installer release ${version}; updater channel is not configured`,
-);
+console.log(`Prepared version ${version} ${updates ? "with" : "without"} updates`);

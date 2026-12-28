@@ -48,9 +48,10 @@ The [compatibility matrix](docs/compatibility-matrix.md) has the details.
 
 ## Install
 
-**Windows 10 or 11 (64-bit).** The application is a single `.exe`: copy it to any
-folder and open it. It uses Microsoft WebView2, which comes with Windows 11 and with
-updated versions of Windows 10.
+**Windows 10 or 11 (64-bit).** The application is a single `.exe`: copy it to a folder
+of its own and open it. Keep its name, because updates look for it. There is also an
+installer. It uses Microsoft WebView2, which comes with Windows 11 and with updated
+versions of Windows 10.
 
 **Linux and Steam Deck.** The application is an `.AppImage`: allow it to run as a
 program and open it. This part is new and has not been tried on a real Steam Deck yet.
@@ -60,6 +61,9 @@ program and open it. This part is new and has not been tried on a real Steam Dec
 - Steam from Flatpak, Epic and KHMelonMix do not work on Linux yet.
 
 On macOS it cannot install mods or start games yet.
+
+Published versions look for a new one when they open, and update themselves when you
+press the button of the notice.
 
 ## Show your mod in the catalog
 

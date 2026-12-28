@@ -1,6 +1,6 @@
-//! The running programs, read from one system snapshot. Listing them opens
-//! nothing, so it needs no access rights to those programs.
-use crate::windows::ProcessHandle;
+//! The running programs. The list does not need access to them.
+
+use crate::process::ProcessHandle;
 use std::ffi::OsString;
 use std::mem::{size_of, zeroed};
 use std::os::windows::ffi::OsStringExt;

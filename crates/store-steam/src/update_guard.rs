@@ -1,5 +1,5 @@
 //! Conservative, bounded app-manifest check. Never writes to Steam.
-use crate::discovery::{inspect_product, read_limited_utf8};
+use crate::manifest::{inspect_product, read_limited_utf8};
 use crate::{DiscoveryLimits, KH_STEAM_PRODUCTS};
 use moogle_domain::HostPlatform;
 use std::path::Path;

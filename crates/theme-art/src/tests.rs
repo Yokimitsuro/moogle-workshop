@@ -1,5 +1,10 @@
 use super::*;
+use crate::picture::{decode, encode, format};
+use image::codecs::jpeg::JpegEncoder;
+use image::{DynamicImage, ImageFormat};
+use moogle_formats_pc_package::path_hash;
 use std::fs;
+use std::path::Path;
 
 fn tim2_picture(width: u16, height: u16, color: [u8; 4]) -> Vec<u8> {
     let pixels = color.repeat(usize::from(width) * usize::from(height));

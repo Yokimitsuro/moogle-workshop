@@ -1,3 +1,5 @@
+//! The letters of the Japanese version. The most common have one byte and the rest have two.
+
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::list::read_u32;
 use std::cell::Cell;
 
 fn golden() -> Vec<u8> {
@@ -23,7 +24,7 @@ fn replaces_and_adds_messages_in_sorted_canonical_order() {
     assert_eq!(read_u32(&output, 8).unwrap(), 0x10);
     assert_eq!(read_u32(&output, 16).unwrap(), 24);
     assert_eq!(read_u32(&output, 24).unwrap(), 0x20);
-    let reparsed = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    let reparsed = list::read(&output, MessageLanguage::English, &|| false).unwrap();
     assert_eq!(reparsed[&0x10], vec![0x35, 0x9e, 0xa5, 0xa5, 0xa8, 0x48, 0]);
     assert_eq!(reparsed[&24], vec![0x3b, 0x9e, 0xb0, 0]);
     assert_eq!(reparsed[&0x20], vec![0xb1, 0xb2, 0xb3, 0]);
@@ -38,7 +39,7 @@ fn selects_language_and_encodes_documented_commands() {
         &|| false,
     )
     .unwrap();
-    let messages = parse_messages(&output, MessageLanguage::Spanish, &|| false).unwrap();
+    let messages = list::read(&output, MessageLanguage::Spanish, &|| false).unwrap();
     assert_eq!(
         messages[&16],
         vec![
@@ -56,7 +57,7 @@ fn encodes_dynamic_controller_icons_and_rejects_unknown_icons() {
         &|| false,
     )
     .unwrap();
-    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
     assert_eq!(messages[&16], vec![0x09, 218, 0x09, 224, 0x09, 249, 0]);
 
     assert!(matches!(
@@ -79,7 +80,7 @@ fn encodes_documented_international_symbols() {
         &|| false,
     )
     .unwrap();
-    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
     assert_eq!(messages[&16], vec![0x2b, 0x2c, 0x2d, 0x86, 0x88, 0]);
 }
 
@@ -89,7 +90,7 @@ fn accepts_a_single_utf8_bom_at_the_start_of_a_patch() {
     patch.extend_from_slice(b"- id: 16\r\n  en: 'BOM'\r\n");
     let output =
         patch_system_messages(&golden(), &patch, MessageLanguage::English, &|| false).unwrap();
-    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
     assert_eq!(messages[&16], vec![0x2f, 0x3c, 0x3a, 0]);
 }
 
@@ -102,7 +103,7 @@ fn validates_complete_raw_command_sequences() {
         &|| false,
     )
     .unwrap();
-    let messages = parse_messages(&output, MessageLanguage::English, &|| false).unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
     assert_eq!(&messages[&16][..4], &[0x08, 0x02, 0x00, 0x06]);
     assert!(
         messages[&16]
@@ -127,16 +128,16 @@ fn validates_complete_raw_command_sequences() {
 #[test]
 fn rejects_truncation_offsets_overlap_and_unterminated_commands() {
     for length in 0..golden().len() {
-        assert!(parse_messages(&golden()[..length], MessageLanguage::English, &|| false).is_err());
+        assert!(list::read(&golden()[..length], MessageLanguage::English, &|| false).is_err());
     }
     let mut offset_into_directory = golden();
     offset_into_directory[12..16].copy_from_slice(&8_u32.to_le_bytes());
-    assert!(parse_messages(&offset_into_directory, MessageLanguage::English, &|| false).is_err());
+    assert!(list::read(&offset_into_directory, MessageLanguage::English, &|| false).is_err());
 
     let mut overlap = golden();
     overlap[20..24].copy_from_slice(&25_u32.to_le_bytes());
     assert!(matches!(
-        parse_messages(&overlap, MessageLanguage::English, &|| false),
+        list::read(&overlap, MessageLanguage::English, &|| false),
         Err(MessagePatchError::InvalidFile("overlapping messages"))
     ));
     assert!(
@@ -198,7 +199,7 @@ fn patches_japanese_system_messages_and_preserves_double_byte_commands() {
         &|| false,
     )
     .unwrap();
-    let messages = parse_messages(&output, MessageLanguage::Japanese, &|| false).unwrap();
+    let messages = list::read(&output, MessageLanguage::Japanese, &|| false).unwrap();
     assert_eq!(
         messages[&0x10],
         vec![

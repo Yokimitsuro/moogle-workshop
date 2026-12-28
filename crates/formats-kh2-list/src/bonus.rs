@@ -1,14 +1,16 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
+//! What the characters get after an event or a boss.
+
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::BTreeMap;
 use std::fmt;
 
-const HEADER_BYTES: usize = 8;
+use crate::error::ListPatchError;
+use crate::patch::{check_sizes, read_yaml};
+use crate::records::{RecordEdit, apply_edits, fields};
+
 const ENTRY_BYTES: usize = 16;
+
 const MAX_DESCRIPTION_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -58,57 +60,31 @@ impl Character {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct BonusEdit {
-    #[serde(default)]
     reward_id: Option<u8>,
-    #[serde(default)]
     character_id: Option<u8>,
-    #[serde(default)]
     hp_increase: Option<u8>,
-    #[serde(default)]
     mp_increase: Option<u8>,
-    #[serde(default)]
     drive_gauge_upgrade: Option<u8>,
-    #[serde(default)]
     item_slot_upgrade: Option<u8>,
-    #[serde(default)]
     accessory_slot_upgrade: Option<u8>,
-    #[serde(default)]
     armor_slot_upgrade: Option<u8>,
-    #[serde(default)]
     bonus_item1: Option<u16>,
-    #[serde(default)]
     bonus_item2: Option<u16>,
-    #[serde(default)]
     unknown0c: Option<i32>,
-    #[serde(default)]
     description: Option<String>,
 }
 
-impl BonusEdit {
-    fn changes_record(&self) -> bool {
-        self.hp_increase.is_some()
-            || self.mp_increase.is_some()
-            || self.drive_gauge_upgrade.is_some()
-            || self.item_slot_upgrade.is_some()
-            || self.accessory_slot_upgrade.is_some()
-            || self.armor_slot_upgrade.is_some()
-            || self.bonus_item1.is_some()
-            || self.bonus_item2.is_some()
-            || self.unknown0c.is_some()
-    }
-
-    fn is_complete(&self) -> bool {
-        self.hp_increase.is_some()
-            && self.mp_increase.is_some()
-            && self.drive_gauge_upgrade.is_some()
-            && self.item_slot_upgrade.is_some()
-            && self.accessory_slot_upgrade.is_some()
-            && self.armor_slot_upgrade.is_some()
-            && self.bonus_item1.is_some()
-            && self.bonus_item2.is_some()
-            && self.unknown0c.is_some()
-    }
-}
+fields!(BonusEdit {
+    hp_increase: 2,
+    mp_increase: 3,
+    drive_gauge_upgrade: 4,
+    item_slot_upgrade: 5,
+    accessory_slot_upgrade: 6,
+    armor_slot_upgrade: 7,
+    bonus_item1: 8,
+    bonus_item2: 10,
+    unknown0c: 12,
+});
 
 struct CharacterEdits(BTreeMap<Character, BonusEdit>);
 
@@ -180,172 +156,94 @@ impl<'de> Deserialize<'de> for BonusPatch {
     }
 }
 
-/// Applies bounded partial edits to the documented KH2 event-bonus table.
-///
-/// Existing `(RewardId, CharacterId)` records retain their order and undeclared
-/// fields. Complete new records append in deterministic reward and character
-/// order. The display-only `Description` field is accepted but never stored.
+/// The reward of one character.
+struct CharacterBonus {
+    reward: u8,
+    character: Character,
+    edit: BonusEdit,
+}
+
+impl RecordEdit for CharacterBonus {
+    type Key = (u8, u8);
+
+    const NAME: &'static str = "bonus";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = 2;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidBonusTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidBonusPatch;
+
+    fn key(&self) -> Self::Key {
+        (self.reward, self.character.id())
+    }
+
+    fn read_key(record: &[u8]) -> Self::Key {
+        (record[0], record[1])
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        (record[0], record[1]) = key;
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let (reward, character) = self.key();
+        if self.edit.reward_id.is_some_and(|id| id != reward) {
+            return Err("RewardId is not the one of its group".into());
+        }
+        if self.edit.character_id.is_some_and(|id| id != character) {
+            return Err(format!(
+                "CharacterId is not the one of {:?}",
+                self.character
+            ));
+        }
+        let description = self.edit.description.as_deref().unwrap_or_default();
+        if description.len() > MAX_DESCRIPTION_BYTES {
+            return Err("its description is too large".into());
+        }
+        Ok(())
+    }
+
+    fn changes_record(&self) -> bool {
+        self.edit.declares_any()
+    }
+
+    fn is_complete(&self) -> bool {
+        self.edit.declares_all()
+    }
+
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.edit.write_fields(record);
+        Ok(())
+    }
+}
+
+/// Changes the rewards. The patch has the characters of each reward. `Description` is only
+/// for people and is not stored.
 pub fn patch_bonus_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidBonusTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 2 {
-        return Err(ListPatchError::InvalidBonusTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidBonusTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidBonusTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let patch: BonusPatch = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidBonusPatch(error.to_string()))?;
-    let edit_count = patch
-        .0
-        .values()
-        .try_fold(0_usize, |total, edits| total.checked_add(edits.0.len()))
-        .ok_or_else(|| ListPatchError::InvalidBonusPatch("too many bonus edits".into()))?;
-    if edit_count == 0 {
-        return Err(ListPatchError::InvalidBonusPatch(
-            "at least one bonus edit is required".into(),
-        ));
-    }
-    if edit_count > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidBonusPatch(
-            "too many bonus edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let identity = (original[offset], original[offset + 1]);
-        if offsets.insert(identity, offset).is_some() {
-            return Err(ListPatchError::InvalidBonusTable(
-                "duplicate RewardId/CharacterId identity",
-            ));
-        }
-    }
-
-    let mut edits = Vec::with_capacity(edit_count);
-    for (reward_id, characters) in patch.0 {
+    check_sizes(original, patch_yaml, cancel)?;
+    let patch: BonusPatch = read_yaml(patch_yaml, ListPatchError::InvalidBonusPatch)?;
+    let mut edits = Vec::new();
+    for (reward, characters) in patch.0 {
         for (character, edit) in characters.0 {
-            cancelled(cancel)?;
-            let identity = (reward_id, character.id());
-            if edit.reward_id.is_some_and(|declared| declared != reward_id) {
-                return Err(ListPatchError::InvalidBonusPatch(format!(
-                    "reward {reward_id} does not match its RewardId field"
-                )));
-            }
-            if edit
-                .character_id
-                .is_some_and(|declared| declared != character.id())
-            {
-                return Err(ListPatchError::InvalidBonusPatch(format!(
-                    "reward {reward_id} character {character:?} does not match CharacterId {}",
-                    character.id()
-                )));
-            }
-            if edit
-                .description
-                .as_ref()
-                .is_some_and(|value| value.len() > MAX_DESCRIPTION_BYTES)
-            {
-                return Err(ListPatchError::InvalidBonusPatch(format!(
-                    "reward {reward_id} description is too large"
-                )));
-            }
-            if !edit.changes_record() {
-                return Err(ListPatchError::InvalidBonusPatch(format!(
-                    "reward {reward_id} character {character:?} does not change any field"
-                )));
-            }
-            if !offsets.contains_key(&identity) && !edit.is_complete() {
-                return Err(ListPatchError::InvalidBonusPatch(format!(
-                    "new reward {reward_id} character {character:?} must declare every numeric field"
-                )));
-            }
-            edits.push((identity, edit));
+            edits.push(CharacterBonus {
+                reward,
+                character,
+                edit,
+            });
         }
     }
-
-    let added = edits
-        .iter()
-        .filter(|(identity, _)| !offsets.contains_key(identity))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidBonusTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for (identity, _) in &edits {
-        if let Entry::Vacant(entry) = offsets.entry(*identity) {
-            output[next] = identity.0;
-            output[next + 1] = identity.1;
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (identity, edit) in edits {
-        cancelled(cancel)?;
-        let offset = offsets[&identity];
-        for (field_offset, value) in [
-            (2, edit.hp_increase),
-            (3, edit.mp_increase),
-            (4, edit.drive_gauge_upgrade),
-            (5, edit.item_slot_upgrade),
-            (6, edit.accessory_slot_upgrade),
-            (7, edit.armor_slot_upgrade),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset] = value;
-            }
-        }
-        if let Some(value) = edit.bonus_item1 {
-            write_u16(&mut output, offset + 8, value);
-        }
-        if let Some(value) = edit.bonus_item2 {
-            write_u16(&mut output, offset + 10, value);
-        }
-        if let Some(value) = edit.unknown0c {
-            output[offset + 12..offset + 16].copy_from_slice(&value.to_le_bytes());
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    apply_edits(original, edits, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
     fn fixture() -> Vec<u8> {
         let mut bytes = vec![0_u8; HEADER_BYTES + ENTRY_BYTES * 2];

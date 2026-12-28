@@ -1,8 +1,13 @@
-use super::{ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled};
+//! How the characters walk, run and jump.
+
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeSet;
 use std::fmt;
+
+use crate::bytes::{cancelled, read_u32};
+use crate::error::ListPatchError;
+use crate::patch::{check_edit_count, check_sizes, read_yaml};
 
 const POINTER_COUNT: usize = 70;
 const WORD_BYTES: usize = 4;
@@ -119,21 +124,11 @@ fn character_slot(name: &str) -> Option<usize> {
     )
 }
 
-#[derive(Debug)]
-struct PartyPatchEntry {
-    character: String,
-    pointer_slot: usize,
-    patch: PartyRecordPatch,
-}
-
-#[derive(Debug)]
-struct PartyParamsPatch(Vec<PartyPatchEntry>);
+/// Kept in the order of the patch, because two characters can share the same record.
+struct PartyParamsPatch(Vec<(String, PartyRecordPatch)>);
 
 impl<'de> Deserialize<'de> for PartyParamsPatch {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct PatchVisitor;
 
         impl<'de> Visitor<'de> for PatchVisitor {
@@ -143,29 +138,10 @@ impl<'de> Deserialize<'de> for PartyParamsPatch {
                 formatter.write_str("a mapping from documented character names to PRTY fields")
             }
 
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut names = BTreeSet::new();
+            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
                 let mut entries = Vec::new();
-                while let Some(character) = map.next_key::<String>()? {
-                    if entries.len() >= MAX_PATCH_ENTRIES {
-                        return Err(serde::de::Error::custom("too many PRTY character edits"));
-                    }
-                    if !names.insert(character.clone()) {
-                        return Err(serde::de::Error::custom(format!(
-                            "duplicate PRTY character {character}"
-                        )));
-                    }
-                    let pointer_slot = character_slot(&character).ok_or_else(|| {
-                        serde::de::Error::custom(format!("unknown PRTY character {character}"))
-                    })?;
-                    entries.push(PartyPatchEntry {
-                        character,
-                        pointer_slot,
-                        patch: map.next_value()?,
-                    });
+                while let Some(entry) = map.next_entry()? {
+                    entries.push(entry);
                 }
                 Ok(PartyParamsPatch(entries))
             }
@@ -173,14 +149,6 @@ impl<'de> Deserialize<'de> for PartyParamsPatch {
 
         deserializer.deserialize_map(PatchVisitor)
     }
-}
-
-fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(
-        bytes[offset..offset + WORD_BYTES]
-            .try_into()
-            .expect("validated word"),
-    )
 }
 
 fn pointer_at(bytes: &[u8], slot: usize) -> Result<usize, ListPatchError> {
@@ -258,47 +226,35 @@ fn validate_table(original: &[u8]) -> Result<(), ListPatchError> {
     Ok(())
 }
 
-/// Applies bounded partial edits to the documented KH2 party-parameter table.
-///
-/// The fixed 70-slot pointer table may alias character records. Patches are
-/// applied in YAML order directly to those shared records, preserving all
-/// pointers, aliases, omitted values, and unselected bytes exactly.
+/// Changes the characters. Some of them share the same record.
 pub fn patch_party_params_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     validate_table(original)?;
-    let patch: PartyParamsPatch = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidPartyParamsPatch(error.to_string()))?;
-    if patch.0.is_empty() {
-        return Err(ListPatchError::InvalidPartyParamsPatch(
-            "at least one PRTY character edit is required".into(),
-        ));
-    }
-    for entry in &patch.0 {
-        cancelled(cancel)?;
-        entry.patch.validate(&entry.character)?;
-        if pointer_at(original, entry.pointer_slot)? == 0 {
-            return Err(ListPatchError::InvalidPartyParamsPatch(format!(
-                "{} is unavailable in this party-parameter table",
-                entry.character
-            )));
-        }
-    }
-
+    let patch: PartyParamsPatch = read_yaml(patch_yaml, ListPatchError::InvalidPartyParamsPatch)?;
+    check_edit_count(
+        patch.0.len(),
+        "PRTY character",
+        ListPatchError::InvalidPartyParamsPatch,
+    )?;
+    let mut names = BTreeSet::new();
     let mut output = original.to_vec();
-    for entry in patch.0 {
+    for (character, record) in &patch.0 {
         cancelled(cancel)?;
-        let pointer = pointer_at(original, entry.pointer_slot)?;
-        entry.patch.apply(&mut output, pointer);
+        record.validate(character)?;
+        let problem = |text| ListPatchError::InvalidPartyParamsPatch(format!("{character} {text}"));
+        if !names.insert(character) {
+            return Err(problem("is repeated"));
+        }
+        let slot = character_slot(character).ok_or_else(|| problem("is not a known character"))?;
+        let pointer = pointer_at(original, slot)?;
+        if pointer == 0 {
+            return Err(problem("is unavailable in this party-parameter table"));
+        }
+        record.apply(&mut output, pointer);
     }
     cancelled(cancel)?;
     Ok(output)
@@ -307,6 +263,7 @@ pub fn patch_party_params_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
     use std::cell::Cell;
 
     fn write_u32(bytes: &mut [u8], offset: usize, value: u32) {

@@ -1,9 +1,13 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
+//! The recipes, conditions and levels of the synthesis workshop.
+
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::bytes::{cancelled, read_u16, read_u32, write_u16, write_u32};
+use crate::error::ListPatchError;
+use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+use crate::patch::read_edits;
 
 const HEADER_BYTES: usize = 16;
 const VERSION: u32 = 2;
@@ -251,16 +255,16 @@ fn validate_table(
     if original.len() < HEADER_BYTES {
         return Err(ListPatchError::InvalidSynthesisTable("truncated header"));
     }
-    if u32::from_le_bytes(original[0..4].try_into().expect("fixed header")) != magic {
+    if read_u32(original, 0) != magic {
         return Err(ListPatchError::InvalidSynthesisTable("unexpected magic"));
     }
-    if u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) != VERSION {
+    if read_u32(original, 4) != VERSION {
         return Err(ListPatchError::InvalidSynthesisTable("unsupported version"));
     }
     let signed_count = i32::from_le_bytes(original[8..12].try_into().expect("fixed header"));
     let count = usize::try_from(signed_count)
         .map_err(|_| ListPatchError::InvalidSynthesisTable("negative entry count"))?;
-    if u32::from_le_bytes(original[12..16].try_into().expect("fixed header")) != 0 {
+    if read_u32(original, 12) != 0 {
         return Err(ListPatchError::InvalidSynthesisTable(
             "nonzero header padding",
         ));
@@ -278,7 +282,7 @@ fn validate_table(
     for index in 0..count {
         cancelled(cancel)?;
         let offset = HEADER_BYTES + index * entry_bytes;
-        let key = u16::from_le_bytes(original[offset..offset + 2].try_into().expect("record"));
+        let key = read_u16(original, offset);
         if offsets.insert(key, offset).is_some() {
             return Err(ListPatchError::InvalidSynthesisTable(
                 "duplicate record key",
@@ -294,18 +298,11 @@ fn prepare_patch<T: for<'de> Deserialize<'de>>(
     if patch_yaml.len() > MAX_PATCH_BYTES {
         return Err(ListPatchError::PatchTooLarge);
     }
-    let edits: Vec<T> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidSynthesisPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidSynthesisPatch(
-            "at least one synthesis edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidSynthesisPatch(
-            "too many synthesis edits".into(),
-        ));
-    }
+    let edits: Vec<T> = read_edits(
+        patch_yaml,
+        "synthesis",
+        ListPatchError::InvalidSynthesisPatch,
+    )?;
     Ok(edits)
 }
 
@@ -353,10 +350,7 @@ fn apply_records<const N: usize>(
     Ok(output)
 }
 
-/// Replaces synthesis recipe records by `Id` and appends new records.
-///
-/// Each YAML item is a complete replacement. Omitted non-key fields use the
-/// documented zero/default value, matching the established recipe format.
+/// Replaces whole recipes, chosen by `Id`. What is not declared is zero.
 pub fn patch_synthesis_recipe_table(
     original: &[u8],
     patch_yaml: &[u8],
@@ -375,7 +369,7 @@ pub fn patch_synthesis_recipe_table(
     )
 }
 
-/// Replaces synthesis condition records by `TextId` and appends new records.
+/// Replaces whole conditions, chosen by `TextId`.
 pub fn patch_synthesis_condition_table(
     original: &[u8],
     patch_yaml: &[u8],
@@ -394,7 +388,7 @@ pub fn patch_synthesis_condition_table(
     )
 }
 
-/// Replaces synthesis level records by `Title` and appends new records.
+/// Replaces whole levels, chosen by `Title`.
 pub fn patch_synthesis_level_table(
     original: &[u8],
     patch_yaml: &[u8],

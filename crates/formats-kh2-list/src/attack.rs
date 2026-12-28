@@ -1,11 +1,11 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, btree_map::Entry};
+//! Damage and effects of the attacks.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::bytes::{put, read_u16, write_u16};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 48;
 
 #[derive(Debug, Deserialize)]
@@ -101,359 +101,154 @@ fn parse_mask_names<'a>(
 struct AttackEdit {
     id: u16,
     sub_id: u16,
-    #[serde(default, rename = "Type")]
+    #[serde(rename = "Type")]
     attack_type: Option<u8>,
-    #[serde(default)]
     critical_adjust: Option<u8>,
-    #[serde(default)]
     power: Option<u16>,
-    #[serde(default)]
     team: Option<u8>,
-    #[serde(default)]
     element: Option<u8>,
-    #[serde(default)]
     enemy_reaction: Option<u8>,
-    #[serde(default)]
     effect_on_hit: Option<u8>,
-    #[serde(default)]
     knockback_strength1: Option<i16>,
-    #[serde(default)]
     knockback_strength2: Option<i16>,
-    #[serde(default)]
     unknown: Option<i16>,
-    #[serde(default)]
     flags: Option<ByteMask>,
-    #[serde(default)]
     refact_self: Option<u8>,
-    #[serde(default)]
     refact_other: Option<u8>,
-    #[serde(default)]
     reflected_motion: Option<u8>,
-    #[serde(default)]
     reflect_hit_back: Option<i16>,
-    #[serde(default)]
     reflect_action: Option<i32>,
-    #[serde(default)]
     reflect_hit_sound: Option<i32>,
-    #[serde(default, rename = "ReflectRC")]
+    #[serde(rename = "ReflectRC")]
     reflect_rc: Option<u16>,
-    #[serde(default)]
     reflect_range: Option<u8>,
-    #[serde(default)]
     reflect_angle: Option<i8>,
-    #[serde(default)]
     damage_effect: Option<u8>,
-    #[serde(default)]
     switch: Option<u8>,
-    #[serde(default)]
     interval: Option<u16>,
-    #[serde(default)]
     floor_check: Option<u8>,
-    #[serde(default)]
     drive_drain: Option<u8>,
-    #[serde(default)]
     revenge_damage: Option<u8>,
-    #[serde(default)]
     attack_tr_reaction: Option<u8>,
-    #[serde(default)]
     combo_group: Option<u8>,
-    #[serde(default)]
     random_effect: Option<u8>,
-    #[serde(default)]
     kind: Option<ByteMask>,
-    #[serde(default)]
     hp_drain: Option<u8>,
 }
 
+fields!(AttackEdit {
+    attack_type: 4,
+    critical_adjust: 5,
+    power: 6,
+    team: 8,
+    element: 9,
+    enemy_reaction: 10,
+    effect_on_hit: 11,
+    knockback_strength1: 12,
+    knockback_strength2: 14,
+    unknown: 16,
+    refact_self: 19,
+    refact_other: 20,
+    reflected_motion: 21,
+    reflect_hit_back: 22,
+    reflect_action: 24,
+    reflect_hit_sound: 28,
+    reflect_rc: 32,
+    reflect_range: 34,
+    reflect_angle: 35,
+    damage_effect: 36,
+    switch: 37,
+    interval: 38,
+    floor_check: 40,
+    drive_drain: 41,
+    revenge_damage: 42,
+    attack_tr_reaction: 43,
+    combo_group: 44,
+    random_effect: 45,
+    hp_drain: 47,
+});
+
 impl AttackEdit {
+    /// The two fields that can be written with names, and their positions.
+    fn masks(&self) -> Result<[(usize, Option<u8>); 2], String> {
+        let value =
+            |mask: &Option<ByteMask>, kind| mask.as_ref().map(|mask| mask.value(kind)).transpose();
+        Ok([
+            (18, value(&self.flags, MaskKind::Flags)?),
+            (46, value(&self.kind, MaskKind::AttackKind)?),
+        ])
+    }
+}
+
+impl RecordEdit for AttackEdit {
+    type Key = (u16, u16);
+
+    const NAME: &'static str = "attack";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = 6;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidAttackTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidAttackPatch;
+
+    fn key(&self) -> Self::Key {
+        (self.id, self.sub_id)
+    }
+
+    fn read_key(record: &[u8]) -> Self::Key {
+        (read_u16(record, 2), read_u16(record, 0))
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        write_u16(record, 0, key.1);
+        write_u16(record, 2, key.0);
+    }
+
+    fn check(&self) -> Result<(), String> {
+        for (name, value, maximum) in [
+            ("Type", self.attack_type, 6),
+            ("CriticalAdjust", self.critical_adjust, 2),
+            ("RefactSelf", self.refact_self, 2),
+            ("RefactOther", self.refact_other, 2),
+            ("AttackTrReaction", self.attack_tr_reaction, 3),
+        ] {
+            if value.is_some_and(|value| value > maximum) {
+                return Err(format!("{name} cannot be more than {maximum}"));
+            }
+        }
+        self.masks().map(drop)
+    }
+
     fn changes_record(&self) -> bool {
-        self.attack_type.is_some()
-            || self.critical_adjust.is_some()
-            || self.power.is_some()
-            || self.team.is_some()
-            || self.element.is_some()
-            || self.enemy_reaction.is_some()
-            || self.effect_on_hit.is_some()
-            || self.knockback_strength1.is_some()
-            || self.knockback_strength2.is_some()
-            || self.unknown.is_some()
-            || self.flags.is_some()
-            || self.refact_self.is_some()
-            || self.refact_other.is_some()
-            || self.reflected_motion.is_some()
-            || self.reflect_hit_back.is_some()
-            || self.reflect_action.is_some()
-            || self.reflect_hit_sound.is_some()
-            || self.reflect_rc.is_some()
-            || self.reflect_range.is_some()
-            || self.reflect_angle.is_some()
-            || self.damage_effect.is_some()
-            || self.switch.is_some()
-            || self.interval.is_some()
-            || self.floor_check.is_some()
-            || self.drive_drain.is_some()
-            || self.revenge_damage.is_some()
-            || self.attack_tr_reaction.is_some()
-            || self.combo_group.is_some()
-            || self.random_effect.is_some()
-            || self.kind.is_some()
-            || self.hp_drain.is_some()
+        self.declares_any() || self.flags.is_some() || self.kind.is_some()
     }
 
     fn is_complete(&self) -> bool {
-        self.attack_type.is_some()
-            && self.critical_adjust.is_some()
-            && self.power.is_some()
-            && self.team.is_some()
-            && self.element.is_some()
-            && self.enemy_reaction.is_some()
-            && self.effect_on_hit.is_some()
-            && self.knockback_strength1.is_some()
-            && self.knockback_strength2.is_some()
-            && self.unknown.is_some()
-            && self.flags.is_some()
-            && self.refact_self.is_some()
-            && self.refact_other.is_some()
-            && self.reflected_motion.is_some()
-            && self.reflect_hit_back.is_some()
-            && self.reflect_action.is_some()
-            && self.reflect_hit_sound.is_some()
-            && self.reflect_rc.is_some()
-            && self.reflect_range.is_some()
-            && self.reflect_angle.is_some()
-            && self.damage_effect.is_some()
-            && self.switch.is_some()
-            && self.interval.is_some()
-            && self.floor_check.is_some()
-            && self.drive_drain.is_some()
-            && self.revenge_damage.is_some()
-            && self.attack_tr_reaction.is_some()
-            && self.combo_group.is_some()
-            && self.random_effect.is_some()
-            && self.kind.is_some()
-            && self.hp_drain.is_some()
+        self.declares_all() && self.flags.is_some() && self.kind.is_some()
     }
 
-    fn validate(&self) -> Result<(), String> {
-        if self.attack_type.is_some_and(|value| value > 6) {
-            return Err(format!(
-                "attack ({}, {}) has invalid Type",
-                self.id, self.sub_id
-            ));
-        }
-        if self.critical_adjust.is_some_and(|value| value > 2) {
-            return Err(format!(
-                "attack ({}, {}) has invalid CriticalAdjust",
-                self.id, self.sub_id
-            ));
-        }
-        if self.refact_self.is_some_and(|value| value > 2)
-            || self.refact_other.is_some_and(|value| value > 2)
-        {
-            return Err(format!(
-                "attack ({}, {}) has invalid Refact value",
-                self.id, self.sub_id
-            ));
-        }
-        if self.attack_tr_reaction.is_some_and(|value| value > 3) {
-            return Err(format!(
-                "attack ({}, {}) has invalid AttackTrReaction",
-                self.id, self.sub_id
-            ));
-        }
-        if let Some(flags) = &self.flags {
-            flags.value(MaskKind::Flags)?;
-        }
-        if let Some(kind) = &self.kind {
-            kind.value(MaskKind::AttackKind)?;
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        for (offset, value) in self.masks()? {
+            put(record, offset, value);
         }
         Ok(())
     }
 }
 
-/// Applies bounded partial edits to the documented KH2 attack-parameter table.
-///
-/// Existing records are selected by `(Id, SubId)`, retain their order, and
-/// preserve every omitted byte. Complete new records append in deterministic
-/// key order.
+/// Changes the attacks. Records are chosen by `Id` and `SubId`.
 pub fn patch_attack_params_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidAttackTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 6 {
-        return Err(ListPatchError::InvalidAttackTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidAttackTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidAttackTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<AttackEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidAttackPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidAttackPatch(
-            "at least one attack edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidAttackPatch(
-            "too many attack edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let sub_id = u16::from_le_bytes(original[offset..offset + 2].try_into().expect("record"));
-        let id = u16::from_le_bytes(original[offset + 2..offset + 4].try_into().expect("record"));
-        if offsets.insert((id, sub_id), offset).is_some() {
-            return Err(ListPatchError::InvalidAttackTable("duplicate attack key"));
-        }
-    }
-
-    let mut patches = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        edit.validate()
-            .map_err(ListPatchError::InvalidAttackPatch)?;
-        let key = (edit.id, edit.sub_id);
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidAttackPatch(format!(
-                "attack ({}, {}) does not change any field",
-                edit.id, edit.sub_id
-            )));
-        }
-        if !offsets.contains_key(&key) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidAttackPatch(format!(
-                "new attack ({}, {}) must declare every field",
-                edit.id, edit.sub_id
-            )));
-        }
-        if patches.insert(key, edit).is_some() {
-            return Err(ListPatchError::InvalidAttackPatch(format!(
-                "duplicate attack key ({}, {})",
-                key.0, key.1
-            )));
-        }
-    }
-
-    let additions = patches
-        .keys()
-        .filter(|key| !offsets.contains_key(key))
-        .count();
-    let output_count = count
-        .checked_add(additions)
-        .ok_or(ListPatchError::InvalidAttackTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for key in patches.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*key) {
-            write_u16(&mut output, next, key.1);
-            write_u16(&mut output, next + 2, key.0);
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (key, edit) in patches {
-        cancelled(cancel)?;
-        let offset = offsets[&key];
-        for (field_offset, value) in [
-            (4, edit.attack_type),
-            (5, edit.critical_adjust),
-            (8, edit.team),
-            (9, edit.element),
-            (10, edit.enemy_reaction),
-            (11, edit.effect_on_hit),
-            (19, edit.refact_self),
-            (20, edit.refact_other),
-            (21, edit.reflected_motion),
-            (34, edit.reflect_range),
-            (36, edit.damage_effect),
-            (37, edit.switch),
-            (40, edit.floor_check),
-            (41, edit.drive_drain),
-            (42, edit.revenge_damage),
-            (43, edit.attack_tr_reaction),
-            (44, edit.combo_group),
-            (45, edit.random_effect),
-            (47, edit.hp_drain),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset] = value;
-            }
-        }
-        if let Some(value) = edit.flags {
-            output[offset + 18] = value
-                .value(MaskKind::Flags)
-                .map_err(ListPatchError::InvalidAttackPatch)?;
-        }
-        if let Some(value) = edit.kind {
-            output[offset + 46] = value
-                .value(MaskKind::AttackKind)
-                .map_err(ListPatchError::InvalidAttackPatch)?;
-        }
-        if let Some(value) = edit.reflect_angle {
-            output[offset + 35] = value as u8;
-        }
-        for (field_offset, value) in [
-            (12, edit.knockback_strength1),
-            (14, edit.knockback_strength2),
-            (16, edit.unknown),
-            (22, edit.reflect_hit_back),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset..offset + field_offset + 2]
-                    .copy_from_slice(&value.to_le_bytes());
-            }
-        }
-        for (field_offset, value) in [(6, edit.power), (32, edit.reflect_rc), (38, edit.interval)] {
-            if let Some(value) = value {
-                write_u16(&mut output, offset + field_offset, value);
-            }
-        }
-        for (field_offset, value) in [(24, edit.reflect_action), (28, edit.reflect_hit_sound)] {
-            if let Some(value) = value {
-                output[offset + field_offset..offset + field_offset + 4]
-                    .copy_from_slice(&value.to_le_bytes());
-            }
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<AttackEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
     fn fixture() -> Vec<u8> {
         let mut bytes = vec![0_u8; HEADER_BYTES + ENTRY_BYTES * 2];

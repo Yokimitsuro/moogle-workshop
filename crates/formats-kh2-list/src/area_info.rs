@@ -1,11 +1,13 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+//! What each area of a world has: music, voices and flags.
+
+use serde::Deserialize;
+use std::collections::BTreeSet;
+
+use crate::bytes::{cancelled, put, read_u16, read_u32, write_u16, write_u32};
+use crate::error::ListPatchError;
+use crate::limits::{MAX_PATCH_ENTRIES, MAX_TABLE_BYTES};
+use crate::patch::{UniqueMap, check_sizes, read_yaml};
+use crate::worlds::world_number;
 
 const VERSION: u32 = 1;
 const WORLD_COUNT: usize = 19;
@@ -74,32 +76,21 @@ fn parse_flag_names<'a>(names: impl Iterator<Item = &'a str>) -> Result<u32, Lis
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct BgmPatch {
-    #[serde(default)]
     bgm_field: Option<u16>,
-    #[serde(default)]
     bgm_battle: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct AreaPatch {
-    #[serde(default)]
     flags: Option<FlagsPatch>,
-    #[serde(default)]
     reverb: Option<i32>,
-    #[serde(default)]
     sound_effect_bank1: Option<i32>,
-    #[serde(default)]
     sound_effect_bank2: Option<i32>,
-    #[serde(default)]
     bgms: Option<Vec<BgmPatch>>,
-    #[serde(default)]
     voice: Option<u16>,
-    #[serde(default)]
     navigation_map_item: Option<u16>,
-    #[serde(default)]
     command: Option<u8>,
-    #[serde(default)]
     reserved: Option<Vec<u8>>,
 }
 
@@ -142,122 +133,6 @@ impl AreaPatch {
         }
         Ok(())
     }
-}
-
-struct AreaEdits(BTreeMap<usize, AreaPatch>);
-
-impl<'de> Deserialize<'de> for AreaEdits {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct AreaEditsVisitor;
-
-        impl<'de> Visitor<'de> for AreaEditsVisitor {
-            type Value = AreaEdits;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a mapping from area indexes to partial area-info records")
-            }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut edits = BTreeMap::new();
-                while let Some((index, edit)) = map.next_entry::<usize, AreaPatch>()? {
-                    if edits.len() >= MAX_PATCH_ENTRIES {
-                        return Err(serde::de::Error::custom("too many area-info edits"));
-                    }
-                    if edits.insert(index, edit).is_some() {
-                        return Err(serde::de::Error::custom(format!(
-                            "duplicate area index {index}"
-                        )));
-                    }
-                }
-                Ok(AreaEdits(edits))
-            }
-        }
-
-        deserializer.deserialize_map(AreaEditsVisitor)
-    }
-}
-
-struct AreaInfoPatch(Vec<(String, AreaEdits)>);
-
-impl<'de> Deserialize<'de> for AreaInfoPatch {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct AreaInfoPatchVisitor;
-
-        impl<'de> Visitor<'de> for AreaInfoPatchVisitor {
-            type Value = AreaInfoPatch;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a mapping from world names to area edits")
-            }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut worlds = Vec::new();
-                while let Some(entry) = map.next_entry::<String, AreaEdits>()? {
-                    if worlds.len() >= WORLD_COUNT {
-                        return Err(serde::de::Error::custom("too many world mappings"));
-                    }
-                    worlds.push(entry);
-                }
-                Ok(AreaInfoPatch(worlds))
-            }
-        }
-
-        deserializer.deserialize_map(AreaInfoPatchVisitor)
-    }
-}
-
-fn world_index(name: &str) -> Option<usize> {
-    let normalized = name
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect::<String>();
-    Some(match normalized.as_str() {
-        "worldzz" => 0,
-        "endofsea" => 1,
-        "twilighttown" => 2,
-        "destinyisland" => 3,
-        "hollowbastion" => 4,
-        "beastscastle" => 5,
-        "olympuscoliseum" => 6,
-        "agrabah" => 7,
-        "thelandofdragons" => 8,
-        "100acrewood" => 9,
-        "prideland" => 10,
-        "atlantica" => 11,
-        "disneycastle" => 12,
-        "timelessriver" => 13,
-        "halloweentown" => 14,
-        "worldmap" => 15,
-        "portroyal" => 16,
-        "spaceparanoids" => 17,
-        "theworldthatneverwas" => 18,
-        _ => return None,
-    })
-}
-
-fn read_u16(bytes: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
-}
-
-fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(bytes[offset..offset + 4].try_into().expect("bounded slice"))
-}
-
-fn write_i32(bytes: &mut [u8], offset: usize, value: i32) {
-    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
 fn parse_table(
@@ -323,17 +198,17 @@ fn apply_patch(record: &mut [u8; ENTRY_BYTES], patch: AreaPatch) -> Result<(), L
     if let Some(value) = patch.reverb
         && value != 0
     {
-        write_i32(record, 4, value);
+        put(record, 4, Some(value));
     }
     if let Some(value) = patch.sound_effect_bank1
         && value != 0
     {
-        write_i32(record, 8, value);
+        put(record, 8, Some(value));
     }
     if let Some(value) = patch.sound_effect_bank2
         && value != 0
     {
-        write_i32(record, 12, value);
+        put(record, 12, Some(value));
     }
     if let Some(bgms) = patch.bgms {
         for (index, bgm) in bgms.into_iter().enumerate() {
@@ -414,26 +289,17 @@ fn serialize_table(
     Ok(output)
 }
 
-/// Applies a bounded, partial YAML patch to a validated KH2 `arif` table.
-///
-/// The original input is borrowed and never modified. World blocks are rebuilt
-/// only in memory, with canonical absolute pointers, before the result is
-/// returned.
+type AreaInfoPatch = UniqueMap<String, UniqueMap<usize, AreaPatch>>;
+
+/// Changes the areas, chosen by world and position.
 pub fn patch_area_info_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     let mut worlds = parse_table(original, cancel)?;
-    let patch: AreaInfoPatch = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidAreaInfoPatch(error.to_string()))?;
+    let patch: AreaInfoPatch = read_yaml(patch_yaml, ListPatchError::InvalidAreaInfoPatch)?;
     if patch.0.is_empty() {
         return Err(ListPatchError::InvalidAreaInfoPatch(
             "at least one world edit is required".into(),
@@ -443,7 +309,7 @@ pub fn patch_area_info_table(
     let mut selected_worlds = BTreeSet::new();
     let mut edit_count = 0_usize;
     for (world_name, edits) in &patch.0 {
-        let world = world_index(world_name).ok_or_else(|| {
+        let world = world_number(world_name).map(usize::from).ok_or_else(|| {
             ListPatchError::InvalidAreaInfoPatch(format!("unknown world '{world_name}'"))
         })?;
         if !selected_worlds.insert(world) {
@@ -471,7 +337,9 @@ pub fn patch_area_info_table(
 
     for (world_name, edits) in patch.0 {
         cancelled(cancel)?;
-        let world = world_index(&world_name).expect("validated world name");
+        let world = world_number(&world_name)
+            .map(usize::from)
+            .expect("validated world name");
         for (area, edit) in edits.0 {
             cancelled(cancel)?;
             let wanted = area.checked_add(1).ok_or_else(|| {
@@ -494,6 +362,7 @@ pub fn patch_area_info_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::{read_u16, read_u32};
     use std::cell::Cell;
 
     fn fixture(counts: &[usize; WORLD_COUNT]) -> Vec<u8> {
@@ -505,8 +374,8 @@ mod tests {
                     .map(|area| {
                         let mut entry = [0_u8; ENTRY_BYTES];
                         write_u32(&mut entry, 0, 1);
-                        write_i32(&mut entry, 4, world as i32 + 10);
-                        write_i32(&mut entry, 8, area as i32 + 20);
+                        put(&mut entry, 4, Some(world as i32 + 10));
+                        put(&mut entry, 8, Some(area as i32 + 20));
                         entry
                     })
                     .collect::<Vec<_>>()

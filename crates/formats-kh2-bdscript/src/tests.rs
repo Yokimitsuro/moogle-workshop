@@ -1,5 +1,6 @@
-use super::*;
 use std::collections::BTreeMap;
+
+use super::*;
 
 fn document(header: &str, script: &str) -> Vec<u8> {
     format!("---\n{header}\n---\n{script}\n").into_bytes()

@@ -1,13 +1,13 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+//! The choices of the pause menu.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::bytes::{put, read_u16, write_u16, write_u32};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, patch_records};
+
 const ENTRY_BYTES: usize = 64;
-const CHOICE_BYTES: usize = 4;
+
 const MAX_CHOICES: usize = 4;
 const PADDING_BYTES: usize = 25;
 
@@ -36,163 +36,87 @@ struct SelectionEdit {
     padding: Vec<u8>,
 }
 
-fn encode_record(edit: &SelectionEdit) -> Result<[u8; ENTRY_BYTES], ListPatchError> {
-    let choice_count = usize::from(edit.choice_num);
-    if choice_count > MAX_CHOICES || edit.choice.len() != choice_count {
-        return Err(ListPatchError::InvalidSelectionPatch(format!(
-            "selection id {} must contain exactly ChoiceNum choices (maximum four)",
-            edit.id
-        )));
-    }
-    if choice_count == 0 {
-        if edit.choice_default != 0 {
-            return Err(ListPatchError::InvalidSelectionPatch(format!(
-                "selection id {} must use ChoiceDefault 0 when it has no choices",
-                edit.id
-            )));
-        }
-    } else if usize::from(edit.choice_default) >= choice_count {
-        return Err(ListPatchError::InvalidSelectionPatch(format!(
-            "selection id {} has ChoiceDefault outside its choices",
-            edit.id
-        )));
-    }
-    if edit.padding.len() != PADDING_BYTES {
-        return Err(ListPatchError::InvalidSelectionPatch(format!(
-            "selection id {} must contain exactly 25 padding bytes",
-            edit.id
-        )));
+impl RecordEdit for SelectionEdit {
+    type Key = u16;
+
+    const NAME: &'static str = "selection";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = 2;
+    const KEEPS_ORDER: bool = true;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidSelectionTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidSelectionPatch;
+
+    fn key(&self) -> Self::Key {
+        self.id
     }
 
-    let mut record = [0_u8; ENTRY_BYTES];
-    write_u16(&mut record, 0, edit.id);
-    record[2] = edit.choice_num;
-    record[3] = edit.choice_default;
-    for (index, choice) in edit.choice.iter().enumerate() {
-        let offset = 4 + index * CHOICE_BYTES;
-        write_u16(&mut record, offset, choice.id);
-        write_u16(&mut record, offset + 2, choice.message_id);
+    fn read_key(record: &[u8]) -> Self::Key {
+        read_u16(record, 0)
     }
-    record[0x14..0x16].copy_from_slice(&edit.base_sequence.to_le_bytes());
-    record[0x16..0x18].copy_from_slice(&edit.title_sequence.to_le_bytes());
-    record[0x18..0x1c].copy_from_slice(&edit.information.to_le_bytes());
-    write_u32(&mut record, 0x1c, edit.entry_id);
-    record[0x20..0x24].copy_from_slice(&edit.task.to_le_bytes());
-    record[0x24] = edit.pause_mode;
-    record[0x25] = edit.flag;
-    record[0x26] = edit.sound_pause;
-    record[0x27..].copy_from_slice(&edit.padding);
-    Ok(record)
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        write_u16(record, 0, key);
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let count = usize::from(self.choice_num);
+        if count > MAX_CHOICES || self.choice.len() != count {
+            return Err("it must contain exactly ChoiceNum choices (maximum four)".into());
+        }
+        if usize::from(self.choice_default) >= count.max(1) {
+            return Err("ChoiceDefault is outside its choices".into());
+        }
+        if self.padding.len() != PADDING_BYTES {
+            return Err(format!(
+                "it must contain exactly {PADDING_BYTES} padding bytes"
+            ));
+        }
+        Ok(())
+    }
+
+    fn changes_record(&self) -> bool {
+        true
+    }
+
+    fn is_complete(&self) -> bool {
+        true
+    }
+
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        record.fill(0);
+        write_u16(record, 0, self.id);
+        record[2] = self.choice_num;
+        record[3] = self.choice_default;
+        for (index, choice) in self.choice.iter().enumerate() {
+            write_u16(record, 4 + index * 4, choice.id);
+            write_u16(record, 6 + index * 4, choice.message_id);
+        }
+        put(record, 0x14, Some(self.base_sequence));
+        put(record, 0x16, Some(self.title_sequence));
+        put(record, 0x18, Some(self.information));
+        write_u32(record, 0x1c, self.entry_id);
+        put(record, 0x20, Some(self.task));
+        record[0x24] = self.pause_mode;
+        record[0x25] = self.flag;
+        record[0x26] = self.sound_pause;
+        record[0x27..].copy_from_slice(&self.padding);
+        Ok(())
+    }
 }
 
-/// Applies complete, bounded YAML records to the documented KH2 selection table.
-/// Existing IDs retain their position; new IDs are appended in YAML order. The
-/// original input is never modified and no output is returned after cancellation
-/// or failed structural validation.
+/// Replaces whole records, chosen by `Id`.
 pub fn patch_selection_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidSelectionTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 2 {
-        return Err(ListPatchError::InvalidSelectionTable(
-            "unexpected file type",
-        ));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidSelectionTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidSelectionTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<SelectionEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidSelectionPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidSelectionPatch(
-            "at least one selection edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidSelectionPatch(
-            "too many selection edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let id = u16::from_le_bytes(original[offset..offset + 2].try_into().expect("record"));
-        if offsets.insert(id, offset).is_some() {
-            return Err(ListPatchError::InvalidSelectionTable(
-                "duplicate selection id",
-            ));
-        }
-    }
-
-    let mut patch_ids = BTreeSet::new();
-    let mut encoded = Vec::with_capacity(edits.len());
-    for edit in &edits {
-        cancelled(cancel)?;
-        if !patch_ids.insert(edit.id) {
-            return Err(ListPatchError::InvalidSelectionPatch(format!(
-                "duplicate selection id {}",
-                edit.id
-            )));
-        }
-        encoded.push((edit.id, encode_record(edit)?));
-    }
-
-    let added = encoded
-        .iter()
-        .filter(|(id, _)| !offsets.contains_key(id))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidSelectionTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_len > MAX_TABLE_BYTES || output_count > u32::MAX as usize {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for (id, record) in encoded {
-        cancelled(cancel)?;
-        if let Some(offset) = offsets.get(&id).copied() {
-            output[offset..offset + ENTRY_BYTES].copy_from_slice(&record);
-        } else {
-            output[next..next + ENTRY_BYTES].copy_from_slice(&record);
-            next += ENTRY_BYTES;
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<SelectionEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::records::HEADER_BYTES;
 
     fn fixture() -> Vec<u8> {
         let mut bytes = vec![0_u8; HEADER_BYTES + ENTRY_BYTES];

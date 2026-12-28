@@ -1,6 +1,12 @@
-use super::{ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, cancelled, write_u16};
+//! What the enemies have at each level.
+
 use serde::Deserialize;
 use std::collections::BTreeSet;
+
+use crate::bytes::{cancelled, write_u16};
+use crate::error::ListPatchError;
+use crate::limits::MAX_PATCH_BYTES;
+use crate::patch::read_edits;
 
 const ENTRY_COUNT: usize = 99;
 const ENTRY_BYTES: usize = 12;
@@ -10,17 +16,11 @@ const TABLE_BYTES: usize = ENTRY_COUNT * ENTRY_BYTES;
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct LevelParamsEdit {
     level: usize,
-    #[serde(default)]
     hp_multiplier: Option<u16>,
-    #[serde(default)]
     strength: Option<u16>,
-    #[serde(default)]
     defense: Option<u16>,
-    #[serde(default)]
     max_strength: Option<u16>,
-    #[serde(default)]
     min_strength: Option<u16>,
-    #[serde(default)]
     experience: Option<u16>,
 }
 
@@ -35,8 +35,7 @@ impl LevelParamsEdit {
     }
 }
 
-/// Applies bounded partial edits to the fixed KH2 enemy level-parameter table.
-/// Levels are zero-based record indexes. The original input is never modified.
+/// Changes the levels. Level 1 is the first record.
 pub fn patch_level_params_table(
     original: &[u8],
     patch_yaml: &[u8],
@@ -52,18 +51,11 @@ pub fn patch_level_params_table(
         return Err(ListPatchError::PatchTooLarge);
     }
 
-    let edits: Vec<LevelParamsEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidLevelParamsPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidLevelParamsPatch(
-            "at least one level-parameter edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidLevelParamsPatch(
-            "too many level-parameter edits".into(),
-        ));
-    }
+    let edits: Vec<LevelParamsEdit> = read_edits(
+        patch_yaml,
+        "level-parameter",
+        ListPatchError::InvalidLevelParamsPatch,
+    )?;
 
     let mut levels = BTreeSet::new();
     for edit in &edits {

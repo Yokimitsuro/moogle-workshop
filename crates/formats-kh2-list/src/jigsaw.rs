@@ -1,11 +1,13 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+//! The pieces of the puzzles.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::bytes::write_u16;
+use crate::error::ListPatchError;
+use crate::patch::{check_sizes, read_yaml};
+use crate::records::{RecordEdit, apply_edits};
+use crate::worlds::world_number;
+
 const VERSION: u32 = 2;
 const ENTRY_BYTES: usize = 10;
 
@@ -23,7 +25,6 @@ struct JigsawEdit {
     part: u8,
     #[serde(default)]
     text: u16,
-    #[serde(default)]
     world: Option<NamedByte>,
     #[serde(default)]
     room: u8,
@@ -35,17 +36,10 @@ struct JigsawEdit {
     unk08: u16,
 }
 
-fn normalized_name(name: &str) -> String {
-    name.chars()
-        .filter(|character| !character.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-fn picture_value(value: &NamedByte) -> Result<u8, ListPatchError> {
+fn picture_value(value: &NamedByte) -> Result<u8, String> {
     let value = match value {
         NamedByte::Number(value) => *value,
-        NamedByte::Name(name) => match normalized_name(name).as_str() {
+        NamedByte::Name(name) => match name.to_lowercase().trim() {
             "awakening" => 0,
             "heart" => 1,
             "duality" => 2,
@@ -53,185 +47,106 @@ fn picture_value(value: &NamedByte) -> Result<u8, ListPatchError> {
             "daylight" => 4,
             "sunset" => 5,
             _ => {
-                return Err(ListPatchError::InvalidJigsawPatch(format!(
-                    "unknown picture {name}"
-                )));
+                return Err(format!("unknown picture {name}"));
             }
         },
     };
     if value > 5 {
-        return Err(ListPatchError::InvalidJigsawPatch(format!(
-            "picture {value} is outside the documented range"
-        )));
+        return Err(format!("picture {value} is outside the documented range"));
     }
     Ok(value)
 }
 
-fn world_value(value: Option<&NamedByte>) -> Result<u8, ListPatchError> {
-    let Some(value) = value else {
-        return Ok(0);
-    };
+fn world_value(value: Option<&NamedByte>) -> Result<u8, String> {
     let value = match value {
-        NamedByte::Number(value) => *value,
-        NamedByte::Name(name) => match normalized_name(name).as_str() {
-            "zz" | "worldzz" => 0,
-            "endofsea" => 1,
-            "twilighttown" => 2,
-            "destinyisland" => 3,
-            "hollowbastion" => 4,
-            "beastscastle" => 5,
-            "olympuscoliseum" => 6,
-            "agrabah" => 7,
-            "thelandofdragons" => 8,
-            "hundredacrewood" | "100acrewood" => 9,
-            "prideland" => 10,
-            "atlantica" => 11,
-            "disneycastle" => 12,
-            "timelessriver" => 13,
-            "halloweentown" => 14,
-            "worldmap" => 15,
-            "portroyal" => 16,
-            "spaceparanoids" => 17,
-            "theworldthatneverwas" => 18,
-            _ => {
-                return Err(ListPatchError::InvalidJigsawPatch(format!(
-                    "unknown world {name}"
-                )));
-            }
-        },
+        None => 0,
+        Some(NamedByte::Number(value)) => *value,
+        Some(NamedByte::Name(name)) => {
+            world_number(name).ok_or_else(|| format!("unknown world {name}"))?
+        }
     };
     if value > 18 {
-        return Err(ListPatchError::InvalidJigsawPatch(format!(
-            "world {value} is outside the documented range"
-        )));
+        return Err(format!("world {value} is outside the documented range"));
     }
     Ok(value)
 }
 
-fn checked_length(count: usize) -> Option<usize> {
-    count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
+/// An edit with its names already changed to numbers.
+struct Piece {
+    picture: u8,
+    world: u8,
+    edit: JigsawEdit,
 }
 
-/// Applies complete puzzle-piece records to the documented KH2 jigsaw table.
-///
-/// Records are selected by their `(Picture, Part)` identity. Existing records
-/// keep their position, new identities append in declarative order, and the
-/// borrowed input is never modified.
+impl RecordEdit for Piece {
+    type Key = (u8, u8);
+
+    const NAME: &'static str = "jigsaw";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = VERSION;
+    const KEEPS_ORDER: bool = true;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidJigsawTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidJigsawPatch;
+
+    fn key(&self) -> Self::Key {
+        (self.picture, self.edit.part)
+    }
+
+    fn read_key(record: &[u8]) -> Self::Key {
+        (record[0], record[1])
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        (record[0], record[1]) = key;
+    }
+
+    fn changes_record(&self) -> bool {
+        true
+    }
+
+    fn is_complete(&self) -> bool {
+        true
+    }
+
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        write_u16(record, 2, self.edit.text);
+        record[4] = self.world;
+        record[5] = self.edit.room;
+        record[6] = self.edit.jigsaw_id_world;
+        record[7] = self.edit.unk07;
+        write_u16(record, 8, self.edit.unk08);
+        Ok(())
+    }
+}
+
+/// Replaces whole pieces, chosen by `Picture` and `Part`.
 pub fn patch_jigsaw_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidJigsawTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != VERSION {
-        return Err(ListPatchError::InvalidJigsawTable(
-            "unexpected file version",
-        ));
-    }
-    let count = usize::try_from(u32::from_le_bytes(
-        original[4..8].try_into().expect("fixed header"),
-    ))
-    .map_err(|_| ListPatchError::InvalidJigsawTable("entry count cannot be represented"))?;
-    if checked_length(count) != Some(original.len()) {
-        return Err(ListPatchError::InvalidJigsawTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<JigsawEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidJigsawPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidJigsawPatch(
-            "at least one jigsaw edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidJigsawPatch(
-            "too many jigsaw edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let key = (original[offset], original[offset + 1]);
-        if offsets.insert(key, offset).is_some() {
-            return Err(ListPatchError::InvalidJigsawTable(
-                "duplicate picture and part identity",
-            ));
-        }
-    }
-
-    let mut keys = BTreeSet::new();
-    let mut validated = Vec::with_capacity(edits.len());
-    let mut additions = 0_usize;
-    for edit in edits {
-        cancelled(cancel)?;
-        let picture = picture_value(&edit.picture)?;
-        let world = world_value(edit.world.as_ref())?;
-        let key = (picture, edit.part);
-        if !keys.insert(key) {
-            return Err(ListPatchError::InvalidJigsawPatch(format!(
-                "duplicate picture {} part {}",
-                picture, edit.part
-            )));
-        }
-        if !offsets.contains_key(&key) {
-            additions = additions
-                .checked_add(1)
-                .ok_or(ListPatchError::TableTooLarge)?;
-        }
-        validated.push((edit, picture, world));
-    }
-
-    let output_count = count
-        .checked_add(additions)
-        .ok_or(ListPatchError::TableTooLarge)?;
-    let output_len = checked_length(output_count).ok_or(ListPatchError::TableTooLarge)?;
-    if output_len > MAX_TABLE_BYTES || output_count > u32::MAX as usize {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = original.to_vec();
-    output.resize(output_len, 0);
-    let mut next_offset = original.len();
-    for (edit, picture, world) in validated {
-        cancelled(cancel)?;
-        let key = (picture, edit.part);
-        let offset = offsets.get(&key).copied().unwrap_or_else(|| {
-            let offset = next_offset;
-            next_offset += ENTRY_BYTES;
-            offset
-        });
-        output[offset] = picture;
-        output[offset + 1] = edit.part;
-        write_u16(&mut output, offset + 2, edit.text);
-        output[offset + 4] = world;
-        output[offset + 5] = edit.room;
-        output[offset + 6] = edit.jigsaw_id_world;
-        output[offset + 7] = edit.unk07;
-        write_u16(&mut output, offset + 8, edit.unk08);
-    }
-    write_u32(&mut output, 4, output_count as u32);
-    cancelled(cancel)?;
-    Ok(output)
+    check_sizes(original, patch_yaml, cancel)?;
+    let edits: Vec<JigsawEdit> = read_yaml(patch_yaml, ListPatchError::InvalidJigsawPatch)?;
+    let pieces = edits
+        .into_iter()
+        .map(|edit| {
+            Ok(Piece {
+                picture: picture_value(&edit.picture)?,
+                world: world_value(edit.world.as_ref())?,
+                edit,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(ListPatchError::InvalidJigsawPatch)?;
+    apply_edits(original, pieces, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
     use std::cell::Cell;
 
     fn fixture() -> Vec<u8> {

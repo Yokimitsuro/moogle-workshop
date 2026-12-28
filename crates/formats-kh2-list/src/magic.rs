@@ -1,15 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
+//! The magic of each level and world.
+
 use serde::Deserialize;
-use std::collections::{BTreeMap, btree_map::Entry};
 
-const HEADER_BYTES: usize = 8;
+use crate::bytes::{check_file_name, put, put_file_name};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 56;
-const FILE_NAME_BYTES: usize = 32;
-
-type MagicKey = (u8, u8, u8);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
@@ -17,274 +14,117 @@ struct MagicEdit {
     id: u8,
     level: u8,
     world: u8,
-    #[serde(default)]
     file_name: Option<String>,
-    #[serde(default)]
     item: Option<u16>,
-    #[serde(default)]
     command: Option<u16>,
-    #[serde(default)]
     ground_motion: Option<i16>,
-    #[serde(default)]
     ground_blend: Option<i16>,
-    #[serde(default)]
     finish_motion: Option<i16>,
-    #[serde(default)]
     finish_blend: Option<i16>,
-    #[serde(default)]
     air_motion: Option<i16>,
-    #[serde(default)]
     air_blend: Option<i16>,
-    #[serde(default)]
     voice: Option<i16>,
-    #[serde(default)]
     voice_finisher: Option<i16>,
-    #[serde(default)]
     voice_self: Option<i16>,
 }
 
+fields!(MagicEdit {
+    item: 36,
+    command: 38,
+    ground_motion: 40,
+    ground_blend: 42,
+    finish_motion: 44,
+    finish_blend: 46,
+    air_motion: 48,
+    air_blend: 50,
+});
+
 impl MagicEdit {
-    const fn key(&self) -> MagicKey {
+    fn voices(&self) -> [(&'static str, usize, Option<i16>); 3] {
+        [
+            ("Voice", 52, self.voice),
+            ("VoiceFinisher", 53, self.voice_finisher),
+            ("VoiceSelf", 54, self.voice_self),
+        ]
+    }
+}
+
+impl RecordEdit for MagicEdit {
+    type Key = (u8, u8, u8);
+
+    const NAME: &'static str = "magic";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidMagicTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidMagicPatch;
+
+    fn key(&self) -> Self::Key {
         (self.id, self.level, self.world)
     }
 
+    fn read_key(record: &[u8]) -> Self::Key {
+        (record[0], record[1], record[2])
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        (record[0], record[1], record[2]) = key;
+    }
+
+    fn check(&self) -> Result<(), String> {
+        self.file_name.as_deref().map_or(Ok(()), check_file_name)?;
+        for (name, _, value) in self.voices() {
+            if value.is_some_and(|value| !(-1..=255).contains(&value)) {
+                return Err(format!("{name} must be -1 or an unsigned byte"));
+            }
+        }
+        Ok(())
+    }
+
     fn changes_record(&self) -> bool {
-        self.file_name.is_some()
-            || self.item.is_some()
-            || self.command.is_some()
-            || self.ground_motion.is_some()
-            || self.ground_blend.is_some()
-            || self.finish_motion.is_some()
-            || self.finish_blend.is_some()
-            || self.air_motion.is_some()
-            || self.air_blend.is_some()
-            || self.voice.is_some()
-            || self.voice_finisher.is_some()
-            || self.voice_self.is_some()
+        self.declares_any()
+            || self.file_name.is_some()
+            || self.voices().iter().any(|(.., value)| value.is_some())
     }
 
     fn is_complete(&self) -> bool {
-        self.file_name.is_some()
-            && self.item.is_some()
-            && self.command.is_some()
-            && self.ground_motion.is_some()
-            && self.ground_blend.is_some()
-            && self.finish_motion.is_some()
-            && self.finish_blend.is_some()
-            && self.air_motion.is_some()
-            && self.air_blend.is_some()
-            && self.voice.is_some()
-            && self.voice_finisher.is_some()
-            && self.voice_self.is_some()
+        self.declares_all()
+            && self.file_name.is_some()
+            && self.voices().iter().all(|(.., value)| value.is_some())
     }
 
-    fn validate(&self) -> Result<(), ListPatchError> {
-        if let Some(file_name) = &self.file_name {
-            validate_file_name(file_name)?;
-        }
-        for (name, value) in [
-            ("Voice", self.voice),
-            ("VoiceFinisher", self.voice_finisher),
-            ("VoiceSelf", self.voice_self),
-        ] {
-            if value.is_some_and(|value| !(-1..=u8::MAX.into()).contains(&value)) {
-                return Err(ListPatchError::InvalidMagicPatch(format!(
-                    "magic ({}, {}, {}) {name} must be -1 or an unsigned byte",
-                    self.id, self.level, self.world
-                )));
-            }
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        put_file_name(record, 4, self.file_name.as_deref());
+        for (_, offset, value) in self.voices() {
+            // No voice is -1, which is the byte 255.
+            put(record, offset, value.map(|value| value as u8));
         }
         Ok(())
     }
 }
 
-fn validate_file_name(value: &str) -> Result<(), ListPatchError> {
-    let bytes = value.as_bytes();
-    if bytes.is_empty() || bytes.len() >= FILE_NAME_BYTES {
-        return Err(ListPatchError::InvalidMagicPatch(
-            "FileName must contain between 1 and 31 bytes".into(),
-        ));
-    }
-    if !bytes.iter().all(|byte| (0x20..=0x7e).contains(byte)) {
-        return Err(ListPatchError::InvalidMagicPatch(
-            "FileName must contain printable ASCII only".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn write_file_name(output: &mut [u8], offset: usize, value: &str) {
-    output[offset..offset + FILE_NAME_BYTES].fill(0);
-    output[offset..offset + value.len()].copy_from_slice(value.as_bytes());
-}
-
-fn encode_voice(value: i16) -> u8 {
-    if value == -1 { u8::MAX } else { value as u8 }
-}
-
-/// Applies bounded partial edits to the documented KH2 magic table.
-///
-/// Records are selected by the complete `(Id, Level, World)` key. Existing
-/// records retain their order, padding, and undeclared fields. Complete new
-/// records are appended in ascending key order with zero padding.
+/// Changes the magic. Records are chosen by `Id`, `Level` and `World`.
 pub fn patch_magic_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidMagicTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 1 {
-        return Err(ListPatchError::InvalidMagicTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidMagicTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidMagicTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<MagicEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidMagicPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidMagicPatch(
-            "at least one magic edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidMagicPatch(
-            "too many magic edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let key = (original[offset], original[offset + 1], original[offset + 2]);
-        if offsets.insert(key, offset).is_some() {
-            return Err(ListPatchError::InvalidMagicTable(
-                "duplicate Id, Level, and World key",
-            ));
-        }
-    }
-
-    let mut patches = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        edit.validate()?;
-        let key = edit.key();
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidMagicPatch(format!(
-                "magic ({}, {}, {}) does not change any field",
-                key.0, key.1, key.2
-            )));
-        }
-        if !offsets.contains_key(&key) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidMagicPatch(format!(
-                "new magic ({}, {}, {}) must declare every data field",
-                key.0, key.1, key.2
-            )));
-        }
-        if patches.insert(key, edit).is_some() {
-            return Err(ListPatchError::InvalidMagicPatch(format!(
-                "duplicate magic key ({}, {}, {})",
-                key.0, key.1, key.2
-            )));
-        }
-    }
-
-    let added = patches
-        .keys()
-        .filter(|key| !offsets.contains_key(key))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidMagicTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for key in patches.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*key) {
-            output[next] = key.0;
-            output[next + 1] = key.1;
-            output[next + 2] = key.2;
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (key, edit) in patches {
-        cancelled(cancel)?;
-        let offset = offsets[&key];
-        if let Some(value) = edit.file_name {
-            write_file_name(&mut output, offset + 4, &value);
-        }
-        if let Some(value) = edit.item {
-            write_u16(&mut output, offset + 36, value);
-        }
-        if let Some(value) = edit.command {
-            write_u16(&mut output, offset + 38, value);
-        }
-        for (field_offset, value) in [
-            (40, edit.ground_motion),
-            (42, edit.ground_blend),
-            (44, edit.finish_motion),
-            (46, edit.finish_blend),
-            (48, edit.air_motion),
-            (50, edit.air_blend),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset..offset + field_offset + 2]
-                    .copy_from_slice(&value.to_le_bytes());
-            }
-        }
-        for (field_offset, value) in [
-            (52, edit.voice),
-            (53, edit.voice_finisher),
-            (54, edit.voice_self),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset] = encode_voice(value);
-            }
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<MagicEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::{write_u16, write_u32};
+    use crate::limits::{MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
-    fn record(key: MagicKey, file_name: &str, marker: u8) -> [u8; ENTRY_BYTES] {
+    fn record(key: (u8, u8, u8), file_name: &str, marker: u8) -> [u8; ENTRY_BYTES] {
         let mut record = [0_u8; ENTRY_BYTES];
         record[0] = key.0;
         record[1] = key.1;
         record[2] = key.2;
         record[3] = marker;
-        write_file_name(&mut record, 4, file_name);
+        put_file_name(&mut record, 4, Some(file_name));
         write_u16(&mut record, 36, 10);
         write_u16(&mut record, 38, 20);
         record[40..42].copy_from_slice(&(-2_i16).to_le_bytes());

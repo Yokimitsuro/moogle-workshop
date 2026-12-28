@@ -1,8 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-};
+//! Names of the places.
+
 use serde::Deserialize;
 use std::collections::BTreeSet;
+
+use crate::bytes::{cancelled, write_u16};
+use crate::error::ListPatchError;
+use crate::limits::MAX_TABLE_BYTES;
+use crate::patch::{check_sizes, read_edits};
 
 const ENTRY_BYTES: usize = 4;
 
@@ -16,42 +20,21 @@ struct PlaceEdit {
     padding: u16,
 }
 
-/// Applies complete indexed records to one world entry from a KH2 place BAR.
-///
-/// Place records are four-byte pairs containing a message identifier and a
-/// reserved value. Existing records are replaced in place. Higher indexes
-/// extend the table with zero records, matching the documented declarative
-/// format while keeping the borrowed input immutable.
+/// Replaces whole places, chosen by position. The places between the last one and a new one are
+/// zeros.
 pub fn patch_place_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     if !original.len().is_multiple_of(ENTRY_BYTES) {
         return Err(ListPatchError::InvalidPlaceTable(
             "table length is not a multiple of four bytes",
         ));
     }
 
-    let edits: Vec<PlaceEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidPlacePatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidPlacePatch(
-            "at least one place edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidPlacePatch(
-            "too many place edits".into(),
-        ));
-    }
+    let edits: Vec<PlaceEdit> = read_edits(patch_yaml, "place", ListPatchError::InvalidPlacePatch)?;
 
     let mut indexes = BTreeSet::new();
     for edit in &edits {
@@ -93,6 +76,7 @@ pub fn patch_place_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::MAX_PATCH_BYTES;
     use std::cell::Cell;
 
     fn record(message_id: u16, padding: u16) -> [u8; ENTRY_BYTES] {

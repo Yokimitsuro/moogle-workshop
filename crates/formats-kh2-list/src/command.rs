@@ -1,12 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::Deserialize;
-use serde_yaml_ng::Value;
-use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+//! The commands of the battle menu.
 
-const HEADER_BYTES: usize = 8;
+use serde::{Deserialize, Deserializer};
+use serde_yaml_ng::Value;
+
+use crate::bytes::{put, read_u16, write_u16};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 48;
 
 #[derive(Debug, Clone, Copy)]
@@ -15,7 +15,7 @@ struct CommandFlags(u32);
 impl<'de> Deserialize<'de> for CommandFlags {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
-        D: serde::Deserializer<'de>,
+        D: Deserializer<'de>,
     {
         let value = Value::deserialize(deserializer)?;
         parse_flags(&value)
@@ -85,271 +85,109 @@ fn parse_flags(value: &Value) -> Result<u32, String> {
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct CommandEdit {
     id: u16,
-    #[serde(default)]
     execute: Option<u16>,
-    #[serde(default)]
     argument: Option<i16>,
-    #[serde(default, rename = "SubMenu")]
+    #[serde(rename = "SubMenu")]
     submenu: Option<i8>,
-    #[serde(default)]
     cmd_icon: Option<u8>,
-    #[serde(default)]
     message_id: Option<i32>,
-    #[serde(default)]
     flags: Option<CommandFlags>,
-    #[serde(default)]
     range: Option<f32>,
-    #[serde(default)]
     dir: Option<f32>,
-    #[serde(default)]
     dir_range: Option<f32>,
-    #[serde(default)]
     cost: Option<u8>,
-    #[serde(default)]
     cmd_camera: Option<u8>,
-    #[serde(default)]
     priority: Option<u8>,
-    #[serde(default)]
     cmd_receiver: Option<u8>,
-    #[serde(default)]
     time: Option<u16>,
-    #[serde(default)]
     require: Option<u16>,
-    #[serde(default)]
     mark: Option<u8>,
-    #[serde(default)]
     cmd_action: Option<u8>,
-    #[serde(default)]
     reaction_count: Option<u16>,
-    #[serde(default)]
     dist_range: Option<u16>,
-    #[serde(default)]
     score: Option<u16>,
-    #[serde(default)]
     disable_form: Option<u16>,
-    #[serde(default)]
     group: Option<u8>,
-    #[serde(default)]
     reserve: Option<u8>,
 }
 
-impl CommandEdit {
+fields!(CommandEdit {
+    execute: 2,
+    argument: 4,
+    submenu: 6,
+    cmd_icon: 7,
+    message_id: 8,
+    range: 16,
+    dir: 20,
+    dir_range: 24,
+    cost: 28,
+    cmd_camera: 29,
+    priority: 30,
+    cmd_receiver: 31,
+    time: 32,
+    require: 34,
+    mark: 36,
+    cmd_action: 37,
+    reaction_count: 38,
+    dist_range: 40,
+    score: 42,
+    disable_form: 44,
+    group: 46,
+    reserve: 47,
+});
+
+impl RecordEdit for CommandEdit {
+    type Key = u16;
+
+    const NAME: &'static str = "command";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = 2;
+    const KEEPS_ORDER: bool = true;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidCommandTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidCommandPatch;
+
+    fn key(&self) -> Self::Key {
+        self.id
+    }
+
+    fn read_key(record: &[u8]) -> Self::Key {
+        read_u16(record, 0)
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        write_u16(record, 0, key);
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let decimals = [self.range, self.dir, self.dir_range];
+        if decimals.into_iter().flatten().all(f32::is_finite) {
+            Ok(())
+        } else {
+            Err("it contains a non-finite value".into())
+        }
+    }
+
     fn changes_record(&self) -> bool {
-        self.execute.is_some()
-            || self.argument.is_some()
-            || self.submenu.is_some()
-            || self.cmd_icon.is_some()
-            || self.message_id.is_some()
-            || self.flags.is_some()
-            || self.range.is_some()
-            || self.dir.is_some()
-            || self.dir_range.is_some()
-            || self.cost.is_some()
-            || self.cmd_camera.is_some()
-            || self.priority.is_some()
-            || self.cmd_receiver.is_some()
-            || self.time.is_some()
-            || self.require.is_some()
-            || self.mark.is_some()
-            || self.cmd_action.is_some()
-            || self.reaction_count.is_some()
-            || self.dist_range.is_some()
-            || self.score.is_some()
-            || self.disable_form.is_some()
-            || self.group.is_some()
-            || self.reserve.is_some()
+        self.declares_any() || self.flags.is_some()
+    }
+
+    fn is_complete(&self) -> bool {
+        true
+    }
+
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        put(record, 12, self.flags.map(|flags| flags.0));
+        Ok(())
     }
 }
 
-fn write_i16(bytes: &mut [u8], offset: usize, value: i16) {
-    bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-}
-fn write_i32(bytes: &mut [u8], offset: usize, value: i32) {
-    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-fn write_f32(bytes: &mut [u8], offset: usize, value: f32) {
-    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-
-/// Applies bounded, partial YAML edits to a documented KH2 command table.
-/// Existing records retain their order and undeclared bytes. New IDs are
-/// appended in source order with zero defaults.
+/// Changes the commands. Records are chosen by `Id`. What a new command does not declare
+/// is zero.
 pub fn patch_command_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidCommandTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 2 {
-        return Err(ListPatchError::InvalidCommandTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidCommandTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidCommandTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<CommandEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidCommandPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidCommandPatch(
-            "at least one command edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidCommandPatch(
-            "too many command edits".into(),
-        ));
-    }
-    let mut patch_ids = BTreeSet::new();
-    for edit in &edits {
-        if !patch_ids.insert(edit.id) {
-            return Err(ListPatchError::InvalidCommandPatch(format!(
-                "duplicate command id {}",
-                edit.id
-            )));
-        }
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidCommandPatch(format!(
-                "command id {} does not change any field",
-                edit.id
-            )));
-        }
-        if [edit.range, edit.dir, edit.dir_range]
-            .into_iter()
-            .flatten()
-            .any(|value| !value.is_finite())
-        {
-            return Err(ListPatchError::InvalidCommandPatch(format!(
-                "command id {} contains a non-finite value",
-                edit.id
-            )));
-        }
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let id = u16::from_le_bytes(original[offset..offset + 2].try_into().expect("record"));
-        if offsets.insert(id, offset).is_some() {
-            return Err(ListPatchError::InvalidCommandTable("duplicate command id"));
-        }
-    }
-    let added = edits
-        .iter()
-        .filter(|edit| !offsets.contains_key(&edit.id))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidCommandTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_len > MAX_TABLE_BYTES || output_count > u32::MAX as usize {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for edit in &edits {
-        if let Entry::Vacant(entry) = offsets.entry(edit.id) {
-            write_u16(&mut output, next, edit.id);
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for edit in edits {
-        cancelled(cancel)?;
-        let offset = offsets[&edit.id];
-        if let Some(value) = edit.execute {
-            write_u16(&mut output, offset + 2, value);
-        }
-        if let Some(value) = edit.argument {
-            write_i16(&mut output, offset + 4, value);
-        }
-        if let Some(value) = edit.submenu {
-            output[offset + 6] = value as u8;
-        }
-        if let Some(value) = edit.cmd_icon {
-            output[offset + 7] = value;
-        }
-        if let Some(value) = edit.message_id {
-            write_i32(&mut output, offset + 8, value);
-        }
-        if let Some(value) = edit.flags {
-            write_u32(&mut output, offset + 12, value.0);
-        }
-        if let Some(value) = edit.range {
-            write_f32(&mut output, offset + 16, value);
-        }
-        if let Some(value) = edit.dir {
-            write_f32(&mut output, offset + 20, value);
-        }
-        if let Some(value) = edit.dir_range {
-            write_f32(&mut output, offset + 24, value);
-        }
-        if let Some(value) = edit.cost {
-            output[offset + 28] = value;
-        }
-        if let Some(value) = edit.cmd_camera {
-            output[offset + 29] = value;
-        }
-        if let Some(value) = edit.priority {
-            output[offset + 30] = value;
-        }
-        if let Some(value) = edit.cmd_receiver {
-            output[offset + 31] = value;
-        }
-        if let Some(value) = edit.time {
-            write_u16(&mut output, offset + 32, value);
-        }
-        if let Some(value) = edit.require {
-            write_u16(&mut output, offset + 34, value);
-        }
-        if let Some(value) = edit.mark {
-            output[offset + 36] = value;
-        }
-        if let Some(value) = edit.cmd_action {
-            output[offset + 37] = value;
-        }
-        if let Some(value) = edit.reaction_count {
-            write_u16(&mut output, offset + 38, value);
-        }
-        if let Some(value) = edit.dist_range {
-            write_u16(&mut output, offset + 40, value);
-        }
-        if let Some(value) = edit.score {
-            write_u16(&mut output, offset + 42, value);
-        }
-        if let Some(value) = edit.disable_form {
-            write_u16(&mut output, offset + 44, value);
-        }
-        if let Some(value) = edit.group {
-            output[offset + 46] = value;
-        }
-        if let Some(value) = edit.reserve {
-            output[offset + 47] = value;
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<CommandEdit>(original, patch_yaml, cancel)
 }

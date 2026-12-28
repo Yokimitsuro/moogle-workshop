@@ -1,249 +1,139 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, btree_map::Entry};
+//! How strong the enemies of each world are.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::bytes::put;
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 32;
-const WORLD_BYTES: usize = 19;
+
 const PADDING_BYTES: usize = 5;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct BattleLevelEdit {
     id: i32,
-    #[serde(default)]
     progress_flag: Option<i32>,
-    #[serde(default, rename = "WorldZZ")]
+    #[serde(rename = "WorldZZ")]
     world_zz: Option<u8>,
-    #[serde(default)]
     world_of_darkness: Option<u8>,
-    #[serde(default)]
     twilight_town: Option<u8>,
-    #[serde(default)]
     destiny_islands: Option<u8>,
-    #[serde(default)]
     hollow_bastion: Option<u8>,
-    #[serde(default)]
     beast_castle: Option<u8>,
-    #[serde(default)]
     olympus_coliseum: Option<u8>,
-    #[serde(default)]
     agrabah: Option<u8>,
-    #[serde(default)]
     land_of_dragons: Option<u8>,
-    #[serde(default)]
     hundred_acre_woods: Option<u8>,
-    #[serde(default)]
     pride_lands: Option<u8>,
-    #[serde(default)]
     atlantica: Option<u8>,
-    #[serde(default)]
     disney_castle: Option<u8>,
-    #[serde(default)]
     timeless_river: Option<u8>,
-    #[serde(default)]
     halloween_town: Option<u8>,
-    #[serde(default)]
     world_map: Option<u8>,
-    #[serde(default)]
     port_royal: Option<u8>,
-    #[serde(default)]
     space_paranoids: Option<u8>,
-    #[serde(default)]
     the_world_that_never_was: Option<u8>,
-    #[serde(default)]
     padding: Option<Vec<u8>>,
 }
 
+fields!(BattleLevelEdit {
+    progress_flag: 4,
+    world_zz: 8,
+    world_of_darkness: 9,
+    twilight_town: 10,
+    destiny_islands: 11,
+    hollow_bastion: 12,
+    beast_castle: 13,
+    olympus_coliseum: 14,
+    agrabah: 15,
+    land_of_dragons: 16,
+    hundred_acre_woods: 17,
+    pride_lands: 18,
+    atlantica: 19,
+    disney_castle: 20,
+    timeless_river: 21,
+    halloween_town: 22,
+    world_map: 23,
+    port_royal: 24,
+    space_paranoids: 25,
+    the_world_that_never_was: 26,
+});
+
 impl BattleLevelEdit {
-    fn worlds(&self) -> [Option<u8>; WORLD_BYTES] {
-        [
-            self.world_zz,
-            self.world_of_darkness,
-            self.twilight_town,
-            self.destiny_islands,
-            self.hollow_bastion,
-            self.beast_castle,
-            self.olympus_coliseum,
-            self.agrabah,
-            self.land_of_dragons,
-            self.hundred_acre_woods,
-            self.pride_lands,
-            self.atlantica,
-            self.disney_castle,
-            self.timeless_river,
-            self.halloween_town,
-            self.world_map,
-            self.port_royal,
-            self.space_paranoids,
-            self.the_world_that_never_was,
-        ]
+    /// An empty padding is the same as none.
+    fn padding(&self) -> Option<&[u8]> {
+        self.padding
+            .as_deref()
+            .filter(|padding| !padding.is_empty())
+    }
+}
+
+impl RecordEdit for BattleLevelEdit {
+    type Key = i32;
+
+    const NAME: &'static str = "battle-level";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidBattleLevelTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidBattleLevelPatch;
+
+    fn key(&self) -> Self::Key {
+        self.id
+    }
+
+    fn read_key(record: &[u8]) -> Self::Key {
+        i32::from_le_bytes(record[..4].try_into().expect("four bytes"))
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        put(record, 0, Some(key));
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self
+            .padding()
+            .is_some_and(|padding| padding.len() != PADDING_BYTES)
+        {
+            return Err(format!(
+                "Padding must be empty or have {PADDING_BYTES} bytes"
+            ));
+        }
+        Ok(())
     }
 
     fn changes_record(&self) -> bool {
-        self.progress_flag.is_some()
-            || self.worlds().iter().any(Option::is_some)
-            || self
-                .padding
-                .as_ref()
-                .is_some_and(|padding| !padding.is_empty())
+        self.declares_any() || self.padding().is_some()
     }
 
     fn is_complete(&self) -> bool {
-        self.progress_flag.is_some() && self.worlds().iter().all(Option::is_some)
+        self.declares_all()
     }
 
-    fn validate_padding(&self) -> Result<(), ListPatchError> {
-        if self
-            .padding
-            .as_ref()
-            .is_some_and(|padding| !padding.is_empty() && padding.len() != PADDING_BYTES)
-        {
-            return Err(ListPatchError::InvalidBattleLevelPatch(format!(
-                "battle-level {} padding must be empty or contain exactly five bytes",
-                self.id
-            )));
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        if let Some(padding) = self.padding() {
+            record[27..].copy_from_slice(padding);
         }
         Ok(())
     }
 }
 
-/// Applies bounded partial edits to the documented KH2 world battle-level table.
-///
-/// Existing records retain their order, padding, and undeclared fields. A new
-/// ID must declare the progress flag and every world level; it is appended in
-/// ascending ID order with zero padding unless five padding bytes are supplied.
+/// Changes the levels. Records are chosen by `Id`, and a new one must declare every world.
 pub fn patch_battle_level_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidBattleLevelTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 1 {
-        return Err(ListPatchError::InvalidBattleLevelTable(
-            "unexpected file type",
-        ));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidBattleLevelTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidBattleLevelTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<BattleLevelEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidBattleLevelPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidBattleLevelPatch(
-            "at least one battle-level edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidBattleLevelPatch(
-            "too many battle-level edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let id = i32::from_le_bytes(original[offset..offset + 4].try_into().expect("record"));
-        if offsets.insert(id, offset).is_some() {
-            return Err(ListPatchError::InvalidBattleLevelTable(
-                "duplicate battle-level id",
-            ));
-        }
-    }
-
-    let mut patch_ids = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        edit.validate_padding()?;
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidBattleLevelPatch(format!(
-                "battle-level {} does not change any field",
-                edit.id
-            )));
-        }
-        if !offsets.contains_key(&edit.id) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidBattleLevelPatch(format!(
-                "new battle-level {} must declare the progress flag and every world",
-                edit.id
-            )));
-        }
-        let id = edit.id;
-        if patch_ids.insert(id, edit).is_some() {
-            return Err(ListPatchError::InvalidBattleLevelPatch(format!(
-                "duplicate battle-level id {id}"
-            )));
-        }
-    }
-
-    let added = patch_ids
-        .keys()
-        .filter(|id| !offsets.contains_key(id))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidBattleLevelTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for id in patch_ids.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*id) {
-            output[next..next + 4].copy_from_slice(&id.to_le_bytes());
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (id, edit) in patch_ids {
-        cancelled(cancel)?;
-        let offset = offsets[&id];
-        if let Some(progress_flag) = edit.progress_flag {
-            output[offset + 4..offset + 8].copy_from_slice(&progress_flag.to_le_bytes());
-        }
-        for (world_index, value) in edit.worlds().into_iter().enumerate() {
-            if let Some(value) = value {
-                output[offset + 8 + world_index] = value;
-            }
-        }
-        if let Some(padding) = edit.padding.filter(|padding| !padding.is_empty()) {
-            output[offset + 27..offset + ENTRY_BYTES].copy_from_slice(&padding);
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<BattleLevelEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
     fn fixture() -> Vec<u8> {
         let mut bytes = vec![0_u8; HEADER_BYTES + ENTRY_BYTES * 2];

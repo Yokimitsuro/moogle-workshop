@@ -1,11 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, btree_map::Entry};
+//! The voices that a character says in battle.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 14;
+
 const VOICE_SLOTS: usize = 5;
 
 type VoiceKey = (u8, u8);
@@ -22,161 +23,70 @@ struct VoiceSlot {
 struct VoiceEdit {
     id: u8,
     character_id: u8,
-    #[serde(default)]
     priority: Option<u8>,
-    #[serde(default)]
     voices: Option<[VoiceSlot; VOICE_SLOTS]>,
-    #[serde(default)]
     reserved: Option<u8>,
 }
 
-impl VoiceEdit {
-    const fn key(&self) -> VoiceKey {
+fields!(VoiceEdit {
+    priority: 2,
+    reserved: 3,
+});
+
+impl RecordEdit for VoiceEdit {
+    type Key = VoiceKey;
+
+    const NAME: &'static str = "voice";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidVoiceTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidVoicePatch;
+
+    fn key(&self) -> Self::Key {
         (self.character_id, self.id)
     }
 
-    const fn changes_record(&self) -> bool {
-        self.priority.is_some() || self.voices.is_some() || self.reserved.is_some()
+    fn read_key(record: &[u8]) -> Self::Key {
+        (record[0], record[1])
     }
 
-    const fn is_complete(&self) -> bool {
-        self.priority.is_some() && self.voices.is_some() && self.reserved.is_some()
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        (record[0], record[1]) = key;
+    }
+
+    fn changes_record(&self) -> bool {
+        self.declares_any() || self.voices.is_some()
+    }
+
+    fn is_complete(&self) -> bool {
+        self.declares_all() && self.voices.is_some()
+    }
+
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        for (index, voice) in self.voices.iter().flatten().enumerate() {
+            record[4 + index * 2] = voice.vsb_index as u8;
+            record[5 + index * 2] = voice.weight as u8;
+        }
+        Ok(())
     }
 }
 
-/// Applies bounded partial edits to the documented KH2 voice table.
-///
-/// Records are selected by the complete `(CharacterId, Id)` key. Existing
-/// records retain their order and omitted fields. Complete new records append
-/// in ascending key order. A declared `Voices` field always contains exactly
-/// the five fixed voice/weight pairs present in the binary record.
+/// Changes the voices. Records are chosen by `CharacterId` and `Id`, and `Voices` always
+/// has its five values.
 pub fn patch_voice_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidVoiceTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 1 {
-        return Err(ListPatchError::InvalidVoiceTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidVoiceTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidVoiceTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<VoiceEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidVoicePatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidVoicePatch(
-            "at least one voice edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidVoicePatch(
-            "too many voice edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let key = (original[offset], original[offset + 1]);
-        if offsets.insert(key, offset).is_some() {
-            return Err(ListPatchError::InvalidVoiceTable(
-                "duplicate CharacterId and Id key",
-            ));
-        }
-    }
-
-    let mut patches = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        let key = edit.key();
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidVoicePatch(format!(
-                "voice {key:?} does not change any field"
-            )));
-        }
-        if !offsets.contains_key(&key) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidVoicePatch(format!(
-                "new voice {key:?} must declare Priority, Voices, and Reserved"
-            )));
-        }
-        if patches.insert(key, edit).is_some() {
-            return Err(ListPatchError::InvalidVoicePatch(format!(
-                "duplicate voice key {key:?}"
-            )));
-        }
-    }
-
-    let additions = patches
-        .keys()
-        .filter(|key| !offsets.contains_key(key))
-        .count();
-    let output_count = count
-        .checked_add(additions)
-        .ok_or(ListPatchError::InvalidVoiceTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for key in patches.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*key) {
-            output[next] = key.0;
-            output[next + 1] = key.1;
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (key, edit) in patches {
-        cancelled(cancel)?;
-        let offset = offsets[&key];
-        if let Some(priority) = edit.priority {
-            output[offset + 2] = priority;
-        }
-        if let Some(reserved) = edit.reserved {
-            output[offset + 3] = reserved;
-        }
-        if let Some(voices) = edit.voices {
-            for (index, voice) in voices.into_iter().enumerate() {
-                let voice_offset = offset + 4 + index * 2;
-                output[voice_offset] = voice.vsb_index as u8;
-                output[voice_offset + 1] = voice.weight as u8;
-            }
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<VoiceEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
     fn record(key: VoiceKey, priority: u8, reserved: u8, marker: i8) -> [u8; ENTRY_BYTES] {
         let mut record = [0_u8; ENTRY_BYTES];

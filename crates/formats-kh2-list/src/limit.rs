@@ -1,18 +1,16 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
+//! The limits that Sora does with his friends.
+
 use serde::de::Visitor;
 use serde::{Deserialize, Deserializer};
-use std::collections::{BTreeMap, btree_map::Entry};
 use std::fmt;
 
-const HEADER_BYTES: usize = 8;
-const ENTRY_BYTES: usize = 64;
-const FILE_NAME_BYTES: usize = 32;
-const PADDING_BYTES: usize = 19;
+use crate::bytes::{check_file_name, put_file_name};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
 
-type LimitKey = (u8, u8, u8, u8, u8);
+const ENTRY_BYTES: usize = 64;
+
+const PADDING_BYTES: usize = 19;
 
 #[derive(Debug, Clone, Copy)]
 struct Actor(u8);
@@ -110,20 +108,38 @@ struct LimitEdit {
     summon: Actor,
     group: u8,
     world: u8,
-    #[serde(default)]
     file_name: Option<String>,
-    #[serde(default)]
     spawn_id: Option<u32>,
-    #[serde(default)]
     command: Option<u16>,
-    #[serde(default)]
     limit: Option<u16>,
-    #[serde(default)]
     padding: Option<Vec<u8>>,
 }
 
+fields!(LimitEdit {
+    spawn_id: 36,
+    command: 40,
+    limit: 42,
+});
+
 impl LimitEdit {
-    const fn key(&self) -> LimitKey {
+    /// An empty padding is the same as none.
+    fn padding(&self) -> Option<&[u8]> {
+        self.padding
+            .as_deref()
+            .filter(|padding| !padding.is_empty())
+    }
+}
+
+impl RecordEdit for LimitEdit {
+    type Key = (u8, u8, u8, u8, u8);
+
+    const NAME: &'static str = "limit";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = 2;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidLimitTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidLimitPatch;
+
+    fn key(&self) -> Self::Key {
         (
             self.id,
             self.character.0,
@@ -133,214 +149,69 @@ impl LimitEdit {
         )
     }
 
+    fn read_key(record: &[u8]) -> Self::Key {
+        (record[0], record[1], record[2], record[3], record[44])
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        (record[0], record[1], record[2], record[3], record[44]) = key;
+    }
+
+    fn check(&self) -> Result<(), String> {
+        self.file_name.as_deref().map_or(Ok(()), check_file_name)?;
+        if self
+            .padding()
+            .is_some_and(|padding| padding.len() != PADDING_BYTES)
+        {
+            return Err(format!(
+                "Padding must be empty or have {PADDING_BYTES} bytes"
+            ));
+        }
+        Ok(())
+    }
+
     fn changes_record(&self) -> bool {
-        self.file_name.is_some()
-            || self.spawn_id.is_some()
-            || self.command.is_some()
-            || self.limit.is_some()
-            || self
-                .padding
-                .as_ref()
-                .is_some_and(|padding| !padding.is_empty())
+        self.declares_any() || self.file_name.is_some() || self.padding().is_some()
     }
 
     fn is_complete(&self) -> bool {
-        self.file_name.is_some()
-            && self.spawn_id.is_some()
-            && self.command.is_some()
-            && self.limit.is_some()
+        self.declares_all() && self.file_name.is_some()
     }
 
-    fn validate(&self) -> Result<(), ListPatchError> {
-        if let Some(file_name) = &self.file_name {
-            validate_file_name(file_name)?;
-        }
-        if self
-            .padding
-            .as_ref()
-            .is_some_and(|padding| !padding.is_empty() && padding.len() != PADDING_BYTES)
-        {
-            return Err(ListPatchError::InvalidLimitPatch(format!(
-                "limit {:?} Padding must be empty or contain exactly {PADDING_BYTES} bytes",
-                self.key()
-            )));
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        put_file_name(record, 4, self.file_name.as_deref());
+        if let Some(padding) = self.padding() {
+            record[45..].copy_from_slice(padding);
         }
         Ok(())
     }
 }
 
-fn validate_file_name(value: &str) -> Result<(), ListPatchError> {
-    let bytes = value.as_bytes();
-    if bytes.is_empty() || bytes.len() >= FILE_NAME_BYTES {
-        return Err(ListPatchError::InvalidLimitPatch(
-            "FileName must contain between 1 and 31 bytes".into(),
-        ));
-    }
-    if !bytes.iter().all(|byte| (0x20..=0x7e).contains(byte)) {
-        return Err(ListPatchError::InvalidLimitPatch(
-            "FileName must contain printable ASCII only".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn write_file_name(output: &mut [u8], offset: usize, value: &str) {
-    output[offset..offset + FILE_NAME_BYTES].fill(0);
-    output[offset..offset + value.len()].copy_from_slice(value.as_bytes());
-}
-
-/// Applies bounded partial edits to the documented KH2 limit table.
-///
-/// Records are selected by the complete `(Id, Character, Summon, Group, World)`
-/// key. Existing records retain their order and omitted fields. Complete new
-/// records are appended in ascending key order with zero padding by default.
+/// Changes the limits. Records are chosen by `Id`, `Character`, `Summon`, `Group` and
+/// `World`.
 pub fn patch_limit_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidLimitTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 2 {
-        return Err(ListPatchError::InvalidLimitTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidLimitTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidLimitTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<LimitEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidLimitPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidLimitPatch(
-            "at least one limit edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidLimitPatch(
-            "too many limit edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let key = (
-            original[offset],
-            original[offset + 1],
-            original[offset + 2],
-            original[offset + 3],
-            original[offset + 44],
-        );
-        if offsets.insert(key, offset).is_some() {
-            return Err(ListPatchError::InvalidLimitTable(
-                "duplicate Id, Character, Summon, Group, and World key",
-            ));
-        }
-    }
-
-    let mut patches = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        edit.validate()?;
-        let key = edit.key();
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidLimitPatch(format!(
-                "limit {key:?} does not change any field"
-            )));
-        }
-        if !offsets.contains_key(&key) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidLimitPatch(format!(
-                "new limit {key:?} must declare every data field"
-            )));
-        }
-        if patches.insert(key, edit).is_some() {
-            return Err(ListPatchError::InvalidLimitPatch(format!(
-                "duplicate limit key {key:?}"
-            )));
-        }
-    }
-
-    let added = patches
-        .keys()
-        .filter(|key| !offsets.contains_key(key))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidLimitTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for key in patches.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*key) {
-            output[next] = key.0;
-            output[next + 1] = key.1;
-            output[next + 2] = key.2;
-            output[next + 3] = key.3;
-            output[next + 44] = key.4;
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (key, edit) in patches {
-        cancelled(cancel)?;
-        let offset = offsets[&key];
-        if let Some(value) = edit.file_name {
-            write_file_name(&mut output, offset + 4, &value);
-        }
-        if let Some(value) = edit.spawn_id {
-            write_u32(&mut output, offset + 36, value);
-        }
-        if let Some(value) = edit.command {
-            write_u16(&mut output, offset + 40, value);
-        }
-        if let Some(value) = edit.limit {
-            write_u16(&mut output, offset + 42, value);
-        }
-        if let Some(padding) = edit.padding.filter(|padding| !padding.is_empty()) {
-            output[offset + 45..offset + ENTRY_BYTES].copy_from_slice(&padding);
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<LimitEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::{write_u16, write_u32};
+    use crate::limits::{MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
-    fn record(key: LimitKey, file_name: &str, marker: u8) -> [u8; ENTRY_BYTES] {
+    fn record(key: (u8, u8, u8, u8, u8), file_name: &str, marker: u8) -> [u8; ENTRY_BYTES] {
         let mut record = [0_u8; ENTRY_BYTES];
         record[0] = key.0;
         record[1] = key.1;
         record[2] = key.2;
         record[3] = key.3;
-        write_file_name(&mut record, 4, file_name);
+        put_file_name(&mut record, 4, Some(file_name));
         write_u32(&mut record, 36, 100);
         write_u16(&mut record, 40, 200);
         write_u16(&mut record, 42, 300);

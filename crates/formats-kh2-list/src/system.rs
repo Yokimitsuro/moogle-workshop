@@ -1,5 +1,10 @@
-use super::{ListPatchError, MAX_PATCH_BYTES, MAX_TABLE_BYTES, cancelled};
+//! General values of the game.
+
 use serde::Deserialize;
+
+use crate::bytes::{cancelled, read_u32};
+use crate::error::ListPatchError;
+use crate::patch::{check_sizes, read_yaml};
 
 const HEADER_BYTES: usize = 8;
 const ENTRY_BYTES: usize = 380;
@@ -149,6 +154,7 @@ system_fields!(define_system_edit);
 
 trait SystemValue: Copy {
     fn validate(self, field: &'static str) -> Result<(), ListPatchError>;
+
     fn write(self, output: &mut [u8], offset: usize);
 }
 
@@ -178,41 +184,30 @@ impl SystemValue for i32 {
     }
 }
 
-/// Applies a bounded partial YAML edit to the single KH2 system-parameter record.
-///
-/// The table must contain the documented one-pointer header and one exact
-/// 380-byte record. Omitted fields and the header are preserved byte-for-byte;
-/// the patch cannot append, resize, or address another record.
+/// Changes the values of the only record of the file.
 pub fn patch_system_params_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     if original.len() != TABLE_BYTES {
         return Err(ListPatchError::InvalidSystemTable(
             "expected one exact 380-byte record",
         ));
     }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 1 {
+    if read_u32(original, 0) != 1 {
         return Err(ListPatchError::InvalidSystemTable(
             "unexpected pointer count",
         ));
     }
-    if u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) != HEADER_BYTES as u32 {
+    if read_u32(original, 4) != HEADER_BYTES as u32 {
         return Err(ListPatchError::InvalidSystemTable(
             "unexpected record pointer",
         ));
     }
 
-    let edit: SystemEdit = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidSystemPatch(error.to_string()))?;
+    let edit: SystemEdit = read_yaml(patch_yaml, ListPatchError::InvalidSystemPatch)?;
     if !edit.changes_record() {
         return Err(ListPatchError::InvalidSystemPatch(
             "at least one system-parameter field is required".into(),
@@ -230,6 +225,7 @@ pub fn patch_system_params_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
     use std::cell::Cell;
 
     fn fixture() -> Vec<u8> {
@@ -244,6 +240,7 @@ mod tests {
 
     trait SampleValue {
         fn yaml(offset: usize) -> String;
+
         fn bytes(offset: usize) -> [u8; 4];
     }
 

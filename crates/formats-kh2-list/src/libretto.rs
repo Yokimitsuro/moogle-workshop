@@ -1,9 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
+//! What the characters say when Sora talks to them.
+
 use serde::Deserialize;
 use std::collections::BTreeSet;
+
+use crate::bytes::{cancelled, read_u16, read_u32, write_u16, write_u32};
+use crate::error::ListPatchError;
+use crate::limits::{MAX_PATCH_ENTRIES, MAX_TABLE_BYTES};
+use crate::patch::{check_sizes, read_edits};
 
 const HEADER_BYTES: usize = 8;
 const DIRECTORY_BYTES: usize = 8;
@@ -45,12 +48,12 @@ fn parse_original(
     if original.len() < HEADER_BYTES {
         return Err(ListPatchError::InvalidLibrettoTable("truncated header"));
     }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 3 {
+    if read_u32(original, 0) != 3 {
         return Err(ListPatchError::InvalidLibrettoTable(
             "unexpected table version",
         ));
     }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
+    let count = read_u32(original, 4) as usize;
     let directory_end = count
         .checked_mul(DIRECTORY_BYTES)
         .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
@@ -71,17 +74,9 @@ fn parse_original(
     for index in 0..count {
         cancelled(cancel)?;
         let offset = HEADER_BYTES + index * DIRECTORY_BYTES;
-        let id = u16::from_le_bytes(original[offset..offset + 2].try_into().expect("fixed id"));
-        let message_type = u16::from_le_bytes(
-            original[offset + 2..offset + 4]
-                .try_into()
-                .expect("fixed type"),
-        );
-        let content_offset = u32::from_le_bytes(
-            original[offset + 4..offset + 8]
-                .try_into()
-                .expect("fixed offset"),
-        ) as usize;
+        let id = read_u16(original, offset);
+        let message_type = read_u16(original, offset + 2);
+        let content_offset = read_u32(original, offset + 4) as usize;
         if !ids.insert(id) {
             return Err(ListPatchError::InvalidLibrettoTable("duplicate message id"));
         }
@@ -115,7 +110,7 @@ fn parse_original(
             .as_chunks::<CONTENT_BYTES>()
             .0
         {
-            if u16::from_le_bytes(content[..2].try_into().expect("fixed code")) == 0 {
+            if read_u16(content, 0) == 0 {
                 return Err(ListPatchError::InvalidLibrettoTable("zero content code"));
             }
         }
@@ -140,35 +135,16 @@ fn encode_contents(edit: &LibrettoPatch) -> Vec<u8> {
     output
 }
 
-/// Applies a bounded declarative patch to a validated KH2 libretto table.
-///
-/// Existing message entries retain their order. New IDs append in source order.
-/// Undeclared records and their reserved content bytes are preserved exactly.
+/// Changes the messages. The new ones go at the end, in the order of the patch.
 pub fn patch_libretto_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     let mut records = parse_original(original, cancel)?;
-    let edits: Vec<LibrettoPatch> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidLibrettoPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidLibrettoPatch(
-            "at least one libretto edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidLibrettoPatch(
-            "too many libretto edits".into(),
-        ));
-    }
+    let edits: Vec<LibrettoPatch> =
+        read_edits(patch_yaml, "libretto", ListPatchError::InvalidLibrettoPatch)?;
     let mut edit_ids = BTreeSet::new();
     for edit in &edits {
         if !edit_ids.insert(edit.talk_message_id) {

@@ -1,8 +1,11 @@
-use super::{ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, cancelled, write_u16};
-use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
-use std::collections::BTreeMap;
-use std::fmt;
+//! What each character gets when it goes up a level.
+
+use serde::Deserialize;
+
+use crate::bytes::{cancelled, put, read_u32, write_u16};
+use crate::error::ListPatchError;
+use crate::limits::{MAX_PATCH_BYTES, MAX_PATCH_ENTRIES};
+use crate::patch::{UniqueMap, read_yaml};
 
 const POINTER_COUNT: usize = 14;
 const CHARACTER_COUNT: usize = 13;
@@ -57,27 +60,16 @@ impl Character {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct LevelUpEdit {
-    #[serde(default)]
     character: Option<Character>,
-    #[serde(default)]
     level: Option<u16>,
-    #[serde(default)]
     exp: Option<i32>,
-    #[serde(default)]
     strength: Option<u8>,
-    #[serde(default)]
     magic: Option<u8>,
-    #[serde(default)]
     defense: Option<u8>,
-    #[serde(default)]
     ap: Option<u8>,
-    #[serde(default)]
     sword_ability: Option<u16>,
-    #[serde(default)]
     shield_ability: Option<u16>,
-    #[serde(default)]
     staff_ability: Option<u16>,
-    #[serde(default)]
     padding: Option<u16>,
 }
 
@@ -95,78 +87,8 @@ impl LevelUpEdit {
     }
 }
 
-struct CharacterEdits(BTreeMap<u16, LevelUpEdit>);
-
-impl<'de> Deserialize<'de> for CharacterEdits {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct EditsVisitor;
-
-        impl<'de> Visitor<'de> for EditsVisitor {
-            type Value = CharacterEdits;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a mapping from levels 2 through 100 to partial records")
-            }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut edits = BTreeMap::new();
-                while let Some((level, edit)) = map.next_entry::<u16, LevelUpEdit>()? {
-                    if edits.insert(level, edit).is_some() {
-                        return Err(serde::de::Error::custom(format!("duplicate level {level}")));
-                    }
-                }
-                Ok(CharacterEdits(edits))
-            }
-        }
-
-        deserializer.deserialize_map(EditsVisitor)
-    }
-}
-
-struct LevelUpPatch(BTreeMap<Character, CharacterEdits>);
-
-impl<'de> Deserialize<'de> for LevelUpPatch {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct PatchVisitor;
-
-        impl<'de> Visitor<'de> for PatchVisitor {
-            type Value = LevelUpPatch;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a mapping from characters to level edits")
-            }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut characters = BTreeMap::new();
-                while let Some((character, edits)) =
-                    map.next_entry::<Character, CharacterEdits>()?
-                {
-                    if characters.insert(character, edits).is_some() {
-                        return Err(serde::de::Error::custom("duplicate character group"));
-                    }
-                }
-                Ok(LevelUpPatch(characters))
-            }
-        }
-
-        deserializer.deserialize_map(PatchVisitor)
-    }
-}
-
 fn u32_at(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(bytes[offset..offset + 4].try_into().expect("fixed field"))
+    read_u32(bytes, offset)
 }
 
 fn validate_table(original: &[u8]) -> Result<(), ListPatchError> {
@@ -206,12 +128,12 @@ fn validate_table(original: &[u8]) -> Result<(), ListPatchError> {
     Ok(())
 }
 
-/// Applies bounded partial edits to the fixed KH2 character level-up table.
+type LevelUpPatch = UniqueMap<Character, UniqueMap<u16, LevelUpEdit>>;
+
+/// Changes the levels of each character.
 ///
-/// The first pointer is a required null sentinel. The following thirteen
-/// pointers select documented character blocks in semantic order. Each block
-/// contains records for levels 2 through 100. The layout, pointer table and all
-/// undeclared fields remain byte-identical.
+/// The file has a pointer for each character and records for levels 2 to 100. The first pointer
+/// is always zero.
 pub fn patch_level_up_table(
     original: &[u8],
     patch_yaml: &[u8],
@@ -226,8 +148,7 @@ pub fn patch_level_up_table(
     }
     validate_table(original)?;
 
-    let patch: LevelUpPatch = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidLevelUpPatch(error.to_string()))?;
+    let patch: LevelUpPatch = read_yaml(patch_yaml, ListPatchError::InvalidLevelUpPatch)?;
     let edit_count = patch
         .0
         .values()
@@ -280,9 +201,7 @@ pub fn patch_level_up_table(
         for (level, edit) in edits.0 {
             cancelled(cancel)?;
             let offset = block + (usize::from(level) - 2) * ENTRY_BYTES;
-            if let Some(value) = edit.exp {
-                output[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-            }
+            put(&mut output, offset, edit.exp);
             for (field_offset, value) in [
                 (4, edit.strength),
                 (5, edit.magic),

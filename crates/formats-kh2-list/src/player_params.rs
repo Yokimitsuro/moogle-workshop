@@ -1,268 +1,125 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, btree_map::Entry};
+//! The first statistics and items of each character.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::bytes::{read_u16, write_u16};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 128;
+
 const ITEM_COUNT: usize = 32;
-const ITEMS_OFFSET: usize = 12;
 const PADDING_OFFSET: usize = 76;
 const PADDING_BYTES: usize = 52;
-
-type PlayerKey = (u8, u16);
-
-fn read_u16(bytes: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes(
-        bytes[offset..offset + 2]
-            .try_into()
-            .expect("validated record"),
-    )
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct PlayerParamsEdit {
     id: u16,
     character: u8,
-    #[serde(default)]
     hp: Option<u8>,
-    #[serde(default)]
     mp: Option<u8>,
-    #[serde(default)]
     ap: Option<u8>,
-    #[serde(default)]
     strength: Option<u8>,
-    #[serde(default)]
     magic: Option<u8>,
-    #[serde(default)]
     defense: Option<u8>,
-    #[serde(default)]
     armor_slot_max: Option<u8>,
-    #[serde(default)]
     accessory_slot_max: Option<u8>,
-    #[serde(default)]
     item_slot_max: Option<u8>,
-    #[serde(default)]
     items: Option<Vec<u16>>,
-    #[serde(default)]
     padding: Option<Vec<u8>>,
 }
 
-impl PlayerParamsEdit {
-    const fn key(&self) -> PlayerKey {
+fields!(PlayerParamsEdit {
+    hp: 3,
+    mp: 4,
+    ap: 5,
+    strength: 6,
+    magic: 7,
+    defense: 8,
+    armor_slot_max: 9,
+    accessory_slot_max: 10,
+    item_slot_max: 11,
+});
+
+impl RecordEdit for PlayerParamsEdit {
+    type Key = (u8, u16);
+
+    const NAME: &'static str = "player";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const REPEATS_KEYS: bool = true;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidPlayerParamsTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidPlayerParamsPatch;
+
+    fn key(&self) -> Self::Key {
         (self.character, self.id)
     }
 
+    fn read_key(record: &[u8]) -> Self::Key {
+        (record[2], read_u16(record, 0))
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        record[2] = key.0;
+        write_u16(record, 0, key.1);
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let has = |length: Option<usize>, expected| length.is_none_or(|length| length == expected);
+        if !has(self.items.as_ref().map(Vec::len), ITEM_COUNT) {
+            return Err(format!("Items must contain exactly {ITEM_COUNT} values"));
+        }
+        if !has(self.padding.as_ref().map(Vec::len), PADDING_BYTES) {
+            return Err(format!(
+                "Padding must contain exactly {PADDING_BYTES} bytes"
+            ));
+        }
+        Ok(())
+    }
+
     fn changes_record(&self) -> bool {
-        self.hp.is_some()
-            || self.mp.is_some()
-            || self.ap.is_some()
-            || self.strength.is_some()
-            || self.magic.is_some()
-            || self.defense.is_some()
-            || self.armor_slot_max.is_some()
-            || self.accessory_slot_max.is_some()
-            || self.item_slot_max.is_some()
-            || self.items.is_some()
-            || self.padding.is_some()
+        self.declares_any() || self.items.is_some() || self.padding.is_some()
     }
 
     fn is_complete(&self) -> bool {
-        self.hp.is_some()
-            && self.mp.is_some()
-            && self.ap.is_some()
-            && self.strength.is_some()
-            && self.magic.is_some()
-            && self.defense.is_some()
-            && self.armor_slot_max.is_some()
-            && self.accessory_slot_max.is_some()
-            && self.item_slot_max.is_some()
-            && self
-                .items
-                .as_ref()
-                .is_some_and(|items| items.len() == ITEM_COUNT)
+        self.declares_all() && self.items.is_some()
     }
 
-    fn validate(&self) -> Result<(), ListPatchError> {
-        let key = self.key();
-        if self
-            .items
-            .as_ref()
-            .is_some_and(|items| items.len() != ITEM_COUNT)
-        {
-            return Err(ListPatchError::InvalidPlayerParamsPatch(format!(
-                "player ({}, {}) Items must contain exactly {ITEM_COUNT} values",
-                key.0, key.1
-            )));
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        for (index, item) in self.items.iter().flatten().enumerate() {
+            write_u16(record, 12 + index * 2, *item);
         }
-        if self
-            .padding
-            .as_ref()
-            .is_some_and(|padding| padding.len() != PADDING_BYTES)
-        {
-            return Err(ListPatchError::InvalidPlayerParamsPatch(format!(
-                "player ({}, {}) Padding must contain exactly {PADDING_BYTES} bytes",
-                key.0, key.1
-            )));
+        if let Some(padding) = &self.padding {
+            record[PADDING_OFFSET..].copy_from_slice(padding);
         }
         Ok(())
     }
 }
 
-/// Applies bounded edits to the KH2 player-parameter table.
-///
-/// Existing records are selected by `(Character, Id)` and preserve omitted
-/// fields and reserved bytes. Complete new records append in key order with
-/// zero reserved bytes unless an explicit 52-byte `Padding` value is supplied.
+/// Changes the characters. Records are chosen by `Character` and `Id`; when the table
+/// repeats a key, only the first one changes.
 pub fn patch_player_params_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidPlayerParamsTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 1 {
-        return Err(ListPatchError::InvalidPlayerParamsTable(
-            "unexpected file type",
-        ));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidPlayerParamsTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidPlayerParamsTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let key = (original[offset + 2], read_u16(original, offset));
-        offsets.entry(key).or_insert(offset);
-    }
-
-    let edits: Vec<PlayerParamsEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidPlayerParamsPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidPlayerParamsPatch(
-            "at least one player edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidPlayerParamsPatch(
-            "too many player edits".into(),
-        ));
-    }
-
-    let mut patches = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        edit.validate()?;
-        let key = edit.key();
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidPlayerParamsPatch(format!(
-                "player ({}, {}) does not change any field",
-                key.0, key.1
-            )));
-        }
-        if !offsets.contains_key(&key) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidPlayerParamsPatch(format!(
-                "new player ({}, {}) must declare every data field and exactly {ITEM_COUNT} items",
-                key.0, key.1
-            )));
-        }
-        if patches.insert(key, edit).is_some() {
-            return Err(ListPatchError::InvalidPlayerParamsPatch(format!(
-                "duplicate player key ({}, {})",
-                key.0, key.1
-            )));
-        }
-    }
-
-    let additions = patches
-        .keys()
-        .filter(|key| !offsets.contains_key(key))
-        .count();
-    let output_count = count
-        .checked_add(additions)
-        .ok_or(ListPatchError::InvalidPlayerParamsTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for key in patches.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*key) {
-            write_u16(&mut output, next, key.1);
-            output[next + 2] = key.0;
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (key, edit) in patches {
-        cancelled(cancel)?;
-        let offset = offsets[&key];
-        for (field_offset, value) in [
-            (3, edit.hp),
-            (4, edit.mp),
-            (5, edit.ap),
-            (6, edit.strength),
-            (7, edit.magic),
-            (8, edit.defense),
-            (9, edit.armor_slot_max),
-            (10, edit.accessory_slot_max),
-            (11, edit.item_slot_max),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset] = value;
-            }
-        }
-        if let Some(items) = edit.items {
-            for (index, item) in items.into_iter().enumerate() {
-                write_u16(&mut output, offset + ITEMS_OFFSET + index * 2, item);
-            }
-        }
-        if let Some(padding) = edit.padding {
-            output[offset + PADDING_OFFSET..offset + ENTRY_BYTES].copy_from_slice(&padding);
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<PlayerParamsEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
-    fn record(key: PlayerKey, marker: u8) -> [u8; ENTRY_BYTES] {
+    fn record(key: (u8, u16), marker: u8) -> [u8; ENTRY_BYTES] {
         let mut record = [marker; ENTRY_BYTES];
         write_u16(&mut record, 0, key.1);
         record[2] = key.0;
         for index in 0..ITEM_COUNT {
-            write_u16(&mut record, ITEMS_OFFSET + index * 2, index as u16 + 100);
+            write_u16(&mut record, 12 + index * 2, index as u16 + 100);
         }
         record
     }

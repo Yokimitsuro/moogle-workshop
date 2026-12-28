@@ -1,6 +1,12 @@
-use super::{ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled};
+//! How the movement abilities work at each level.
+
 use serde::Deserialize;
 use std::collections::BTreeMap;
+
+use crate::bytes::{cancelled, read_u32};
+use crate::error::ListPatchError;
+use crate::limits::MAX_PATCH_ENTRIES;
+use crate::patch::{check_sizes, read_yaml};
 
 const COUNT_BYTES: usize = 4;
 const ENTRY_BYTES: usize = 17 * 4;
@@ -90,10 +96,8 @@ fn validate_table(original: &[u8]) -> Result<(usize, usize), ListPatchError> {
     if original.len() < COUNT_BYTES {
         return Err(ListPatchError::InvalidFmabTable("truncated count"));
     }
-    let count = usize::try_from(u32::from_le_bytes(
-        original[..4].try_into().expect("fixed count"),
-    ))
-    .map_err(|_| ListPatchError::InvalidFmabTable("count cannot be represented"))?;
+    let count = usize::try_from(read_u32(original, 0))
+        .map_err(|_| ListPatchError::InvalidFmabTable("count cannot be represented"))?;
     if count > MAX_PATCH_ENTRIES {
         return Err(ListPatchError::InvalidFmabTable(
             "entry count exceeds the supported limit",
@@ -108,12 +112,8 @@ fn validate_table(original: &[u8]) -> Result<(usize, usize), ListPatchError> {
     }
     for index in 0..count {
         let pointer_offset = COUNT_BYTES + index * 4;
-        let pointer = usize::try_from(u32::from_le_bytes(
-            original[pointer_offset..pointer_offset + 4]
-                .try_into()
-                .expect("validated pointer"),
-        ))
-        .map_err(|_| ListPatchError::InvalidFmabTable("pointer cannot be represented"))?;
+        let pointer = usize::try_from(read_u32(original, pointer_offset))
+            .map_err(|_| ListPatchError::InvalidFmabTable("pointer cannot be represented"))?;
         let expected = header + index * ENTRY_BYTES;
         if pointer != expected {
             return Err(ListPatchError::InvalidFmabTable(
@@ -124,26 +124,18 @@ fn validate_table(original: &[u8]) -> Result<(usize, usize), ListPatchError> {
     Ok((count, header))
 }
 
-/// Replaces complete records in the documented KH2 movement-ability table.
+/// Replaces whole records.
 ///
-/// Sequential YAML addresses records from zero. The legacy `Entries` mapping
-/// addresses explicit indexes. Missing record fields retain legacy zero
-/// defaults, while malformed pointers and out-of-range indexes fail closed.
+/// A list changes them from the first one, and `Entries` changes only some positions. What is
+/// not declared is zero.
 pub fn patch_fmab_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     let (count, header) = validate_table(original)?;
-    let patch: FmabPatch = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidFmabPatch(error.to_string()))?;
+    let patch: FmabPatch = read_yaml(patch_yaml, ListPatchError::InvalidFmabPatch)?;
     let entries: Vec<(usize, FmabRecord)> = match patch {
         FmabPatch::Sequential(records) => records.into_iter().enumerate().collect(),
         FmabPatch::Indexed(indexed) => indexed.entries.into_iter().collect(),
@@ -180,6 +172,7 @@ pub fn patch_fmab_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
     use std::cell::Cell;
 
     fn fixture(count: usize) -> Vec<u8> {

@@ -1,9 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
+//! Sounds and footsteps of each world.
+
 use serde::Deserialize;
 use std::collections::BTreeMap;
+
+use crate::bytes::{cancelled, read_u32, write_u16, write_u32};
+use crate::error::ListPatchError;
+use crate::limits::MAX_TABLE_BYTES;
+use crate::patch::{check_sizes, read_edits};
 
 const HEADER_BYTES: usize = 4;
 const ENTRY_BYTES: usize = 24;
@@ -93,29 +96,21 @@ fn encode_word(value: i64, field: &'static str) -> Result<u16, ListPatchError> {
     }
 }
 
-/// Applies bounded edits to one world entry in the documented KH2 sound-info archive.
+/// Changes the sounds of one world, chosen by position.
 ///
-/// The input table is an exact little-endian count followed by fixed 24-byte records.
-/// Existing records retain their order and omitted fields. New records may only be
-/// appended sequentially and must declare every field exposed by the legacy format;
-/// the native-only environment-spot word defaults to the observed `0xffff` sentinel.
+/// A new record must be the next one and declare every field. `EnvironmentSpot` is `0xffff` when
+/// the patch does not say it.
 pub fn patch_sound_info_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     if original.len() < HEADER_BYTES {
         return Err(ListPatchError::InvalidSoundInfoTable("truncated header"));
     }
 
-    let count = u32::from_le_bytes(original[..4].try_into().expect("fixed header")) as usize;
+    let count = read_u32(original, 0) as usize;
     let expected = count
         .checked_mul(ENTRY_BYTES)
         .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
@@ -126,18 +121,11 @@ pub fn patch_sound_info_table(
         ));
     }
 
-    let edits: Vec<SoundInfoEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidSoundInfoPatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidSoundInfoPatch(
-            "at least one sound-info edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidSoundInfoPatch(
-            "too many sound-info edits".into(),
-        ));
-    }
+    let edits: Vec<SoundInfoEdit> = read_edits(
+        patch_yaml,
+        "sound-info",
+        ListPatchError::InvalidSoundInfoPatch,
+    )?;
 
     let mut patches = BTreeMap::new();
     for edit in edits {
@@ -200,6 +188,7 @@ pub fn patch_sound_info_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_PATCH_ENTRIES};
     use std::cell::Cell;
 
     fn fixture(count: u32) -> Vec<u8> {

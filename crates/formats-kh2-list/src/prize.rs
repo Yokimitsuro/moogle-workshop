@@ -1,234 +1,102 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-    write_u32,
-};
-use serde::Deserialize;
-use std::collections::{BTreeMap, btree_map::Entry};
+//! What the enemies drop.
 
-const HEADER_BYTES: usize = 8;
+use serde::Deserialize;
+
+use crate::bytes::{read_u16, write_u16};
+use crate::error::ListPatchError;
+use crate::records::{RecordEdit, fields, patch_records};
+
 const ENTRY_BYTES: usize = 24;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct PrizeEdit {
     id: u16,
-    #[serde(default)]
     small_hp_orbs: Option<u8>,
-    #[serde(default)]
     big_hp_orbs: Option<u8>,
-    #[serde(default)]
     big_money_orbs: Option<u8>,
-    #[serde(default)]
     medium_money_orbs: Option<u8>,
-    #[serde(default)]
     small_money_orbs: Option<u8>,
-    #[serde(default)]
     small_mp_orbs: Option<u8>,
-    #[serde(default)]
     big_mp_orbs: Option<u8>,
-    #[serde(default)]
     small_drive_orbs: Option<u8>,
-    #[serde(default)]
     big_drive_orbs: Option<u8>,
-    #[serde(default)]
     item1: Option<u16>,
-    #[serde(default)]
     item1_percentage: Option<i16>,
-    #[serde(default)]
     item2: Option<u16>,
-    #[serde(default)]
     item2_percentage: Option<i16>,
-    #[serde(default)]
     item3: Option<u16>,
-    #[serde(default)]
     item3_percentage: Option<i16>,
 }
 
-impl PrizeEdit {
+fields!(PrizeEdit {
+    small_hp_orbs: 2,
+    big_hp_orbs: 3,
+    big_money_orbs: 4,
+    medium_money_orbs: 5,
+    small_money_orbs: 6,
+    small_mp_orbs: 7,
+    big_mp_orbs: 8,
+    small_drive_orbs: 9,
+    big_drive_orbs: 10,
+    item1: 12,
+    item1_percentage: 14,
+    item2: 16,
+    item2_percentage: 18,
+    item3: 20,
+    item3_percentage: 22,
+});
+
+impl RecordEdit for PrizeEdit {
+    type Key = u16;
+
+    const NAME: &'static str = "prize";
+    const RECORD_BYTES: usize = ENTRY_BYTES;
+    const FILE_TYPE: u32 = 2;
+    const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidPrizeTable;
+    const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidPrizePatch;
+
+    fn key(&self) -> Self::Key {
+        self.id
+    }
+
+    fn read_key(record: &[u8]) -> Self::Key {
+        read_u16(record, 0)
+    }
+
+    fn write_key(key: Self::Key, record: &mut [u8]) {
+        write_u16(record, 0, key);
+    }
+
     fn changes_record(&self) -> bool {
-        self.small_hp_orbs.is_some()
-            || self.big_hp_orbs.is_some()
-            || self.big_money_orbs.is_some()
-            || self.medium_money_orbs.is_some()
-            || self.small_money_orbs.is_some()
-            || self.small_mp_orbs.is_some()
-            || self.big_mp_orbs.is_some()
-            || self.small_drive_orbs.is_some()
-            || self.big_drive_orbs.is_some()
-            || self.item1.is_some()
-            || self.item1_percentage.is_some()
-            || self.item2.is_some()
-            || self.item2_percentage.is_some()
-            || self.item3.is_some()
-            || self.item3_percentage.is_some()
+        self.declares_any()
     }
 
     fn is_complete(&self) -> bool {
-        self.small_hp_orbs.is_some()
-            && self.big_hp_orbs.is_some()
-            && self.big_money_orbs.is_some()
-            && self.medium_money_orbs.is_some()
-            && self.small_money_orbs.is_some()
-            && self.small_mp_orbs.is_some()
-            && self.big_mp_orbs.is_some()
-            && self.small_drive_orbs.is_some()
-            && self.big_drive_orbs.is_some()
-            && self.item1.is_some()
-            && self.item1_percentage.is_some()
-            && self.item2.is_some()
-            && self.item2_percentage.is_some()
-            && self.item3.is_some()
-            && self.item3_percentage.is_some()
+        self.declares_all()
+    }
+
+    fn write(&self, record: &mut [u8]) -> Result<(), String> {
+        self.write_fields(record);
+        Ok(())
     }
 }
 
-/// Applies bounded partial edits to the documented KH2 prize/drop table.
-///
-/// Existing records retain their order, padding, and undeclared fields. A new
-/// ID must declare every documented value and is appended in ascending ID order.
+/// Changes the prizes. Records are chosen by `Id`.
 pub fn patch_prize_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
-    if original.len() < HEADER_BYTES {
-        return Err(ListPatchError::InvalidPrizeTable("truncated header"));
-    }
-    if u32::from_le_bytes(original[..4].try_into().expect("fixed header")) != 2 {
-        return Err(ListPatchError::InvalidPrizeTable("unexpected file type"));
-    }
-    let count = u32::from_le_bytes(original[4..8].try_into().expect("fixed header")) as usize;
-    let expected = count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::InvalidPrizeTable("length overflow"))?;
-    if original.len() != expected {
-        return Err(ListPatchError::InvalidPrizeTable(
-            "entry count or trailing data",
-        ));
-    }
-
-    let edits: Vec<PrizeEdit> = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidPrizePatch(error.to_string()))?;
-    if edits.is_empty() {
-        return Err(ListPatchError::InvalidPrizePatch(
-            "at least one prize edit is required".into(),
-        ));
-    }
-    if edits.len() > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidPrizePatch(
-            "too many prize edits".into(),
-        ));
-    }
-
-    let mut offsets = BTreeMap::new();
-    for index in 0..count {
-        cancelled(cancel)?;
-        let offset = HEADER_BYTES + index * ENTRY_BYTES;
-        let id = u16::from_le_bytes(original[offset..offset + 2].try_into().expect("record"));
-        if offsets.insert(id, offset).is_some() {
-            return Err(ListPatchError::InvalidPrizeTable("duplicate prize id"));
-        }
-    }
-
-    let mut patch_ids = BTreeMap::new();
-    for edit in edits {
-        cancelled(cancel)?;
-        if !edit.changes_record() {
-            return Err(ListPatchError::InvalidPrizePatch(format!(
-                "prize {} does not change any field",
-                edit.id
-            )));
-        }
-        if !offsets.contains_key(&edit.id) && !edit.is_complete() {
-            return Err(ListPatchError::InvalidPrizePatch(format!(
-                "new prize {} must declare every field",
-                edit.id
-            )));
-        }
-        let id = edit.id;
-        if patch_ids.insert(id, edit).is_some() {
-            return Err(ListPatchError::InvalidPrizePatch(format!(
-                "duplicate prize id {id}"
-            )));
-        }
-    }
-
-    let added = patch_ids
-        .keys()
-        .filter(|id| !offsets.contains_key(id))
-        .count();
-    let output_count = count
-        .checked_add(added)
-        .ok_or(ListPatchError::InvalidPrizeTable("count overflow"))?;
-    let output_len = output_count
-        .checked_mul(ENTRY_BYTES)
-        .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_count > u32::MAX as usize || output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = vec![0_u8; output_len];
-    output[..original.len()].copy_from_slice(original);
-    write_u32(&mut output, 4, output_count as u32);
-    let mut next = original.len();
-    for id in patch_ids.keys() {
-        if let Entry::Vacant(entry) = offsets.entry(*id) {
-            write_u16(&mut output, next, *id);
-            entry.insert(next);
-            next += ENTRY_BYTES;
-        }
-    }
-
-    for (id, edit) in patch_ids {
-        cancelled(cancel)?;
-        let offset = offsets[&id];
-        for (field_offset, value) in [
-            (2, edit.small_hp_orbs),
-            (3, edit.big_hp_orbs),
-            (4, edit.big_money_orbs),
-            (5, edit.medium_money_orbs),
-            (6, edit.small_money_orbs),
-            (7, edit.small_mp_orbs),
-            (8, edit.big_mp_orbs),
-            (9, edit.small_drive_orbs),
-            (10, edit.big_drive_orbs),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset] = value;
-            }
-        }
-        for (field_offset, value) in [(12, edit.item1), (16, edit.item2), (20, edit.item3)] {
-            if let Some(value) = value {
-                write_u16(&mut output, offset + field_offset, value);
-            }
-        }
-        for (field_offset, value) in [
-            (14, edit.item1_percentage),
-            (18, edit.item2_percentage),
-            (22, edit.item3_percentage),
-        ] {
-            if let Some(value) = value {
-                output[offset + field_offset..offset + field_offset + 2]
-                    .copy_from_slice(&value.to_le_bytes());
-            }
-        }
-    }
-    cancelled(cancel)?;
-    Ok(output)
+    patch_records::<PrizeEdit>(original, patch_yaml, cancel)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::write_u32;
+    use crate::limits::{MAX_PATCH_BYTES, MAX_TABLE_BYTES};
+    use crate::records::HEADER_BYTES;
 
     fn fixture() -> Vec<u8> {
         let mut bytes = vec![0_u8; HEADER_BYTES + ENTRY_BYTES * 2];

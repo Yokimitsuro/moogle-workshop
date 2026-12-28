@@ -1,10 +1,11 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u32,
-};
-use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+//! The objects that each character holds as a weapon.
+
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+
+use crate::bytes::{cancelled, read_u32, write_u32};
+use crate::error::ListPatchError;
+use crate::limits::MAX_TABLE_BYTES;
+use crate::patch::{UniqueMap, check_edit_count, check_sizes, read_yaml};
 
 const POINTER_COUNT: usize = 70;
 const SET_COUNT: usize = 24;
@@ -39,97 +40,32 @@ const SET_NAMES: [(&str, usize); 25] = [
     ("GoofyWI", 23),
 ];
 
-#[derive(Debug)]
-struct SetEdits(BTreeMap<usize, u32>);
+/// The new objects of each set, by the position of the set in the table.
+type SetEdits = BTreeMap<usize, BTreeMap<u32, u32>>;
 
-impl<'de> Deserialize<'de> for SetEdits {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct SetVisitor;
-
-        impl<'de> Visitor<'de> for SetVisitor {
-            type Value = SetEdits;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a mapping from WENT indexes to object ids")
+/// Two names can be the same set, so the names are checked too.
+fn read_sets(patch_yaml: &[u8]) -> Result<SetEdits, ListPatchError> {
+    let names: UniqueMap<String, UniqueMap<u32, u32>> =
+        read_yaml(patch_yaml, ListPatchError::InvalidWentPatch)?;
+    let mut sets = BTreeMap::new();
+    for (name, UniqueMap(edits)) in names.0 {
+        let problem = match SET_NAMES.iter().find(|(known, _)| *known == name) {
+            None => format!("unknown WENT set {name}"),
+            Some(_) if edits.is_empty() => format!("WENT set {name} has no edits"),
+            Some((_, set)) if sets.insert(*set, edits).is_some() => {
+                format!("duplicate or aliased WENT set {name}")
             }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut edits = BTreeMap::new();
-                while let Some((index, object_id)) = map.next_entry::<u32, u32>()? {
-                    if edits.len() >= MAX_PATCH_ENTRIES {
-                        return Err(serde::de::Error::custom("too many WENT edits"));
-                    }
-                    let index = usize::try_from(index)
-                        .map_err(|_| serde::de::Error::custom("WENT index is too large"))?;
-                    if edits.insert(index, object_id).is_some() {
-                        return Err(serde::de::Error::custom(format!(
-                            "duplicate WENT index {index}"
-                        )));
-                    }
-                }
-                Ok(SetEdits(edits))
-            }
-        }
-
-        deserializer.deserialize_map(SetVisitor)
+            Some(_) => continue,
+        };
+        return Err(ListPatchError::InvalidWentPatch(problem));
     }
+    let count = sets.values().map(BTreeMap::len).sum();
+    check_edit_count(count, "WENT", ListPatchError::InvalidWentPatch)?;
+    Ok(sets)
 }
 
-#[derive(Debug)]
-struct WentPatch(BTreeMap<usize, SetEdits>);
-
-impl<'de> Deserialize<'de> for WentPatch {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct PatchVisitor;
-
-        impl<'de> Visitor<'de> for PatchVisitor {
-            type Value = WentPatch;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a mapping from documented WENT set names to edits")
-            }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut sets = BTreeMap::new();
-                while let Some(name) = map.next_key::<String>()? {
-                    let edits = map.next_value::<SetEdits>()?;
-                    let Some((_, set_index)) = SET_NAMES.iter().find(|(known, _)| *known == name)
-                    else {
-                        return Err(serde::de::Error::custom(format!("unknown WENT set {name}")));
-                    };
-                    if sets.insert(*set_index, edits).is_some() {
-                        return Err(serde::de::Error::custom(format!(
-                            "duplicate or aliased WENT set {name}"
-                        )));
-                    }
-                }
-                Ok(WentPatch(sets))
-            }
-        }
-
-        deserializer.deserialize_map(PatchVisitor)
-    }
-}
-
-fn read_word(bytes: &[u8], word_offset: usize) -> u32 {
-    let offset = word_offset * WORD_BYTES;
-    u32::from_le_bytes(
-        bytes[offset..offset + WORD_BYTES]
-            .try_into()
-            .expect("word bounds"),
-    )
+fn read_word(bytes: &[u8], word: usize) -> usize {
+    read_u32(bytes, word * WORD_BYTES) as usize
 }
 
 fn parse_set_offsets(original: &[u8]) -> Result<Vec<usize>, ListPatchError> {
@@ -141,8 +77,7 @@ fn parse_set_offsets(original: &[u8]) -> Result<Vec<usize>, ListPatchError> {
     let total_words = original.len() / WORD_BYTES;
     let mut unique = BTreeSet::new();
     for slot in 0..POINTER_COUNT {
-        let pointer = usize::try_from(read_word(original, slot))
-            .map_err(|_| ListPatchError::InvalidWentTable("pointer cannot be represented"))?;
+        let pointer = read_word(original, slot);
         if pointer != 0 {
             if !(POINTER_COUNT..total_words).contains(&pointer) {
                 return Err(ListPatchError::InvalidWentTable(
@@ -164,8 +99,7 @@ fn parse_set_offsets(original: &[u8]) -> Result<Vec<usize>, ListPatchError> {
         ));
     }
     for (index, offset) in offsets.iter().copied().enumerate() {
-        let words = usize::try_from(read_word(original, offset))
-            .map_err(|_| ListPatchError::InvalidWentTable("set size cannot be represented"))?;
+        let words = read_word(original, offset);
         if words == 0 {
             return Err(ListPatchError::InvalidWentTable("empty weapon set"));
         }
@@ -182,132 +116,56 @@ fn parse_set_offsets(original: &[u8]) -> Result<Vec<usize>, ListPatchError> {
     Ok(offsets)
 }
 
-/// Applies bounded YAML edits to the documented KH2 weapon-entity table.
+/// New objects can only go right after the last one.
+fn edit_set(objects: &mut Vec<u32>, edits: &BTreeMap<u32, u32>) -> Result<(), ListPatchError> {
+    for (index, object) in edits {
+        let index = *index as usize;
+        if let Some(existing) = objects.get_mut(index) {
+            *existing = *object;
+        } else if index == objects.len() {
+            objects.push(*object);
+        } else {
+            return Err(ListPatchError::InvalidWentPatch(format!(
+                "index {index} would leave a gap in its WENT set"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Changes the weapons of each character.
 ///
-/// The 70 pointer slots use four-byte-word offsets and may alias one of 24
-/// contiguous weapon sets. Existing values and aliases are preserved. A set
-/// may grow only through sequential indexes, after which every affected
-/// pointer is rebuilt. The input slice is never modified.
+/// Several pointers of the table can lead to the same set. They are written again because
+/// a set can grow.
 pub fn patch_went_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     let offsets = parse_set_offsets(original)?;
-    let patch: WentPatch = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidWentPatch(error.to_string()))?;
-    if patch.0.is_empty() {
-        return Err(ListPatchError::InvalidWentPatch(
-            "at least one WENT set is required".into(),
-        ));
-    }
-
-    let mut output_words = POINTER_COUNT;
-    let mut output_set_words = Vec::with_capacity(SET_COUNT);
-    for (set_index, offset) in offsets.iter().copied().enumerate() {
-        cancelled(cancel)?;
-        let existing_words = usize::try_from(read_word(original, offset))
-            .map_err(|_| ListPatchError::InvalidWentTable("set size cannot be represented"))?;
-        let existing_entries = existing_words - 1;
-        let edits = patch.0.get(&set_index);
-        if edits.is_some_and(|edits| edits.0.is_empty()) {
-            return Err(ListPatchError::InvalidWentPatch(format!(
-                "WENT set {} has no edits",
-                SET_NAMES
-                    .iter()
-                    .find(|(_, index)| *index == set_index)
-                    .unwrap()
-                    .0
-            )));
-        }
-        let new_entries = edits
-            .and_then(|edits| edits.0.last_key_value().map(|(index, _)| index + 1))
-            .unwrap_or(existing_entries)
-            .max(existing_entries);
-        if let Some(edits) = edits {
-            for (addition, index) in edits
-                .0
-                .keys()
-                .filter(|index| **index >= existing_entries)
-                .enumerate()
-            {
-                if *index != existing_entries + addition {
-                    return Err(ListPatchError::InvalidWentPatch(format!(
-                        "new indexes in WENT set {} must append sequentially without gaps",
-                        SET_NAMES
-                            .iter()
-                            .find(|(_, index)| *index == set_index)
-                            .unwrap()
-                            .0
-                    )));
-                }
-            }
-        }
-        let words = new_entries
-            .checked_add(1)
-            .ok_or(ListPatchError::InvalidWentTable("set size overflow"))?;
-        if words > u32::MAX as usize {
-            return Err(ListPatchError::TableTooLarge);
-        }
-        output_words = output_words
-            .checked_add(words)
-            .ok_or(ListPatchError::TableTooLarge)?;
-        output_set_words.push(words);
-    }
-    let output_len = output_words
-        .checked_mul(WORD_BYTES)
-        .ok_or(ListPatchError::TableTooLarge)?;
-    if output_len > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
+    let sets = read_sets(patch_yaml)?;
     let mut output = original[..POINTER_TABLE_BYTES].to_vec();
-    let mut relocated = BTreeMap::new();
-    for (set_index, old_offset) in offsets.iter().copied().enumerate() {
+    let mut moved = BTreeMap::new();
+    for (set, offset) in offsets.into_iter().enumerate() {
         cancelled(cancel)?;
-        let old_words = usize::try_from(read_word(original, old_offset))
-            .map_err(|_| ListPatchError::InvalidWentTable("set size cannot be represented"))?;
-        let new_offset = output.len() / WORD_BYTES;
-        relocated.insert(old_offset, new_offset);
-        output.extend_from_slice(
-            &original[old_offset * WORD_BYTES..(old_offset + old_words) * WORD_BYTES],
-        );
-        output.resize(
-            output.len() + (output_set_words[set_index] - old_words) * WORD_BYTES,
-            0,
-        );
-        write_u32(
-            &mut output,
-            new_offset * WORD_BYTES,
-            output_set_words[set_index] as u32,
-        );
-        if let Some(edits) = patch.0.get(&set_index) {
-            for (index, object_id) in &edits.0 {
-                cancelled(cancel)?;
-                write_u32(
-                    &mut output,
-                    (new_offset + 1 + index) * WORD_BYTES,
-                    *object_id,
-                );
-            }
+        moved.insert(offset, output.len() / WORD_BYTES);
+        let mut objects = (1..read_word(original, offset))
+            .map(|index| read_u32(original, (offset + index) * WORD_BYTES))
+            .collect::<Vec<_>>();
+        if let Some(edits) = sets.get(&set) {
+            edit_set(&mut objects, edits)?;
+        }
+        // The size of a set counts its own word.
+        output.extend((objects.len() as u32 + 1).to_le_bytes());
+        output.extend(objects.into_iter().flat_map(u32::to_le_bytes));
+        if output.len() > MAX_TABLE_BYTES {
+            return Err(ListPatchError::TableTooLarge);
         }
     }
     for slot in 0..POINTER_COUNT {
-        let old = usize::try_from(read_word(original, slot))
-            .map_err(|_| ListPatchError::InvalidWentTable("pointer cannot be represented"))?;
-        if old != 0 {
-            let new = relocated
-                .get(&old)
-                .copied()
-                .ok_or(ListPatchError::InvalidWentTable("pointer alias is invalid"))?;
-            write_u32(&mut output, slot * WORD_BYTES, new as u32);
+        if let Some(offset) = moved.get(&read_word(original, slot)) {
+            write_u32(&mut output, slot * WORD_BYTES, *offset as u32);
         }
     }
     cancelled(cancel)?;
@@ -317,6 +175,8 @@ pub fn patch_went_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::MAX_PATCH_BYTES;
+    use crate::limits::MAX_PATCH_ENTRIES;
     use std::cell::Cell;
 
     fn fixture() -> Vec<u8> {
@@ -337,7 +197,7 @@ mod tests {
 
     fn pointers(bytes: &[u8]) -> Vec<usize> {
         (0..POINTER_COUNT)
-            .map(|slot| read_word(bytes, slot) as usize)
+            .map(|slot| read_word(bytes, slot))
             .collect()
     }
 
@@ -447,7 +307,7 @@ mod tests {
         let result = patch_went_table(&fixture(), b"Sora:\n  0: 1\n", &|| {
             let next = checks.get() + 1;
             checks.set(next);
-            next > 30
+            next > 10
         });
         assert_eq!(result, Err(ListPatchError::Cancelled));
     }

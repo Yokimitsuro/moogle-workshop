@@ -1,8 +1,12 @@
-use super::{
-    ListPatchError, MAX_PATCH_BYTES, MAX_PATCH_ENTRIES, MAX_TABLE_BYTES, cancelled, write_u16,
-};
+//! The shops and what they sell.
+
 use serde::Deserialize;
 use std::collections::BTreeSet;
+
+use crate::bytes::{cancelled, read_u16, read_u32, write_u16, write_u32};
+use crate::error::ListPatchError;
+use crate::limits::MAX_TABLE_BYTES;
+use crate::patch::{check_edit_count, check_sizes, read_yaml};
 
 const HEADER_BYTES: usize = 16;
 const SHOP_BYTES: usize = 24;
@@ -85,16 +89,13 @@ fn parse_original(original: &[u8], cancel: &impl Fn() -> bool) -> Result<Parsed,
     if &original[..4] != b"TZSH" {
         return Err(ListPatchError::InvalidShopTable("unexpected file id"));
     }
-    if u16::from_le_bytes(original[4..6].try_into().expect("fixed header")) != 7 {
+    if read_u16(original, 4) != 7 {
         return Err(ListPatchError::InvalidShopTable("unexpected file type"));
     }
-    let shop_count = u16::from_le_bytes(original[6..8].try_into().expect("fixed header")) as usize;
-    let inventory_count =
-        u16::from_le_bytes(original[8..10].try_into().expect("fixed header")) as usize;
-    let product_count =
-        u16::from_le_bytes(original[10..12].try_into().expect("fixed header")) as usize;
-    let valid_offset =
-        u32::from_le_bytes(original[12..16].try_into().expect("fixed header")) as usize;
+    let shop_count = read_u16(original, 6) as usize;
+    let inventory_count = read_u16(original, 8) as usize;
+    let product_count = read_u16(original, 10) as usize;
+    let valid_offset = read_u32(original, 12) as usize;
 
     let shops_end = checked_region_end(HEADER_BYTES, shop_count, SHOP_BYTES)?;
     let inventories_end = checked_region_end(shops_end, inventory_count, INVENTORY_BYTES)?;
@@ -177,8 +178,8 @@ fn validate_references(parsed: &Parsed) -> Result<(), ListPatchError> {
         ));
     }
     for record in &parsed.shops {
-        let count = u16::from_le_bytes(record[16..18].try_into().expect("fixed count")) as usize;
-        let start = u16::from_le_bytes(record[20..22].try_into().expect("fixed offset")) as usize;
+        let count = read_u16(record, 16) as usize;
+        let start = read_u16(record, 20) as usize;
         if start
             .checked_add(count)
             .is_none_or(|end| end > parsed.inventories.len())
@@ -190,8 +191,8 @@ fn validate_references(parsed: &Parsed) -> Result<(), ListPatchError> {
         }
     }
     for (index, record) in parsed.inventories.iter().enumerate() {
-        let count = u16::from_le_bytes(record[2..4].try_into().expect("fixed count")) as usize;
-        let start = u16::from_le_bytes(record[4..6].try_into().expect("fixed offset")) as usize;
+        let count = read_u16(record, 2) as usize;
+        let start = read_u16(record, 4) as usize;
         let Some(end) = start.checked_add(count) else {
             return Err(ListPatchError::InvalidShopPatch(format!(
                 "inventory {index} product range overflows"
@@ -214,172 +215,127 @@ fn validate_references(parsed: &Parsed) -> Result<(), ListPatchError> {
     Ok(())
 }
 
-/// Applies bounded helper records to a validated KH2 shop table.
+impl Parsed {
+    /// The last two bytes of a shop are not known, so they stay as they are.
+    fn edit_shop(&mut self, edit: &ShopEdit) {
+        let mut record = [0_u8; SHOP_BYTES];
+        for (offset, value) in [
+            (0, edit.command_argument),
+            (2, edit.unlock_menu_flag),
+            (4, edit.name_id),
+            (6, edit.shop_keeper_entity_id),
+            (8, edit.pos_x as u16),
+            (10, edit.pos_y as u16),
+            (12, edit.pos_z as u16),
+            (16, edit.inventory_count),
+            (20, edit.inventory_start_index),
+        ] {
+            write_u16(&mut record, offset, value);
+        }
+        record[14] = edit.extra_inventory_bit_mask;
+        record[15] = edit.sound_id;
+        record[18] = edit.shop_id;
+        record[19] = edit.unk19;
+        match self.shops.iter_mut().find(|shop| shop[18] == edit.shop_id) {
+            Some(shop) => shop[..22].copy_from_slice(&record[..22]),
+            None => self.shops.push(record),
+        }
+    }
+
+    fn edit_inventory(&mut self, edit: &InventoryEdit) -> Result<(), ListPatchError> {
+        let index = usize::from(edit.inventory_index);
+        let mut record = self.inventories.get(index).copied().unwrap_or_default();
+        write_u16(&mut record, 0, edit.unlock_event_id);
+        write_u16(&mut record, 2, edit.product_count);
+        write_u16(&mut record, 4, edit.product_start_index);
+        patch_indexed(&mut self.inventories, index, record, "inventory")
+    }
+
+    fn write(&self) -> Result<Vec<u8>, ListPatchError> {
+        let too_large = |_| ListPatchError::TableTooLarge;
+        let mut output = Vec::new();
+        output.extend(b"TZSH");
+        output.extend(7_u16.to_le_bytes());
+        for count in [
+            self.shops.len(),
+            self.inventories.len(),
+            self.products.len(),
+        ] {
+            output.extend(u16::try_from(count).map_err(too_large)?.to_le_bytes());
+        }
+        output.extend(0_u32.to_le_bytes());
+        output.extend(self.shops.as_flattened());
+        output.extend(self.inventories.as_flattened());
+        output.extend(self.products.iter().flat_map(|item| item.to_le_bytes()));
+        output.extend(&self.padding);
+        let valid_offset = u32::try_from(output.len()).map_err(too_large)?;
+        write_u32(&mut output, 12, valid_offset);
+        output.extend(
+            self.valid_products
+                .iter()
+                .flat_map(|item| item.to_le_bytes()),
+        );
+        if output.len() > MAX_TABLE_BYTES {
+            return Err(ListPatchError::TableTooLarge);
+        }
+        Ok(output)
+    }
+}
+
+fn check_unique(ids: impl IntoIterator<Item = u16>, label: &str) -> Result<(), ListPatchError> {
+    let mut seen = BTreeSet::new();
+    match ids.into_iter().find(|id| !seen.insert(*id)) {
+        Some(id) => Err(ListPatchError::InvalidShopPatch(format!(
+            "duplicate {label} {id}"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Changes the shops, their inventories and their products.
 ///
-/// Shops are selected by `ShopID`; indexed inventory and product edits may
-/// replace an existing record or append exactly one sequential record. Every
-/// referenced product must also be present in the valid-product table.
+/// Shops are chosen by `ShopID` and the rest by position. Every product must also be in the
+/// list of valid products.
 pub fn patch_shop_table(
     original: &[u8],
     patch_yaml: &[u8],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
-    cancelled(cancel)?;
-    if original.len() > MAX_TABLE_BYTES {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    if patch_yaml.len() > MAX_PATCH_BYTES {
-        return Err(ListPatchError::PatchTooLarge);
-    }
+    check_sizes(original, patch_yaml, cancel)?;
     let mut parsed = parse_original(original, cancel)?;
-    let document: Document = serde_yaml_ng::from_slice(patch_yaml)
-        .map_err(|error| ListPatchError::InvalidShopPatch(error.to_string()))?;
-    let edit_count = document
-        .shop_entry_helpers
-        .len()
-        .saturating_add(document.inventory_entry_helpers.len())
-        .saturating_add(document.product_entry_helpers.len())
-        .saturating_add(document.valid_product_entry_helpers.len());
-    if edit_count == 0 {
-        return Err(ListPatchError::InvalidShopPatch(
-            "at least one shop edit is required".into(),
-        ));
-    }
-    if edit_count > MAX_PATCH_ENTRIES {
-        return Err(ListPatchError::InvalidShopPatch(
-            "too many shop edits".into(),
-        ));
-    }
-
-    let mut edited_shop_ids = BTreeSet::new();
-    for edit in document.shop_entry_helpers {
+    let document: Document = read_yaml(patch_yaml, ListPatchError::InvalidShopPatch)?;
+    let shops = &document.shop_entry_helpers;
+    let inventories = &document.inventory_entry_helpers;
+    let products = &document.product_entry_helpers;
+    let valid_products = &document.valid_product_entry_helpers;
+    let count = shops.len() + inventories.len() + products.len() + valid_products.len();
+    check_edit_count(count, "shop", ListPatchError::InvalidShopPatch)?;
+    check_unique(shops.iter().map(|edit| edit.shop_id.into()), "shop id")?;
+    check_unique(
+        inventories.iter().map(|edit| edit.inventory_index),
+        "inventory index",
+    )?;
+    for edit in shops {
         cancelled(cancel)?;
-        if !edited_shop_ids.insert(edit.shop_id) {
-            return Err(ListPatchError::InvalidShopPatch(format!(
-                "duplicate shop id {}",
-                edit.shop_id
-            )));
-        }
-        let mut record = [0_u8; SHOP_BYTES];
-        record[0..2].copy_from_slice(&edit.command_argument.to_le_bytes());
-        record[2..4].copy_from_slice(&edit.unlock_menu_flag.to_le_bytes());
-        record[4..6].copy_from_slice(&edit.name_id.to_le_bytes());
-        record[6..8].copy_from_slice(&edit.shop_keeper_entity_id.to_le_bytes());
-        record[8..10].copy_from_slice(&edit.pos_x.to_le_bytes());
-        record[10..12].copy_from_slice(&edit.pos_y.to_le_bytes());
-        record[12..14].copy_from_slice(&edit.pos_z.to_le_bytes());
-        record[14] = edit.extra_inventory_bit_mask;
-        record[15] = edit.sound_id;
-        write_u16(&mut record, 16, edit.inventory_count);
-        record[18] = edit.shop_id;
-        record[19] = edit.unk19;
-        write_u16(&mut record, 20, edit.inventory_start_index);
-        if let Some(existing) = parsed
-            .shops
-            .iter_mut()
-            .find(|entry| entry[18] == edit.shop_id)
-        {
-            record[22..24].copy_from_slice(&existing[22..24]);
-            *existing = record;
-        } else {
-            parsed.shops.push(record);
-        }
+        parsed.edit_shop(edit);
     }
-
-    let mut inventory_indexes = BTreeSet::new();
-    for edit in document.inventory_entry_helpers {
+    for edit in inventories {
         cancelled(cancel)?;
-        if !inventory_indexes.insert(edit.inventory_index) {
-            return Err(ListPatchError::InvalidShopPatch(format!(
-                "duplicate inventory index {}",
-                edit.inventory_index
-            )));
-        }
-        let index = edit.inventory_index as usize;
-        let mut record = [0_u8; INVENTORY_BYTES];
-        write_u16(&mut record, 0, edit.unlock_event_id);
-        write_u16(&mut record, 2, edit.product_count);
-        write_u16(&mut record, 4, edit.product_start_index);
-        if let Some(existing) = parsed.inventories.get(index) {
-            record[6..8].copy_from_slice(&existing[6..8]);
-        }
-        patch_indexed(&mut parsed.inventories, index, record, "inventory")?;
+        parsed.edit_inventory(edit)?;
     }
-
-    let mut product_indexes = BTreeSet::new();
-    for edit in document.product_entry_helpers {
-        cancelled(cancel)?;
-        if !product_indexes.insert(edit.product_index) {
-            return Err(ListPatchError::InvalidShopPatch(format!(
-                "duplicate product index {}",
-                edit.product_index
-            )));
+    for (records, edits, label) in [
+        (&mut parsed.products, products, "product"),
+        (&mut parsed.valid_products, valid_products, "valid-product"),
+    ] {
+        check_unique(edits.iter().map(|edit| edit.product_index), label)?;
+        for edit in edits {
+            cancelled(cancel)?;
+            patch_indexed(records, edit.product_index.into(), edit.item_id, label)?;
         }
-        patch_indexed(
-            &mut parsed.products,
-            edit.product_index as usize,
-            edit.item_id,
-            "product",
-        )?;
-    }
-
-    let mut valid_indexes = BTreeSet::new();
-    for edit in document.valid_product_entry_helpers {
-        cancelled(cancel)?;
-        if !valid_indexes.insert(edit.product_index) {
-            return Err(ListPatchError::InvalidShopPatch(format!(
-                "duplicate valid-product index {}",
-                edit.product_index
-            )));
-        }
-        patch_indexed(
-            &mut parsed.valid_products,
-            edit.product_index as usize,
-            edit.item_id,
-            "valid-product",
-        )?;
     }
     validate_references(&parsed)?;
-
-    if parsed.shops.len() > u16::MAX as usize
-        || parsed.inventories.len() > u16::MAX as usize
-        || parsed.products.len() > u16::MAX as usize
-    {
-        return Err(ListPatchError::TableTooLarge);
-    }
-    let shops_end = checked_region_end(HEADER_BYTES, parsed.shops.len(), SHOP_BYTES)?;
-    let inventories_end = checked_region_end(shops_end, parsed.inventories.len(), INVENTORY_BYTES)?;
-    let products_end = checked_region_end(inventories_end, parsed.products.len(), PRODUCT_BYTES)?;
-    let valid_offset = products_end
-        .checked_add(parsed.padding.len())
-        .ok_or(ListPatchError::TableTooLarge)?;
-    let output_len = checked_region_end(valid_offset, parsed.valid_products.len(), PRODUCT_BYTES)?;
-    if output_len > MAX_TABLE_BYTES || valid_offset > u32::MAX as usize {
-        return Err(ListPatchError::TableTooLarge);
-    }
-
-    let mut output = Vec::with_capacity(output_len);
-    output.extend_from_slice(b"TZSH");
-    output.extend_from_slice(&7_u16.to_le_bytes());
-    output.extend_from_slice(&(parsed.shops.len() as u16).to_le_bytes());
-    output.extend_from_slice(&(parsed.inventories.len() as u16).to_le_bytes());
-    output.extend_from_slice(&(parsed.products.len() as u16).to_le_bytes());
-    output.extend_from_slice(&(valid_offset as u32).to_le_bytes());
-    for record in parsed.shops {
-        output.extend_from_slice(&record);
-    }
-    for record in parsed.inventories {
-        output.extend_from_slice(&record);
-    }
-    for item_id in parsed.products {
-        output.extend_from_slice(&item_id.to_le_bytes());
-    }
-    output.extend_from_slice(&parsed.padding);
-    for item_id in parsed.valid_products {
-        output.extend_from_slice(&item_id.to_le_bytes());
-    }
     cancelled(cancel)?;
-    Ok(output)
+    parsed.write()
 }
 
 #[cfg(test)]

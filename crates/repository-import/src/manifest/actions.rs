@@ -1,0 +1,83 @@
+//! What a recipe does, once it has been checked.
+
+use super::motionset::LegacyMotionsetType;
+use super::tables::{NativeListPatchKind, NativeMessageLanguage, NativeSynthesisPatchKind};
+
+#[derive(Debug, Clone)]
+pub(crate) struct NativeAsset {
+    pub target: String,
+    pub package: Option<String>,
+    pub action: NativeAction,
+    pub target_is_optional: bool,
+    /// Identifier and name of the option that turns this change on.
+    pub optional: Option<(String, String)>,
+}
+
+/// What a recipe does with a file of the game. Texts are paths in the repository.
+#[derive(Debug, Clone)]
+pub(crate) enum NativeAction {
+    Copy(String),
+    CopyOriginal(String),
+    BdScript(String),
+    Imgd(NativeImageSource),
+    Fac(Vec<NativeImageSource>),
+    Imgz(Vec<NativeIndexedImageSource>),
+    Archive(ArchiveTree),
+    BbsArc(ArchiveTree),
+    ListPatch {
+        kind: NativeListPatchKind,
+        source: String,
+    },
+    RootListPatch {
+        kind: NativeListPatchKind,
+        sources: Vec<String>,
+    },
+    MessagePatch {
+        language: NativeMessageLanguage,
+        source: String,
+    },
+    SpawnPoint {
+        source: String,
+    },
+    AreaDataScript {
+        sources: Vec<String>,
+    },
+    SynthesisPatch {
+        kind: NativeSynthesisPatchKind,
+        sources: Vec<String>,
+    },
+    Kh1ArdResource {
+        sources: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NativeImageSource {
+    pub path: String,
+    pub swizzled: bool,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NativeIndexedImageSource {
+    pub index: u32,
+    pub image: NativeImageSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum NativeSelector {
+    Position(u32),
+    Named { kind: u16, name: String },
+    Name(String),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ArchiveTree {
+    pub motionset_type: Option<LegacyMotionsetType>,
+    pub entries: Vec<ArchiveTreeEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ArchiveTreeEntry {
+    pub selector: NativeSelector,
+    pub action: NativeAction,
+}

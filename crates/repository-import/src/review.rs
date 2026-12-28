@@ -1,0 +1,202 @@
+//! Describes a repository before the user decides to import it.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+use tempfile::TempDir;
+use url::Url;
+
+use crate::error::ImportError;
+use crate::games::{known_game, select_collection_game, validate_collection_scope};
+use crate::manifest::{LegacyDependency, LegacyManifest, read_manifest};
+use crate::prepared::{ImportProgress, PreparedRepository};
+use crate::presentation;
+use crate::script_review::{self, ScriptReview};
+
+/// What the user sees before importing a repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryReview {
+    pub token: String,
+    pub title: String,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub previews: Vec<String>,
+    pub declared_game: Option<String>,
+    pub detected_game: Option<String>,
+    #[serde(default)]
+    pub is_collection: bool,
+    #[serde(default)]
+    pub supported_games: Vec<String>,
+    #[serde(default)]
+    pub importable_games: Vec<String>,
+    #[serde(default)]
+    pub disabled_optional_assets: usize,
+    pub commit: String,
+    pub warnings: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Vec<RepositoryDependencyReview>,
+    pub can_import: bool,
+    pub scripts: Vec<ScriptReview>,
+    pub scripts_truncated: bool,
+    pub files: Vec<String>,
+}
+
+/// Another repository that the mod needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryDependencyReview {
+    pub name: String,
+    pub url: String,
+}
+
+pub(crate) fn prepare_checkout(
+    checkout: TempDir,
+    url: Url,
+    commit: String,
+    progress: ImportProgress<'_>,
+) -> Result<PreparedRepository, ImportError> {
+    progress("reviewing", 0, None);
+    let manifest = read_manifest(checkout.path())?;
+    let collection_games = validate_collection_scope(&manifest)?;
+    let is_collection = collection_games.is_some();
+    let mut warnings = Vec::new();
+    let dependencies = review_dependencies(manifest.dependencies.as_deref().unwrap_or_default());
+    if !dependencies.is_empty() {
+        warnings.push(
+            "This mod declares dependencies. They will be reviewed and imported together after confirmation."
+                .to_owned(),
+        );
+    }
+    let supported_games = collection_games.unwrap_or_default();
+    let importable_games = importable_games(&manifest, &supported_games, &mut warnings);
+    let can_import = if is_collection {
+        !importable_games.is_empty()
+    } else {
+        check_recipe(&manifest, &mut warnings)
+    };
+    let disabled_optional_assets = manifest
+        .assets
+        .iter()
+        .filter(|asset| asset.applies_to_pc() && asset.collection_optional)
+        .count();
+    if disabled_optional_assets > 0 {
+        warnings.push(format!(
+            "{disabled_optional_assets} optional collection asset(s) remain disabled by default."
+        ));
+    }
+    let files = manifest.target_paths().into_iter().collect::<BTreeSet<_>>();
+    if files.iter().any(|target| privileged_target(target)) {
+        warnings.push("Incluye scripts o binarios. Se importan solo como contenido inerte; no se ejecutan ni se instalan automáticamente.".to_owned());
+    }
+    let (scripts, scripts_truncated) = script_review::inspect(checkout.path(), &manifest)?;
+    let (icon, previews, declared_logo_loaded) =
+        presentation::review_artwork(checkout.path(), manifest.logo.as_deref());
+    if manifest.logo.is_some() && !declared_logo_loaded {
+        warnings.push(
+            "The declared logo could not be read as a supported bounded raster; a conventional icon is used when available."
+                .to_owned(),
+        );
+    }
+    let detected_game = manifest
+        .game
+        .as_deref()
+        .filter(|_| !is_collection)
+        .and_then(known_game)
+        .map(str::to_owned);
+    let review = RepositoryReview {
+        token: format!(
+            "{:x}",
+            Sha256::digest(checkout.path().to_string_lossy().as_bytes())
+        ),
+        title: manifest.title,
+        author: manifest.original_author.map(|text| shorten(&text, 512)),
+        description: manifest.description.map(|text| shorten(&text, 16_384)),
+        icon,
+        previews,
+        declared_game: manifest.game,
+        detected_game,
+        is_collection,
+        supported_games,
+        importable_games,
+        disabled_optional_assets,
+        commit: commit.clone(),
+        warnings,
+        dependencies,
+        can_import,
+        scripts,
+        scripts_truncated,
+        files: files.into_iter().collect(),
+    };
+    Ok(PreparedRepository {
+        checkout,
+        url,
+        commit,
+        review,
+    })
+}
+
+/// The games of a collection whose changes are all supported.
+fn importable_games(
+    manifest: &LegacyManifest,
+    games: &[String],
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let mut importable = Vec::new();
+    for game in games {
+        match select_collection_game(manifest.clone(), game)
+            .and_then(|selected| selected.native_assets())
+        {
+            Ok(_) => importable.push(game.clone()),
+            Err(error) => warnings.push(format!(
+                "Collection game {game} is not importable yet: {error}"
+            )),
+        }
+    }
+    importable
+}
+
+/// Whether the mod can be imported. When it cannot, adds the reasons.
+fn check_recipe(manifest: &LegacyManifest, warnings: &mut Vec<String>) -> bool {
+    let methods = manifest.unsupported_methods();
+    if !methods.is_empty() {
+        let methods = methods.into_iter().collect::<Vec<_>>().join(", ");
+        warnings.push(format!("Unsupported operations: {methods}"));
+    }
+    warnings.extend(manifest.copy_blockers());
+    let Err(error) = manifest.native_assets() else {
+        return true;
+    };
+    warnings.push(format!("This recipe is not importable yet: {error}"));
+    false
+}
+
+fn shorten(text: &str, limit: usize) -> String {
+    text.chars().take(limit).collect()
+}
+
+pub(crate) fn review_dependencies(
+    dependencies: &[LegacyDependency],
+) -> Vec<RepositoryDependencyReview> {
+    dependencies
+        .iter()
+        .map(|dependency| RepositoryDependencyReview {
+            name: dependency.name.clone(),
+            url: format!("https://github.com/{}", dependency.name),
+        })
+        .collect()
+}
+
+/// Files that can run code.
+pub(crate) fn privileged_target(target: &str) -> bool {
+    let target = target.to_ascii_lowercase();
+    target.starts_with("scripts/")
+        || [".lua", ".dll", ".exe", ".bat", ".cmd", ".ps1"]
+            .iter()
+            .any(|extension| target.ends_with(extension))
+}

@@ -1,0 +1,87 @@
+//! Reads the files of a repository without leaving its folder.
+
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+
+use crate::error::ImportError;
+
+pub(crate) fn repository_path(root: &Path, name: &str) -> PathBuf {
+    root.join(name.replace('/', MAIN_SEPARATOR_STR))
+}
+
+/// Reads a file of at most `limit` bytes. Links are not followed.
+pub(crate) fn read_repository_file(
+    root: &Path,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>, ImportError> {
+    safe_virtual_path(name)?;
+    let root = root.canonicalize()?;
+    let mut path = root.clone();
+    for part in name.split('/') {
+        path.push(part);
+        let metadata =
+            fs::symlink_metadata(&path).map_err(|_| ImportError::MissingSource(name.to_owned()))?;
+        if metadata.file_type().is_symlink() {
+            return Err(ImportError::UnsupportedFile(name.to_owned()));
+        }
+    }
+    if !fs::metadata(&path)?.is_file() || !path.canonicalize()?.starts_with(&root) {
+        return Err(ImportError::UnsafePath(name.to_owned()));
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(ImportError::TooLarge);
+    }
+    Ok(bytes)
+}
+
+/// Digest of a file, which `name` identifies in the messages.
+pub(crate) fn hash_file(path: &Path, name: &str) -> Result<String, ImportError> {
+    let mut file = File::open(path)?;
+    let mut first = [0_u8; 128];
+    let first_len = file.read(&mut first)?;
+    if first[..first_len].starts_with(b"version https://git-lfs.github.com/spec/v1") {
+        return Err(ImportError::GitLfs(name.to_owned()));
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(&first[..first_len]);
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+pub(crate) fn validate_text(field: &str, value: &str) -> Result<(), ImportError> {
+    if value.trim().is_empty() || value.len() > 256 {
+        return Err(ImportError::Manifest(format!(
+            "the {field} field is invalid"
+        )));
+    }
+    Ok(())
+}
+
+/// Rejects paths that could leave the repository or the game folder.
+pub(crate) fn safe_virtual_path(value: &str) -> Result<(), ImportError> {
+    if value.is_empty()
+        || value.len() > 4096
+        || value.starts_with('/')
+        || value.contains('\\')
+        || value.contains(':')
+        || value.contains('\0')
+        || value
+            .split('/')
+            .any(|part| part.is_empty() || matches!(part, "." | ".."))
+    {
+        return Err(ImportError::UnsafePath(value.to_owned()));
+    }
+    Ok(())
+}

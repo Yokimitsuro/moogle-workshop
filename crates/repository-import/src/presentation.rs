@@ -1,16 +1,37 @@
-//! Optional local repository artwork, copied as media rather than patch operations.
+//! The icon and the pictures of a repository.
+
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::fs::{self, File};
-use std::io::Read;
+use moogle_mod_package::{MAX_ICON_BYTES, image_mime};
 use std::path::Path;
 
+use crate::files::read_repository_file;
+
+const MAX_PREVIEWS: usize = 3;
+
+/// The size limits of a picture.
+#[derive(Clone, Copy)]
+struct Limits {
+    bytes: u64,
+    pixels: usize,
+}
+
+const ICON: Limits = Limits {
+    bytes: MAX_ICON_BYTES,
+    pixels: 2_000_000,
+};
+const PREVIEW: Limits = Limits {
+    bytes: 2 * 1024 * 1024,
+    pixels: 8_000_000,
+};
+
 pub(super) struct RepositoryMedia {
+    /// Name inside the package and contents.
     pub files: Vec<(String, Vec<u8>)>,
     pub declared_logo_loaded: bool,
 }
 
-/// The review uses exactly the same optional raster files as the imported package.
-/// No remote URL is loaded and a preview is never substituted for a missing icon.
+/// The icon and the previews as they are shown before importing, and whether the
+/// declared logo could be used.
 pub(super) fn review_artwork(
     root: &Path,
     declared_logo: Option<&str>,
@@ -20,9 +41,8 @@ pub(super) fn review_artwork(
     let media = read_media(root, declared_logo);
     for (name, bytes) in media.files {
         let is_icon = name.starts_with("media/icon.");
-        if let Some(mime) =
-            moogle_mod_package::image_mime(&bytes, if is_icon { 2_000_000 } else { 8_000_000 })
-        {
+        let limits = if is_icon { ICON } else { PREVIEW };
+        if let Some(mime) = image_mime(&bytes, limits.pixels) {
             let source = format!("data:{mime};base64,{}", STANDARD.encode(bytes));
             if is_icon {
                 icon = Some(source);
@@ -34,117 +54,44 @@ pub(super) fn review_artwork(
     (icon, previews, media.declared_logo_loaded)
 }
 
+/// The declared logo or the usual icon file, and up to three previews.
 pub(super) fn read_media(root: &Path, declared_logo: Option<&str>) -> RepositoryMedia {
-    let mut media = Vec::new();
-    let mut declared_logo_loaded = false;
-    let mut icon_source = None;
-    if let Some(path) = declared_logo
-        && let Some((extension, bytes)) =
-            read_raster(root, path, moogle_mod_package::MAX_ICON_BYTES, 2_000_000)
-    {
-        media.push((format!("media/icon.{extension}"), bytes));
-        declared_logo_loaded = true;
-        icon_source = Some(path.to_ascii_lowercase());
-    }
-
-    let mut preview_count = 0;
-    for stem in ["icon", "preview", "preview-1", "preview-2", "preview-3"] {
-        if stem == "icon"
-            && media
-                .iter()
-                .any(|(name, _)| name.starts_with("media/icon."))
-        {
-            continue;
-        }
-        if stem != "icon" && preview_count == 3 {
-            break;
-        }
-        let limit: u64 = if stem == "icon" {
-            moogle_mod_package::MAX_ICON_BYTES
-        } else {
-            2 * 1024 * 1024
-        };
-        let mut found = None;
-        for directory in ["", "media"] {
-            for extension in ["png", "jpg", "jpeg", "webp"] {
-                let path = if directory.is_empty() {
-                    format!("{stem}.{extension}")
-                } else {
-                    format!("{directory}/{stem}.{extension}")
-                };
-                if icon_source
-                    .as_deref()
-                    .is_some_and(|source| source.eq_ignore_ascii_case(&path))
-                {
-                    continue;
-                }
-                let Some((detected_extension, bytes)) = read_raster(
-                    root,
-                    &path,
-                    limit,
-                    if stem == "icon" { 2_000_000 } else { 8_000_000 },
-                ) else {
-                    continue;
-                };
-                found = Some((format!("media/{stem}.{detected_extension}"), bytes));
-                break;
-            }
-            if found.is_some() {
-                break;
-            }
-        }
-        if let Some(image) = found {
-            if stem != "icon" {
-                preview_count += 1;
-            }
-            media.push(image);
-        }
-    }
+    let logo = declared_logo.and_then(|path| Some((path, read_raster(root, path, ICON)?)));
+    let declared_logo_loaded = logo.is_some();
+    let used = logo.as_ref().map_or("", |(path, _)| *path);
+    let mut files = Vec::new();
+    files.extend(match &logo {
+        Some((_, (extension, bytes))) => Some((format!("media/icon.{extension}"), bytes.clone())),
+        None => find_raster(root, "icon", used, ICON),
+    });
+    files.extend(
+        ["preview", "preview-1", "preview-2", "preview-3"]
+            .into_iter()
+            .filter_map(|name| find_raster(root, name, used, PREVIEW))
+            .take(MAX_PREVIEWS),
+    );
     RepositoryMedia {
-        files: media,
+        files,
         declared_logo_loaded,
     }
 }
 
-fn read_raster(
-    root: &Path,
-    relative: &str,
-    limit: u64,
-    max_pixels: usize,
-) -> Option<(&'static str, Vec<u8>)> {
-    let components = relative.split('/').collect::<Vec<_>>();
-    if components.is_empty()
-        || components
-            .iter()
-            .any(|component| component.is_empty() || matches!(*component, "." | ".."))
-    {
-        return None;
-    }
-    let mut path = root.to_path_buf();
-    for (index, component) in components.iter().enumerate() {
-        path.push(component);
-        let metadata = fs::symlink_metadata(&path).ok()?;
-        if metadata.file_type().is_symlink()
-            || index + 1 < components.len() && !metadata.is_dir()
-            || index + 1 == components.len() && !metadata.is_file()
-        {
-            return None;
-        }
-    }
-    let metadata = fs::metadata(&path).ok()?;
-    if !metadata.is_file() || metadata.len() > limit {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    File::open(path)
-        .ok()?
-        .take(limit + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() as u64 > limit {
-        return None;
-    }
-    let extension = match moogle_mod_package::image_mime(&bytes, max_pixels)? {
+/// Looks for a picture in the usual places, except in the file `used`.
+fn find_raster(root: &Path, name: &str, used: &str, limits: Limits) -> Option<(String, Vec<u8>)> {
+    ["", "media/"]
+        .into_iter()
+        .flat_map(|folder| {
+            ["png", "jpg", "jpeg", "webp"].map(|extension| format!("{folder}{name}.{extension}"))
+        })
+        .filter(|path| !path.eq_ignore_ascii_case(used))
+        .find_map(|path| read_raster(root, &path, limits))
+        .map(|(extension, bytes)| (format!("media/{name}.{extension}"), bytes))
+}
+
+/// The contents of a picture and the extension for its real format.
+fn read_raster(root: &Path, path: &str, limits: Limits) -> Option<(&'static str, Vec<u8>)> {
+    let bytes = read_repository_file(root, path, limits.bytes).ok()?;
+    let extension = match image_mime(&bytes, limits.pixels)? {
         "image/png" => "png",
         "image/jpeg" => "jpg",
         _ => "webp",
@@ -154,6 +101,8 @@ fn read_raster(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

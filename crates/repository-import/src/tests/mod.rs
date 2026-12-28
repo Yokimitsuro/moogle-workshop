@@ -1,0 +1,12 @@
+mod archives;
+mod artwork;
+mod compiled;
+mod copies;
+mod dependencies;
+mod fixture;
+mod games;
+mod maps;
+mod nested;
+mod platforms;
+mod repositories;
+mod tables;

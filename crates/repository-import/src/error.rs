@@ -1,0 +1,80 @@
+//! Everything that can go wrong with an import.
+
+use std::io;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ImportError {
+    #[error(
+        "No se pudo acceder al repositorio público. Comprueba la URL exacta: puede no existir, ser privado o requerir permisos. No se ha leído su mod.yml."
+    )]
+    RepositoryUnavailable,
+    #[error("El mod.yml no declara un juego reconocido. Selecciona el juego antes de importar.")]
+    GameSelectionRequired,
+    #[error(
+        "El mod.yml declara '{declared}', pero se seleccionó '{selected}'. No se cambiará el juego declarado."
+    )]
+    GameMismatch { declared: String, selected: String },
+    #[error("The collection does not include the selected game '{selected}'.")]
+    CollectionGameMismatch { selected: String },
+    #[error("The selected collection game has no enabled, compatible assets.")]
+    EmptyCollectionGame,
+    #[error("La URL del repositorio no es válida: {0}")]
+    InvalidUrl(String),
+    #[error("Por seguridad solo se admiten repositorios Git HTTPS públicos")]
+    UnsafeUrl,
+    #[error("El servidor Git no tiene una dirección pública segura")]
+    UnsafeHost,
+    #[error("No se pudo resolver el servidor Git: {0}")]
+    Dns(String),
+    #[error("No se pudo clonar el repositorio: {0}")]
+    Git(#[from] git2::Error),
+    #[error("El repositorio no contiene mod.yml en su raíz")]
+    MissingManifest,
+    #[error("mod.yml exceeds the 16 MiB safety limit")]
+    ManifestTooLarge,
+    #[error("El mod.yml no es compatible: {0}")]
+    Manifest(String),
+    #[error("El repositorio usa submódulos, que no se importan automáticamente")]
+    Submodules,
+    #[error("La operación '{0}' todavía no es compatible; solo se admite 'copy'")]
+    UnsupportedMethod(String),
+    #[error("El recurso '{0}' debe declarar exactamente un archivo source")]
+    InvalidSourceCount(String),
+    #[error("La ruta declarada '{0}' no es segura")]
+    UnsafePath(String),
+    #[error("Falta el archivo declarado '{0}'")]
+    MissingSource(String),
+    #[error("El archivo '{0}' es un enlace simbólico o no es un archivo normal")]
+    UnsupportedFile(String),
+    #[error(
+        "El archivo '{0}' es un puntero Git LFS; publica los objetos en el repositorio o una release"
+    )]
+    GitLfs(String),
+    #[error("El repositorio supera los límites seguros de tamaño u objetos")]
+    TooLarge,
+    #[error("Legacy game identifier '{0}' does not have a declared mapping yet")]
+    UnsupportedGame(String),
+    #[error("Error al leer o crear el paquete: {0}")]
+    Io(#[from] io::Error),
+    #[error("No se pudo crear el paquete ZIP: {0}")]
+    Zip(#[from] zip::result::ZipError),
+    #[error("The legacy ZIP archive is not a regular file")]
+    InvalidArchiveFile,
+    #[error("The legacy ZIP archive exceeds the 4 GiB safety limit")]
+    ArchiveTooLarge,
+    #[error("The legacy ZIP archive contains an unsafe entry: {0}")]
+    UnsafeArchiveEntry(String),
+    #[error(
+        "The legacy ZIP archive must contain exactly one mod.yml at its root or inside one top-level folder"
+    )]
+    InvalidArchiveLayout,
+    #[error("The legacy ZIP archive contains duplicate or case-colliding paths: {0}")]
+    ArchivePathCollision(String),
+    #[error("No se pudo serializar el paquete: {0}")]
+    Toml(#[from] toml::ser::Error),
+    #[error("BDX script compilation failed: {0}")]
+    BdScript(#[from] moogle_formats_kh2_bdscript::BdScriptError),
+    #[error("KH2 image compilation failed: {0}")]
+    Kh2Image(#[from] moogle_formats_kh2_image::ImageError),
+}

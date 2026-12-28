@@ -1,5 +1,5 @@
-//! Read-only Lua inventory. These hints NEVER authorize execution or prove safety.
-use super::{ImportError, LegacyManifest, safe_virtual_path};
+//! Lists the Lua scripts of a mod for the review. It never runs them.
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -7,7 +7,11 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
-const MAX_SCRIPT_BYTES: u64 = 256 * 1024;
+use crate::error::ImportError;
+use crate::files::safe_virtual_path;
+use crate::manifest::LegacyManifest;
+
+pub(crate) const MAX_SCRIPT_BYTES: u64 = 256 * 1024;
 const MAX_REVIEW_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_SCRIPTS: usize = 128;
 
@@ -90,8 +94,8 @@ pub(super) fn inspect(
     Ok((scripts, false))
 }
 
-// Lexical references are informational, not a Lua parser or permission allowlist.
-// References in comments/strings can be listed; dynamic calls may be absent.
+/// Known functions whose name appears in the script. It is only a hint: names in
+/// comments also count, and a script can hide what it calls.
 fn referenced_apis(text: &str) -> Vec<String> {
     const KNOWN: &[&str] = &[
         "_OnInit",

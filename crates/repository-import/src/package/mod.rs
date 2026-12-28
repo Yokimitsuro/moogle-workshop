@@ -1,0 +1,109 @@
+//! Creates a `.khmod` package from a repository with a `mod.yml`.
+
+mod format;
+mod generated;
+mod operations;
+mod sources;
+mod write;
+
+use std::fs;
+use std::path::Path;
+use url::Url;
+
+pub(crate) use self::format::PackageDependency;
+use self::format::{PackageManifest, PackageVariant};
+use self::sources::Sources;
+use crate::error::ImportError;
+use crate::files::hash_file;
+use crate::games::{map_game, resolve_manifest_game, select_collection_game};
+use crate::identity::{scoped_repository_id, translate_dependencies};
+use crate::limits::MAX_MANIFEST_BYTES;
+pub(super) use crate::manifest::{LegacyManifest, read_manifest};
+use crate::prepared::{ImportProgress, RepositoryImport};
+
+/// Increase it when the same repository must give a different package, so the
+/// packages made before are not used again.
+const RECIPE_REVISION: u32 = 50;
+
+pub(crate) fn translate_checkout(
+    root: &Path,
+    url: &Url,
+    commit: &str,
+    packages_dir: &Path,
+    selected_game: Option<&str>,
+    progress: ImportProgress<'_>,
+) -> Result<RepositoryImport, ImportError> {
+    let manifest = read_manifest(root)?;
+    let (game, edition) = resolve_manifest_game(&manifest, selected_game)?;
+    let manifest = select_collection_game(manifest, game)?;
+    let root = root.canonicalize()?;
+    // The whole recipe is checked before any file is read or written.
+    let mut assets = manifest.native_assets()?;
+    let id = scoped_repository_id(url, game);
+    let dependencies = translate_dependencies(
+        manifest.dependencies.as_deref().unwrap_or_default(),
+        game,
+        &id,
+    )?;
+    let generated = generated::compile(&root, &mut assets)?;
+    let sources = Sources::collect(&root, &assets, generated, progress)?;
+    let (operations, optional_groups) = operations::operations(&assets, &sources);
+    let short_commit = &commit[..commit.len().min(12)];
+    let toml = toml::to_string(&PackageManifest {
+        format_version: operations::format_version(&assets),
+        id: id.clone(),
+        name: manifest.title.clone(),
+        version: format!("0.0.0+git.{short_commit}"),
+        authors: vec![author(&manifest)],
+        description: Some(description(&manifest, url, commit, game)),
+        dependencies,
+        variants: vec![PackageVariant {
+            id: format!("{game}-repository-recipe"),
+            games: vec![game.to_owned()],
+            editions: vec![edition.to_owned()],
+            operations,
+            optional_groups,
+        }],
+    })?;
+    if toml.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(ImportError::ManifestTooLarge);
+    }
+    let output = packages_dir.join(format!("{id}-{short_commit}-recipe{RECIPE_REVISION}.khmod"));
+    let reused = output.exists();
+    if !reused {
+        let logo = manifest.logo.as_deref();
+        write::write_package(&root, &toml, &sources, logo, &output, progress)?;
+    }
+    progress("hashing-package", 0, None);
+    Ok(RepositoryImport {
+        commit: commit.to_owned(),
+        package_sha256: hash_file(&output, &output.to_string_lossy())?,
+        package_size: fs::metadata(&output)?.len(),
+        package_path: output,
+        reused,
+    })
+}
+
+fn author(manifest: &LegacyManifest) -> String {
+    manifest
+        .original_author
+        .clone()
+        .filter(|author| !author.trim().is_empty())
+        .unwrap_or_else(|| "Autor del repositorio".to_owned())
+}
+
+fn description(manifest: &LegacyManifest, url: &Url, commit: &str, game: &str) -> String {
+    let declared = manifest
+        .game
+        .as_deref()
+        .is_some_and(|game| map_game(game).is_ok());
+    format!(
+        "{}\nOrigen: {url} @ {commit}. Juego {game} ({}).",
+        manifest.description.as_deref().unwrap_or_default(),
+        if declared {
+            "declarado en mod.yml"
+        } else {
+            "seleccionado por el usuario"
+        }
+    )
+}

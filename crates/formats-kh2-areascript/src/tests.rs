@@ -105,7 +105,7 @@ fn unknown_or_malformed_input_fails_closed() {
 
 fn assert_single_command(source: &str, opcode: u16, payload: &[u8]) {
     let source = format!("Program 1\n{source}\n");
-    let programs = compile_source(source.as_bytes(), &|| false).unwrap();
+    let programs = source::compile(source.as_bytes(), &|| false).unwrap();
     assert_eq!(programs.len(), 1, "{source}");
     let mut expected = Vec::with_capacity(4 + payload.len());
     expected.extend_from_slice(&opcode.to_le_bytes());
@@ -234,7 +234,7 @@ AreaSettings -2 -1
  SetUnkFlag
  SetUnkFlag
 "#;
-    let programs = compile_source(source, &|| false).unwrap();
+    let programs = source::compile(source, &|| false).unwrap();
     assert_eq!(
         programs[0].body,
         [
@@ -252,7 +252,7 @@ fn set_jump_accepts_named_options_in_any_order_and_defaults_omitted_values() {
 AreaSettings 0 0
  SetJump World HB Type 2 FadeType 1
 "#;
-    let programs = compile_source(source, &|| false).unwrap();
+    let programs = source::compile(source, &|| false).unwrap();
     assert_eq!(
         programs[0].body,
         [
@@ -288,7 +288,7 @@ If Entrance 2
  StatusFlag5
 Capacity 3
 "#;
-    let programs = compile_source(source, &|| false).unwrap();
+    let programs = source::compile(source, &|| false).unwrap();
     let mut expected = vec![
         0x1c, 0, 0x0d, 0, 0xff, 0xff, 0xff, 0xff, 0x15, 0, 9, 0, 7, 0, 0, 0, b'M',
     ];
@@ -324,7 +324,7 @@ fn accepts_indented_programs_inline_comments_and_hashes_in_strings() {
     let source = br##"  Program 0x123 # program comment
 Spawn "#" # command comment
 "##;
-    let programs = compile_source(source, &|| false).unwrap();
+    let programs = source::compile(source, &|| false).unwrap();
     assert_eq!(programs[0].id, 0x123);
     assert_eq!(programs[0].body, [0, 0, 1, 0, b'#', 0, 0, 0]);
 }

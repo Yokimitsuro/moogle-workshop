@@ -103,7 +103,7 @@ all game/build support rows remain unchanged. See
 [desktop installation](desktop-installation.md). Linux/Steam Deck mutations
 remain gated. Unsupported profile operations block launch; no partial profiles.
 
-On 2026-08-31 an experimental [KH1 PC adapter](kh1-pc-adapter.md) connected
+On 2026-08-31 an experimental [PC adapter](pc-adapter.md) connected
 bounded remastered-asset HED/PKG rebuilding to the filesystem transaction engine.
 Synthetic tests exercise staged modification, installation and exact byte rollback,
 including interruption between the pair replacements. The native CLI also read

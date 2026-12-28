@@ -1,7 +1,7 @@
 # Filesystem installation and recovery
 
 Status: experimental core implemented and tested on Windows using synthetic
-temporary installations. The experimental [KH1 PC adapter](kh1-pc-adapter.md)
+temporary installations. The experimental [PC adapter](pc-adapter.md)
 now calls it with structurally validated HED/PKG snapshots. Desktop installation
 commands now use this core, including preparation from Play.
 This is real filesystem installation/rollback code, not only a state model.

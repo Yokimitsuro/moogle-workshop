@@ -12,7 +12,7 @@ This milestone defines compile-time boundaries before any real game format is im
 
 ## Adapter API
 
-`moogle-adapter-api` isolates discovery and binary-format behavior. A `GameSource` exposes original assets as bounded streams. A `GameAdapter` detects installations, builds under a transaction-owned staging root, and validates staged output. It cannot install output itself.
+`moogle-adapter-api` has what the game adapters share: `ContentProvider`, which gives them the files of the mods, and the events that report their progress and can cancel the work. An adapter reads an installation, builds the new files in a temporary folder and validates them. Only the transaction layer writes to the game.
 
 ## Transaction
 

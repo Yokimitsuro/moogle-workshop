@@ -16,34 +16,43 @@ Dependencies point inward. The domain and planner do not depend on a game adapte
 
 ## Core contracts
 
-`GameAdapter` detects compatible installations and opens a read-only `GameSource`. A `GameSource` exposes assets as bounded streams without extracting the complete game. The planner produces a `PatchPlan`; the adapter turns that plan into staged containers and validates them. The transaction layer is the only layer allowed to replace installed files.
+A game adapter reads an installation without extracting the whole game. The planner produces a `PatchPlan`, and the adapter turns it into new containers in a temporary folder and validates them. The transaction layer is the only one that can replace installed files.
 
-Adapters may share container-family crates. Store and operating-system discovery are separate from binary container parsing so the same package implementation can serve Steam, Epic, Proton, and test fixtures.
+There are two adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. Both receive the files of the mods through `ContentProvider`, from `adapter-api`.
 
-## Planned repository shape
+Finding the stores is separate from reading the packages, so the same code works for Steam, Epic, Proton and the tests.
+
+## Folders
 
 ```text
 crates/
-  domain/
-  formats-pe/
-  mod-package/
-  planner/
-  profile-planner/
-  product-catalog/
-  store-epic/
-  store-steam/
-  transaction/
-  adapter-api/
-  formats/
-  adapters/
+  domain/              names, paths, digests and patch plans
+  mod-package/         reads and writes .khmod files
+  planner/             puts the mods of a profile in order
+  profile-resolver/    dependencies and conflicts of a profile
+  profile-planner/     opens the mods of a profile and makes its plan
+  library/             mods and profiles; library-store/ saves them
+  repository-import/   converts mods made for other managers
+  source-download/     downloads mods
+  adapter-api/         what every game adapter needs
+  adapter-pc/          games with HED/PKG packages, Panacea and LuaBackend
+  adapter-unreal-pak/  games with PAK files
+  formats-*/           one crate for each file format
+  transaction/         installs files, and can always undo it
+  store-steam/ store-epic/ product-catalog/ installation-pc/
+  lua-runtime/ process-memory/ external-tools/ theme-art/ parallel/
 apps/
-  cli/
-  desktop/
+  cli/                 one file for each group of commands
+  desktop/src/         interface
+    api/               calls to the native side
+    app/               window, navigation and start
+    features/          one folder for each part of the application
+    controller/ i18n/ shared/ styles/ types/
+  desktop/src-tauri/   native side, one folder for each part of the application
 docs/
-  adr/
-  formats/
-  compatibility-matrix.md
 ```
+
+In each crate, `lib.rs` only says what is public. The tests are in `tests.rs`, next to the code that they check, or in `tests/`.
 
 The desktop UI calls a narrow Rust application API. It does not receive arbitrary filesystem permissions and never implements patching behavior in TypeScript.
 
@@ -55,7 +64,7 @@ allowed to publish files inside an installation. See the
 
 The experimental [filesystem transaction engine](filesystem-transactions.md)
 now implements owned snapshots, verified backups, commit, cancellation and
-restart recovery. The experimental [KH1 PC adapter](kh1-pc-adapter.md) now builds
+restart recovery. The experimental [PC adapter](pc-adapter.md) now builds
 affected HED/PKG pairs and connects its validated output to that engine. Both
 are tested against temporary installations. The desktop now exposes explicit
 experimental KH1 reconciliation before Play and recovery in Settings; see

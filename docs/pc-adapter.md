@@ -1,6 +1,9 @@
-# Experimental KH1 PC adapter
+# Experimental PC adapter
 
-Implemented in `moogle-adapter-kh1-pc` with independent
+Implemented in `moogle-adapter-pc` for the games that keep their files in HED/PKG
+packages: KH1, Re:Chain of Memories, KH2, Birth by Sleep and Dream Drop Distance.
+`games.rs` has the executable, the collection and the packages of each one. It uses
+independent
 [HED/PKG parsing and rebuilding](formats/pc-hed-pkg.md).
 
 ## What works in the core
@@ -32,10 +35,10 @@ Implemented in `moogle-adapter-kh1-pc` with independent
   `00battle.bin`; existing IDs preserve undeclared world levels and padding,
   while complete new IDs append deterministically.
 
-`Kh1PcAdapter::open(root, language, stable_installation_id, observer)` supplies a
-concrete adapter. `prepare(plan, ContentProvider, staging_parent, observer)`
-returns an owning `PreparedKh1Build`; dropping it removes only its newly created
-temporary staging. `PreparedKh1Build::install` binds that exact plan/output to
+`PcAdapter::open(game, root, language, stable_installation_id, observer)` supplies the
+adapter of any of these games. `prepare(plan, ContentProvider, staging_parent, observer)`
+returns an owning `PreparedBuild`; dropping it removes only its newly created
+temporary staging. `PreparedBuild::install` binds that exact plan/output to
 the filesystem engine and revalidates the engine-owned snapshot before commit.
 The existing `FileInstaller` handles rollback and recovery using the same stable
 installation ID. No installer logic lives in the UI.
@@ -156,7 +159,7 @@ claimed. Retained transaction backups follow the engine's documented policy.
 
 ## Experimental Re:Chain of Memories direct replacements
 
-The crate exposes `RecomPcAdapter` for `kh-re-chain-of-memories`. It validates
+The game is `kh-re-chain-of-memories`. The adapter validates
 the individual `KINGDOM HEARTS Re_Chain of Memories.exe` executable and the
 single explicit-language `Image/<language>/Recom.hed/.pkg` pair. Existing
 complete base assets and remastered sections use the common bounded HED/PKG
@@ -179,8 +182,8 @@ experimental evidence, not retail gameplay validation.
 
 ## Experimental KH2 direct replacements
 
-The same independently implemented PC HED/PKG engine now exposes
-`Kh2PcAdapter` for `kh2-final-mix`. It validates the individual
+The same independently implemented PC HED/PKG engine covers
+`kh2-final-mix`. It validates the individual
 `KINGDOM HEARTS II FINAL MIX.exe` executable and requires the six explicit
 `Image/<language>/kh2_{first..sixth}.hed/.pkg` pairs. It accepts complete existing
 base-asset and `remastered/<base path>/<section name>` replacements, resolves the whole
@@ -225,8 +228,8 @@ synthetic format fixtures before connection.
 
 ## Experimental BBS ARC replacements
 
-The crate also exposes `BbsPcAdapter` for
-`kh-birth-by-sleep-final-mix`. It validates the collection and individual game
+The game is
+`kh-birth-by-sleep-final-mix`. The adapter validates the collection and individual game
 executables, then requires the four explicit
 `Image/<language>/bbs_{first..fourth}.hed/.pkg` pairs. The adapter accepts bounded
 root and nested `bbs_arc` recipes selected by exact entry name. Rebuilt containers
@@ -243,7 +246,7 @@ configuration remains empty. No retail game launch or rollback has been claimed.
 
 ## Experimental Dream Drop Distance direct replacements
 
-The crate exposes `DddPcAdapter` for `kh-dream-drop-distance-hd`. It validates
+The game is `kh-dream-drop-distance-hd`. The adapter validates
 the concrete `KINGDOM HEARTS Dream Drop Distance.exe` executable against the
 2.8 collection root and requires the four explicit-language
 `Image/<language>/kh3d_{first..fourth}.hed/.pkg` pairs. Existing complete base

@@ -35,7 +35,7 @@ Implemented, compilation-checked, **not enabled in desktop Play**:
   (maximum 256 ranges and 4 KiB per transfer). Win32 page checks reject guards,
   uncommitted, inaccessible and executable pages. The bridge does not allocate
   foreign memory, change page permissions, inject DLLs or request debug privilege.
-- `adapter-kh1-pc::lua::Kh1ScriptSession` joins the supervised worker to this
+- `adapter-pc::lua::Kh1ScriptSession` joins the supervised worker to this
   memory host. A trusted build contract supplies the image hash/size, explicit
   ranges, observed 32-bit frame counter, frame rate and game identity. No contract
   is inferred from a mod. A changed counter triggers at most one callback; polling

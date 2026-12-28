@@ -341,7 +341,7 @@ fn native_plugin_and_game_assets_share_one_recoverable_transaction() {
 fn assert_loader_restored(f: &Fixture) {
     f.assert_original();
     assert_eq!(
-        fs::read(f.game.join(lua_backend::PANACEA_RUNTIME)).unwrap(),
+        fs::read(f.game.join(lua_backend::LUA_RUNTIME)).unwrap(),
         b"original opaque loader"
     );
     assert_eq!(

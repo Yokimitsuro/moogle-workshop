@@ -31,7 +31,9 @@ pub(super) fn without_app_image(
         if !value.split(':').any(is_own) {
             return None;
         }
-        let others = value.split(':').filter(|path| !is_own(path));
+        let others = value
+            .split(':')
+            .filter(|path| !path.is_empty() && !is_own(path));
         let others = others.collect::<Vec<_>>().join(":");
         Some((name, (!others.is_empty()).then(|| others.into())))
     });
@@ -60,7 +62,7 @@ mod tests {
             ("APPDIR", mount),
             ("APPIMAGE", "/home/deck/Moogle.AppImage"),
             ("HOME", "/home/deck"),
-            ("LD_LIBRARY_PATH", &format!("{mount}/usr/lib")),
+            ("LD_LIBRARY_PATH", &format!("{mount}/usr/lib::")),
             ("PATH", &format!("{mount}/usr/bin:/usr/local/bin:/usr/bin")),
             ("XDG_DATA_DIRS", &format!("{mount}/usr/share:/usr/share")),
             ("OTHER", "/tmp/.mount_MoogleOther/lib"),

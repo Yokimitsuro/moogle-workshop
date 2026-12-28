@@ -74,7 +74,8 @@ The CLI exposes the same behavior through `moogle-workshop discover-steam`. `--r
 be repeated for portable installs or locations that the Steam client registry
 and conventional paths do not reveal.
 
-Results are presented as exactly three product slots: 1.5+2.5, 2.8, and KH3.
+Results are presented as four product slots: 1.5+2.5, 2.8, KH3 and Melody of
+Memory. Steam does not sell the last one, so it is only looked for in Epic.
 Each slot is either installed or not found. The individual playable games listed
 inside a collection do not become separate installations.
 
@@ -92,11 +93,12 @@ products are ignored. A known entry must have the expected namespace, an
 existing bounded absolute install path, a version, and non-empty Epic identity
 fields. Duplicate entries remain one product slot and emit a warning.
 
-The official product pages establish the three Epic products:
+The official product pages establish the Epic products:
 
 - <https://store.epicgames.com/p/kingdom-hearts-hd-1-5-2-5-remix>
 - <https://store.epicgames.com/p/kingdom-hearts-hd-2-8-final-chapter-prologue>
 - <https://store.epicgames.com/p/kingdom-hearts-iii>
+- <https://store.epicgames.com/p/kingdom-hearts-melody-of-memory>
 
 Their public catalog namespaces are recorded in the shared product catalog and
 cross-referenced against public catalog records:
@@ -104,6 +106,7 @@ cross-referenced against public catalog records:
 - <https://egdata.app/sandboxes/4158b699dd70447a981fee752d970a3e>
 - <https://egdata.app/sandboxes/c8ff067c1c984cd7ab1998e8a9afc8b6>
 - <https://egdata.app/sandboxes/0712176b5e3e49bfa8866c0ee1359f2d>
+- <https://github.com/erri120/egs-db/tree/main/data-dump/namespaces/3671db367c594e2ab5020105dc52dc65>
 
 Epic support remains `researching` until these identifiers and versions are
 confirmed against lawful real installations and later game-adapter checks.

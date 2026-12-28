@@ -5,6 +5,7 @@ const editions: Record<ProfileProductId, string> = {
   "kh-1.5-2.5": "pc-hd-1.5-2.5",
   "kh-2.8": "pc-hd-2.8",
   kh3: "pc-kh3-remind",
+  "kh-mom": "pc-melody-of-memory",
   khmelonmix: KH_MELONMIX_EDITION,
 };
 

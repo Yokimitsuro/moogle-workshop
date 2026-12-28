@@ -466,6 +466,7 @@ export const japanese: Record<string, string> = {
   "Ver en GitHub": "GitHubで見る",
   "Ya lo tienes": "追加済み",
   "Añadir {name}": "{name}を追加",
+  "Los mods de este juego traen su propio instalador. Búscalos en el catálogo y sigue las instrucciones de su página.": "このゲームのMODには専用のインストーラーが付属しています。カタログで探し、各ページの説明に従ってください。",
   "Busca uno en el catálogo, pega su enlace o elige un archivo que ya tengas en el ordenador.": "カタログで探すか、リンクを貼り付けるか、パソコンにあるファイルを選んでください。",
   "Ver el catálogo": "カタログを見る",
   "GitHub solo permite unas pocas búsquedas por minuto. Espera un minuto y vuelve a intentarlo.": "GitHubの検索は1分あたりの回数が限られています。1分ほど待ってからもう一度お試しください。",

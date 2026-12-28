@@ -1,6 +1,7 @@
 import { Compass, FileArchive, PackagePlus } from "lucide-react";
 import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
+import { canInstallMods } from "../installations/products";
 import { isKhMelonMixGame } from "../khmelonmix/khMelonMixGames";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ProductSlot } from "../../types";
@@ -21,7 +22,7 @@ export function ModsView({
   focusedMod: string | null;
   onFocusMod: (key: string) => void;
   onAddMods: () => void;
-  onOpenCatalog: () => void;
+  onOpenCatalog: (gameId: string) => void;
 }) {
   const visibleMods = modsForGame(profiles.mods, selectedGame);
   const detailMod = visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version) ?? visibleMods[0];
@@ -62,21 +63,24 @@ export function ModsView({
           <FileArchive size={34} aria-hidden="true" />
           <strong>{isKhMelonMixGame(selectedGame)
             ? t("La compatibilidad con mods para estos juegos llegará más adelante.")
+            : !canInstallMods(selectedGame) ? t("Todavía no se pueden instalar mods en este juego.")
             : selectedGame === "all" ? t("Aún no tienes mods") : t("No tienes mods para este juego")}</strong>
           <p>
             {isKhMelonMixGame(selectedGame)
               ? t("Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.")
+              : !canInstallMods(selectedGame)
+              ? t("Los mods de este juego traen su propio instalador. Búscalos en el catálogo y sigue las instrucciones de su página.")
               : t("Busca uno en el catálogo, pega su enlace o elige un archivo que ya tengas en el ordenador.")}
           </p>
           {!isKhMelonMixGame(selectedGame) && <div className="heading-actions">
-            <button className="secondary-button" type="button" onClick={onOpenCatalog}>
+            <button className="secondary-button" type="button" onClick={() => onOpenCatalog(selectedGame)}>
               <Compass size={16} />
               {t("Ver el catálogo")}
             </button>
-            <button className="primary-button" type="button" onClick={onAddMods}>
+            {canInstallMods(selectedGame) && <button className="primary-button" type="button" onClick={onAddMods}>
               <PackagePlus size={16} />
               {t("Añadir mods")}
-            </button>
+            </button>}
           </div>}
         </div>
       )}

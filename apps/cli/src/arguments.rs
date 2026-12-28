@@ -103,7 +103,7 @@ pub enum Command {
         /// Local .khmod package.
         package: PathBuf,
     },
-    /// Finds the three KH installations in the supported stores.
+    /// Finds the KH installations in the supported stores.
     Discover {
         /// Additional Steam root or library. May be repeated.
         #[arg(long = "steam-root")]
@@ -112,7 +112,7 @@ pub enum Command {
         #[arg(long = "epic-manifest")]
         epic_manifests: Vec<PathBuf>,
     },
-    /// Finds the three KH installations of Steam.
+    /// Finds the KH installations of Steam.
     DiscoverSteam {
         /// Additional Steam root, library root, or steamapps directory. May be repeated.
         #[arg(long = "root")]
@@ -120,7 +120,7 @@ pub enum Command {
     },
     /// Checks a folder that was chosen by hand. It does not write.
     ValidateInstallation {
-        /// Product ID: kh-1.5-2.5, kh-2.8, or kh3.
+        /// Product ID: kh-1.5-2.5, kh-2.8, kh3, or kh-mom.
         #[arg(long)]
         product: String,
         /// Existing product installation directory.

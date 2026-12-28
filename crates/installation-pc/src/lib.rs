@@ -1,4 +1,4 @@
-//! Store-independent, read-only validation of the three PC product roots.
+//! Store-independent, read-only validation of the PC product roots.
 
 use moogle_domain::{DetectionEvidence, InstallPath};
 use moogle_formats_pe::{DEFAULT_MAX_PE_OFFSET, Machine, PeHeader, PeKind, inspect_pe};
@@ -52,6 +52,10 @@ pub const PRODUCT_PROBES: &[ProductProbe] = &[
             "KINGDOM HEARTS III.exe",
             "KINGDOM HEARTS III/Binaries/Win64/KINGDOM HEARTS III.exe",
         ],
+    },
+    ProductProbe {
+        product_id: "kh-mom",
+        executable_candidates: &["KINGDOM HEARTS Melody of Memory.exe"],
     },
 ];
 
@@ -138,7 +142,7 @@ impl ValidationReport {
 /// Failure before any bounded marker candidates can be inspected.
 #[derive(Debug, Error)]
 pub enum ValidationError {
-    /// Product ID is outside the canonical three-product catalog.
+    /// Product ID is outside the canonical product catalog.
     #[error("unknown product '{0}'")]
     UnknownProduct(String),
     /// A catalog product has no corresponding executable probe.

@@ -31,6 +31,12 @@ const browserPreview: DiscoveryResponse = {
       games: ["kh3-remind"],
       installations: [],
     },
+    {
+      id: "kh-mom",
+      displayName: "KINGDOM HEARTS Melody of Memory",
+      games: ["kh-melody-of-memory"],
+      installations: [],
+    },
   ],
 };
 

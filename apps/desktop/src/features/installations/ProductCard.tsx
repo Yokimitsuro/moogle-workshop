@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
 import { gameStyle } from "../themes/themes";
 import { InstallationRow } from "./InstallationRow";
-import { collectionMark, preferredInstallation } from "./products";
+import { canInstallMods, collectionMark, preferredInstallation } from "./products";
 import type { ProductSlot } from "../../types";
 
 interface ProductCardProps {
@@ -28,6 +28,7 @@ export function ProductCard({
   const isValidated = product.installations.some(
     (installation) => installation.validation.state === "validated",
   );
+  const games = product.games.map((game) => gameLabels[game] ?? game).join(" · ");
   return (
     <article className="product-card" style={gameStyle(product.games[0] ?? "")}>
       <div className="game-art">
@@ -51,7 +52,7 @@ export function ProductCard({
           </span>
         </div>
 
-        <p className="games-list">{product.games.map((game) => gameLabels[game] ?? game).join(" · ")}</p>
+        {games !== product.displayName && <p className="games-list">{games}</p>}
 
         <div className="installations">
           {product.installations.length ? (
@@ -84,7 +85,7 @@ export function ProductCard({
             )}
             {t("Elegir carpeta")}
           </button>
-          {installed && (
+          {installed && product.games.some(canInstallMods) && (
             <button className="secondary-button" type="button" disabled={busy}
               onClick={() => onRestore(installed.root)}>
               <RotateCcw size={16} />

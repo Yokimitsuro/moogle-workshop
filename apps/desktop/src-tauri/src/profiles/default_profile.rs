@@ -2,7 +2,7 @@
 
 use moogle_domain::{EditionId, GameId, ProfileId};
 use moogle_library::{ModLibrary, PackageRecord, PackageVariant};
-use moogle_product_catalog::{game_by_id, product_by_id};
+use moogle_product_catalog::{KhGame, game_by_id, product_by_id};
 use std::collections::BTreeSet;
 
 /// Returns the profile that has the mod. It is `None` when the player has to choose.
@@ -73,7 +73,8 @@ fn only_choice(record: &PackageRecord) -> Result<Option<OnlyChoice<'_>>, String>
         return Ok(None);
     }
     let game_id = games.into_iter().next().expect("one game");
-    let Some(game) = game_by_id(game_id.as_str()) else {
+    let installable = |game: &&KhGame| crate::play::can_install_mods(game.id);
+    let Some(game) = game_by_id(game_id.as_str()).filter(installable) else {
         return Ok(None);
     };
     let Some(product) = product_by_id(game.product_id) else {
@@ -150,6 +151,17 @@ mod tests {
         assert!(prepare(&mut library, &package).unwrap().is_some());
         assert_eq!(library.profiles.len(), 2);
         assert!(library.profiles[0].mods.is_empty());
+    }
+
+    #[test]
+    fn a_game_without_installable_mods_gets_no_profile() {
+        let mut package = record("author.melody");
+        package.variants[0].games = vec![GameId::new("kh-melody-of-memory").unwrap()];
+        package.variants[0].editions.clear();
+        let mut library = ModLibrary::default();
+        library.import_package(package.clone()).unwrap();
+        assert_eq!(prepare(&mut library, &package).unwrap(), None);
+        assert!(library.profiles.is_empty());
     }
 
     #[test]

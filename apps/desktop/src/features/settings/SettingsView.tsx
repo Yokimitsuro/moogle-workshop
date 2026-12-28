@@ -42,7 +42,7 @@ export function SettingsView({ installations, melonMix, onRestore, onShowGames }
 
       <section className="product-grid" aria-busy={loading}>
         {loading && !known
-          ? Array.from({ length: 3 }, (_, index) => (
+          ? Array.from({ length: 4 }, (_, index) => (
               <div className="product-card skeleton-card" key={index}>
                 <div className="skeleton art-skeleton" />
                 <div className="skeleton line wide" />

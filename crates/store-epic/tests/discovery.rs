@@ -1,6 +1,6 @@
 use moogle_domain::HostPlatform;
 use moogle_product_catalog::KH_PRODUCTS;
-use moogle_store_epic::{DiscoveryLimits, discover_epic};
+use moogle_store_epic::{DiscoveryLimits, discover_epic, launch_address};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -138,4 +138,34 @@ fn keeps_one_slot_across_duplicate_launcher_manifests() {
             .message
             .contains("duplicate Epic installation")
     );
+}
+
+#[test]
+fn the_launcher_only_starts_the_folder_that_it_installed() {
+    let directory = TempDir::new().expect("create temp directory");
+    let (game, other) = (
+        directory.path().join("KH_MoM"),
+        directory.path().join("Copy"),
+    );
+    fs::create_dir_all(&game).expect("create game");
+    fs::create_dir_all(&other).expect("create copy");
+    let address = |app_name: &str, root: &Path| {
+        let mut entry = epic_entry(3, &game, "1.0");
+        entry["AppName"] = json!(app_name);
+        let manifest = write_manifest(directory.path(), "launch.dat", vec![entry]);
+        let limits = DiscoveryLimits::default();
+        let report = discover_epic(HostPlatform::Windows, &[manifest], &limits);
+        assert_eq!(report.installations[0].product.id, "kh-mom");
+        launch_address(&report, root)
+    };
+    assert_eq!(
+        address("Melody", &game).as_deref(),
+        Some(
+            "com.epicgames.launcher://apps/3671db367c594e2ab5020105dc52dc65%3Aitem-3%3AMelody?action=launch&silent=true"
+        )
+    );
+    assert_eq!(address("Melody", &other), None);
+    for name in ["Melody?action=uninstall&x=", "../Melody", "a b"] {
+        assert_eq!(address(name, &game), None, "{name}");
+    }
 }

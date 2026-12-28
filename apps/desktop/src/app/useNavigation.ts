@@ -33,6 +33,12 @@ export function useNavigation() {
     openView("mods");
   }
 
+  /** Shows the mods of one game; "all" keeps the last search. */
+  function openCatalog(gameId: string) {
+    if (gameId !== "all") setCatalogFilters({ ...defaultCatalogFilters, game: gameId });
+    openView("catalog");
+  }
+
   /** Where Back leads when nothing else is open. */
   function goHome() {
     setActiveView("library");
@@ -66,6 +72,7 @@ export function useNavigation() {
     openView,
     openLibrary,
     openMods,
+    openCatalog,
     goHome,
     openSearchResult,
     collection,

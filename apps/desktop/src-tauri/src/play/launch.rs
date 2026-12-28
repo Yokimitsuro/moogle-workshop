@@ -6,13 +6,15 @@ use moogle_library::ModProfile;
 use std::path::Path;
 use std::sync::Arc;
 use tauri::Manager as _;
+use tauri_plugin_opener::OpenerExt as _;
 
 use super::apply::{BeforeWrite, Preparation, Request};
 use super::clients::require_stopped_clients;
 use super::jobs::{Job, Jobs, Running};
 use super::restore::restore_originals_for_job;
 use super::status::{ensure_launchable, status};
-use super::{Explain, Result};
+use super::{Explain, Result, can_install_mods};
+use crate::host::current_host;
 use crate::library::store::{LibraryWrite, app_library_store};
 
 #[tauri::command]
@@ -45,6 +47,12 @@ pub async fn run_profile_launch(
         let executable =
             moogle_installation_pc::validate_game_executable(&product_id, &game_id, root)?;
         ensure_launchable(root)?;
+        if profile_id.is_none() && !can_install_mods(&game_id) {
+            // Its folder does not change, so the store can stay open.
+            hand_off(&job)?;
+            open_unchanged_game(&app, root, &executable)?;
+            return Ok(Preparation::Ready);
+        }
         let library_write = app.state::<LibraryWrite>();
         let _guard = library_write.lock().explain()?;
         let library = app_library_store(&app)?.load().explain()?;
@@ -82,21 +90,35 @@ pub async fn run_profile_launch(
         }
         before_write()?;
         ensure_launchable(root)?;
-        {
-            // The atomic cancellation gate decides the final launch hand-off;
-            // the progress lock only publishes the resulting UI state.
-            let mut progress = job.progress.lock().explain()?;
-            if !job.seal_cancellation() || !job.seal_launch() {
-                return Err("Preparation cancelled; the game was not started.".into());
-            }
-            progress.cancellable = false;
-            progress.phase = "launching".into();
-        }
+        hand_off(&job)?;
         crate::play::process::start_game_process(&executable)?;
         Ok(Preparation::Ready)
     })
     .await
     .explain()?
+}
+
+/// From here the game starts, and it is too late to cancel.
+fn hand_off(job: &Job) -> Result<()> {
+    // The atomic cancellation gate decides the final launch hand-off;
+    // the progress lock only publishes the resulting UI state.
+    let mut progress = job.progress.lock().explain()?;
+    if !job.seal_cancellation() || !job.seal_launch() {
+        return Err("Preparation cancelled; the game was not started.".into());
+    }
+    progress.cancellable = false;
+    progress.phase = "launching".into();
+    Ok(())
+}
+
+/// Epic starts the games that it installed, because it checks the account of the player.
+fn open_unchanged_game(app: &tauri::AppHandle, root: &Path, executable: &Path) -> Result<()> {
+    let limits = moogle_store_epic::DiscoveryLimits::default();
+    let installed = moogle_store_epic::discover_epic_auto(current_host(), &[], &limits);
+    match moogle_store_epic::launch_address(&installed, root) {
+        Some(address) => app.opener().open_url(address, None::<&str>).explain(),
+        None => crate::play::process::start_game_process(executable),
+    }
 }
 
 /// Leaves the game ready to start, with its profile or as it came.
@@ -122,9 +144,7 @@ pub(super) fn prepare_for_play(
     if profile.is_some_and(is_other_game) {
         return Err("The selected profile belongs to a different game.".into());
     }
-    let can_install = moogle_adapter_pc::edition_for_game(game).is_some()
-        || moogle_adapter_unreal_pak::edition_for_game(game).is_some();
-    if !can_install {
+    if !can_install_mods(game) {
         if profile.is_some_and(|profile| profile.mods.iter().any(|entry| entry.enabled)) {
             return Err("Installing mods for this game is not supported yet. The game was not started with a partial profile.".into());
         }
@@ -181,6 +201,26 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_cancelled_game_is_not_opened() {
+        let job = Job::new("test".into(), true);
+        assert!(job.request_stop());
+        assert!(hand_off(&job).unwrap_err().contains("cancelled"));
+
+        let job = Job::new("test".into(), true);
+        hand_off(&job).unwrap();
+        assert!(!job.request_stop());
+        assert_eq!(job.progress.lock().unwrap().phase, "launching");
+    }
+
+    #[test]
+    fn only_melody_of_memory_cannot_install_mods() {
+        for game in moogle_product_catalog::KH_GAMES {
+            let expected = game.id != "kh-melody-of-memory";
+            assert_eq!(can_install_mods(game.id), expected, "{}", game.id);
+        }
     }
 
     #[test]

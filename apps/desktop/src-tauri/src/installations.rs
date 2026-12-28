@@ -189,12 +189,12 @@ mod tests {
     use moogle_installation_pc::validate_game_executable;
 
     #[test]
-    fn empty_store_reports_still_return_exactly_three_slots() {
+    fn empty_store_reports_still_return_every_slot() {
         let response = build_discovery_response(
             &SteamDiscoveryReport::default(),
             &EpicDiscoveryReport::default(),
         );
-        assert_eq!(response.products.len(), 3);
+        assert_eq!(response.products.len(), KH_PRODUCTS.len());
         assert_eq!(response.detected_count, 0);
         assert!(
             response

@@ -86,15 +86,15 @@ pub(crate) fn inspect_product(
     host: &HostPlatform,
     steamapps: &Path,
     manifest_path: &Path,
-    product: &'static SteamProduct,
+    (product, app_id): (&'static SteamProduct, &'static str),
     max_bytes: u64,
 ) -> Result<SteamProductInstallation, MetadataError> {
     let text = read_limited_utf8(manifest_path, max_bytes)?;
     let (manifest, _root_key) = keyvalues_serde::from_str_with_key::<AppState>(&text)?;
-    if manifest.appid != product.steam_app_id {
+    if manifest.appid != app_id {
         return Err(MetadataError::WrongAppId {
             actual: manifest.appid,
-            expected: product.steam_app_id,
+            expected: app_id,
         });
     }
     manifest.check()?;
@@ -110,7 +110,7 @@ pub(crate) fn inspect_product(
         observed: observed.to_owned(),
     };
     let mut found = vec![
-        evidence("steam.app-id", manifest_path, product.steam_app_id),
+        evidence("steam.app-id", manifest_path, app_id),
         evidence("steam.build-id", manifest_path, &manifest.buildid),
         evidence(
             "steam.install-directory",

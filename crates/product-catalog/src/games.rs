@@ -1,4 +1,4 @@
-//! Playable titles, distinct from the three installation products.
+//! Playable titles, distinct from the installation products.
 
 /// One game and its allowlisted executables relative to its collection root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,7 +9,7 @@ pub struct KhGame {
     pub executable_candidates: &'static [&'static str],
 }
 
-/// Windows names observed in owned installations; KH3 paths remain experimental.
+/// Windows names observed in owned installations; KH3 and Melody of Memory remain experimental.
 pub const KH_GAMES: &[KhGame] = &[
     KhGame {
         id: "kh1-final-mix",
@@ -58,6 +58,12 @@ pub const KH_GAMES: &[KhGame] = &[
             "KINGDOM HEARTS III.exe",
         ],
     },
+    KhGame {
+        id: "kh-melody-of-memory",
+        product_id: "kh-mom",
+        display_name: "KINGDOM HEARTS Melody of Memory",
+        executable_candidates: &["KINGDOM HEARTS Melody of Memory.exe"],
+    },
 ];
 
 pub fn game_by_id(game_id: &str) -> Option<&'static KhGame> {
@@ -71,7 +77,7 @@ mod tests {
 
     #[test]
     fn playable_titles_exactly_cover_collection_members_without_launchers() {
-        assert_eq!(KH_GAMES.len(), 7);
+        assert_eq!(KH_GAMES.len(), 8);
         for product in KH_PRODUCTS {
             for id in product.games {
                 let game = game_by_id(id).expect("game in catalog");

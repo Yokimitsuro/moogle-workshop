@@ -1,6 +1,7 @@
 //! Conservative, bounded app-manifest check. Never writes to Steam.
+use crate::DiscoveryLimits;
+use crate::catalog::steam_products;
 use crate::manifest::{inspect_product, read_limited_utf8};
-use crate::{DiscoveryLimits, KH_STEAM_PRODUCTS};
 use moogle_domain::HostPlatform;
 use std::path::Path;
 
@@ -21,16 +22,21 @@ pub fn ensure_installation_idle(root: &Path) -> Result<Option<String>, String> {
         return Ok(None);
     };
     let canonical = root.canonicalize().map_err(|e| e.to_string())?;
-    for product in KH_STEAM_PRODUCTS {
-        let path = steamapps.join(format!("appmanifest_{}.acf", product.steam_app_id));
+    for (product, app_id) in steam_products() {
+        let path = steamapps.join(format!("appmanifest_{app_id}.acf"));
         if !path.try_exists().map_err(|e| e.to_string())? {
             continue;
         }
         let limit = DiscoveryLimits::default().max_app_manifest_bytes;
         let before = read_limited_utf8(&path, limit).map_err(|e| e.to_string())?;
-        let installation =
-            inspect_product(&HostPlatform::Windows, steamapps, &path, product, limit)
-                .map_err(|e| e.to_string())?;
+        let installation = inspect_product(
+            &HostPlatform::Windows,
+            steamapps,
+            &path,
+            (product, app_id),
+            limit,
+        )
+        .map_err(|e| e.to_string())?;
         if installation
             .root
             .canonicalize()

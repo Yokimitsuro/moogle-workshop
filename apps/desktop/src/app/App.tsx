@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useControllerNavigation } from "../controller/useControllerNavigation";
 import { ModCatalog } from "../features/catalog/ModCatalog";
-import { preferredInstallation } from "../features/installations/products";
+import { canInstallMods, moddableProducts, preferredInstallation } from "../features/installations/products";
 import { useInstallations } from "../features/installations/useInstallations";
 import { useKhMelonMix } from "../features/khmelonmix/useKhMelonMix";
 import { LibraryView } from "../features/library/LibraryView";
@@ -122,7 +122,7 @@ export default function App() {
             />}
             {activeView === "source" && <SourceView
               source={source}
-              products={products}
+              products={moddableProducts(products)}
               onShowMods={() => openView("mods")}
             />}
             {activeView === "mods" && <ModsView
@@ -135,14 +135,14 @@ export default function App() {
               focusedMod={navigation.focusedMod}
               onFocusMod={navigation.setFocusedMod}
               onAddMods={() => openView("source")}
-              onOpenCatalog={() => openView("catalog")}
+              onOpenCatalog={navigation.openCatalog}
             />}
             {activeView === "profiles" && <ProfilesView
-              products={products}
+              products={moddableProducts(products)}
               melonMixGames={melonMix.games}
               profiles={profiles}
               launch={launch}
-              selectedGame={navigation.selectedGame}
+              selectedGame={canInstallMods(navigation.selectedGame) ? navigation.selectedGame : "all"}
               onSelectGame={navigation.setSelectedGame}
               choosingGame={navigation.choosingProfileGame}
               onChoosingGame={navigation.setChoosingProfileGame}

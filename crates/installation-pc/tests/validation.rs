@@ -22,8 +22,8 @@ fn resolves_each_title_and_never_substitutes_a_collection_launcher() {
             .find(|probe| probe.product_id == game.product_id)
             .expect("product probe");
         write_marker(temp.path(), probe.executable_candidates[0], &bytes);
-        // KH3's root executable is already a concrete game; other products are launchers.
-        if game.product_id != "kh3" {
+        // The root executable of these two is already the game; the others have a launcher.
+        if !["kh3", "kh-mom"].contains(&game.product_id) {
             assert!(validate_game_executable(game.product_id, game.id, temp.path()).is_err());
         }
         let relative = game.executable_candidates[0];
@@ -70,7 +70,7 @@ fn write_marker(root: &Path, relative: &str, bytes: &[u8]) {
 }
 
 #[test]
-fn probes_cover_exactly_the_three_catalog_products_with_safe_paths() {
+fn probes_cover_exactly_the_catalog_products_with_safe_paths() {
     assert_eq!(PRODUCT_PROBES.len(), KH_PRODUCTS.len());
     let catalog_ids = KH_PRODUCTS
         .iter()

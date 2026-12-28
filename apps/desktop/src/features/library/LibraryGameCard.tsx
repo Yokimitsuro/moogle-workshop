@@ -1,7 +1,7 @@
 import { Boxes, Play, RefreshCw, Settings2 } from "lucide-react";
 import { t } from "../../i18n";
 import { gameLabels, shortGameLabels } from "../../shared/gameLabels";
-import { preferredInstallation } from "../installations/products";
+import { canInstallMods, preferredInstallation } from "../installations/products";
 import { GameProfilePicker } from "../profiles/GameProfilePicker";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
@@ -36,9 +36,9 @@ export function LibraryGameCard({
             : t("Falta indicar dónde está instalado")}
         </small>
       </div>
-      <GameProfilePicker gameName={gameLabels[gameId] ?? gameId}
+      {canInstallMods(gameId) && <GameProfilePicker gameName={gameLabels[gameId] ?? gameId}
         profiles={profiles} selected={selected} disabled={locked}
-        onSelect={onSelectProfile} />
+        onSelect={onSelectProfile} />}
       <div className="library-game-actions">
         <button
           type="button"

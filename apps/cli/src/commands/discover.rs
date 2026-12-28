@@ -4,7 +4,7 @@ use moogle_domain::HostPlatform;
 use moogle_installation_pc::{CandidateState, ValidationReport, validate_product_root};
 use moogle_product_catalog::KH_PRODUCTS;
 use moogle_store_epic::{DiscoveryLimits as EpicLimits, discover_epic_auto};
-use moogle_store_steam::{DiscoveryLimits as SteamLimits, discover_steam_auto};
+use moogle_store_steam::{DiscoveryLimits as SteamLimits, discover_steam_auto, steam_products};
 use std::path::{Path, PathBuf};
 
 use crate::Result;
@@ -27,7 +27,7 @@ pub fn all(steam_roots: &[PathBuf], epic_manifests: &[PathBuf]) {
         .iter()
         .filter(|(_, steam, epic)| steam.is_some() || epic.is_some())
         .count();
-    println!("Installations: {count}/3");
+    println!("Installations: {count}/{}", KH_PRODUCTS.len());
     for (product, steam, epic) in found {
         println!("{}", product.display_name);
         if let Some(installation) = steam {
@@ -62,11 +62,12 @@ pub fn steam(roots: &[PathBuf]) {
             println!("No Steam library metadata found; use --root to add a location");
         }
     }
-    println!("Installations: {}/3", report.installations.len());
-    for product in KH_PRODUCTS {
-        let (name, app) = (product.display_name, product.steam_app_id);
+    let (count, total) = (report.installations.len(), steam_products().count());
+    println!("Installations: {count}/{total}");
+    for (product, app) in steam_products() {
+        let name = product.display_name;
         let mut installations = report.installations.iter();
-        let found = installations.find(|installation| installation.product.steam_app_id == app);
+        let found = installations.find(|installation| installation.product == product);
         let Some(installation) = found else {
             println!("[not found] {name} [{app}]");
             continue;

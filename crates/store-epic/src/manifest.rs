@@ -126,6 +126,7 @@ pub(crate) fn inspect_entry(
         host: host.clone(),
         root,
         app_version: entry.app_version,
+        item_id: entry.item_id,
         app_name: entry.app_name,
         artifact_id: entry.artifact_id,
         evidence,

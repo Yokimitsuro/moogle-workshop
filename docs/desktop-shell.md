@@ -1,7 +1,7 @@
 # Desktop shell
 
 The first desktop milestone is a local-first, game-read-only Tauri 2 application
-for Windows, Linux, and macOS. It presents exactly three product cards, runs
+for Windows, Linux, and macOS. It presents one card for each product, runs
 Steam/Epic autodetection through Rust, and lets the user select an installation
 directory through the native folder dialog. It can verify a local `.khmod`
 package by bounded streaming or safely review and convert a local legacy ZIP
@@ -32,7 +32,7 @@ still only collection-level evidence and does not enable the â€œGestionar modsâ€
 action until a compatible game adapter exists.
 
 Imported packages persist atomically in the app-owned local library. The UI can
-create and activate profiles for each of the three products, assign compatible
+create and activate profiles for the games whose mods can be installed, assign compatible
 package variants, enable or disable selections, edit their precedence, and show
 the deterministic dependency-resolution report. It can explicitly verify all
 enabled package payloads and display a bounded logical PatchPlan preview. The

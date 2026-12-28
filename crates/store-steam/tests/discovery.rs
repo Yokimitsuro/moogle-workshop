@@ -64,7 +64,7 @@ fn discovers_a_known_product_from_an_explicit_steam_root() {
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(report.installations.len(), 1);
     let installation = &report.installations[0];
-    assert_eq!(installation.product.steam_app_id, "2552430");
+    assert_eq!(installation.product.steam_app_id, Some("2552430"));
     assert_eq!(installation.product.games.len(), 4);
     assert_eq!(installation.build_id, "12345678");
     assert_eq!(installation.state_flags.as_deref(), Some("4"));
@@ -91,7 +91,10 @@ fn follows_only_libraries_declared_by_an_explicit_root() {
 
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(report.installations.len(), 1);
-    assert_eq!(report.installations[0].product.steam_app_id, "2552440");
+    assert_eq!(
+        report.installations[0].product.steam_app_id,
+        Some("2552440")
+    );
 }
 
 #[test]
@@ -170,7 +173,10 @@ fn keeps_one_slot_when_stale_libraries_contain_the_same_product() {
     );
 
     assert_eq!(report.installations.len(), 1);
-    assert_eq!(report.installations[0].product.steam_app_id, "2552450");
+    assert_eq!(
+        report.installations[0].product.steam_app_id,
+        Some("2552450")
+    );
     assert_eq!(report.warnings.len(), 1);
     assert!(
         report.warnings[0]

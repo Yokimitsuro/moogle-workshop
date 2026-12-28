@@ -23,6 +23,12 @@ pub use jobs::Jobs;
 
 type Result<T> = std::result::Result<T, String>;
 
+/// The mods of the other games bring their own installer.
+pub(crate) fn can_install_mods(game: &str) -> bool {
+    moogle_adapter_pc::edition_for_game(game).is_some()
+        || moogle_adapter_unreal_pak::edition_for_game(game).is_some()
+}
+
 /// Errors arrive at the interface as text.
 trait Explain<T> {
     fn explain(self) -> Result<T>;

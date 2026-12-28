@@ -27,6 +27,9 @@ pub(crate) fn create_profile(
         }
         _ => {
             let game = game_by_id(&game_id).ok_or_else(|| "Unknown game".to_owned())?;
+            if !crate::play::can_install_mods(&game_id) {
+                return Err("Installing mods for this game is not supported yet.".to_owned());
+            }
             let product =
                 product_by_id(game.product_id).ok_or_else(|| "Unknown product".to_owned())?;
             EditionId::new(product.edition).map_err(|error| error.to_string())?

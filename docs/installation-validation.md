@@ -15,6 +15,7 @@ installation write can be enabled.
 | kh-1.5-2.5 | KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe | Filename observed read-only in a lawful Steam installation on 2026-08-28. |
 | kh-2.8 | KINGDOM HEARTS HD 2.8 Final Chapter Prologue.exe | Filename observed read-only in a lawful Steam installation on 2026-08-28. |
 | kh3 | KINGDOM HEARTS III.exe; KINGDOM HEARTS III/Binaries/Win64/KINGDOM HEARTS III.exe | Provisional filename/layout candidates pending confirmation against a lawful installation. |
+| kh-mom | KINGDOM HEARTS Melody of Memory.exe | Provisional. Several public tools for the Epic version use this name in the root folder; not observed here. |
 
 The first two observations record names and structural header fields only. No
 game executable or byte sample is copied into the repository. The KH3 rule is
@@ -22,7 +23,7 @@ explicitly provisional and cannot move KH3 out of researching status.
 
 ## Validation algorithm
 
-1. Resolve only one of the three canonical product IDs.
+1. Resolve only one of the canonical product IDs.
 2. Require a bounded, absolute, existing directory and canonicalize it.
 3. Join only built-in safe relative marker paths.
 4. Reject a marker whose canonical path escapes the selected root.

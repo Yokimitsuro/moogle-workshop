@@ -466,6 +466,7 @@ export const italian: Record<string, string> = {
   "Ver en GitHub": "Vedi su GitHub",
   "Ya lo tienes": "Già aggiunta",
   "Añadir {name}": "Aggiungi {name}",
+  "Los mods de este juego traen su propio instalador. Búscalos en el catálogo y sigue las instrucciones de su página.": "Le mod di questo gioco hanno un proprio programma di installazione. Cercale nel catalogo e segui le istruzioni della loro pagina.",
   "Busca uno en el catálogo, pega su enlace o elige un archivo que ya tengas en el ordenador.": "Cercane una nel catalogo, incolla il link o scegli un file che hai già sul computer.",
   "Ver el catálogo": "Sfoglia il catalogo",
   "GitHub solo permite unas pocas búsquedas por minuto. Espera un minuto y vuelve a intentarlo.": "GitHub consente solo poche ricerche al minuto. Aspetta un minuto e riprova.",

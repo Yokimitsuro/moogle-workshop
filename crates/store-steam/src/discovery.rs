@@ -4,7 +4,7 @@ use moogle_domain::HostPlatform;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use crate::KH_STEAM_PRODUCTS;
+use crate::catalog::steam_products;
 use crate::manifest::{MetadataError, inspect_product, parse_library_folders};
 use crate::report::{DiscoveryLimits, DiscoveryWarning, SteamDiscoveryReport};
 
@@ -54,7 +54,7 @@ pub fn discover_steam(
     report.installations.sort_by(|left, right| {
         left.product
             .steam_app_id
-            .cmp(right.product.steam_app_id)
+            .cmp(&right.product.steam_app_id)
             .then_with(|| left.root.cmp(&right.root))
     });
     report.searched_steamapps.sort();
@@ -73,10 +73,8 @@ fn add_root_candidates(root: &Path, pending: &mut VecDeque<PathBuf>) {
     }
     if root.is_dir()
         && (root.join("libraryfolders.vdf").is_file()
-            || KH_STEAM_PRODUCTS.iter().any(|product| {
-                root.join(format!("appmanifest_{}.acf", product.steam_app_id))
-                    .is_file()
-            }))
+            || steam_products()
+                .any(|(_, app_id)| root.join(format!("appmanifest_{app_id}.acf")).is_file()))
     {
         pending.push_back(root.to_path_buf());
     }
@@ -120,8 +118,8 @@ fn inspect_known_products(
     seen: &mut BTreeMap<&'static str, PathBuf>,
     report: &mut SteamDiscoveryReport,
 ) {
-    for product in KH_STEAM_PRODUCTS {
-        let manifest_path = steamapps.join(format!("appmanifest_{}.acf", product.steam_app_id));
+    for (product, app_id) in steam_products() {
+        let manifest_path = steamapps.join(format!("appmanifest_{app_id}.acf"));
         if !manifest_path.is_file() {
             continue;
         }
@@ -129,22 +127,21 @@ fn inspect_known_products(
             host,
             steamapps,
             &manifest_path,
-            product,
+            (product, app_id),
             limits.max_app_manifest_bytes,
         ) {
             Ok(installation) => {
                 let root_key = canonical_or_original(installation.root.clone());
-                if let Some(previous) = seen.get(product.steam_app_id) {
+                if let Some(previous) = seen.get(app_id) {
                     report.warnings.push(DiscoveryWarning {
                         path: installation.root,
                         message: format!(
-                            "duplicate Steam installation for app {}; using {}",
-                            product.steam_app_id,
+                            "duplicate Steam installation for app {app_id}; using {}",
                             previous.display()
                         ),
                     });
                 } else {
-                    seen.insert(product.steam_app_id, root_key);
+                    seen.insert(app_id, root_key);
                     report.installations.push(installation);
                 }
             }

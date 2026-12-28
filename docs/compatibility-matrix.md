@@ -17,8 +17,11 @@ Status values are `planned`, `researching`, `experimental`, and `supported`. Not
 
 Non-playable cinematic collections and discontinued online/mobile titles require separate product decisions and are not implied by the rows above.
 
-Melody of Memory is outside the current three-installation Mod Manager scope and
-requires a separate future product decision.
+Melody of Memory is listed, found in Epic and started without mods. Its mods
+cannot be installed: the catalog links to the page of each one. When Epic
+installed the folder, Play asks the Epic launcher to start the game, because it
+checks the account. A folder chosen by hand starts the executable directly. No
+real installation has been tested yet.
 
 Steam Deck is included through the Windows/Proton host rows, but is not yet a
 supported claim. The required hardware and SteamOS checks are tracked in
@@ -227,7 +230,7 @@ all packages as one cancelable library change and assigns required dependencies
 before the requested mod. Malformed, duplicate, self-referential, mismatched and
 cyclic declarations fail without publishing a partial graph.
 
-The desktop library distinguishes seven playable games from the three installation
+The desktop library distinguishes eight playable games from the four installation
 roots. Profiles store both game and edition; variants must match both. Legacy
 collection profiles are preserved but cannot be used for new desktop assignments
 or plans until replaced with a game-scoped profile.

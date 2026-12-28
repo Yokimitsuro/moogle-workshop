@@ -69,6 +69,54 @@ jobs:
       - name: Test release configuration
         run: node --test .github/scripts/release-config.test.mjs .github/scripts/workflow-policy.test.mjs
 
+  linux-package:
+    name: Linux package to try
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils xvfb imagemagick
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+
+      - name: Enable pinned pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.24.0 --activate
+
+      - uses: dtolnay/rust-toolchain@1.98.0
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+          key: release-linux-x64
+
+      - name: Install frontend dependencies
+        run: pnpm --dir apps/desktop install --frozen-lockfile
+
+      - name: Build the AppImage
+        run: pnpm --dir apps/desktop tauri build --bundles appimage --config '{"bundle":{"active":true}}'
+
+      - name: Open it once
+        run: .github/scripts/open-app-image.sh target/release/bundle/appimage/*.AppImage
+
+      # Kept for some days as a file of this run. It is not a release.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: moogle-workshop-linux
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/first-screen.png
+          retention-days: 14
+
   release:
     name: Release (${{ matrix.label }})
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -15,7 +15,7 @@ controller-focusable and changes take effect without restart.
 Storage failure keeps a working session-only preference. The document language
 is updated for assistive technology.
 
-Messages live in apps/desktop/src/locales/, keyed by their Spanish source
+Messages live in apps/desktop/src/i18n/locales/, keyed by their Spanish source
 text. Missing translations fall back to English, then to the original string for
 unknown user/diagnostic content. Dynamic parameters go through t(message, values). Mod titles, descriptions,
 profile names, repository URLs and paths are user content and must not be

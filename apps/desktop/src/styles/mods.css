@@ -1,0 +1,126 @@
+.mods-browser { display: grid; align-items: start; gap: 18px; grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.85fr); }
+.mod-list { display: flex; flex-direction: column; gap: 10px; }
+
+.mod-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.mod-row.selected { border-color: var(--accent); background: var(--raised); }
+
+.mod-select {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  padding: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mod-artwork {
+  display: flex;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.09);
+}
+
+.mod-artwork img { width: 100%; height: 100%; object-fit: contain; }
+.profile-mod-row > .mod-artwork { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 11px; }
+.mod-main { min-width: 0; flex: 1; }
+.mod-title { font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.mod-main p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+.mod-main .mod-description-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mod-game-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0; }
+
+.mod-game-badges > span {
+  padding: 3px 10px;
+  border: 1px solid rgb(var(--game-accent-rgb) / 0.4);
+  border-radius: 999px;
+  color: var(--game-accent);
+  background: rgb(var(--game-accent-rgb) / 0.1);
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.mod-detail-panel {
+  position: sticky;
+  top: 22px;
+  min-width: 0;
+  max-height: calc(100vh - 130px);
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  scrollbar-width: thin;
+}
+
+.mod-detail-panel > header { display: flex; align-items: center; gap: 14px; }
+.mod-detail-panel h3 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.mod-detail-panel p { color: var(--text-soft); }
+.mod-detail-panel header p { margin: 3px 0 0; color: var(--muted); }
+.mod-detail-panel .mod-description { overflow-wrap: anywhere; white-space: pre-wrap; }
+.mod-detail-panel > .mod-game-badges { margin-top: 16px; }
+.mod-source { display: grid; gap: 4px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+.mod-source a { display: flex; min-height: 44px; align-items: center; gap: 8px; color: var(--accent); overflow-wrap: anywhere; }
+.mod-source a svg { flex-shrink: 0; }
+.mod-preview-gallery { display: grid; gap: 12px; margin-top: 18px; }
+.mod-preview-gallery img { width: 100%; max-height: 300px; border-radius: 12px; background: var(--sunken); object-fit: contain; }
+.mod-technical-details { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.mod-technical-details summary { padding: 6px 0; }
+.mod-technical-details code { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.mod-files h4 { margin: 14px 0 6px; font-size: 14px; }
+.mod-files-scroll { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; overscroll-behavior: contain; }
+.mod-files-scroll ul { margin: 0; padding: 5px; list-style: none; }
+.mod-files-scroll li { display: grid; gap: 4px; padding: 10px; border-bottom: 1px solid var(--line); border-radius: 6px; }
+.mod-files-scroll li:focus-visible { background: var(--hover); outline-offset: -2px; }
+.mod-files-scroll li small { overflow-wrap: anywhere; }
+.mod-file-kind { color: var(--accent); font-size: 12px; }
+.mod-file-kind.add { color: var(--success); }
+.mod-file-kind.remove { color: var(--danger); }
+.mod-files-paging { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.mod-files-paging > span { width: 100%; }
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 52px 24px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 18px;
+  background: rgb(var(--surface-rgb) / 0.8);
+  text-align: center;
+}
+
+.empty-state > svg { margin-bottom: 6px; color: var(--accent); }
+.empty-state strong { font-size: 17px; }
+.empty-state p { max-width: 480px; margin: 0; color: var(--muted); }
+.empty-state .heading-actions { justify-content: center; margin-top: 14px; }

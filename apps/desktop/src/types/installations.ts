@@ -1,0 +1,41 @@
+export interface ValidationResult {
+  state: "validated" | "metadata-only" | "not-validated";
+  marker: string | null;
+  issues: string[];
+}
+
+export interface InstallationCandidate {
+  store: string;
+  version: string;
+  root: string;
+  validation: ValidationResult;
+}
+
+export type PcProductId = "kh-1.5-2.5" | "kh-2.8" | "kh3";
+
+export type ProfileProductId = PcProductId | "khmelonmix";
+
+export interface ProfileProduct {
+  id: ProfileProductId;
+  games: string[];
+}
+
+export interface ProductSlot extends ProfileProduct {
+  id: PcProductId;
+  displayName: string;
+  games: string[];
+  installations: InstallationCandidate[];
+}
+
+export interface DiscoveryResponse {
+  detectedCount: number;
+  products: ProductSlot[];
+  warnings: string[];
+}
+
+export interface ManualValidationResponse {
+  productId: ProductSlot["id"];
+  displayName: string;
+  root: string;
+  validation: ValidationResult;
+}

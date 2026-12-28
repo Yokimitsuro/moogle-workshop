@@ -1,0 +1,23 @@
+.game-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+
+.game-filter button {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-soft);
+  background: rgb(var(--surface-rgb) / 0.9);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.game-filter button:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); background: var(--hover); }
+.game-filter button:disabled { cursor: default; opacity: 0.45; }
+
+.game-filter button[aria-pressed="true"] {
+  border-color: transparent;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 700;
+}

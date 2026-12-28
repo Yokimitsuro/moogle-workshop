@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from "react";
+import { Pencil, Trash2, Play, Plus, RefreshCw } from "lucide-react";
+import { t } from "../../i18n";
+import { gameLabels } from "../../shared/gameLabels";
+import { searchTargetKey } from "../search/localSearch";
+import { gameStyle } from "../themes/themes";
+import type { ModMoveDirection } from "./modOrder";
+import { ProfileModEntry } from "./ProfileModEntry";
+import { ProfilePlanDetails } from "./ProfilePlanDetails";
+import type { ModSummary, ProfileSummary } from "../../types";
+
+export function ProfileCard({
+  profile,
+  packages,
+  active,
+  modsSupported,
+  onAddMods,
+  busy,
+  launching,
+  canPlay,
+  onPlay,
+  onActivate,
+  onToggle,
+  onToggleOption,
+  onMove,
+  onRename,
+  onDelete,
+  onRemoveMod,
+}: {
+  profile: ProfileSummary;
+  packages: ModSummary[];
+  active: boolean;
+  modsSupported: boolean;
+  onAddMods: () => void;
+  busy: boolean;
+  launching: boolean;
+  canPlay: boolean;
+  onPlay: () => void;
+  onActivate: () => void;
+  onToggle: (modId: string, enabled: boolean) => void;
+  onToggleOption: (modId: string, optionId: string, enabled: boolean) => void;
+  onMove: (modId: string, direction: ModMoveDirection) => void;
+  onRename: (name: string) => void;
+  onDelete: () => void;
+  onRemoveMod: (modId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [draftName, setDraftName] = useState(profile.name);
+  const enabledCount = profile.mods.filter((mod) => mod.enabled).length;
+  const profileCard = useRef<HTMLElement>(null);
+  const removingMod = useRef<string | null>(null);
+  useEffect(() => {
+    if (busy || !removingMod.current) return;
+    const removed = !profile.mods.some((mod) => mod.id === removingMod.current);
+    removingMod.current = null;
+    if (removed && document.activeElement === document.body) {
+      profileCard.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+    }
+  }, [busy, profile.mods]);
+  const movedButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (busy || !movedButton.current) return;
+    const button = movedButton.current;
+    movedButton.current = null;
+    if (!button.isConnected || (document.activeElement !== document.body && document.activeElement !== button)) return;
+    // Native disabled buttons can lose focus during a save. Stay on the moved mod,
+    // using an available control if it has just reached the first/last position.
+    const target = button.disabled
+      ? button.closest(".profile-mod-row")?.querySelector<HTMLButtonElement>("button:not([disabled])")
+      : button;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [busy, profile.mods]);
+  function moveMod(button: HTMLButtonElement, modId: string, direction: ModMoveDirection) {
+    movedButton.current = button;
+    onMove(modId, direction);
+  }
+  return (
+    <article ref={profileCard} className={"profile-card " + (active ? "active" : "")} style={gameStyle(profile.gameId ?? "")}
+      data-search-target={searchTargetKey({ kind: "profile", profileId: profile.id, gameId: profile.gameId })}>
+      <div className="profile-card-header">
+        <div>
+          <span>{profile.gameId ? gameLabels[profile.gameId] ?? profile.gameId : t("Perfil antiguo de colección · crea uno por juego")}</span>
+          <h3>{profile.name}</h3>
+        </div>
+        <button
+          className={active ? "active-profile-button" : "secondary-button"}
+          type="button"
+          disabled={busy || active || !profile.gameId}
+          onClick={onActivate}
+        >
+          {active ? t("En uso") : t("Usar perfil")}
+        </button>
+      </div>
+      {profile.mods.length > 0 && <p className="profile-summary">{t("{enabled} de {total} mods activados", { enabled: enabledCount, total: profile.mods.length })}</p>}
+      <div className="profile-management">
+        {!editing && !confirmDelete && <>
+          <button type="button" className="play-button" disabled={busy || !canPlay} onClick={onPlay}
+            title={canPlay ? t("Jugar") : t("Configura y valida primero la instalación de esta colección")}>
+            {launching ? <RefreshCw className="spinning" size={15} /> : <Play size={15} fill="currentColor" />}
+            {t("Jugar")}
+          </button>
+          <button type="button" className="secondary-button"
+            disabled={busy || !profile.gameId || !modsSupported}
+            title={modsSupported ? t("Añadir mods") : t("La compatibilidad con mods para estos juegos llegará más adelante.")}
+            onClick={onAddMods}><Plus size={15} />{modsSupported ? t("Añadir mods") : t("Mods próximamente")}</button>
+          <span className="profile-tools">
+            <button type="button" className="icon-button" disabled={busy}
+              aria-label={t("Renombrar") + ": " + profile.name} title={t("Renombrar")}
+              onClick={() => { setDraftName(profile.name); setEditing(true); }}><Pencil size={16} /></button>
+            <button type="button" className="icon-button" disabled={busy}
+              aria-label={t("Borrar perfil") + ": " + profile.name} title={t("Borrar perfil")}
+              onClick={() => setConfirmDelete(true)}><Trash2 size={16} /></button>
+          </span>
+        </>}
+        {editing && <form className="profile-edit" onSubmit={(event) => {
+          event.preventDefault();
+          if (!draftName.trim() || busy) return;
+          onRename(draftName.trim()); setEditing(false);
+        }}>
+          <label>{t("Nombre del perfil")}
+            <input autoFocus value={draftName} maxLength={256} disabled={busy}
+              onChange={(event) => setDraftName(event.target.value)} />
+          </label>
+          <button type="submit" className="primary-button" disabled={busy || !draftName.trim()}>{t("Guardar")}</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditing(false)}>{t("Cancelar")}</button>
+        </form>}
+        {confirmDelete && <div className="profile-delete-confirm" role="group" aria-label={t("Confirmar borrado de perfil")}>
+          <p>{t("Se borrará este perfil. Los mods importados y los archivos del juego se conservan.")}</p>
+          <button type="button" className="danger-button" disabled={busy} onClick={() => { onDelete(); setConfirmDelete(false); }}>{t("Sí, borrar perfil")}</button>
+          <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>{t("Cancelar")}</button>
+        </div>}
+      </div>
+      {!modsSupported ? (
+        <p className="profile-empty-copy">
+          {t("Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.")}
+        </p>
+      ) : profile.mods.length ? (
+        <div className="profile-mod-list">
+          <p className="profile-order-hint">{t("Si dos mods cambian lo mismo, gana el que esté más arriba.")}</p>
+          {profile.mods.map((mod, index) => (
+            <ProfileModEntry
+              key={mod.id}
+              mod={mod}
+              pack={packages.find((item) => item.id === mod.id && item.version === mod.version)}
+              first={index === 0}
+              last={index === profile.mods.length - 1}
+              busy={busy}
+              locked={busy || !profile.gameId}
+              onMove={(button, direction) => moveMod(button, mod.id, direction)}
+              onToggle={() => onToggle(mod.id, !mod.enabled)}
+              onToggleOption={(optionId, enabled) => onToggleOption(mod.id, optionId, enabled)}
+              onRemove={() => { removingMod.current = mod.id; onRemoveMod(mod.id); }}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="profile-empty-copy">
+          {t("Todavía no tiene mods. Pulsa Añadir mods para elegirlos.")}
+        </p>
+      )}
+      <ProfilePlanDetails profile={profile} packages={packages} busy={busy} />
+    </article>
+  );
+}

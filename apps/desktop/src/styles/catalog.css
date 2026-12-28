@@ -1,0 +1,42 @@
+.catalog-search { margin-bottom: 14px; }
+.catalog-search .game-filter { align-items: center; margin: 0; }
+.game-filter button small { margin-left: 3px; font-size: 12px; font-weight: 500; opacity: 0.75; }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+
+.catalog-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+}
+
+.catalog-card header { display: flex; align-items: center; gap: 13px; }
+.catalog-card header > div:last-child { min-width: 0; }
+.catalog-card header small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.catalog-card .mod-game-badges { margin: 0; }
+
+.catalog-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.catalog-card footer { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.catalog-card footer > small { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: 12px; }
+.catalog-card footer > small span { display: inline-flex; align-items: center; gap: 4px; }
+.catalog-owned { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 0 6px; color: var(--success); font-size: 13px; font-weight: 650; }
+.catalog-link-only { color: var(--muted); font-size: 12.5px; }
+.catalog-help { max-width: 720px; margin: -10px 0 14px; font-size: 13.5px; }
+.catalog-help summary { width: fit-content; padding: 7px 0; color: var(--accent); font-weight: 650; cursor: pointer; }
+.catalog-help > div { margin-top: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--text-soft); }
+.catalog-help p { margin: 0; overflow-wrap: anywhere; }
+.catalog-help p + p { margin-top: 8px; }

@@ -1,0 +1,82 @@
+import { useCallback, useState } from "react";
+import { defaultCatalogFilters } from "../features/catalog/catalogFilters";
+import type { LibraryCollection } from "../features/library/libraryGames";
+import { searchTargetKey, type SearchTarget } from "../features/search/localSearch";
+import { parseActiveView, type ActiveView } from "./navigation";
+
+/** The open page and what is selected in each one. */
+export function useNavigation() {
+  const [activeView, setActiveView] = useState<ActiveView>(() =>
+    parseActiveView(new URLSearchParams(window.location.search).get("preview-view")));
+  const [collection, setCollection] = useState<LibraryCollection>("all");
+  const [catalogFilters, setCatalogFilters] = useState(defaultCatalogFilters);
+  const [selectedGame, setSelectedGame] = useState("all");
+  const [focusedMod, setFocusedMod] = useState<string | null>(null);
+  const [choosingProfileGame, setChoosingProfileGame] = useState(false);
+
+  const openView = useCallback((view: ActiveView) => {
+    setActiveView(view);
+    setChoosingProfileGame(false);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(".content")?.scrollTo({ top: 0 });
+      document.querySelector<HTMLElement>(".page-view")?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  function openLibrary(next: LibraryCollection = "all") {
+    setCollection(next);
+    openView("library");
+  }
+
+  function openMods(gameId: string) {
+    setSelectedGame(gameId);
+    openView("mods");
+  }
+
+  /** Where Back leads when nothing else is open. */
+  function goHome() {
+    setActiveView("library");
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>("[data-controller-home]")?.focus();
+      document.querySelector<HTMLElement>(".content")?.scrollTo({ top: 0 });
+    });
+  }
+
+  function openSearchResult(target: SearchTarget) {
+    if (target.kind === "game") {
+      openLibrary(target.productId);
+    } else if (target.kind === "mod") {
+      setFocusedMod(target.modId + "@" + target.version);
+      openMods("all");
+    } else {
+      setSelectedGame(target.gameId ?? "all");
+      openView("profiles");
+    }
+    requestAnimationFrame(() => {
+      const element = Array.from(document.querySelectorAll<HTMLElement>("[data-search-target]"))
+        .find((item) => item.dataset.searchTarget === searchTargetKey(target));
+      const focus = element?.querySelector<HTMLElement>("button:not([disabled])") ?? element;
+      focus?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+  }
+
+  return {
+    activeView,
+    openView,
+    openLibrary,
+    openMods,
+    goHome,
+    openSearchResult,
+    collection,
+    setCollection,
+    catalogFilters,
+    setCatalogFilters,
+    selectedGame,
+    setSelectedGame,
+    focusedMod,
+    setFocusedMod,
+    choosingProfileGame,
+    setChoosingProfileGame,
+  };
+}

@@ -1,0 +1,208 @@
+import { useEffect, useState } from "react";
+import { chooseModPackage, importModPackage } from "../../api/mods";
+import {
+  downloadExternalSource,
+  importLocalPakSource,
+  importReviewedRepository,
+  inspectLegacyArchiveSource,
+  inspectLegacyArchiveUrlSource,
+  inspectLocalPakSource,
+  inspectRepositorySource,
+} from "../../api/sources";
+import { t } from "../../i18n";
+import { errorText } from "../../shared/nativeErrors";
+import type { ExternalDownloadResponse, ModSummary, PakSourceReview, RepositoryReview } from "../../types";
+import type { ModProfiles } from "../profiles/useModProfiles";
+import { classifyExternalUrl, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
+import type { ImportedMod } from "./ImportedProfile";
+import { isImportCancelled, useImportOperation, type ImportOperation } from "./importOperation";
+import { previewedSource } from "./previewedSource";
+import { needsDecision, sourceImportState } from "./sourceImportState";
+
+const archiveExtensions = [".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch"];
+
+export interface SourceState {
+  /** What the player wrote or chose: a link or a file. */
+  url: string;
+  review: ExternalSourceReview | null;
+  riskAccepted: boolean;
+  game: string;
+  error: string | null;
+  /** The mod found inside a repository or an archive. */
+  repository: RepositoryReview | null;
+  /** The PAK files found in a file of this computer, and where it is. */
+  pak: PakSourceReview | null;
+  localPath: string | null;
+  download: ExternalDownloadResponse | null;
+}
+
+const emptySource: SourceState = {
+  url: "", review: null, riskAccepted: false, game: "", error: null,
+  repository: null, pak: null, localPath: null, download: null,
+};
+
+/** Adds one mod at a time, from a link or from a file. */
+export function useSourceImport({ profiles, showSource, setError }: {
+  profiles: ModProfiles;
+  showSource: () => void;
+  setError: (error: string | null) => void;
+}) {
+  const operation = useImportOperation();
+  const [source, setSource] = useState<SourceState>(emptySource);
+  const [downloading, setDownloading] = useState(false);
+  const [choosingFile, setChoosingFile] = useState(false);
+  const [importedMod, setImportedMod] = useState<ImportedMod | null>(null);
+  const { review, repository, pak, localPath, game, riskAccepted } = source;
+  const imported = source.download?.state === "imported";
+  const status = sourceImportState({
+    kind: review?.kind ?? null, review: repository, game, riskAccepted, downloading,
+    operationActive: !!operation.progress, imported,
+  });
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const preview = previewedSource(new URLSearchParams(window.location.search).get("preview-source"));
+    if (preview) setSource({ ...emptySource, ...preview });
+  }, []);
+
+  function update(changes: Partial<SourceState>) {
+    setSource((current) => ({ ...current, ...changes }));
+  }
+
+  function changeUrl(url: string) {
+    setSource({ ...emptySource, url });
+  }
+
+  function reviewUrl(url = source.url) {
+    setImportedMod(null);
+    try {
+      const next = classifyExternalUrl(url);
+      setSource({ ...emptySource, url: next.normalizedUrl, review: next });
+      document.getElementById("source-review")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (reason) {
+      setSource((current) => ({ ...emptySource, url: current.url, error: errorText(reason) }));
+    }
+  }
+
+  function addFromCatalog(name: string) {
+    reviewUrl("https://github.com/" + name);
+    showSource();
+  }
+
+  async function accept(mod: ModSummary, related: ModSummary[] = []) {
+    try {
+      setImportedMod({ mod, profile: await profiles.registerImport(mod, related) });
+    } catch {
+      setError(t("El mod se importó, pero no se pudieron actualizar los perfiles. Reinicia la aplicación."));
+    }
+  }
+
+  async function add() {
+    if (!review || status.disabled) return;
+    setDownloading(true);
+    update({ error: null, download: null });
+    try {
+      let found = repository;
+      let chosenGame = game;
+      if ((review.kind === "git-repository" || isLegacyArchiveKind(review.kind)) && !found) {
+        const inspect = review.kind === "git-repository" ? inspectRepositorySource : inspectLegacyArchiveUrlSource;
+        const reviewed = await operation.run((run) => inspect(review.normalizedUrl, riskAccepted, run));
+        found = reviewed;
+        chosenGame = reviewed.detectedGame ?? "";
+        update({ repository: reviewed, game: chosenGame });
+        // The player already accepted adding it, so nothing else is asked without a reason.
+        if (needsDecision(reviewed)) return;
+      }
+      const download = await operation.run((run) => bring(review, found, chosenGame, run));
+      update({ download });
+      if (download.importedMod) await accept(download.importedMod, download.importedDependencies);
+    } catch (reason) {
+      if (!isImportCancelled(reason)) update({ error: errorText(reason) });
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  function bring(from: ExternalSourceReview, found: RepositoryReview | null, chosenGame: string, run: ImportOperation) {
+    if (found) return importReviewedRepository(found.token, chosenGame || null, riskAccepted, run);
+    if (pak && localPath) return importLocalPakSource(localPath, pak.sourceSha256, game, riskAccepted, run);
+    const target = from.kind === "unreal-pak" ? game || null : null;
+    return downloadExternalSource(from.normalizedUrl, target, riskAccepted, run);
+  }
+
+  function showFile(path: string, details: Pick<ExternalSourceReview, "kind" | "label" | "readiness">, found: Partial<SourceState>) {
+    setSource({ ...emptySource, url: path, localPath: path, review: { normalizedUrl: path, ...details }, ...found });
+    showSource();
+  }
+
+  /** True when the file holds PAK files. A ZIP without them may still be another kind of mod. */
+  async function reviewPak(path: string, isZip: boolean): Promise<boolean> {
+    try {
+      const found = await operation.run((run) => inspectLocalPakSource(path, run));
+      showFile(path, {
+        kind: "unreal-pak",
+        label: found.files.length > 1 ? "Varios archivos PAK del ordenador" : "Archivo PAK del ordenador",
+        readiness: "ready",
+      }, { pak: found });
+      return true;
+    } catch (reason) {
+      if (!isZip || isImportCancelled(reason)) throw reason;
+      return false;
+    }
+  }
+
+  async function reviewArchive(path: string, isZip: boolean) {
+    const found = await operation.run((run) => inspectLegacyArchiveSource(path, run));
+    showFile(path, {
+      kind: "legacy-archive",
+      label: isZip ? "Archivo ZIP del ordenador" : "Archivo de KHPCPatchManager",
+      readiness: "translator-required",
+    }, { repository: found, game: found.detectedGame ?? "" });
+  }
+
+  async function chooseFile() {
+    setChoosingFile(true);
+    setImportedMod(null);
+    setError(null);
+    try {
+      const path = await chooseModPackage();
+      if (!path) return;
+      const name = path.toLowerCase();
+      const isZip = name.endsWith(".zip");
+      if ((isZip || name.endsWith(".pak")) && await reviewPak(path, isZip)) return;
+      if (archiveExtensions.some((extension) => name.endsWith(extension))) {
+        await reviewArchive(path, isZip);
+        return;
+      }
+      const mod = await operation.run((run) => importModPackage(path, run));
+      // This file needs no review, so nothing from an earlier link should stay on screen.
+      update({ url: "", review: null, download: null });
+      await accept(mod);
+    } catch (reason) {
+      if (!isImportCancelled(reason)) setError(errorText(reason));
+    } finally {
+      setChoosingFile(false);
+    }
+  }
+
+  return {
+    ...source,
+    operation,
+    imported,
+    importedMod,
+    downloading,
+    choosingFile,
+    status,
+    /** Nothing else can be added until the current mod is finished. */
+    working: downloading || !!operation.progress,
+    changeUrl,
+    reviewUrl,
+    acceptRisk: (accepted: boolean) => update({ riskAccepted: accepted }),
+    chooseGame: (gameId: string) => update({ game: gameId }),
+    add,
+    addFromCatalog,
+    chooseFile,
+  };
+}
+
+export type SourceImport = ReturnType<typeof useSourceImport>;

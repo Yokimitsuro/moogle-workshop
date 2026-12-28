@@ -1,0 +1,193 @@
+import { useRef, useState } from "react";
+import { useControllerNavigation } from "../controller/useControllerNavigation";
+import { ModCatalog } from "../features/catalog/ModCatalog";
+import { preferredInstallation } from "../features/installations/products";
+import { useInstallations } from "../features/installations/useInstallations";
+import { useKhMelonMix } from "../features/khmelonmix/useKhMelonMix";
+import { LibraryView } from "../features/library/LibraryView";
+import { ModProfileActions } from "../features/mods/ModProfileActions";
+import { ModsView } from "../features/mods/ModsView";
+import { ProfileModPicker } from "../features/mods/ProfileModPicker";
+import { ProfileInstallation } from "../features/play/ProfileInstallation";
+import { ProfilePlay } from "../features/play/ProfilePlay";
+import { useGameLaunch } from "../features/play/useGameLaunch";
+import { ProfilesView } from "../features/profiles/ProfilesView";
+import { useModProfiles } from "../features/profiles/useModProfiles";
+import { GlobalSearch } from "../features/search/GlobalSearch";
+import { SettingsView } from "../features/settings/SettingsView";
+import { ImportProgressPanel } from "../features/sources/importOperation";
+import { SourceView } from "../features/sources/SourceView";
+import { useSourceImport } from "../features/sources/useSourceImport";
+import { useTheme } from "../features/themes/themes";
+import { UpdateBanner } from "../features/updates/UpdateBanner";
+import { useClientUpdate } from "../features/updates/useClientUpdate";
+import { useLocale } from "../i18n";
+import { gameLabels } from "../shared/gameLabels";
+import { backAction } from "./backAction";
+import { ErrorBanner } from "./ErrorBanner";
+import { Sidebar } from "./Sidebar";
+import { Topbar } from "./Topbar";
+import { useNavigation } from "./useNavigation";
+
+export default function App() {
+  // A new language or theme redraws the whole application.
+  useLocale();
+  useTheme();
+  const [error, setError] = useState<string | null>(null);
+  /** Folder whose original files are being restored. */
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const launchLock = useRef(false);
+  const navigation = useNavigation();
+  const installations = useInstallations(setError);
+  const profiles = useModProfiles(launchLock, setError);
+  const launch = useGameLaunch(profiles, launchLock, setError);
+  const source = useSourceImport({ profiles, showSource: () => navigation.openView("source"), setError });
+  const update = useClientUpdate();
+
+  const { products } = installations;
+  const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
+  const melonMix = useKhMelonMix(
+    mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null, setError);
+
+  const controllerConnected = useControllerNavigation(() => backAction({
+    dismissDialog: profiles.dismissDialog,
+    dismissLaunch: launch.dismiss,
+    dismissError: () => {
+      setError(null);
+      return error !== null;
+    },
+    goHome: navigation.goHome,
+  }));
+
+  const { activeView, openView } = navigation;
+  const { operation } = source;
+  const { modAction, picker } = profiles;
+  return (
+    <div className="app-shell">
+      <Sidebar
+        activeView={activeView}
+        modCount={profiles.mods.length}
+        profileCount={profiles.all.length}
+        onOpen={(view) => view === "library" ? navigation.openLibrary() : openView(view)}
+      />
+
+      <main className="workspace">
+        <Topbar
+          controllerConnected={controllerConnected}
+          detecting={installations.loading}
+          onDetect={() => void installations.refresh()}
+        >
+          <GlobalSearch
+            products={products}
+            mods={profiles.mods}
+            profiles={profiles.all}
+            onNavigate={navigation.openSearchResult}
+          />
+        </Topbar>
+
+        <div className="content">
+          <div className="page page-view" tabIndex={-1}>
+            {operation.progress && <ImportProgressPanel
+              progress={operation.progress}
+              cancelling={operation.cancelling}
+              cancel={operation.cancel}
+            />}
+            {operation.notice && <p className="operation-notice" role="status">{operation.notice}</p>}
+            {update.available && <UpdateBanner
+              update={update.available}
+              progress={update.progress}
+              busy={update.updating}
+              error={update.error}
+              onInstall={() => void update.install()}
+            />}
+            {error && <ErrorBanner error={error} onClose={() => setError(null)} />}
+
+            {activeView === "library" && <LibraryView
+              products={products}
+              loading={installations.loading}
+              collection={navigation.collection}
+              onCollection={navigation.setCollection}
+              profiles={profiles}
+              launch={launch}
+              melonMix={melonMix}
+              onShowMods={navigation.openMods}
+              onConfigure={() => openView("settings")}
+            />}
+            {activeView === "catalog" && <ModCatalog
+              library={profiles.mods}
+              busy={source.working}
+              filters={navigation.catalogFilters}
+              onFilters={navigation.setCatalogFilters}
+              onAdd={source.addFromCatalog}
+            />}
+            {activeView === "source" && <SourceView
+              source={source}
+              products={products}
+              onShowMods={() => openView("mods")}
+            />}
+            {activeView === "mods" && <ModsView
+              products={products}
+              melonMixGames={melonMix.games}
+              profiles={profiles}
+              locked={launch.locked}
+              selectedGame={navigation.selectedGame}
+              onSelectGame={navigation.setSelectedGame}
+              focusedMod={navigation.focusedMod}
+              onFocusMod={navigation.setFocusedMod}
+              onAddMods={() => openView("source")}
+              onOpenCatalog={() => openView("catalog")}
+            />}
+            {activeView === "profiles" && <ProfilesView
+              products={products}
+              melonMixGames={melonMix.games}
+              profiles={profiles}
+              launch={launch}
+              selectedGame={navigation.selectedGame}
+              onSelectGame={navigation.setSelectedGame}
+              choosingGame={navigation.choosingProfileGame}
+              onChoosingGame={navigation.setChoosingProfileGame}
+            />}
+            {activeView === "settings" && <SettingsView
+              installations={installations}
+              melonMix={melonMix}
+              onRestore={setRestoring}
+              onShowGames={navigation.openLibrary}
+            />}
+          </div>
+        </div>
+      </main>
+
+      {picker && <ProfileModPicker
+        profile={picker}
+        mods={profiles.mods}
+        busy={profiles.busy}
+        error={profiles.dialogError}
+        onAssign={(mod) => profiles.addMod(mod, picker)}
+        onClose={profiles.closePicker}
+        onBrowse={() => {
+          profiles.closePicker();
+          navigation.openMods(picker.gameId ?? "all");
+        }}
+      />}
+      {modAction && <ModProfileActions
+        kind={modAction.kind}
+        mod={modAction.mod}
+        profiles={profiles.all}
+        busy={profiles.busy}
+        error={profiles.dialogError}
+        onClose={profiles.closeModAction}
+        onAssign={(profile) => profiles.addMod(modAction.mod, profile)}
+        onRemove={() => void profiles.removeMod(modAction.mod)}
+      />}
+      {restoring && <ProfileInstallation root={restoring} profile={null} onClose={() => setRestoring(null)} />}
+      {launch.pending && <ProfilePlay
+        root={launch.pending.root}
+        productId={launch.pending.product.id}
+        gameId={launch.pending.gameId}
+        profile={launch.pending.profile}
+        gameName={gameLabels[launch.pending.gameId] ?? launch.pending.gameId}
+        onClose={launch.close}
+      />}
+    </div>
+  );
+}

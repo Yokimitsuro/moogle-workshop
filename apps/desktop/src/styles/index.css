@@ -1,0 +1,15 @@
+/* The order matters: later files refine earlier ones. */
+@import "./base.css";
+@import "./buttons.css";
+@import "./shell.css";
+@import "./filters.css";
+@import "./library.css";
+@import "./notices.css";
+@import "./sources.css";
+@import "./settings.css";
+@import "./mods.css";
+@import "./catalog.css";
+@import "./profiles.css";
+@import "./dialogs.css";
+@import "./loading.css";
+@import "./responsive.css";

@@ -1,0 +1,142 @@
+import { Plus, SlidersHorizontal } from "lucide-react";
+import { t } from "../../i18n";
+import {
+  activateModProfile,
+  deleteModProfile,
+  moveProfileMod,
+  renameModProfile,
+  setProfileModEnabled,
+  setProfileModOptionEnabled,
+  unassignModFromProfile,
+} from "../../api/profiles";
+import { GameFilter } from "../../shared/GameFilter";
+import { preferredInstallation } from "../installations/products";
+import { isKhMelonMixGame, khMelonMixProduct } from "../khmelonmix/khMelonMixGames";
+import type { GameLaunch } from "../play/useGameLaunch";
+import type { ProductSlot, ProfileProduct } from "../../types";
+import { profilesForGame } from "./gameProfiles";
+import { ProfileCard } from "./ProfileCard";
+import type { ModProfiles } from "./useModProfiles";
+
+export function ProfilesView({
+  products, melonMixGames, profiles, launch, selectedGame, onSelectGame, choosingGame, onChoosingGame,
+}: {
+  products: ProductSlot[];
+  melonMixGames: string[];
+  profiles: ModProfiles;
+  launch: GameLaunch;
+  selectedGame: string;
+  onSelectGame: (gameId: string) => void;
+  /** Creating a profile asks for its game first when none is selected. */
+  choosingGame: boolean;
+  onChoosingGame: (choosing: boolean) => void;
+}) {
+  const choices: ProfileProduct[] = [...products, ...(melonMixGames.length ? [khMelonMixProduct] : [])];
+  const selectedProduct = choices.find((product) => product.games.includes(selectedGame));
+  const visibleProfiles = profiles.all.filter(
+    (profile) => selectedGame === "all" || profile.gameId === selectedGame,
+  );
+
+  function create(gameId: string) {
+    const product = choices.find((item) => item.games.includes(gameId));
+    if (!product) return;
+    onChoosingGame(false);
+    onSelectGame(gameId);
+    void profiles.create(product, gameId);
+  }
+
+  return (
+    <section id="profiles">
+      <div className="section-heading">
+        <div>
+          <h1>{t("Perfiles")}</h1>
+          <p>{t("Un perfil guarda qué mods usas en un juego. Puedes tener varios y elegir uno antes de jugar.")}</p>
+        </div>
+        <button
+          className="primary-button"
+          type="button"
+          aria-expanded={selectedProduct ? undefined : choosingGame}
+          disabled={launch.locked || !choices.length}
+          onClick={() => selectedProduct ? create(selectedGame) : onChoosingGame(!choosingGame)}
+        >
+          <Plus size={16} />
+          {t("Crear perfil")}
+        </button>
+      </div>
+
+      {choosingGame && !selectedProduct && <div className="profile-game-choice">
+        <strong>{t("¿Para qué juego es el perfil?")}</strong>
+        <GameFilter products={products} extraGames={melonMixGames} selected=""
+          onChange={create} allowAll={false} disabled={profiles.busy} />
+      </div>}
+
+      {(!choosingGame || selectedProduct) && <GameFilter products={products} extraGames={melonMixGames}
+        selected={selectedGame} onChange={onSelectGame} />}
+      {visibleProfiles.length ? (
+        <div className="profile-grid">
+          {visibleProfiles.map((profile) => (
+            <ProfileCard
+              key={profile.id}
+              profile={profile}
+              packages={profiles.mods}
+              active={choices.some((product) =>
+                profiles.forGame(product, profile.gameId ?? "")?.id === profile.id)}
+              modsSupported={!isKhMelonMixGame(profile.gameId)}
+              onAddMods={() => {
+                if (isKhMelonMixGame(profile.gameId)) return;
+                profiles.openPicker(profile.id);
+                void profiles.change(() => activateModProfile(profile.id));
+              }}
+              busy={launch.locked}
+              launching={launch.launchingGame === profile.gameId}
+              canPlay={isKhMelonMixGame(profile.gameId)
+                ? melonMixGames.includes(profile.gameId ?? "")
+                : products.some((product) =>
+                  !!preferredInstallation(product) && profilesForGame([profile], product, profile.gameId ?? "").length > 0)}
+              onPlay={() => {
+                if (profile.gameId && isKhMelonMixGame(profile.gameId)) {
+                  launch.playDs(profile.gameId, profile.id);
+                  return;
+                }
+                const product = products.find((item) =>
+                  profilesForGame([profile], item, profile.gameId ?? "").length > 0);
+                if (product && profile.gameId) launch.play(product, profile.gameId, profile);
+              }}
+              onRename={(name) => void profiles.change(() => renameModProfile(profile.id, name))}
+              onRemoveMod={(modId) => void profiles.change(() => unassignModFromProfile(profile.id, modId))}
+              onDelete={() => void profiles.change(() => deleteModProfile(profile.id))}
+              onActivate={() =>
+                void profiles.change(async () => {
+                  const state = await activateModProfile(profile.id);
+                  if (profile.gameId) profiles.remember(profile.gameId, profile.id);
+                  return state;
+                })
+              }
+              onToggle={(modId, enabled) =>
+                void profiles.change(() =>
+                  setProfileModEnabled(profile.id, modId, enabled),
+                )
+              }
+              onToggleOption={(modId, optionId, enabled) =>
+                void profiles.change(() =>
+                  setProfileModOptionEnabled(profile.id, modId, optionId, enabled),
+                )
+              }
+              onMove={(modId, direction) =>
+                void profiles.change(() =>
+                  moveProfileMod(profile.id, modId, direction),
+                )
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <SlidersHorizontal size={34} aria-hidden="true" />
+          <strong>{selectedGame === "all" ? t("Crea tu primer perfil") : t("No hay perfiles para este juego")}</strong>
+          <p>{t("Pulsa Crear perfil y después añádele los mods que quieras usar.")}</p>
+        </div>
+      )}
+    </section>
+  );
+}

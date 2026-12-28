@@ -1,0 +1,187 @@
+import { invoke } from "@tauri-apps/api/core";
+import { reorderProfileMods, type ModMoveDirection } from "../features/profiles/modOrder";
+import { t } from "../i18n";
+import type { ProfileProductId, ProfileState, ResolutionReport } from "../types";
+import { isDesktopRuntime } from "./runtime";
+
+let browserProfiles: ProfileState = {
+  activeProfile: null,
+  profiles: [],
+};
+
+export async function loadProfileState(): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("load_profile_state");
+}
+
+export async function createModProfile(
+  productId: ProfileProductId,
+  gameId: string,
+  gameName: string,
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    const editions: Record<ProfileProductId, string> = {
+      "kh-1.5-2.5": "pc-hd-1.5-2.5",
+      "kh-2.8": "pc-hd-2.8",
+      kh3: "pc-kh3-remind",
+      khmelonmix: "khmelonmix-ds",
+    };
+    const id = crypto.randomUUID();
+    browserProfiles = {
+      activeProfile: id,
+      profiles: [
+        ...browserProfiles.profiles,
+        {
+          id,
+          name: t("Perfil ") + gameName,
+          productId,
+          gameId,
+          edition: editions[productId],
+          mods: [],
+        },
+      ],
+    };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("create_profile", { gameId, name: t("Perfil ") + gameName });
+}
+
+export async function renameModProfile(profileId: string, name: string): Promise<ProfileState> {
+  const normalized = name.trim();
+  if (!normalized || new TextEncoder().encode(normalized).length > 256) {
+    throw new Error(t("El nombre del perfil debe tener entre 1 y 256 bytes."));
+  }
+  if (!isDesktopRuntime()) {
+    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
+      (profile) => profile.id === profileId ? { ...profile, name: normalized } : profile,
+    ) };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("rename_profile", { profileId, name: normalized });
+}
+
+export async function deleteModProfile(profileId: string): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = {
+      activeProfile: browserProfiles.activeProfile === profileId ? null : browserProfiles.activeProfile,
+      profiles: browserProfiles.profiles.filter((profile) => profile.id !== profileId),
+    };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("delete_profile", { profileId });
+}
+
+export async function activateModProfile(
+  profileId: string,
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = { ...browserProfiles, activeProfile: profileId };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("activate_profile", { profileId });
+}
+
+export async function assignModToProfile(
+  profileId: string,
+  modId: string,
+  version: string,
+  variantId: string,
+): Promise<ProfileState> {
+  return invoke<ProfileState>("assign_profile_mod", {
+    profileId,
+    modId,
+    version,
+    variantId,
+  });
+}
+
+export async function unassignModFromProfile(profileId: string, modId: string): Promise<ProfileState> {
+  return invoke<ProfileState>("unassign_profile_mod", { profileId, modId });
+}
+
+export async function setProfileModEnabled(
+  profileId: string,
+  modId: string,
+  enabled: boolean,
+): Promise<ProfileState> {
+  return invoke<ProfileState>("set_profile_mod_enabled", {
+    profileId,
+    modId,
+    enabled,
+  });
+}
+
+export async function setProfileModOptionEnabled(
+  profileId: string,
+  modId: string,
+  optionId: string,
+  enabled: boolean,
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = {
+      ...browserProfiles,
+      profiles: browserProfiles.profiles.map((profile) => profile.id !== profileId ? profile : {
+        ...profile,
+        mods: profile.mods.map((mod) => mod.id !== modId ? mod : {
+          ...mod,
+          options: (mod.options ?? []).map((option) =>
+            option.id === optionId ? { ...option, enabled } : option),
+        }),
+      }),
+    };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("set_profile_mod_option_enabled", {
+    profileId,
+    modId,
+    optionId,
+    enabled,
+  });
+}
+
+export async function moveProfileMod(
+  profileId: string,
+  modId: string,
+  direction: ModMoveDirection,
+): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    const profiles = browserProfiles.profiles.map((profile) => {
+      if (profile.id !== profileId) return profile;
+      return {
+        ...profile,
+        mods: reorderProfileMods(profile.mods, modId, direction),
+      };
+    });
+    browserProfiles = { ...browserProfiles, profiles };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("move_profile_mod", {
+    profileId,
+    modId,
+    direction,
+  });
+}
+
+export async function resolveModProfile(
+  profileId: string,
+): Promise<ResolutionReport> {
+  if (!isDesktopRuntime()) {
+    const profile = browserProfiles.profiles.find((item) => item.id === profileId);
+    return {
+      profile: profileId,
+      ordered:
+        profile?.mods
+          .filter((mod) => mod.enabled)
+          .sort((left, right) => right.priority - left.priority)
+          .map((mod, priority) => ({
+            package: { mod_id: mod.id, version: mod.version },
+            variantId: mod.variantId,
+            priority,
+          })) ?? [],
+      issues: [],
+    };
+  }
+  return invoke<ResolutionReport>("resolve_profile", { profileId });
+}

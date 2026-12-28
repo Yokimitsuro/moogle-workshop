@@ -1,0 +1,133 @@
+.update-banner {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 16px 18px;
+  border: 1px solid rgb(var(--accent-rgb) / 0.45);
+  border-radius: 16px;
+  background: linear-gradient(110deg, rgb(var(--accent-rgb) / 0.18), rgb(var(--glow-rgb) / 0.14)), var(--surface);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.update-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+
+.update-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.update-copy > span { color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: 0.05em; }
+.update-copy strong { font-size: 15px; }
+
+.update-copy p {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 760px;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.update-banner > button {
+  display: inline-flex;
+  min-width: 150px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 11px;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.update-banner > button:hover:not(:disabled) { background: var(--accent-strong); }
+.update-banner > button:disabled { cursor: wait; opacity: 0.75; }
+
+.update-progress {
+  width: min(420px, 70%);
+  height: 5px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.update-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 180ms ease; }
+
+/* Stays in sight: an action far down the page can fail too. */
+.error-banner {
+  position: sticky;
+  z-index: 11;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 13px 16px;
+  border: 1px solid rgb(var(--danger-rgb) / 0.4);
+  border-radius: 13px;
+  color: var(--danger);
+  background: linear-gradient(rgb(var(--danger-rgb) / 0.1), rgb(var(--danger-rgb) / 0.1)), var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+}
+
+.error-banner svg { flex-shrink: 0; }
+.error-banner span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+.error-banner button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--danger);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.error-banner button:hover { background: rgb(var(--danger-rgb) / 0.16); }
+
+.warning-panel {
+  margin-top: 20px;
+  padding: 12px 16px;
+  border: 1px solid rgb(var(--warning-rgb) / 0.3);
+  border-radius: 13px;
+  color: var(--warning);
+  background: linear-gradient(rgb(var(--warning-rgb) / 0.07), rgb(var(--warning-rgb) / 0.07)), var(--surface);
+}
+
+.warning-panel summary { display: flex; min-height: 32px; align-items: center; gap: 9px; font-weight: 650; }
+.warning-panel ul { margin: 10px 0 2px 24px; padding: 0; color: var(--text-soft); overflow-wrap: anywhere; }
+
+.import-progress-panel {
+  position: sticky;
+  z-index: 12;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  background: var(--raised);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+}
+
+.import-progress-copy { min-width: 0; flex: 1; }
+.import-progress-copy > div { display: flex; justify-content: space-between; gap: 12px; }
+.import-progress-copy progress { display: block; width: 100%; height: 9px; margin: 10px 0; }
+.import-progress-copy small, .operation-notice { color: var(--text-soft); font-size: 13px; }

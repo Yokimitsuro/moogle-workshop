@@ -1,0 +1,68 @@
+import {
+  Boxes,
+  Compass,
+  LibraryBig,
+  PackagePlus,
+  Settings2,
+  SlidersHorizontal,
+  type LucideIcon,
+} from "lucide-react";
+import moogleLogo from "../assets/logo-mw.png";
+import { t } from "../i18n";
+import { PRODUCT_NAME } from "../shared/branding";
+import type { ActiveView } from "./navigation";
+
+function NavItem({ view, icon: Icon, label, count, active, onOpen }: {
+  view: ActiveView;
+  icon: LucideIcon;
+  label: string;
+  count?: number;
+  active: boolean;
+  onOpen: (view: ActiveView) => void;
+}) {
+  return (
+    <button
+      className={"nav-item " + (active ? "active" : "")}
+      aria-current={active ? "page" : undefined}
+      type="button"
+      data-controller-home={view === "library" ? true : undefined}
+      onClick={() => onOpen(view)}
+    >
+      <Icon size={18} />
+      {label}
+      {count !== undefined && <span className="nav-count">{count}</span>}
+    </button>
+  );
+}
+
+export function Sidebar({ activeView, modCount, profileCount, onOpen }: {
+  activeView: ActiveView;
+  modCount: number;
+  profileCount: number;
+  onOpen: (view: ActiveView) => void;
+}) {
+  const item = (view: ActiveView) => ({ view, active: activeView === view, onOpen });
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <img className="brand-mark" src={moogleLogo} alt="" />
+        <div>
+          <strong>{PRODUCT_NAME}</strong>
+          <span>{t("Gestor de mods KH")}</span>
+        </div>
+      </div>
+
+      <nav className="primary-nav" aria-label={t("Navegación principal")}>
+        <NavItem {...item("library")} icon={LibraryBig} label={t("Biblioteca")} />
+        <NavItem {...item("mods")} icon={Boxes} label={t("Mis mods")} count={modCount} />
+        <NavItem {...item("profiles")} icon={SlidersHorizontal} label={t("Perfiles")} count={profileCount} />
+        <NavItem {...item("catalog")} icon={Compass} label={t("Catálogo")} />
+        <NavItem {...item("source")} icon={PackagePlus} label={t("Añadir mods")} />
+      </nav>
+
+      <div className="sidebar-footer">
+        <NavItem {...item("settings")} icon={Settings2} label={t("Ajustes")} />
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,76 @@
+/* Theme colors (--bg, --surface, --accent…) are set on <html> by features/themes/themes.ts. */
+:root {
+  color-scheme: dark;
+  font-family:
+    Inter, "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  accent-color: var(--accent);
+  --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --success: #6fe0b8;
+  --success-rgb: 84 214 170;
+  --warning: #f7ca7c;
+  --warning-rgb: 241 188 98;
+  --danger: #ffa0ad;
+  --danger-rgb: 255 127 145;
+}
+
+* { box-sizing: border-box; }
+
+html:lang(ja) { font-family: system-ui, "Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP", sans-serif; }
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 920px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body { min-height: 100vh; overflow: hidden; background: var(--bg); }
+
+button, input { font: inherit; }
+button { color: inherit; }
+h1, h2, h3, h4 { color: var(--text); letter-spacing: -0.015em; line-height: 1.25; }
+code { font-family: var(--mono); }
+summary { cursor: pointer; }
+a { color: var(--accent); text-underline-offset: 3px; }
+
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+a:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+html[data-input-method="controller"] button:focus,
+html[data-input-method="controller"] input:focus,
+html[data-input-method="controller"] summary:focus,
+html[data-input-method="controller"] [tabindex]:focus {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px rgb(var(--accent-rgb) / 0.35),
+    0 0 26px rgb(var(--accent-rgb) / 0.4);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.spinning { animation: spin 0.85s linear infinite; }

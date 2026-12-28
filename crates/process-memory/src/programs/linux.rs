@@ -1,9 +1,12 @@
 //! Reads the running programs from `/proc`.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::command_line::{file_name, is_same, program};
 use super::{MAX_PROGRAMS, Program};
+
+const END_LIMIT: Duration = Duration::from_secs(5);
 
 /// The running programs. An incomplete list is an error.
 pub fn programs() -> Result<Vec<Program>, String> {
@@ -44,7 +47,7 @@ pub fn runs_from(pid: u32, path: &Path) -> bool {
     running(pid).is_some_and(|program| is_same(&program, path))
 }
 
-/// Ends a program only if it is `expected`.
+/// Ends a program only if it is `expected`, and waits until it is closed.
 pub fn end_program(pid: u32, expected: &Path) -> bool {
     let Ok(target) = libc::pid_t::try_from(pid) else {
         return false;
@@ -53,5 +56,25 @@ pub fn end_program(pid: u32, expected: &Path) -> bool {
         return false;
     }
     // SAFETY: takes only numbers. The system rejects programs of other users.
-    unsafe { libc::kill(target, libc::SIGKILL) == 0 }
+    if unsafe { libc::kill(target, libc::SIGKILL) } != 0 {
+        return false;
+    }
+    let started = Instant::now();
+    while !has_ended(pid) {
+        if started.elapsed() >= END_LIMIT {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+/// A closed program stays in the list as `Z` until the one that started it notices.
+fn has_ended(pid: u32) -> bool {
+    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return true;
+    };
+    // The name of the program comes before the state, in parentheses.
+    let state = stat.rsplit(')').next().unwrap_or_default();
+    state.trim_start().starts_with(['Z', 'X'])
 }

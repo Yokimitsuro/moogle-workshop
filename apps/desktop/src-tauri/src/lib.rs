@@ -9,6 +9,7 @@ mod khmelonmix;
 mod library;
 mod play;
 mod profiles;
+mod updates;
 
 use tauri::Manager;
 
@@ -49,7 +50,7 @@ pub fn run() {
             }
         })
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(updates::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -102,7 +103,8 @@ pub fn run() {
             profiles::commands::move_profile_mod,
             profiles::commands::resolve_profile,
             profiles::plan::preview_profile_plan,
-            profiles::plan::preview_plan_page
+            profiles::plan::preview_plan_page,
+            updates::ready_to_update
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Moogle Workshop desktop");

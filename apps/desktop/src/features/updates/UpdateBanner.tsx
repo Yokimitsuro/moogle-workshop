@@ -1,6 +1,7 @@
 import { RefreshCw, DownloadCloud } from "lucide-react";
 import { t } from "../../i18n";
 import { PRODUCT_NAME } from "../../shared/branding";
+import { explainError } from "../../shared/nativeErrors";
 import { transferSize } from "../../shared/transferSize";
 import { downloadPercent, type ClientUpdateInfo, type DownloadProgress } from "./updates";
 
@@ -29,9 +30,9 @@ export function UpdateBanner({
           {PRODUCT_NAME} {update.version} {t("ya está listo")}
         </strong>
         <p>
-          {error ??
-            update.notes ??
-            t("Versión instalada: {version}. Descarga firmada y verificada por Tauri.", { version: update.currentVersion })}
+          {error
+            ? explainError(error)
+            : update.notes ?? t("Tienes la versión {version}. La nueva se descarga, se comprueba y se abre sola.", { version: update.currentVersion })}
         </p>
         {busy && (
           <div className="update-progress" aria-label={t("Progreso de actualización")}>

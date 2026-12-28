@@ -21,6 +21,8 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este perfil tiene mods incompatibles entre sí. Mira la vista previa de cambios para ver cuáles.")],
   [/^Installing mods for this game is not supported yet/i, () =>
     t("Todavía no se pueden instalar mods en este juego.")],
+  [/^Wait until the game is ready before updating/i, () =>
+    t("Espera a que termine la preparación del juego y vuelve a pulsar Reintentar.")],
   [/^Open this collection once from Steam/i, () =>
     t("Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.")],
   [/^Open Steam before playing/i, () => t("Abre Steam antes de jugar. En Linux los juegos lo necesitan.")],

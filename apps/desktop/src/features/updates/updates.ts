@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
@@ -26,6 +27,7 @@ const emptyProgress: DownloadProgress = {
 };
 
 let pendingUpdate: Update | null = null;
+let downloaded = false;
 
 function isDesktopRuntime(): boolean {
   return "__TAURI_INTERNALS__" in window;
@@ -40,6 +42,7 @@ export async function checkForClientUpdate(): Promise<ClientUpdateInfo | null> {
   const update = await check({ timeout: 15_000 });
   if (!update) return null;
   pendingUpdate = update;
+  downloaded = false;
   return {
     currentVersion: update.currentVersion,
     version: update.version,
@@ -53,12 +56,20 @@ export async function installClientUpdate(
 ): Promise<void> {
   const update = pendingUpdate;
   if (!update) throw new Error(t("No hay una actualización pendiente"));
-  let progress = emptyProgress;
-  onProgress(progress);
-  await update.downloadAndInstall((event) => {
-    progress = nextDownloadProgress(progress, event);
+  // Installing closes the application, and a game can be started during the download.
+  const waitForGames = () => invoke("ready_to_update");
+  await waitForGames();
+  if (!downloaded) {
+    let progress = emptyProgress;
     onProgress(progress);
-  });
+    await update.download((event) => {
+      progress = nextDownloadProgress(progress, event);
+      onProgress(progress);
+    });
+    downloaded = true;
+  }
+  await waitForGames();
+  await update.install();
   pendingUpdate = null;
   await relaunch();
 }

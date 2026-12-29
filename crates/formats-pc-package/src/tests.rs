@@ -716,3 +716,20 @@ fn opaque_zero_span_records_are_preserved_but_cannot_be_targeted() {
         .is_err()
     );
 }
+
+#[test]
+fn a_section_name_can_have_spaces_but_never_leaves_its_folder_in_windows() {
+    let read = |name: &[u8]| {
+        let (hed, mut pkg) = fixture();
+        let entry = read(&hed, &pkg).unwrap().entries[1].clone();
+        let at = usize::try_from(entry.offset).unwrap() + 16;
+        pkg[at..at + 32].fill(0);
+        pkg[at..at + name.len()].copy_from_slice(name);
+        Bundle::read(&mut Cursor::new(pkg), &entry).map(|bundle| bundle.sections[0].name.clone())
+    };
+    assert_eq!(read(b"earth shake_1.dds").unwrap(), "earth shake_1.dds");
+    assert_eq!(read(b"se/obj/se502").unwrap(), "se/obj/se502");
+    for name in [&b""[..], b"C:x", b"a\\b", b"a\nb", b"a\x7f"] {
+        assert!(read(name).is_err(), "{name:?}");
+    }
+}

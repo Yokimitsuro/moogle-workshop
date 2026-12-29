@@ -19,6 +19,9 @@ use crate::routes::{RouteTarget, split_remastered};
 /// Where a file is: the package and its position there.
 type Place = (usize, usize);
 
+/// The packages are encrypted in blocks of this size.
+const BLOCK: u64 = 16;
+
 pub struct KnownFiles<'a> {
     adapter: &'a PcAdapter,
     /// A file can be in several packages.
@@ -93,8 +96,14 @@ impl KnownFiles<'_> {
         };
         let (package, position) = places[0];
         let pair = &self.adapter.pairs[package];
+        if self.is_empty((package, position)) {
+            return Ok(true);
+        }
         let bundle = bundles_for_route(&self.adapter.root, pair, position)?;
-        if fs::metadata(file)?.len() != route_decoded_size(&bundle, &target)? {
+        let size = route_decoded_size(&bundle, &target)?;
+        // Other programs also save the bytes that fill the last block.
+        let with_padding = size.next_multiple_of(BLOCK);
+        if ![size, with_padding].contains(&fs::metadata(file)?.len()) {
             return Ok(false);
         }
         let mut comparison = Comparison {
@@ -119,7 +128,16 @@ impl KnownFiles<'_> {
         })
     }
 
+    /// The game has some files without contents, and does not use them. Other programs save there
+    /// the bytes and the HD parts of the next file.
+    fn is_empty(&self, (package, position): Place) -> bool {
+        self.adapter.pairs[package].index.entries()[position].stored_size == 0
+    }
+
     fn part(&self, place: Place, name: &str) -> Option<String> {
+        if self.is_empty(place) {
+            return Some(name.to_owned());
+        }
         let mut parts = self.parts.lock().unwrap_or_else(PoisonError::into_inner);
         let names = parts.entry(place).or_insert_with(|| self.read_parts(place));
         let mut names = names.iter();
@@ -128,10 +146,6 @@ impl KnownFiles<'_> {
 
     fn read_parts(&self, (package, position): Place) -> Vec<String> {
         let pair = &self.adapter.pairs[package];
-        // The game has some files without contents.
-        if pair.index.entries()[position].stored_size == 0 {
-            return Vec::new();
-        }
         bundles_for_route(&self.adapter.root, pair, position)
             .map(|bundle| bundle.sections.into_iter().map(|part| part.name).collect())
             .unwrap_or_default()

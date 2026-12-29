@@ -52,8 +52,8 @@ fn section_name(bytes: &[u8]) -> Result<String> {
     let end = bytes.iter().position(|byte| *byte == 0);
     let end = end.ok_or(PackageError::Invalid("unterminated section name"))?;
     let (name, padding) = bytes.split_at(end);
-    // Some names have folders, such as `se/obj/se502`.
-    let is_valid = |byte: &u8| byte.is_ascii_graphic() && !b"\\:".contains(byte);
+    // Some names have folders, such as `se/obj/se502`, or spaces.
+    let is_valid = |byte: &u8| matches!(byte, b' '..=b'~') && !b"\\:".contains(byte);
     if name.is_empty() || !name.iter().all(is_valid) || padding.iter().any(|byte| *byte != 0) {
         return Err(PackageError::Invalid("section name"));
     }

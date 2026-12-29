@@ -69,7 +69,7 @@ pub fn inspect_archive(
 ) -> Result<RepositoryReview, String> {
     let path = PathBuf::from(path);
     if !path.is_absolute() || !is_legacy_archive_path(&path) {
-        return Err("Select an absolute ZIP or KHPCPatchManager archive path.".into());
+        return Err("Select an absolute path of a supported mod archive.".into());
     }
     let job = Job::start(&app, id)?;
     let directory = session(&app)?;
@@ -92,7 +92,13 @@ fn is_legacy_archive_path(path: &Path) -> bool {
         .is_some_and(|extension| {
             matches!(
                 extension.to_ascii_lowercase().as_str(),
-                "zip" | "kh1pcpatch" | "kh2pcpatch" | "compcpatch" | "bbspcpatch" | "dddpcpatch"
+                "zip"
+                    | "days"
+                    | "kh1pcpatch"
+                    | "kh2pcpatch"
+                    | "compcpatch"
+                    | "bbspcpatch"
+                    | "dddpcpatch"
             )
         })
 }

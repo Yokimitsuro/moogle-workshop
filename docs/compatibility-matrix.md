@@ -14,6 +14,8 @@ Status values are `planned`, `researching`, `experimental`, and `supported`. Not
 | PSP | Birth by Sleep | Emulator/export | Windows / Linux | planned |
 | Nintendo 3DS | Dream Drop Distance | Emulator/export | Windows / Linux | planned |
 | Nintendo DS tool | 358/2 Days, Re:coded | KHMelonMix 0.9.3 | Windows x86-64 | experimental |
+| PC port | 358/2 Days | Its own installer | Windows x86-64 | experimental |
+| PC port | coded | Its own installer | Windows x86-64 | experimental |
 
 Non-playable cinematic collections and discontinued online/mobile titles require separate product decisions and are not implied by the rows above.
 
@@ -22,6 +24,11 @@ cannot be installed: the catalog links to the page of each one. When Epic
 installed the folder, Play asks the Epic launcher to start the game, because it
 checks the account. A folder chosen by hand starts the executable directly. No
 real installation has been tested yet.
+
+On 2026-12-29 the PC ports of 358/2 Days and coded were added with their own
+[adapter](ports-adapter.md). One published mod of each game was imported, installed and
+removed on copies of the folders, and every file came back as it was. Neither game has
+been started with a profile yet. They are only found on Windows.
 
 Steam Deck is included through the Windows/Proton host rows, but is not yet a
 supported claim. The required hardware and SteamOS checks are tracked in

@@ -1,15 +1,38 @@
-use moogle_adapter_pc::open_installer;
-use moogle_transaction::{InstallControl, InstallEvent, StagedBuild, TransactionState};
+use moogle_adapter_ports::{DaysMods, game_at};
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use moogle_transaction::{
+    FileInstaller, InstallControl, InstallEvent, StagedBuild, TransactionState,
+};
 use std::path::Path;
 
 use super::jobs::Job;
 use super::{Explain, Result};
 
+/// The record of the installed profile. Other programs can also write some of its files.
+fn open_installer(root: &Path) -> Result<Option<FileInstaller>> {
+    let mut installer = moogle_adapter_pc::open_installer(root).explain()?;
+    if game_at(root) == Some(CODED_PORT)
+        && let Some(installer) = &mut installer
+    {
+        installer.set_shared_files(moogle_adapter_ports::shared_file);
+    }
+    Ok(installer)
+}
+
+/// Leaves the game without mods, to play it as it came.
+pub(super) fn take_mods_out(root: &Path, job: &Job) -> Result<()> {
+    if game_at(root) == Some(DAYS_PORT) {
+        // They wait next to the game, so the next change of profile is quick.
+        return DaysMods::at(root).explain()?.set_aside().explain();
+    }
+    restore_originals_for_job(root, job)
+}
+
 pub(super) fn restore_originals(
     root: &Path,
     observer: &mut dyn FnMut(InstallEvent) -> InstallControl,
 ) -> Result<()> {
-    let Some(mut installer) = open_installer(root).explain()? else {
+    let Some(mut installer) = open_installer(root)? else {
         return Ok(());
     };
     // Incomplete transactions first. Committed snapshots are restored before switching.
@@ -25,8 +48,13 @@ pub(super) fn restore_originals(
     Ok(())
 }
 
+/// Removes everything that this application put in the game.
 pub(super) fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
-    let (entries, total, cancellable) = if let Some(installer) = open_installer(root).explain()? {
+    if game_at(root) == Some(DAYS_PORT) {
+        let mods = DaysMods::at(root).explain()?;
+        return mods.remove(&mut |event| job.files_event(event)).explain();
+    }
+    let (entries, total, cancellable) = if let Some(installer) = open_installer(root)? {
         let mut entries = 0_usize;
         let mut total = 0_u64;
         let mut cancellable = true;

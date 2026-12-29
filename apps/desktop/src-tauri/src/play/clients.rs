@@ -2,13 +2,20 @@ use std::path::Path;
 
 use super::Result;
 
-/// Games must be closed. Steam may stay open; the Epic launcher may too when
+#[cfg(any(windows, target_os = "linux", test))]
+const NO_PROGRAMS: &str = "No process information available; installation is blocked.";
+
+/// The ports have their own folder, so only their own program matters. For the others,
+/// games must be closed. Steam may stay open; the Epic launcher may too when
 /// Steam's manifest proves that `root` belongs to Steam.
 pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
     #[cfg(any(windows, target_os = "linux"))]
     {
         let programs = moogle_process_memory::running_programs()
             .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
+        if let Some(port) = moogle_adapter_ports::game_at(root) {
+            return require_closed_port(&programs, port);
+        }
         let steam_owned = matches!(
             moogle_store_steam::ensure_installation_idle(root),
             Ok(Some(_))
@@ -23,9 +30,31 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
 }
 
 #[cfg(any(windows, target_os = "linux", test))]
+pub(super) fn require_closed_port(programs: &[String], game: &str) -> Result<()> {
+    if programs.is_empty() {
+        return Err(NO_PROGRAMS.into());
+    }
+    let program = moogle_adapter_ports::program_of(game).ok_or("Unknown game")?;
+    if programs
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(program))
+    {
+        return Err(close_first(program));
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
+fn close_first(program: &str) -> String {
+    format!(
+        "Close {program} before preparing mods. Keep the game closed until preparation finishes. Steam can remain open."
+    )
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Result<()> {
     if programs.is_empty() {
-        return Err("No process information available; installation is blocked.".into());
+        return Err(NO_PROGRAMS.into());
     }
     for name in programs {
         let name = name.to_ascii_lowercase();
@@ -35,9 +64,7 @@ pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Re
             || name.starts_with("kh_")
             || name == "melonmix.exe"
         {
-            return Err(format!(
-                "Close {name} before preparing mods. Keep the game closed until preparation finishes. Steam can remain open."
-            ));
+            return Err(close_first(&name));
         }
     }
     Ok(())

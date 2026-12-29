@@ -23,12 +23,16 @@ pub(super) struct Repository {
 
 impl Repository {
     pub fn new(manifest: &str) -> Self {
-        let repository = Self {
+        Self::folder().file("mod.yml", manifest)
+    }
+
+    /// Without any file.
+    pub fn folder() -> Self {
+        Self {
             checkout: tempfile::tempdir().unwrap(),
             output: tempfile::tempdir().unwrap(),
             url: Url::parse("https://example.org/author/mod").unwrap(),
-        };
-        repository.file("mod.yml", manifest)
+        }
     }
 
     pub fn file(self, path: &str, contents: impl AsRef<[u8]>) -> Self {

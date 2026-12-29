@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 fs2 = "=0.4.3"
 moogle-domain = { path = "../domain" }
+moogle-parallel = { path = "../parallel" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

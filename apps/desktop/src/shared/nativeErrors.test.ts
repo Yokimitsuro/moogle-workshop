@@ -40,6 +40,15 @@ describe("native errors", () => {
       expect(explainError(message)).toBe("Todavía no se puede jugar desde macOS.");
     }
   });
+  it("explains what happens with the mods of the PC ports", () => {
+    setLocalePreference("es");
+    expect(explainError("You changed the folder 'mods/Cloud (Moogle 00C1)' of the game. Move your changes to a folder of your own, delete that one and play again."))
+      .toBe("Has cambiado la carpeta mods/Cloud (Moogle 00C1) del juego. Lleva tus cambios a una carpeta tuya, borra esa y vuelve a intentarlo.");
+    expect(explainError("this game cannot use 'sd/OFFLINE0.TXT'")).toBe("Este juego no puede usar sd/OFFLINE0.TXT.");
+    setLocalePreference("en");
+    expect(explainError("Este mod es para KINGDOM HEARTS Re:coded de DS, y esos mods todavía no se pueden usar."))
+      .toBe("This mod is for KINGDOM HEARTS Re:coded on DS. Those mods cannot be used yet.");
+  });
   it("explains why files were left alone", () => {
     setLocalePreference("es");
     expect(explainError("Another MelonMix.exe was already in the game")).toContain("la tuya se guarda");

@@ -1,5 +1,6 @@
 //! The game of a mod, and the collections that have several.
 
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
 use std::collections::BTreeSet;
 
 use crate::error::ImportError;
@@ -25,6 +26,8 @@ pub(crate) fn map_game(game: &str) -> Result<(&'static str, &'static str), Impor
         }
         "kh0.2" | "kh02" | "kh-0.2-birth-by-sleep" => Ok(("kh-0.2-birth-by-sleep", "pc-hd-2.8")),
         "kh3" | "kh3-remind" => Ok(("kh3-remind", "pc-kh3-remind")),
+        "khdays" | "kh-days" | "kh-358-2-days-port" => Ok((DAYS_PORT, "pc-days-port")),
+        "khcoded" | "kh-coded" => Ok((CODED_PORT, "pc-coded-port")),
         other => Err(ImportError::UnsupportedGame(other.to_owned())),
     }
 }

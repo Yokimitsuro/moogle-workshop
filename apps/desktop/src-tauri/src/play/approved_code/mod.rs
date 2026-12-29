@@ -10,5 +10,5 @@ mod store;
 mod tests;
 
 pub use review::ReviewedMod;
-pub(crate) use review::{ExternalCode, Review, external_code};
+pub(crate) use review::{ExternalCode, Review, external_code, mod_libraries};
 pub(crate) use store::{ApprovedCode, store};

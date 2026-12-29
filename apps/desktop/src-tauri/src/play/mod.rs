@@ -27,6 +27,7 @@ type Result<T> = std::result::Result<T, String>;
 pub(crate) fn can_install_mods(game: &str) -> bool {
     moogle_adapter_pc::edition_for_game(game).is_some()
         || moogle_adapter_unreal_pak::edition_for_game(game).is_some()
+        || moogle_adapter_ports::edition_for_game(game).is_some()
 }
 
 /// Errors arrive at the interface as text.

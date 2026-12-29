@@ -22,6 +22,8 @@ const aliases: Record<string, string> = {
   "kh-0.2-birth-by-sleep": "KH02 0.2 BBS",
   "kh3-remind": "KH III KH3 KH 3",
   "kh-melody-of-memory": "MoM KHMOM",
+  "kh-358-2-days-port": "KHDAYS port",
+  "kh-coded": "KHCODED port",
 };
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const gameTerms = (id: string) => [gameLabels[id] ?? id, id, aliases[id] ?? ""].join(" ");

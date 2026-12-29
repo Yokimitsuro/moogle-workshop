@@ -19,8 +19,8 @@ const FRESH: Duration = Duration::from_secs(15 * 60);
 #[derive(Debug, Serialize)]
 pub struct CatalogDetails {
     icon: Option<String>,
-    /// Only a repository with `mod.yml` can be added. Others, such as mods with
-    /// their own installer, are used from their page.
+    /// A mod needs a `mod.yml`, except in the games whose mods are only folders. The others,
+    /// such as mods with their own installer, are used from their page.
     importable: bool,
 }
 
@@ -50,9 +50,18 @@ pub async fn mod_catalog(app: tauri::AppHandle, refresh: bool) -> Result<Catalog
 
 /// Read when the card of a mod comes into view.
 #[tauri::command]
-pub async fn mod_catalog_details(repository: String) -> Result<CatalogDetails> {
+pub async fn mod_catalog_details(
+    app: tauri::AppHandle,
+    repository: String,
+) -> Result<CatalogDetails> {
     tauri::async_runtime::spawn_blocking(move || {
         let repository = checked_repository(&repository)?;
+        let needs_recipe = {
+            let state = app.state::<Listing>();
+            let listing = state.0.lock().map_err(|error| error.to_string())?;
+            let catalog = listing.as_ref().map(|(_, catalog)| catalog);
+            catalog.is_none_or(|catalog| catalog.needs_recipe(repository))
+        };
         let file = |name| format!("https://raw.githubusercontent.com/{repository}/HEAD/{name}");
         std::thread::scope(|scope| {
             let icon = scope.spawn(|| icon(&file("icon.png")));
@@ -64,7 +73,7 @@ pub async fn mod_catalog_details(repository: String) -> Result<CatalogDetails> {
                 // A missing or unreadable picture is normal.
                 icon: icon.join().ok().and_then(Result::ok).flatten(),
                 // Any other answer proves nothing; the import explains its problem.
-                importable: manifest.status() != StatusCode::NOT_FOUND,
+                importable: !needs_recipe || manifest.status() != StatusCode::NOT_FOUND,
             })
         })
     })

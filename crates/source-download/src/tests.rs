@@ -38,6 +38,7 @@ fn recognizes_supported_direct_formats() {
             "https://mods.example/test.dddpcpatch",
             SourceKind::DddPcPatch,
         ),
+        ("https://mods.example/test.days", SourceKind::DaysProject),
     ];
     for (url, expected) in cases {
         assert_eq!(review_source_url(url).expect("valid URL").kind, expected);

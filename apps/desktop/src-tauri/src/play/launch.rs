@@ -11,7 +11,7 @@ use tauri_plugin_opener::OpenerExt as _;
 use super::apply::{BeforeWrite, Preparation, Request};
 use super::clients::require_stopped_clients;
 use super::jobs::{Job, Jobs, Running};
-use super::restore::restore_originals_for_job;
+use super::restore::take_mods_out;
 use super::start::Game;
 use super::status::{ensure_launchable, status};
 use super::{Explain, Result, can_install_mods};
@@ -171,7 +171,7 @@ pub(super) fn prepare_for_play(
         request.apply(before_write)?
     } else {
         before_write()?;
-        restore_originals_for_job(request.root, request.job)?;
+        take_mods_out(request.root, request.job)?;
         Preparation::Ready
     };
     if matches!(prepared, Preparation::Ready) {
@@ -185,6 +185,9 @@ pub(super) fn prepare_for_play(
 
 /// A file that the profiles of this application can change.
 fn is_known_file(path: &str) -> bool {
+    if moogle_adapter_ports::is_managed_install_path(path) {
+        return true;
+    }
     let path = path.replace('\\', "/").to_ascii_lowercase();
     moogle_adapter_pc::is_package_path(&path)
         || lua_backend::is_managed_install_path(&path)
@@ -271,6 +274,9 @@ mod tests {
             ".moogle-panacea/kh2/dll/example.dll",
             "KINGDOM HEARTS 0.2 Birth by Sleep/Content/Paks/~mods/Moogle_000000_test_abcd_P.pak",
             "KINGDOM HEARTS III/Content/Paks/~mods/Moogle_000001_test_abcd_P.pak",
+            "mods/Cloud (Moogle 00C1)",
+            ".moogle-workshop-mods/Cloud (Moogle 00C1)",
+            "hd\\room\\Sora.png",
         ] {
             assert!(is_known_file(path), "rejected {path}");
         }
@@ -285,6 +291,8 @@ mod tests {
             ".moogle-panacea/kh1/C:/outside.bin",
             ".moogle-panacea/kh1/",
             "KINGDOM HEARTS III/Content/Paks/~mods/user_P.pak",
+            "mods/Cloud",
+            "sd/OFFLINE0.TXT",
         ] {
             assert!(!is_known_file(path), "accepted {path}");
         }

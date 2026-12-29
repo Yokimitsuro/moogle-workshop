@@ -42,6 +42,8 @@ or Disney.
 | 0.2 Birth by Sleep | `.pak` files |
 | Kingdom Hearts III + Re Mind | `.pak` files |
 | Melody of Memory | Only starts the game; its mods have their own installer |
+| 358/2 Days, PC port | Mod folders and `.days` files |
+| coded, PC port | Mod folders |
 | 358/2 Days and Re:coded | Only start the game, with [KHMelonMix](docs/khmelonmix-integration.md) and your own ROMs |
 
 The [compatibility matrix](docs/compatibility-matrix.md) has the details.
@@ -83,13 +85,15 @@ game.
 | `kh02` | 0.2 Birth by Sleep |
 | `kh3` | Kingdom Hearts III |
 | `khmom` | Melody of Memory |
-| `khdays` | 358/2 Days |
+| `khdays` | 358/2 Days, PC port |
+| `khcoded` | coded, PC port |
 | `khrecoded` | Re:coded |
 
 For now the catalog also shows other mods that have the topic of a game.
 
 With a `mod.yml` in the main folder, players can add the mod from the application.
-Without it, the catalog links to your page.
+Without it, the catalog links to your page. The mods of the PC ports do not need it:
+the folders are enough, as [their page](docs/ports-adapter.md) explains.
 
 ![Themes and languages in Settings](docs/screenshots/settings.png)
 

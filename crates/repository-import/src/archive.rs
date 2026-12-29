@@ -17,6 +17,7 @@ use crate::limits::{
     COMPRESSION_RATIO_GRACE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_COMPRESSION_RATIO,
     MAX_SOURCE_BYTES, MAX_TOTAL_BYTES,
 };
+use crate::ports;
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::review::prepare_checkout;
 
@@ -45,7 +46,9 @@ pub fn inspect_legacy_archive_with_progress(
     let checkout = TempBuilder::new()
         .prefix("legacy-archive-")
         .tempdir_in(staging_dir)?;
-    extract_legacy_archive(source, checkout.path(), progress)?;
+    // A mod without a name of its own has the one of its file.
+    let name = input.file_stem().and_then(|name| name.to_str());
+    extract_legacy_archive(source, name, checkout.path(), progress)?;
     let url = Url::parse(&format!("https://{ARCHIVE_HOST}/{digest}"))
         .map_err(|error| ImportError::InvalidUrl(error.to_string()))?;
     prepare_checkout(checkout, url, digest, progress)
@@ -131,15 +134,19 @@ fn supported_archive_mode(mode: Option<u32>, directory: bool) -> bool {
     kind == 0 || (directory && kind == 0o040000) || (!directory && kind == 0o100000)
 }
 
-/// Extracts an archive whose `mod.yml` is at its root or inside one folder.
+/// Extracts a mod. Its `mod.yml` must be at the root or inside one folder.
 fn extract_legacy_archive(
     input: File,
+    name: Option<&str>,
     destination: &Path,
     progress: ImportProgress<'_>,
 ) -> Result<(), ImportError> {
     let mut archive = zip::ZipArchive::new(input)?;
     let entries = checked_entries(&mut archive)?;
-    let folder = mod_folder(&entries)?;
+    let (folder, destination) = match mod_folder(&entries)? {
+        Some(folder) => (folder, destination.to_owned()),
+        None => ("", destination.join(port_folder(&entries, name)?)),
+    };
     let total = entries.len() as u64;
     progress("extracting", 0, Some(total));
     for (index, (name, is_folder)) in entries.iter().enumerate() {
@@ -152,7 +159,7 @@ fn extract_legacy_archive(
         } else {
             path
         };
-        let output = repository_path(destination, path);
+        let output = repository_path(&destination, path);
         if *is_folder || path.is_empty() {
             fs::create_dir_all(&output)?;
         } else {
@@ -201,14 +208,30 @@ fn checked_entries(archive: &mut ZipArchive<File>) -> Result<Vec<(String, bool)>
     Ok(entries)
 }
 
-/// The folder that has everything, or an empty text when there is none.
-fn mod_folder(entries: &[(String, bool)]) -> Result<&str, ImportError> {
+/// Where to extract a mod of the PC ports, which has no `mod.yml`. The name of its folder is the
+/// name of the mod.
+fn port_folder(entries: &[(String, bool)], name: Option<&str>) -> Result<String, ImportError> {
+    let files = entries.iter().filter(|(_, is_folder)| !is_folder);
+    let files = files.map(|(name, _)| name).collect::<Vec<_>>();
+    let layout = ports::find(&files)?.ok_or(ImportError::InvalidArchiveLayout)?;
+    let has_name = !layout.folder.is_empty();
+    let name = name.filter(|name| {
+        !has_name && !name.starts_with('.') && normalized_archive_name(name).is_ok()
+    });
+    Ok(name.unwrap_or_default().to_owned())
+}
+
+/// The folder that has everything, or an empty text when there is none. `None` when there is no
+/// `mod.yml`.
+fn mod_folder(entries: &[(String, bool)]) -> Result<Option<&str>, ImportError> {
     let mut manifests = entries.iter().filter_map(|(name, is_folder)| {
         let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
         (!is_folder && file.eq_ignore_ascii_case("mod.yml")).then_some(folder)
     });
-    let (Some(folder), None) = (manifests.next(), manifests.next()) else {
-        return Err(ImportError::InvalidArchiveLayout);
+    let folder = match (manifests.next(), manifests.next()) {
+        (Some(folder), None) => folder,
+        (None, _) => return Ok(None),
+        _ => return Err(ImportError::InvalidArchiveLayout),
     };
     let inside = |name: &str| {
         name.strip_prefix(folder)
@@ -218,7 +241,7 @@ fn mod_folder(entries: &[(String, bool)]) -> Result<&str, ImportError> {
     {
         return Err(ImportError::InvalidArchiveLayout);
     }
-    Ok(folder)
+    Ok(Some(folder))
 }
 
 fn extract_file(

@@ -25,6 +25,7 @@ export async function chooseModPackage(): Promise<string | null> {
           "compcpatch",
           "bbspcpatch",
           "dddpcpatch",
+          "days",
         ],
       },
     ],

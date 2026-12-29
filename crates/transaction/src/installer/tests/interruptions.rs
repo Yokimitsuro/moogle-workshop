@@ -219,7 +219,7 @@ fn process_crash_child() {
     let transaction = engine
         .install(&plan, &build, valid, &mut |event| {
             if (stop == "replace" && event == InstallEvent::AfterReplace(0))
-                || (matches!(stop.as_str(), "staging" | "backup" | "installing")
+                || (matches!(stop.as_str(), "staging" | "backup")
                     && matches!(
                         event,
                         InstallEvent::Bytes {
@@ -257,14 +257,7 @@ fn process_crash_child() {
 
 #[test]
 fn abrupt_process_exit_releases_lock_and_recovers_partial_copy_commit_and_rollback() {
-    for stop in [
-        "staging",
-        "backup",
-        "installing",
-        "replace",
-        "restore",
-        "restoring",
-    ] {
+    for stop in ["staging", "backup", "replace", "restore", "restoring"] {
         let f = Fixture::new();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([

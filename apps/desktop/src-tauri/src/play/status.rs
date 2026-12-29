@@ -1,4 +1,6 @@
+use moogle_adapter_ports::{DaysMods, game_at};
 use moogle_domain::TransactionId;
+use moogle_product_catalog::DAYS_PORT;
 use moogle_transaction::{FileInstaller, TransactionState};
 use serde::Serialize;
 use std::path::Path;
@@ -20,6 +22,9 @@ pub(super) struct Transaction {
 }
 
 pub fn status(root: &Path) -> Result<Status> {
+    if game_at(root) == Some(DAYS_PORT) {
+        return status_of_days(root);
+    }
     let Some(installer) = FileInstaller::open_existing(root).explain()? else {
         return Ok(Status {
             transactions: vec![],
@@ -41,6 +46,19 @@ pub fn status(root: &Path) -> Result<Status> {
         })
         .collect();
     Ok(Status { transactions })
+}
+
+/// This game has a folder for each mod, so there is nothing to recover.
+fn status_of_days(root: &Path) -> Result<Status> {
+    let files = DaysMods::at(root).explain()?.installed().explain()?;
+    let installed = (!files.is_empty()).then(|| Transaction {
+        id: TransactionId::new(),
+        state: TransactionState::Committed,
+        files,
+    });
+    Ok(Status {
+        transactions: installed.into_iter().collect(),
+    })
 }
 
 /// A recovery journal is authoritative even if the mod/profile was deleted.

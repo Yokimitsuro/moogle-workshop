@@ -2,21 +2,26 @@
 
 mod content;
 mod paths;
+pub(crate) mod several;
 
 use crate::{InstallControl, InstallError, InstallEvent};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
+use tempfile::TempPath;
 
 pub(crate) use content::{
     copy_verified, expect_hash, expect_hash_phase, hash, hash_phase, publish,
 };
-pub(crate) use paths::{destination_at, file_at, is_missing, node, portable, root};
+pub use paths::portable;
+pub(crate) use paths::{destination_at, file_at, is_missing, node, root};
+pub(crate) use several::each;
 
 pub(crate) const WORKSPACE: &str = ".moogle-workshop-transactions";
 pub(crate) const TOOLS_WORKSPACE: &str = ".moogle-workshop-tool-transactions";
 pub(crate) const ASSETS_WORKSPACE: &str = ".moogle-workshop-asset-transactions";
-pub(crate) const MAX_ENTRIES: usize = 4096;
+/// A pack of textures can have thousands of files.
+pub(crate) const MAX_ENTRIES: usize = 16_384;
 const MAX_FILE: u64 = 64 * 1024 * 1024 * 1024;
 const MAX_LEVELS: usize = 32;
 
@@ -40,6 +45,17 @@ pub(crate) fn sync_directory(path: &Path) -> Result<(), InstallError> {
 /// Moves a file inside the same disk. It replaces the one at `to`.
 pub(crate) fn move_file(from: &Path, to: &Path) -> Result<(), InstallError> {
     fs::rename(from, to)?;
+    sync_directory(parent(from)?)?;
+    sync_directory(parent(to)?)
+}
+
+/// The same, but it fails if there is already a file at `to`.
+pub(crate) fn move_new_file(from: &Path, to: &Path) -> Result<(), InstallError> {
+    if let Err(failed) = TempPath::try_from_path(from)?.persist_noclobber(to) {
+        // Without this the file would be deleted here.
+        let _ = failed.path.keep();
+        return Err(failed.error.into());
+    }
     sync_directory(parent(from)?)?;
     sync_directory(parent(to)?)
 }

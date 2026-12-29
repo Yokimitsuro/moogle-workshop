@@ -41,6 +41,14 @@ pub enum ImportError {
     UnsupportedMethod(String),
     #[error("El recurso '{0}' debe declarar exactamente un archivo source")]
     InvalidSourceCount(String),
+    #[error("Este archivo tiene varios mods. Extráelo e importa cada uno por separado.")]
+    SeveralMods,
+    #[error("Este mod es para {0} de DS, y esos mods todavía no se pueden usar.")]
+    OtherDsGame(String),
+    #[error("Este juego no puede usar '{0}'")]
+    NotForThisGame(String),
+    #[error("El archivo '{0}' del mod está dañado. Vuelve a descargar el mod.")]
+    Damaged(String),
     #[error("La ruta declarada '{0}' no es segura")]
     UnsafePath(String),
     #[error("Falta el archivo declarado '{0}'")]
@@ -70,7 +78,7 @@ pub enum ImportError {
     #[error("The legacy ZIP archive contains an unsafe entry: {0}")]
     UnsafeArchiveEntry(String),
     #[error(
-        "The legacy ZIP archive must contain exactly one mod.yml at its root or inside one top-level folder"
+        "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC) o de coded (PC)."
     )]
     InvalidArchiveLayout,
     #[error("The legacy ZIP archive contains duplicate or case-colliding paths: {0}")]

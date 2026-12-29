@@ -11,7 +11,7 @@ export interface InstallationCandidate {
   validation: ValidationResult;
 }
 
-export type PcProductId = "kh-1.5-2.5" | "kh-2.8" | "kh3" | "kh-mom";
+export type PcProductId = "kh-1.5-2.5" | "kh-2.8" | "kh3" | "kh-mom" | "kh-days-port" | "kh-coded-port";
 
 export type ProfileProductId = PcProductId | "khmelonmix";
 

@@ -57,6 +57,14 @@ pub const PRODUCT_PROBES: &[ProductProbe] = &[
         product_id: "kh-mom",
         executable_candidates: &["KINGDOM HEARTS Melody of Memory.exe"],
     },
+    ProductProbe {
+        product_id: "kh-days-port",
+        executable_candidates: &["khdays-native.exe"],
+    },
+    ProductProbe {
+        product_id: "kh-coded-port",
+        executable_candidates: &["KH coded.exe"],
+    },
 ];
 
 /// Outcome of inspecting one marker candidate.

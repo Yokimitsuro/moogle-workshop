@@ -49,6 +49,8 @@ const gameThemes: Record<string, ThemeId> = {
   "kh-358-2-days": "days",
   "kh-recoded": "coded",
   "kh-melody-of-memory": "melody",
+  "kh-358-2-days-port": "days",
+  "kh-coded": "coded",
 };
 
 type Rgb = [number, number, number];

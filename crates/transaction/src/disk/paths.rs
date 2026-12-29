@@ -65,7 +65,7 @@ pub(crate) fn root(path: &Path) -> Result<PathBuf, InstallError> {
 
 /// A key that is the same for every way to write a path. It refuses the names that Windows
 /// does not accept, also on other systems.
-pub(crate) fn portable(path: &InstallPath) -> Result<String, InstallError> {
+pub fn portable(path: &InstallPath) -> Result<String, InstallError> {
     let reject = || InstallError::UnsafePath(path.as_path().to_owned());
     let mut components = Vec::new();
     for component in path.as_path().components() {

@@ -1,7 +1,12 @@
 //! Canonical product catalog shared by store discovery and game adapters.
 
 mod games;
+mod ports;
 pub use games::{KH_GAMES, KhGame, game_by_id};
+pub use ports::{
+    CODED_FOLDERS, CODED_PORT, DAYS_MODS, DAYS_PORT, PortFile, days_mod_folder, is_days_mod_folder,
+    is_port, port_file,
+};
 
 /// One installable Kingdom Hearts PC product and its playable games.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,10 +21,12 @@ pub struct KhProduct {
     pub games: &'static [&'static str],
     /// Official Steam application ID, when the product is sold there.
     pub steam_app_id: Option<&'static str>,
-    /// Epic catalog namespace used in local launcher metadata.
-    pub epic_namespace_id: &'static str,
+    /// Epic catalog namespace used in local launcher metadata, when it is sold there.
+    pub epic_namespace_id: Option<&'static str>,
     /// Official Epic Games Store page slug.
-    pub epic_store_slug: &'static str,
+    pub epic_store_slug: Option<&'static str>,
+    /// Where Windows lists the installed program, when it has its own installer.
+    pub uninstall_key: Option<&'static str>,
 }
 
 const KH_1_5_2_5_GAMES: &[&str] = &[
@@ -35,6 +42,10 @@ const KH_3_GAMES: &[&str] = &["kh3-remind"];
 
 const KH_MOM_GAMES: &[&str] = &["kh-melody-of-memory"];
 
+const KH_DAYS_PORT_GAMES: &[&str] = &["kh-358-2-days-port"];
+
+const KH_CODED_PORT_GAMES: &[&str] = &["kh-coded"];
+
 /// The installation slots of the PC manager.
 ///
 /// Cinematic-only collection entries are intentionally not exposed as games.
@@ -45,8 +56,9 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         display_name: "KINGDOM HEARTS -HD 1.5+2.5 ReMIX-",
         games: KH_1_5_2_5_GAMES,
         steam_app_id: Some("2552430"),
-        epic_namespace_id: "4158b699dd70447a981fee752d970a3e",
-        epic_store_slug: "kingdom-hearts-hd-1-5-2-5-remix",
+        epic_namespace_id: Some("4158b699dd70447a981fee752d970a3e"),
+        epic_store_slug: Some("kingdom-hearts-hd-1-5-2-5-remix"),
+        uninstall_key: None,
     },
     KhProduct {
         id: "kh-2.8",
@@ -54,8 +66,9 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         display_name: "KINGDOM HEARTS HD 2.8 Final Chapter Prologue",
         games: KH_2_8_GAMES,
         steam_app_id: Some("2552440"),
-        epic_namespace_id: "c8ff067c1c984cd7ab1998e8a9afc8b6",
-        epic_store_slug: "kingdom-hearts-hd-2-8-final-chapter-prologue",
+        epic_namespace_id: Some("c8ff067c1c984cd7ab1998e8a9afc8b6"),
+        epic_store_slug: Some("kingdom-hearts-hd-2-8-final-chapter-prologue"),
+        uninstall_key: None,
     },
     KhProduct {
         id: "kh3",
@@ -63,8 +76,9 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         display_name: "KINGDOM HEARTS III + Re Mind",
         games: KH_3_GAMES,
         steam_app_id: Some("2552450"),
-        epic_namespace_id: "0712176b5e3e49bfa8866c0ee1359f2d",
-        epic_store_slug: "kingdom-hearts-iii",
+        epic_namespace_id: Some("0712176b5e3e49bfa8866c0ee1359f2d"),
+        epic_store_slug: Some("kingdom-hearts-iii"),
+        uninstall_key: None,
     },
     KhProduct {
         id: "kh-mom",
@@ -72,8 +86,29 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         display_name: "KINGDOM HEARTS Melody of Memory",
         games: KH_MOM_GAMES,
         steam_app_id: None,
-        epic_namespace_id: "3671db367c594e2ab5020105dc52dc65",
-        epic_store_slug: "kingdom-hearts-melody-of-memory",
+        epic_namespace_id: Some("3671db367c594e2ab5020105dc52dc65"),
+        epic_store_slug: Some("kingdom-hearts-melody-of-memory"),
+        uninstall_key: None,
+    },
+    KhProduct {
+        id: "kh-days-port",
+        edition: "pc-days-port",
+        display_name: "KINGDOM HEARTS 358/2 Days (PC)",
+        games: KH_DAYS_PORT_GAMES,
+        steam_app_id: None,
+        epic_namespace_id: None,
+        epic_store_slug: None,
+        uninstall_key: Some("{68af474f-87b5-4746-a4e2-f339c94450df}_is1"),
+    },
+    KhProduct {
+        id: "kh-coded-port",
+        edition: "pc-coded-port",
+        display_name: "KINGDOM HEARTS coded (PC)",
+        games: KH_CODED_PORT_GAMES,
+        steam_app_id: None,
+        epic_namespace_id: None,
+        epic_store_slug: None,
+        uninstall_key: Some("{7C1E3F64-3B7A-4E0B-9C61-5D2B6A0C8E11}_is1"),
     },
 ];
 
@@ -90,7 +125,7 @@ pub fn product_by_steam_app_id(app_id: &str) -> Option<&'static KhProduct> {
 pub fn product_by_epic_namespace(namespace_id: &str) -> Option<&'static KhProduct> {
     KH_PRODUCTS
         .iter()
-        .find(|product| product.epic_namespace_id == namespace_id)
+        .find(|product| product.epic_namespace_id == Some(namespace_id))
 }
 
 /// Finds a product by its stable Moogle Workshop product ID.
@@ -107,11 +142,12 @@ mod tests {
 
     #[test]
     fn catalog_products_are_unique_and_portable() {
-        assert_eq!(KH_PRODUCTS.len(), 4);
+        assert_eq!(KH_PRODUCTS.len(), 6);
         let mut product_ids = BTreeSet::new();
         let mut editions = BTreeSet::new();
         let mut steam_ids = BTreeSet::new();
         let mut epic_ids = BTreeSet::new();
+        let mut uninstall_keys = BTreeSet::new();
         let mut games = BTreeSet::new();
         for product in KH_PRODUCTS {
             assert!(product_ids.insert(product.id));
@@ -122,8 +158,22 @@ mod tests {
                 assert!(app.bytes().all(|byte| byte.is_ascii_digit()));
                 assert_eq!(product_by_steam_app_id(app), Some(product));
             }
-            assert!(epic_ids.insert(product.epic_namespace_id));
-            assert_eq!(product.epic_namespace_id.len(), 32);
+            if let Some(namespace) = product.epic_namespace_id {
+                assert!(epic_ids.insert(namespace));
+                assert_eq!(namespace.len(), 32);
+                assert_eq!(product_by_epic_namespace(namespace), Some(product));
+            }
+            if let Some(key) = product.uninstall_key {
+                assert!(uninstall_keys.insert(key));
+                // A key with folders could open another part of the registry.
+                assert!(!key.contains(['\\', '/']));
+            }
+            assert_eq!(
+                product.epic_store_slug.is_some(),
+                product.epic_namespace_id.is_some()
+            );
+            // Each one can be found in some way.
+            assert!(product.epic_namespace_id.is_some() || product.uninstall_key.is_some());
             assert!(!product.games.is_empty());
             for game in product.games {
                 assert!(games.insert(*game));
@@ -131,5 +181,6 @@ mod tests {
             }
         }
         assert_eq!(steam_ids.len(), 3);
+        assert_eq!(epic_ids.len(), 4);
     }
 }

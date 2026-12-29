@@ -12,7 +12,7 @@ pub fn launch_address(report: &EpicDiscoveryReport, root: &Path) -> Option<Strin
     let mut installations = report.installations.iter();
     let game = installations.find(|game| game.root.canonicalize().is_ok_and(|it| it == root))?;
     let names = [
-        game.product.epic_namespace_id,
+        game.product.epic_namespace_id?,
         &game.item_id,
         &game.app_name,
     ];

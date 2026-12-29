@@ -111,6 +111,13 @@ cross-referenced against public catalog records:
 Epic support remains `researching` until these identifiers and versions are
 confirmed against lawful real installations and later game-adapter checks.
 
+## PC ports
+
+The ports of 358/2 Days and coded are not in any store. Each one has its own installer,
+which leaves its folder and version in the list of installed programs of Windows. Only the
+two known names of that list are read, first for the user and then for the computer. A
+folder that no longer exists is ignored.
+
 ## Manual selection
 
 User-selected directories and store-discovered roots share the bounded

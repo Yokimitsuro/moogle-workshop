@@ -1,7 +1,7 @@
 use moogle_transaction::{InstallControl, InstallEvent, TransactionState};
 use std::sync::Arc;
 
-use super::clients::require_closed_games;
+use super::clients::{require_closed_games, require_closed_port};
 use super::jobs::Job;
 use super::status::status;
 
@@ -27,6 +27,28 @@ fn process_gate_is_conservative_and_fails_closed() {
         assert!(check(&names, false).is_err(), "{name}");
         // Steam ownership only excuses the Epic launcher, never a running game.
         assert_eq!(check(&names, true).is_ok(), name.contains("Epic"), "{name}");
+    }
+}
+
+#[test]
+fn only_its_own_program_blocks_a_port() {
+    let check = |names: &[&str], game| {
+        let names = names.iter().map(|name| (*name).to_owned());
+        require_closed_port(&names.collect::<Vec<_>>(), game)
+    };
+    let others = [
+        "explorer.exe",
+        "KINGDOM HEARTS III.exe",
+        "EpicGamesLauncher.exe",
+        "khdays-studio.exe",
+    ];
+    for (game, program) in [
+        ("kh-358-2-days-port", "KHDAYS-native.exe"),
+        ("kh-coded", "kh coded.exe"),
+    ] {
+        assert!(check(&others, game).is_ok());
+        assert!(check(&["explorer.exe", program], game).is_err());
+        assert!(check(&[], game).is_err());
     }
 }
 

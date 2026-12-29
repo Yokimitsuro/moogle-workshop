@@ -1,5 +1,7 @@
 //! Playable titles, distinct from the installation products.
 
+use crate::ports::{CODED_PORT, DAYS_PORT};
+
 /// One game and its allowlisted executables relative to its collection root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KhGame {
@@ -64,6 +66,18 @@ pub const KH_GAMES: &[KhGame] = &[
         display_name: "KINGDOM HEARTS Melody of Memory",
         executable_candidates: &["KINGDOM HEARTS Melody of Memory.exe"],
     },
+    KhGame {
+        id: DAYS_PORT,
+        product_id: "kh-days-port",
+        display_name: "KINGDOM HEARTS 358/2 Days (PC)",
+        executable_candidates: &["khdays-native.exe"],
+    },
+    KhGame {
+        id: CODED_PORT,
+        product_id: "kh-coded-port",
+        display_name: "KINGDOM HEARTS coded (PC)",
+        executable_candidates: &["KH coded.exe"],
+    },
 ];
 
 pub fn game_by_id(game_id: &str) -> Option<&'static KhGame> {
@@ -77,7 +91,7 @@ mod tests {
 
     #[test]
     fn playable_titles_exactly_cover_collection_members_without_launchers() {
-        assert_eq!(KH_GAMES.len(), 8);
+        assert_eq!(KH_GAMES.len(), 10);
         for product in KH_PRODUCTS {
             for id in product.games {
                 let game = game_by_id(id).expect("game in catalog");

@@ -4,6 +4,7 @@ mod cleanup;
 mod directories;
 mod install;
 mod interruptions;
+mod many;
 mod missing;
 mod safety;
 mod scopes;

@@ -37,6 +37,18 @@ const browserPreview: DiscoveryResponse = {
       games: ["kh-melody-of-memory"],
       installations: [],
     },
+    {
+      id: "kh-days-port",
+      displayName: "KINGDOM HEARTS 358/2 Days (PC)",
+      games: ["kh-358-2-days-port"],
+      installations: [],
+    },
+    {
+      id: "kh-coded-port",
+      displayName: "KINGDOM HEARTS coded (PC)",
+      games: ["kh-coded"],
+      installations: [],
+    },
   ],
 };
 

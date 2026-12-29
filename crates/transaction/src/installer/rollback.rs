@@ -4,8 +4,8 @@
 //! expected, nothing is touched. Then it restores them, from the last one to the first.
 
 use crate::disk::{
-    Observer, create_directory, destination_at, emit, expect_hash, expect_hash_phase, file_at,
-    hash, is_missing, move_file, remove_file, root, sync_directory,
+    Observer, create_directory, destination_at, each, emit, expect_hash, expect_hash_phase,
+    file_at, hash, is_missing, move_file, remove_file, root, sync_directory,
 };
 use crate::installer::record::Record;
 use crate::installer::{FileInstaller, InstallControl, InstallError, InstallEvent};
@@ -130,21 +130,25 @@ impl FileInstaller {
         observer: &mut Observer<'_>,
     ) -> Result<Vec<Action>, InstallError> {
         let directory = self.directory(record.journal.id);
-        let mut actions = Vec::with_capacity(record.journal.entries.len());
-        let mut relied_on = Vec::new();
-        for (index, entry) in record.journal.entries.iter().enumerate() {
+        let entries = &record.journal.entries;
+        let chosen = each(entries, observer, |index, entry, observer| {
             let place = self.place(&directory, index, entry)?;
             let current = hash(&place.target, observer, index)?;
-            if self.relied_on_by_another_program(entry, current) {
-                relied_on.push(index);
+            let is_relied_on = self.relied_on_by_another_program(entry, current);
+            let action = self.choose_action(&place, current, observer)?;
+            Ok((action, is_relied_on))
+        })?;
+        let is_taken_over = chosen
+            .iter()
+            .any(|(action, _)| *action == Action::KeepExternal);
+        let actions = chosen.into_iter().map(|(action, is_relied_on)| {
+            if is_taken_over && is_relied_on {
+                Action::KeepExternal
+            } else {
+                action
             }
-            actions.push(self.choose_action(&place, current, observer)?);
-        }
-        if actions.contains(&Action::KeepExternal) {
-            for index in relied_on {
-                actions[index] = Action::KeepExternal;
-            }
-        }
+        });
+        let actions = actions.collect();
         // The last chance to cancel.
         emit(
             observer,

@@ -42,6 +42,8 @@ export function shortProductName(productId: string) {
   if (productId === "kh-2.8") return "KH 2.8";
   if (productId === "kh3") return "KH3";
   if (productId === "kh-mom") return "MoM";
+  if (productId === "kh-days-port") return "358/2 Days (PC)";
+  if (productId === "kh-coded-port") return "coded (PC)";
   return "Kingdom Hearts";
 }
 
@@ -49,5 +51,7 @@ export function collectionMark(productId: ProductSlot["id"]): string {
   if (productId === "kh-1.5-2.5") return "1.5+2.5";
   if (productId === "kh-2.8") return "2.8";
   if (productId === "kh-mom") return "MoM";
+  if (productId === "kh-days-port") return "358/2";
+  if (productId === "kh-coded-port") return "coded";
   return "III";
 }

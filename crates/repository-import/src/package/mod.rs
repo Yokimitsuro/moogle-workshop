@@ -21,6 +21,7 @@ use crate::games::{map_game, resolve_manifest_game, select_collection_game};
 use crate::identity::{scoped_repository_id, translate_dependencies};
 use crate::limits::MAX_MANIFEST_BYTES;
 pub(super) use crate::manifest::{LegacyManifest, read_manifest};
+use crate::ports;
 use crate::prepared::{ImportProgress, RepositoryImport};
 
 /// Increase it when the same repository must give a different package, so the
@@ -46,6 +47,7 @@ pub(crate) fn translate_checkout(
         return Err(ImportError::MissingFiles);
     }
     let id = scoped_repository_id(url, game);
+    ports::place(game, &manifest.title, &id, &mut assets)?;
     let dependencies = translate_dependencies(
         manifest.dependencies.as_deref().unwrap_or_default(),
         game,

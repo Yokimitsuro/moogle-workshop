@@ -1,0 +1,120 @@
+//! The mods of Kingdom Hearts DS Project Editor (`.days`). They replace files of the DS game,
+//! which the PC port reads from the `files` folder of a mod.
+
+use moogle_product_catalog::DAYS_PORT;
+use serde::Deserialize;
+use std::path::Path;
+
+use super::text::{clean, decode};
+use crate::error::ImportError;
+use crate::files::{hash_file, name_on_disk, repository_path, safe_virtual_path};
+use crate::limits::MAX_ASSETS;
+use crate::manifest::{Asset, LegacyManifest, check_yaml};
+
+/// The code of 358/2 Days. The last letter is the region.
+const DAYS_CODE: &str = "YKG";
+const OTHER_REGION: &str =
+    "Este mod se hizo con otra versión del juego. Puede que algo no funcione.";
+const PARTS_LEFT_OUT: &str =
+    "Algunos cambios de este mod son solo para la consola. No se incluyen.";
+
+#[derive(Deserialize)]
+struct Project {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    author: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default, rename = "gameName")]
+    game_name: Option<String>,
+    #[serde(default)]
+    icon: Option<String>,
+    assets: Vec<ProjectFile>,
+}
+
+#[derive(Deserialize)]
+struct ProjectFile {
+    path: String,
+    /// The digest of the file in the mod.
+    #[serde(default)]
+    hash: Option<String>,
+}
+
+/// `None` when this `mod.yml` is a normal recipe.
+pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, ImportError> {
+    let text = decode(bytes);
+    let Some(code) = game_code(&text) else {
+        return Ok(None);
+    };
+    check_yaml(text.as_bytes())?;
+    let project: Project =
+        serde_yaml_ng::from_str(&text).map_err(|error| ImportError::Manifest(error.to_string()))?;
+    if !code.starts_with(DAYS_CODE) {
+        let name = project
+            .game_name
+            .as_deref()
+            .and_then(|name| clean(name, 64));
+        return Err(ImportError::OtherDsGame(name.unwrap_or(code)));
+    }
+    if project.assets.len() > MAX_ASSETS {
+        return Err(ImportError::TooLarge);
+    }
+    let mut manifest = LegacyManifest {
+        title: project
+            .title
+            .and_then(|text| clean(&text, 64))
+            .unwrap_or_default(),
+        original_author: project.author.and_then(|text| clean(&text, 256)),
+        description: project.description.and_then(|text| clean(&text, 4096)),
+        logo: project.icon.filter(|icon| safe_virtual_path(icon).is_ok()),
+        game: Some(DAYS_PORT.to_owned()),
+        ..LegacyManifest::default()
+    };
+    if !code.ends_with('P') {
+        manifest.notes.push(OTHER_REGION.to_owned());
+    }
+    for file in &project.assets {
+        let path = file.path.replace('\\', "/");
+        safe_virtual_path(&path)?;
+        // The rest is the program of the console, which the port does not use.
+        let Some(inside) = path.strip_prefix("root/") else {
+            if manifest
+                .notes
+                .last()
+                .is_none_or(|note| note != PARTS_LEFT_OUT)
+            {
+                manifest.notes.push(PARTS_LEFT_OUT.to_owned());
+            }
+            continue;
+        };
+        let source = name_on_disk(root, &path).unwrap_or_else(|| path.clone());
+        let on_disk = repository_path(root, &source);
+        if !on_disk.is_file() {
+            return Err(ImportError::MissingSource(path));
+        }
+        if let Some(expected) = &file.hash
+            && !hash_file(&on_disk, &path)?.eq_ignore_ascii_case(expected.trim())
+        {
+            return Err(ImportError::Damaged(path));
+        }
+        let target = format!("files/{inside}");
+        manifest.assets.push(Asset::copy(target, source));
+    }
+    if manifest.assets.is_empty() {
+        return Err(ImportError::MissingFiles);
+    }
+    Ok(Some(manifest))
+}
+
+/// The code of a DS game, such as `YKGP`. A normal recipe has the name of a PC game.
+fn game_code(text: &str) -> Option<String> {
+    let code = text.lines().find_map(|line| line.strip_prefix("game:"))?;
+    let code = code.trim().trim_matches(['"', '\'']);
+    let is_code = code.len() == 4
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+        && text.contains("path:");
+    is_code.then(|| code.to_owned())
+}

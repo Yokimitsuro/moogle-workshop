@@ -16,6 +16,8 @@ installation write can be enabled.
 | kh-2.8 | KINGDOM HEARTS HD 2.8 Final Chapter Prologue.exe | Filename observed read-only in a lawful Steam installation on 2026-08-28. |
 | kh3 | KINGDOM HEARTS III.exe; KINGDOM HEARTS III/Binaries/Win64/KINGDOM HEARTS III.exe | Provisional filename/layout candidates pending confirmation against a lawful installation. |
 | kh-mom | KINGDOM HEARTS Melody of Memory.exe | Provisional. Several public tools for the Epic version use this name in the root folder; not observed here. |
+| kh-days-port | khdays-native.exe | Observed read-only in an installation of version 0.1.5. |
+| kh-coded-port | KH coded.exe | Observed read-only in an installation of version 1.0.0. |
 
 The first two observations record names and structural header fields only. No
 game executable or byte sample is copied into the repository. The KH3 rule is

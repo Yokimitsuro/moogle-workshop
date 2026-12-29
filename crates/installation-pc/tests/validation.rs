@@ -22,8 +22,8 @@ fn resolves_each_title_and_never_substitutes_a_collection_launcher() {
             .find(|probe| probe.product_id == game.product_id)
             .expect("product probe");
         write_marker(temp.path(), probe.executable_candidates[0], &bytes);
-        // The root executable of these two is already the game; the others have a launcher.
-        if !["kh3", "kh-mom"].contains(&game.product_id) {
+        // The root executable of these is already the game; the others have a launcher.
+        if !["kh3", "kh-mom", "kh-days-port", "kh-coded-port"].contains(&game.product_id) {
             assert!(validate_game_executable(game.product_id, game.id, temp.path()).is_err());
         }
         let relative = game.executable_candidates[0];

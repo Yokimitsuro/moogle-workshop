@@ -27,6 +27,17 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("La última preparación quedó a medias. Restaura los archivos originales en Ajustes antes de jugar.")],
   [/^another installer is using/i, () =>
     t("La instalación está ocupada. Espera unos segundos y vuelve a intentarlo.")],
+  [/^You changed the folder '(.+?)' of the game/i, (match) =>
+    t("Has cambiado la carpeta {folder} del juego. Lleva tus cambios a una carpeta tuya, borra esa y vuelve a intentarlo.", { folder: match[1] ?? "" })],
+  [/^another window is changing the mods/i, () =>
+    t("La instalación está ocupada. Espera unos segundos y vuelve a intentarlo.")],
+  [/^not enough free space/i, () => t("No hay espacio suficiente en el disco.")],
+  [/^(?:this game cannot use|Este juego no puede usar) '(.+)'$/i, (match) =>
+    t("Este juego no puede usar {file}.", { file: match[1] ?? "" })],
+  [/^Este mod es para (.+) de DS, y esos mods/, (match) =>
+    t("Este mod es para {game} de DS, y esos mods todavía no se pueden usar.", { game: match[1] ?? "" })],
+  [/^El archivo '(.+)' del mod está dañado/, (match) =>
+    t("El archivo {file} del mod está dañado. Vuelve a descargar el mod.", { file: match[1] ?? "" })],
   [/^package .+ changed since it was imported/i, () =>
     t("El archivo de un mod ha cambiado desde que lo añadiste. Bórralo de Mis mods y vuelve a añadirlo.")],
   [/^Resolve profile compatibility problems/i, () =>

@@ -1,7 +1,7 @@
 import { gameLabels } from "../../shared/gameLabels";
 import type { CatalogMod, ModSummary } from "../../types";
 
-/** In the order of the series. The last ones only link to the page of each mod. */
+/** In the order of the series. Some only link to the page of each mod. */
 export const catalogGames = [
   "kh1-final-mix",
   "kh-re-chain-of-memories",
@@ -10,12 +10,13 @@ export const catalogGames = [
   "kh-dream-drop-distance-hd",
   "kh-0.2-birth-by-sleep",
   "kh3-remind",
-  "kh-358-2-days",
+  "kh-358-2-days-port",
+  "kh-coded",
   "kh-recoded",
   "kh-melody-of-memory",
 ];
 
-export const gameTags = "kh1, kh2, recom / com, bbs, kh3d / ddd, kh02, kh3, khmom, khdays, khrecoded";
+export const gameTags = "kh1, kh2, recom / com, bbs, kh3d / ddd, kh02, kh3, khmom, khdays, khcoded, khrecoded";
 
 export interface CatalogFilters { game: string; query: string; order: "recent" | "popular" }
 export const defaultCatalogFilters: CatalogFilters = { game: "all", query: "", order: "recent" };

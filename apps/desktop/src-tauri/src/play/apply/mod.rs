@@ -2,6 +2,7 @@
 
 mod install;
 mod pc;
+mod ports;
 mod unreal;
 
 use moogle_domain::{InstallationId, PatchPlan, ProfileId};
@@ -13,7 +14,7 @@ use std::path::Path;
 
 use super::approved_code::{ApprovedCode, ReviewedMod};
 use super::jobs::Job;
-use super::restore::restore_originals_for_job;
+use super::restore::take_mods_out;
 use super::{Explain, Result};
 use crate::library::storage::PreparedFolders;
 
@@ -80,7 +81,9 @@ impl Request<'_> {
             .map(|game| game.as_str())
             .ok_or("Profile has no target game.")?;
         let unreal = moogle_adapter_unreal_pak::edition_for_game(game);
+        let port = moogle_adapter_ports::edition_for_game(game);
         let edition = unreal
+            .or(port)
             .or_else(|| moogle_adapter_pc::edition_for_game(game))
             .ok_or("Installing mods for this game is not supported yet.")?;
         if profile.edition.as_str() != edition {
@@ -93,7 +96,7 @@ impl Request<'_> {
         }
         if !profile.mods.iter().any(|entry| entry.enabled) {
             before_write()?;
-            restore_originals_for_job(self.root, self.job)?;
+            take_mods_out(self.root, self.job)?;
             return Ok(Preparation::Ready);
         }
         let target = Target {
@@ -104,6 +107,8 @@ impl Request<'_> {
         };
         if unreal.is_some() {
             unreal::apply(self, &target, before_write)
+        } else if port.is_some() {
+            ports::apply(self, &target, before_write)
         } else {
             pc::apply(self, &target, before_write)
         }

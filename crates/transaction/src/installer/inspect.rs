@@ -1,7 +1,7 @@
 //! Compares what was installed with what is on disk now. It never changes a file.
 
 use crate::JournalEntry;
-use crate::disk::{Observer, destination_at, expect_hash, file_at, hash, length};
+use crate::disk::{Observer, destination_at, each, expect_hash, file_at, hash, length};
 use crate::installer::record::Record;
 use crate::installer::rollback::aside_path;
 use crate::installer::{FileInstaller, InstallError};
@@ -39,11 +39,15 @@ impl FileInstaller {
         record: &Record,
         observer: &mut Observer<'_>,
     ) -> Result<(), InstallError> {
-        for (index, entry) in record.journal.entries.iter().enumerate() {
-            let target = file_at(&self.root, &entry.destination)?;
-            expect_hash(&target, Some(entry.new_digest), observer, index)?;
-        }
-        Ok(())
+        each(
+            &record.journal.entries,
+            observer,
+            |index, entry, observer| {
+                let target = file_at(&self.root, &entry.destination)?;
+                expect_hash(&target, Some(entry.new_digest), observer, index)
+            },
+        )
+        .map(|_| ())
     }
 
     /// The same, but the shared files can be different.
@@ -53,15 +57,14 @@ impl FileInstaller {
         observer: &mut Observer<'_>,
     ) -> Result<Inspection, InstallError> {
         let entries = self.load_committed(id)?.journal.entries;
-        let mut digests = Vec::with_capacity(entries.len());
-        for (index, entry) in entries.iter().enumerate() {
+        let digests = each(&entries, observer, |index, entry, observer| {
             let target = self.target(entry)?;
             let current = hash(&target, observer, index)?;
             if current != Some(entry.new_digest) && self.shared_file(entry).is_none() {
                 return Err(InstallError::Changed(target));
             }
-            digests.push(current);
-        }
+            Ok(current)
+        })?;
         let files = || entries.iter().zip(digests.iter().copied());
         let taken_over =
             files().any(|(entry, current)| self.written_by_another_program(entry, current));

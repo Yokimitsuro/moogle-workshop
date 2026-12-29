@@ -24,11 +24,13 @@ base64 = "0.22"
 fs2 = "=0.4.3"
 moogle-adapter-api = { path = "../../../crates/adapter-api" }
 moogle-adapter-pc = { path = "../../../crates/adapter-pc" }
+moogle-adapter-ports = { path = "../../../crates/adapter-ports" }
 moogle-adapter-unreal-pak = { path = "../../../crates/adapter-unreal-pak" }
 moogle-transaction = { path = "../../../crates/transaction" }
 moogle-domain = { path = "../../../crates/domain" }
 moogle-external-tools = { path = "../../../crates/external-tools" }
 moogle-installation-pc = { path = "../../../crates/installation-pc" }
+moogle-installed-ports = { path = "../../../crates/installed-ports" }
 moogle-library = { path = "../../../crates/library" }
 moogle-library-store = { path = "../../../crates/library-store" }
 moogle-lua-runtime = { path = "../../../crates/lua-runtime" }

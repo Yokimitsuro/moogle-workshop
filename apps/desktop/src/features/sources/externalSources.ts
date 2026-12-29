@@ -7,7 +7,8 @@ export type ExternalSourceKind =
   | "kh2pcpatch"
   | "compcpatch"
   | "bbspcpatch"
-  | "dddpcpatch";
+  | "dddpcpatch"
+  | "days";
 
 export interface ExternalSourceReview {
   normalizedUrl: string;
@@ -18,7 +19,7 @@ export interface ExternalSourceReview {
 
 export function isLegacyArchiveKind(kind: ExternalSourceKind | null): boolean {
   return kind === "legacy-archive" || kind === "kh1pcpatch" || kind === "kh2pcpatch" ||
-    kind === "compcpatch" || kind === "bbspcpatch" || kind === "dddpcpatch";
+    kind === "compcpatch" || kind === "bbspcpatch" || kind === "dddpcpatch" || kind === "days";
 }
 
 /** A format hint is not proof that a downloaded file belongs to that game. */
@@ -29,6 +30,7 @@ export function gameHintForSource(kind: ExternalSourceKind): string | null {
     compcpatch: "kh-re-chain-of-memories",
     bbspcpatch: "kh-birth-by-sleep-final-mix",
     dddpcpatch: "kh-dream-drop-distance-hd",
+    days: "kh-358-2-days-port",
   };
   return hints[kind] ?? null;
 }
@@ -74,6 +76,11 @@ const sourceExtensions: Record<
   ".dddpcpatch": {
     kind: "dddpcpatch",
     label: "KHPCPatchManager · Dream Drop Distance",
+    readiness: "translator-required",
+  },
+  ".days": {
+    kind: "days",
+    label: "Mod de 358/2 Days",
     readiness: "translator-required",
   },
 };

@@ -10,7 +10,8 @@ export interface ExternalDownloadResponse {
     | "kh2pcpatch"
     | "compcpatch"
     | "bbspcpatch"
-    | "dddpcpatch";
+    | "dddpcpatch"
+    | "days";
   state: "imported" | "quarantined";
   path: string;
   sha256: string;

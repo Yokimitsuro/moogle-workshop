@@ -8,13 +8,13 @@ use super::github::{PAGE_SIZE, Repository, SearchPage, checked_repository};
 
 /// Games whose mods cannot be added here yet. They are listed with a link to
 /// their page.
-const LINK_ONLY_TOPICS: [(&str, &str); 5] = [
+const LINK_ONLY_TOPICS: [(&str, &str); 3] = [
     ("khmom", "kh-melody-of-memory"),
-    ("khdays", "kh-358-2-days"),
-    ("kh-days", "kh-358-2-days"),
     ("khrecoded", "kh-recoded"),
     ("kh-recoded", "kh-recoded"),
 ];
+/// The mods of these games are only folders, without a `mod.yml`.
+const FOLDER_GAMES: [&str; 2] = ["kh-358-2-days-port", "kh-coded"];
 pub(super) const MOD_TOPIC: &str = "moogle-workshop";
 pub(super) const OTHER_MODS_TOPIC: &str = "openkh-mod";
 /// The topics to look for and how many pages to ask for at once.
@@ -48,6 +48,17 @@ pub struct Catalog {
     pub(super) mods: Vec<CatalogMod>,
     /// False when GitHub has more mods than one load may ask for.
     pub(super) complete: bool,
+}
+
+impl Catalog {
+    /// Whether a mod can only be added when it has a `mod.yml`.
+    pub(super) fn needs_recipe(&self, repository: &str) -> bool {
+        let mut mods = self.mods.iter();
+        !mods.any(|item| {
+            item.repository.eq_ignore_ascii_case(repository)
+                && FOLDER_GAMES.iter().any(|game| item.games.contains(game))
+        })
+    }
 }
 
 pub(super) fn load(

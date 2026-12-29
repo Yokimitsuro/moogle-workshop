@@ -1,6 +1,7 @@
-//! Imports the mods of public repositories and ZIP files that have a `mod.yml`.
+//! Imports the mods of public repositories and ZIP files.
 //!
-//! Only the documented format of that file is used. Nothing of a mod is run.
+//! A mod has a `mod.yml` with its changes, except the ones of the PC ports, whose folders are
+//! enough. Nothing of a mod is run.
 
 mod address;
 mod archive;
@@ -12,6 +13,7 @@ mod identity;
 mod limits;
 mod manifest;
 mod package;
+mod ports;
 mod prepared;
 mod presentation;
 mod review;

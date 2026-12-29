@@ -1,8 +1,9 @@
 //! Puts new files in the game.
 
 use crate::disk::{
-    MAX_ENTRIES, Observer, copy_verified, create_directory, destination_at, emit, expect_hash,
-    file_at, node, portable, publish, root, sync_directory,
+    MAX_ENTRIES, Observer, copy_verified, create_directory, destination_at, each, emit,
+    expect_hash, expect_hash_phase, file_at, move_file, move_new_file, node, portable, publish,
+    root, sync_directory,
 };
 use crate::installer::record::{MAX_JOURNAL, Record, backup_path, staged_path, write_record};
 use crate::installer::{FileInstaller, InstallControl, InstallError, InstallEvent};
@@ -69,7 +70,6 @@ impl FileInstaller {
         let mut directories = BTreeSet::new();
         let mut created_directories = Vec::new();
         let mut required = MAX_JOURNAL;
-        let mut largest = 0;
         for change in &build.changes {
             if !files.insert(portable(&change.destination)?) {
                 return Err(InstallError::Invalid("aliased destinations"));
@@ -95,7 +95,6 @@ impl FileInstaller {
             };
             for length in [source.len(), old_length] {
                 required = required.checked_add(length).ok_or(InstallError::Limit)?;
-                largest = largest.max(length);
             }
         }
         if created_directories.len() > MAX_ENTRIES {
@@ -104,7 +103,7 @@ impl FileInstaller {
         if !directories.is_disjoint(&files) {
             return Err(InstallError::Invalid("file/directory destination alias"));
         }
-        self.check_space(required.checked_add(largest).ok_or(InstallError::Limit)?)?;
+        self.check_space(required)?;
         Ok(created_directories)
     }
 
@@ -159,10 +158,14 @@ impl FileInstaller {
         self.transition(record, TransactionState::Staged, observer)?;
         validate(&snapshot)?;
         // The adapter had the files, so they are checked again.
-        for (index, entry) in record.journal.entries.iter().enumerate() {
-            let staged = file_at(&directory, &entry.staged_path)?;
-            expect_hash(&staged, Some(entry.new_digest), observer, index)?;
-        }
+        each(
+            &record.journal.entries,
+            observer,
+            |index, entry, observer| {
+                let staged = file_at(&directory, &entry.staged_path)?;
+                expect_hash(&staged, Some(entry.new_digest), observer, index)
+            },
+        )?;
         self.transition(record, TransactionState::Validated, observer)?;
         self.back_up(record, &directory, observer)?;
         self.transition(record, TransactionState::BackedUp, observer)?;
@@ -174,10 +177,6 @@ impl FileInstaller {
             self.replace(&directory, index, entry, observer)?;
         }
         self.expect_installed(record, observer)?;
-        for entry in &record.journal.entries {
-            fs::remove_file(file_at(&directory, &entry.staged_path)?)?;
-        }
-        sync_directory(&directory.join("staged"))?;
         // Once this is saved, it cannot be cancelled any more.
         self.save_state(record, TransactionState::Committed)?;
         observer(InstallEvent::State(TransactionState::Committed));
@@ -190,19 +189,31 @@ impl FileInstaller {
         directory: &Path,
         observer: &mut Observer<'_>,
     ) -> Result<(), InstallError> {
-        for (index, entry) in record.journal.entries.iter().enumerate() {
-            let is_new = entry.original_digest.is_none();
-            let (target, _) = destination_at(&self.root, &entry.destination, is_new)?;
-            if let (Some(path), Some(original)) = (&entry.backup_path, entry.original_digest) {
-                let backup = file_at(directory, path)?;
-                let backups = directory.join("backups");
-                let copy = copy_verified(&target, &backups, original, observer, "backup", index)?;
-                publish(copy, &backup, false)?;
-            }
-        }
-        Ok(())
+        each(
+            &record.journal.entries,
+            observer,
+            |index, entry, observer| {
+                let is_new = entry.original_digest.is_none();
+                let (target, _) = destination_at(&self.root, &entry.destination, is_new)?;
+                if let (Some(path), Some(original)) = (&entry.backup_path, entry.original_digest) {
+                    let backup = file_at(directory, path)?;
+                    // With a second name the original is kept without a copy. The new file does
+                    // not change it, because it takes its place instead of writing in it.
+                    if fs::hard_link(&target, &backup).is_err() {
+                        let backups = directory.join("backups");
+                        let copy =
+                            copy_verified(&target, &backups, original, observer, "backup", index)?;
+                        publish(copy, &backup, false)?;
+                    }
+                    expect_hash_phase(&backup, Some(original), observer, "backup", index)?;
+                }
+                Ok(())
+            },
+        )
+        .map(|_| ())
     }
 
+    /// The new file is already in the same disk, so it only has to be moved.
     fn replace(
         &self,
         directory: &Path,
@@ -211,27 +222,20 @@ impl FileInstaller {
         observer: &mut Observer<'_>,
     ) -> Result<(), InstallError> {
         emit(observer, InstallEvent::BeforeReplace(index))?;
-        let target = file_at(&self.root, &entry.destination)?;
-        expect_hash(&target, entry.original_digest, observer, index)?;
         let staged = file_at(directory, &entry.staged_path)?;
-        let length = node(&staged, false)?.len();
-        self.check_space(length.checked_add(MAX_JOURNAL).ok_or(InstallError::Limit)?)?;
-        let working = directory.join("working");
-        let digest = entry.new_digest;
-        let copy = copy_verified(&staged, &working, digest, observer, "installing", index)?;
         if let Some(path) = &entry.backup_path {
-            let backup = file_at(directory, path)?;
-            expect_hash(&backup, entry.original_digest, observer, index)?;
-            let permissions = node(&backup, false)?.permissions();
-            copy.as_file().set_permissions(permissions)?;
-            copy.as_file().sync_all()?;
+            let backup = node(&file_at(directory, path)?, false)?;
+            fs::set_permissions(&staged, backup.permissions())?;
         }
-        // A large copy takes a while, so the original is checked again.
+        // Another program could have changed the original meanwhile.
         let target = file_at(&self.root, &entry.destination)?;
         expect_hash(&target, entry.original_digest, observer, index)?;
-        publish(copy, &target, entry.original_digest.is_some())?;
-        emit(observer, InstallEvent::AfterReplace(index))?;
-        expect_hash(&target, Some(digest), observer, index)
+        if entry.original_digest.is_some() {
+            move_file(&staged, &target)?;
+        } else {
+            move_new_file(&staged, &target)?;
+        }
+        emit(observer, InstallEvent::AfterReplace(index))
     }
 }
 
@@ -245,14 +249,17 @@ fn stage(
 ) -> Result<StagedBuild, InstallError> {
     let mut snapshot = build.clone();
     snapshot.staging_root = directory.to_owned();
-    for (index, entry) in record.journal.entries.iter().enumerate() {
+    let entries = &record.journal.entries;
+    each(entries, observer, |index, entry, observer| {
         let source = file_at(staging, &build.changes[index].staged_path)?;
         let target = file_at(directory, &entry.staged_path)?;
         let staged = directory.join("staged");
         let digest = entry.new_digest;
         let copy = copy_verified(&source, &staged, digest, observer, "staging", index)?;
-        publish(copy, &target, false)?;
-        snapshot.changes[index].staged_path = entry.staged_path.clone();
+        publish(copy, &target, false)
+    })?;
+    for (change, entry) in snapshot.changes.iter_mut().zip(entries) {
+        change.staged_path = entry.staged_path.clone();
     }
     Ok(snapshot)
 }

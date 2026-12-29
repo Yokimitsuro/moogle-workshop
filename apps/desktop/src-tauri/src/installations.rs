@@ -1,4 +1,5 @@
 use moogle_installation_pc::{CandidateState, ValidationReport, validate_product_root};
+use moogle_installed_ports::{PortInstallation, discover_ports};
 use moogle_product_catalog::KH_PRODUCTS;
 use moogle_store_epic::{DiscoveryLimits as EpicLimits, EpicDiscoveryReport, discover_epic_auto};
 use moogle_store_steam::{
@@ -57,7 +58,7 @@ pub(super) fn discover_installations() -> DiscoveryResponse {
     let host = current_host();
     let steam = discover_steam_auto(host.clone(), &[], &SteamLimits::default());
     let epic = discover_epic_auto(host, &[], &EpicLimits::default());
-    build_discovery_response(&steam, &epic)
+    build_discovery_response(&steam, &epic, &discover_ports())
 }
 
 #[tauri::command(async)]
@@ -78,6 +79,7 @@ pub(crate) fn validate_manual_installation(
 pub(crate) fn build_discovery_response(
     steam: &SteamDiscoveryReport,
     epic: &EpicDiscoveryReport,
+    ports: &[PortInstallation],
 ) -> DiscoveryResponse {
     let products = KH_PRODUCTS
         .iter()
@@ -107,6 +109,13 @@ pub(crate) fn build_discovery_response(
                     validation: validation_for(product.id, &installation.root),
                 });
             }
+            let ports = ports.iter().filter(|port| port.product.id == product.id);
+            installations.extend(ports.map(|port| InstallationCandidate {
+                store: "Port".to_owned(),
+                version: port.version.clone(),
+                root: display_path(&port.root),
+                validation: validation_for(product.id, &port.root),
+            }));
             ProductSlot {
                 id: product.id.to_owned(),
                 display_name: product.display_name.to_owned(),
@@ -193,6 +202,7 @@ mod tests {
         let response = build_discovery_response(
             &SteamDiscoveryReport::default(),
             &EpicDiscoveryReport::default(),
+            &[],
         );
         assert_eq!(response.products.len(), KH_PRODUCTS.len());
         assert_eq!(response.detected_count, 0);
@@ -202,6 +212,26 @@ mod tests {
                 .iter()
                 .all(|product| product.installations.is_empty())
         );
+    }
+
+    #[test]
+    fn an_installed_port_appears_in_its_slot() {
+        let folder = tempfile::tempdir().unwrap();
+        let product = moogle_product_catalog::product_by_id("kh-days-port").unwrap();
+        let port = PortInstallation {
+            product,
+            root: folder.path().to_owned(),
+            version: "0.1.5".into(),
+        };
+        let steam = SteamDiscoveryReport::default();
+        let response = build_discovery_response(&steam, &EpicDiscoveryReport::default(), &[port]);
+        assert_eq!(response.detected_count, 1);
+        let mut slots = response.products.iter();
+        let slot = slots.find(|slot| slot.id == "kh-days-port").unwrap();
+        assert_eq!(slot.installations[0].store, "Port");
+        assert_eq!(slot.installations[0].version, "0.1.5");
+        // An empty folder is found, but it cannot be used.
+        assert_eq!(slot.installations[0].validation.state, "not-validated");
     }
 
     #[test]

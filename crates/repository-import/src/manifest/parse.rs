@@ -14,6 +14,7 @@ use crate::error::ImportError;
 use crate::files::{name_on_disk, safe_virtual_path, validate_text};
 use crate::identity::ARCHIVE_HOST;
 use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
+use crate::ports;
 
 const MAX_DEPTH: usize = 32;
 const MAX_VALUES: usize = 500_000;
@@ -22,7 +23,15 @@ const MAX_COLLECTION_GAMES: usize = 32;
 const MAX_PREFERENCES: usize = 256;
 
 /// Reads the `mod.yml` of the repository at `url`, which was downloaded to `root`.
+///
+/// The mods of the PC ports do not have one.
 pub(crate) fn read_manifest(root: &Path, url: &Url) -> Result<LegacyManifest, ImportError> {
+    if let Some(mut manifest) = ports::read_manifest(root)? {
+        if manifest.title.is_empty() {
+            manifest.title = repository_name(url).to_owned();
+        }
+        return Ok(manifest);
+    }
     let path = root.join("mod.yml");
     let metadata = fs::symlink_metadata(&path).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => ImportError::MissingManifest,
@@ -79,11 +88,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         return Err(ImportError::ManifestTooLarge);
     }
     let bytes = &*without_empty_assets(bytes);
-    // The size is checked before the recipe is read, because YAML aliases can
-    // turn a small file into a huge one.
-    let value: Value = serde_yaml_ng::from_slice(bytes)
-        .map_err(|error| ImportError::Manifest(error.to_string()))?;
-    check_size(&value, 0, &mut { MAX_VALUES })?;
+    check_yaml(bytes)?;
     // Reading the text again keeps names such as `121`, which would be numbers above.
     let mut manifest: LegacyManifest = serde_yaml_ng::from_slice(bytes)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
@@ -121,6 +126,14 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         normalize_asset(asset)?;
     }
     Ok(manifest)
+}
+
+/// The size is checked before the text is used, because YAML aliases can turn a small file into a
+/// huge one.
+pub(crate) fn check_yaml(bytes: &[u8]) -> Result<(), ImportError> {
+    let value: Value = serde_yaml_ng::from_slice(bytes)
+        .map_err(|error| ImportError::Manifest(error.to_string()))?;
+    check_size(&value, 0, &mut { MAX_VALUES })
 }
 
 /// Some authors leave an empty `assets:` before the good one, and YAML does not allow the same

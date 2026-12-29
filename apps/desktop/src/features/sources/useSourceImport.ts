@@ -19,7 +19,8 @@ import { isImportCancelled, useImportOperation, type ImportOperation } from "./i
 import { previewedSource } from "./previewedSource";
 import { needsDecision, sourceImportState } from "./sourceImportState";
 
-const archiveExtensions = [".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch"];
+const archiveExtensions = [".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch",
+  ".days"];
 
 export interface SourceState {
   /** What the player wrote or chose: a link or a file. */
@@ -155,7 +156,8 @@ export function useSourceImport({ profiles, showSource, setError }: {
     const found = await operation.run((run) => inspectLegacyArchiveSource(path, run));
     showFile(path, {
       kind: "legacy-archive",
-      label: isZip ? "Archivo ZIP del ordenador" : "Archivo de KHPCPatchManager",
+      label: isZip ? "Archivo ZIP del ordenador"
+        : path.toLowerCase().endsWith(".days") ? "Mod de 358/2 Days" : "Archivo de KHPCPatchManager",
       readiness: "translator-required",
     }, { repository: found, game: found.detectedGame ?? "" });
   }

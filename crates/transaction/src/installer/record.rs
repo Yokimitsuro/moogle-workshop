@@ -5,7 +5,7 @@ use crate::installer::{FileInstaller, InstallError, InstallEvent};
 use crate::{TransactionJournal, TransactionState};
 use moogle_domain::{InstallPath, TransactionId};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
@@ -34,7 +34,13 @@ impl Record {
             return Err(InstallError::Limit);
         }
         let mut files = BTreeSet::new();
+        // The folders of the files, and whether everything in them is new.
+        let mut folders = BTreeMap::new();
         for (index, entry) in entries.iter().enumerate() {
+            let is_new = entry.original_digest.is_none();
+            for folder in entry.destination.as_path().ancestors().skip(1) {
+                *folders.entry(folder).or_insert(true) &= is_new;
+            }
             let backup = entry.original_digest.map(|_| backup_path(index));
             if !files.insert(portable(&entry.destination)?)
                 || entry.staged_path != staged_path(index)
@@ -46,16 +52,7 @@ impl Record {
         let mut directories = BTreeSet::new();
         for directory in &self.created_directories {
             let key = portable(directory)?;
-            let has_only_new_files = {
-                let mut inside = entries
-                    .iter()
-                    .filter(|entry| {
-                        let path = entry.destination.as_path();
-                        path.starts_with(directory.as_path())
-                    })
-                    .peekable();
-                inside.peek().is_some() && inside.all(|entry| entry.original_digest.is_none())
-            };
+            let has_only_new_files = folders.get(directory.as_path()) == Some(&true);
             if files.contains(&key) || !directories.insert(key) || !has_only_new_files {
                 return Err(InstallError::Invalid("journal directory mapping"));
             }

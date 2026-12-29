@@ -23,8 +23,12 @@ describe("themes", () => {
   });
 
   it("gives every supported game a theme of its own", () => {
-    const styles = Object.keys(gameLabels).map((gameId) => JSON.stringify(gameStyle(gameId)));
+    // The PC ports look like the game that they come from.
+    const ports: Record<string, string> = { "kh-358-2-days-port": "kh-358-2-days", "kh-coded": "kh-recoded" };
+    const style = (gameId: string) => JSON.stringify(gameStyle(gameId));
+    const styles = Object.keys(gameLabels).filter((gameId) => !(gameId in ports)).map(style);
     expect(new Set(styles).size).toBe(styles.length);
+    for (const [port, original] of Object.entries(ports)) expect(style(port)).toBe(style(original));
     expect(styles).not.toContain(JSON.stringify(themeStyle(defaultTheme)));
   });
 

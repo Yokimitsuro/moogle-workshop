@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use super::motionset::LegacyMotionsetType;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LegacyManifest {
     /// The name of the repository when the author wrote none.
@@ -32,6 +32,9 @@ pub(crate) struct LegacyManifest {
     #[serde(default)]
     pub preferences: Vec<Preference>,
     pub assets: Vec<Asset>,
+    /// What the player should know before importing it.
+    #[serde(skip)]
+    pub notes: Vec<String>,
 }
 
 /// Something that the user can choose, such as the color of a crown.
@@ -71,7 +74,7 @@ pub(crate) struct LegacyDependency {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Asset {
     pub name: String,
     pub method: String,
@@ -106,6 +109,19 @@ pub(crate) struct Asset {
 }
 
 impl Asset {
+    /// Puts one file of the mod in the game as it is.
+    pub fn copy(target: String, source: String) -> Self {
+        Self {
+            name: target,
+            method: "copy".to_owned(),
+            source: vec![Source {
+                name: source,
+                ..Source::default()
+            }],
+            ..Self::default()
+        }
+    }
+
     /// Whether this change is made in the PC version.
     pub fn is_used(&self) -> bool {
         self.platform.as_deref() != Some("ps2") && !self.has_japanese_scenes()
@@ -133,7 +149,7 @@ pub(crate) struct Destination {
     pub extra: BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Source {
     /// Empty when an archive entry is chosen by its position.
     #[serde(default)]

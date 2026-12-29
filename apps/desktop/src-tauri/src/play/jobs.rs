@@ -1,6 +1,7 @@
 use moogle_adapter_pc::BuildEvent;
 use moogle_transaction::{InstallControl, InstallEvent, TransactionState};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -24,7 +25,8 @@ pub(super) struct Job {
     /// Stops the game from starting after a cancellation, even while files are being restored.
     launch_cancellation: AtomicU8,
     pub(super) progress: Mutex<Progress>,
-    stream_completed: Mutex<(String, u64)>,
+    /// The bytes of each file in the current step. Several files can go at the same time.
+    streams: Mutex<(String, HashMap<usize, u64>)>,
 }
 
 const CANCELLATION_OPEN: u8 = 0;
@@ -59,7 +61,7 @@ impl Job {
                 entries: 0,
                 cancellable,
             }),
-            stream_completed: Mutex::new((String::new(), 0)),
+            streams: Mutex::default(),
         }
     }
 
@@ -157,9 +159,7 @@ impl Job {
     }
 
     pub(super) fn begin_work(&self, entries: usize, total: u64) {
-        if let Ok(mut stream_completed) = self.stream_completed.lock() {
-            *stream_completed = (String::new(), 0);
-        }
+        self.forget_streams();
         if let Ok(mut progress) = self.progress.lock() {
             progress.entry = 0;
             progress.entries = entries as u64;
@@ -169,9 +169,7 @@ impl Job {
     }
 
     pub(super) fn end_work(&self) {
-        if let Ok(mut stream_completed) = self.stream_completed.lock() {
-            *stream_completed = (String::new(), 0);
-        }
+        self.forget_streams();
         if let Ok(mut progress) = self.progress.lock() {
             progress.entry = 0;
             progress.entries = 0;
@@ -179,9 +177,7 @@ impl Job {
     }
 
     pub(super) fn report(&self, phase: &str, completed: u64, total: u64) -> bool {
-        if let Ok(mut stream_completed) = self.stream_completed.lock() {
-            *stream_completed = (String::new(), 0);
-        }
+        self.forget_streams();
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
             progress.completed = completed;
@@ -193,22 +189,26 @@ impl Job {
         !self.cancellation_requested()
     }
 
-    fn stream_delta(&self, phase: &str, completed: u64) -> u64 {
-        if let Ok(mut previous) = self.stream_completed.lock() {
-            let delta = if previous.0 == phase && completed >= previous.1 {
-                completed - previous.1
-            } else {
-                completed
-            };
-            *previous = (phase.into(), completed);
-            delta
-        } else {
-            0
+    /// The bytes of a file since the last time. A file that is read again starts from zero.
+    fn stream_delta(&self, phase: &str, entry: usize, completed: u64) -> u64 {
+        let Ok(mut streams) = self.streams.lock() else {
+            return 0;
+        };
+        if streams.0 != phase {
+            *streams = (phase.into(), HashMap::new());
+        }
+        let previous = streams.1.insert(entry, completed).unwrap_or(0);
+        completed.checked_sub(previous).unwrap_or(completed)
+    }
+
+    fn forget_streams(&self) {
+        if let Ok(mut streams) = self.streams.lock() {
+            *streams = Default::default();
         }
     }
 
     pub(super) fn report_work(&self, phase: &str, completed: u64, _total: u64) -> bool {
-        let delta = self.stream_delta(phase, completed);
+        let delta = self.stream_delta(phase, 0, completed);
         if let Ok(mut progress) = self.progress.lock() {
             progress.phase = phase.into();
             if progress.total > 0 {
@@ -227,8 +227,13 @@ impl Job {
         self.report_work(event.phase, event.completed, event.total)
     }
 
+    /// The same for the adapters that count files. Here the whole number is known.
+    pub(super) fn files_event(&self, event: BuildEvent) -> bool {
+        self.report(event.phase, event.completed, event.total)
+    }
+
     fn report_bytes(&self, phase: &str, entry: usize, completed: u64, total: u64) -> bool {
-        let delta = self.stream_delta(phase, completed);
+        let delta = self.stream_delta(phase, entry, completed);
         if let Ok(mut progress) = self.progress.lock() {
             // Last point before restoring. Either the cancellation or the restoration wins here.
             if phase == "restore-ready" {

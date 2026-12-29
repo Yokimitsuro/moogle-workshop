@@ -30,6 +30,7 @@ describe("classifyExternalUrl", () => {
     ["https://mods.example/test.compcpatch", "compcpatch", "translator-required"],
     ["https://mods.example/test.bbspcpatch", "bbspcpatch", "translator-required"],
     ["https://mods.example/test.dddpcpatch", "dddpcpatch", "translator-required"],
+    ["https://mods.example/test.days", "days", "translator-required"],
   ])("classifies %s", (url, kind, readiness) => {
     expect(classifyExternalUrl(url)).toMatchObject({ kind, readiness });
   });

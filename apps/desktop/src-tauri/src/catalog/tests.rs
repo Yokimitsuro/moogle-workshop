@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use super::github::{SearchPage, checked_repository};
-use super::listing::{LISTED, MAX_SEARCHES, MOD_TOPIC, OTHER_MODS_TOPIC, catalog_mod, load};
+use super::listing::{
+    Catalog, LISTED, MAX_SEARCHES, MOD_TOPIC, OTHER_MODS_TOPIC, catalog_mod, load,
+};
 
 fn repository(name: &str, topics: &[&str]) -> serde_json::Value {
     serde_json::json!({
@@ -68,7 +70,8 @@ fn a_game_can_have_several_topics() {
         (&["kh02"], "kh-0.2-birth-by-sleep", false),
         (&["kh3"], "kh3-remind", false),
         (&["khmom"], "kh-melody-of-memory", true),
-        (&["khdays"], "kh-358-2-days", true),
+        (&["khdays"], "kh-358-2-days-port", false),
+        (&["kh-coded"], "kh-coded", false),
         (&["kh-recoded"], "kh-recoded", true),
     ] {
         let repository = serde_json::from_value(repository("Sora/Mod", topics)).unwrap();
@@ -76,6 +79,13 @@ fn a_game_can_have_several_topics() {
         assert_eq!(found.games, BTreeSet::from([game]));
         assert_eq!(found.link_only, link_only, "{topics:?}");
     }
+    let days = serde_json::from_value(repository("Sora/Days", &["khdays"])).unwrap();
+    let catalog = Catalog {
+        mods: vec![catalog_mod(days).unwrap()],
+        complete: true,
+    };
+    assert!(!catalog.needs_recipe("sora/days"));
+    assert!(catalog.needs_recipe("Sora/Other"));
     let both = serde_json::from_value(repository("Sora/Mod", &["kh2", "khmom"])).unwrap();
     assert!(!catalog_mod(both).unwrap().link_only);
 }

@@ -179,8 +179,9 @@ fn inspect_archive_url(
             | SourceKind::ComPcPatch
             | SourceKind::BbsPcPatch
             | SourceKind::DddPcPatch
+            | SourceKind::DaysProject
     ) {
-        return Err("The URL is not a recognized KHPCPatchManager archive.".into());
+        return Err("The URL is not a recognized mod archive.".into());
     }
     inspect_archive(&downloaded.path, directory, progress)
 }

@@ -1,5 +1,6 @@
 //! Describes a repository before the user decides to import it.
 
+use moogle_product_catalog::is_port;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -11,6 +12,7 @@ use crate::error::ImportError;
 use crate::games::{known_game, select_collection_game, validate_collection_scope};
 use crate::manifest::{Asset, LegacyDependency, LegacyManifest, read_manifest};
 use crate::package::leave_out;
+use crate::ports;
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
 use crate::script_review::{self, ScriptReview};
@@ -67,7 +69,7 @@ pub(crate) fn prepare_checkout(
     let manifest = read_manifest(checkout.path(), &url)?;
     let collection_games = validate_collection_scope(&manifest)?;
     let is_collection = collection_games.is_some();
-    let mut warnings = Vec::new();
+    let mut warnings = manifest.notes.clone();
     let dependencies = review_dependencies(manifest.dependencies.as_deref().unwrap_or_default());
     if !dependencies.is_empty() {
         warnings.push(
@@ -112,7 +114,10 @@ pub(crate) fn prepare_checkout(
         ));
     }
     let files = manifest.target_paths().into_iter().collect::<BTreeSet<_>>();
-    if files.iter().any(|target| privileged_target(target)) {
+    // The ports run the scripts of their mods with their own limits.
+    let detected = manifest.game.as_deref().and_then(known_game);
+    let is_for_port = detected.is_some_and(is_port);
+    if !is_for_port && files.iter().any(|target| privileged_target(target)) {
         warnings.push("Incluye scripts o binarios. Se importan solo como contenido inerte; no se ejecutan ni se instalan automáticamente.".to_owned());
     }
     let (scripts, scripts_truncated) = script_review::inspect(checkout.path(), &manifest)?;
@@ -124,12 +129,7 @@ pub(crate) fn prepare_checkout(
                 .to_owned(),
         );
     }
-    let detected_game = manifest
-        .game
-        .as_deref()
-        .filter(|_| !is_collection)
-        .and_then(known_game)
-        .map(str::to_owned);
+    let detected_game = detected.filter(|_| !is_collection).map(str::to_owned);
     let review = RepositoryReview {
         token: format!(
             "{:x}",
@@ -205,6 +205,10 @@ impl Reviewer<'_> {
 
     fn check_assets(&mut self, manifest: &LegacyManifest) -> Result<(), ImportError> {
         let mut assets = manifest.native_assets()?;
+        if let Some(game) = manifest.game.as_deref().and_then(known_game) {
+            // Only to know whether that game accepts them.
+            ports::place(game, "", "", &mut assets.clone())?;
+        }
         let has_missing_files = leave_out(self.root, &mut assets);
         if assets.is_empty() {
             return Err(ImportError::MissingFiles);

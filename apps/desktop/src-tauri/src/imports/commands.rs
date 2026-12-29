@@ -162,6 +162,7 @@ pub(crate) fn is_git_repository_url(url: &str) -> bool {
         ".compcpatch",
         ".bbspcpatch",
         ".dddpcpatch",
+        ".days",
     ]
     .iter()
     .any(|extension| path.ends_with(extension))
@@ -179,5 +180,6 @@ mod tests {
         assert!(!is_git_repository_url(
             "https://mods.example/mod.PAK?download=1"
         ));
+        assert!(!is_git_repository_url("https://mods.example/mod.days"));
     }
 }

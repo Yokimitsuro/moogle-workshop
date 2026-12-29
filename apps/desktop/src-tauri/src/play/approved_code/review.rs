@@ -71,6 +71,35 @@ impl Review {
     }
 }
 
+/// The identifier and the name of the mod of a file.
+fn origin(content: &ContentRef, library: &ModLibrary) -> Option<(String, String)> {
+    let name = library
+        .packages
+        .iter()
+        .find(|record| record.key.mod_id == content.package)
+        .map_or_else(|| content.package.to_string(), |record| record.name.clone());
+    Some((content.package.to_string(), name))
+}
+
+/// The libraries of mods for games that load them on their own. Each one has its path in the mod.
+pub(crate) fn mod_libraries(
+    game: &str,
+    libraries: &[(&str, &ContentRef)],
+    library: &ModLibrary,
+) -> Vec<ExternalCode> {
+    let code = libraries.iter().map(|(file, content)| ExternalCode {
+        approval: Approval {
+            kind: Kind::Module,
+            game: game.to_owned(),
+            name: (*file).to_owned(),
+            digest: content.digest.to_string(),
+        },
+        origin: origin(content, library),
+        file: (*file).to_owned(),
+    });
+    code.collect()
+}
+
 /// Everything in a profile that runs outside the manager's control.
 pub(crate) fn external_code(
     game: &str,
@@ -84,14 +113,7 @@ pub(crate) fn external_code(
         name: name.to_owned(),
         digest,
     };
-    let origin = |content: &ContentRef| {
-        let name = library
-            .packages
-            .iter()
-            .find(|record| record.key.mod_id == content.package)
-            .map_or_else(|| content.package.to_string(), |record| record.name.clone());
-        Some((content.package.to_string(), name))
-    };
+    let origin = |content: &ContentRef| origin(content, library);
     let scripts = parts.scripts.iter().map(|script| ExternalCode {
         approval: approval(
             Kind::Script,

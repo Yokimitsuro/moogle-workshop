@@ -17,12 +17,14 @@ The catalog lists GitHub repositories that carry the topic `moogle-workshop` and
 topic. Both are required. For now it also lists other repositories of mods that carry a
 game topic. The `wide-catalog` feature of the desktop crate controls this, and it is on
 by default. The game topic is any name the importer accepts in `mod.yml`: `kh1`, `kh2`,
-`recom` or `com`, `bbs`, `kh3d` or `ddd`, `kh02` and `kh3`. Games whose mods cannot be
-added yet have `khmom` (Melody of Memory), `khdays` and `khrecoded`.
+`recom` or `com`, `bbs`, `kh3d` or `ddd`, `kh02`, `kh3`, and `khdays` and `khcoded` for the
+PC ports. Games whose mods cannot be added yet have `khmom` (Melody of Memory) and
+`khrecoded`.
 
 A repository without `mod.yml` in its root cannot be added, for example a mod
 with its own installer. It is still listed, but its only action opens its GitHub
-page, as for every mod of the games that cannot be added yet.
+page, as for every mod of the games that cannot be added yet. The mods of the PC ports
+are folders without a recipe, so they are not checked for `mod.yml`.
 
 GitHub answers ten searches a minute without an account. One load therefore asks
 for every repository with the mod topic, 100 per page and ten pages at most,
@@ -44,7 +46,8 @@ The URL intake recognizes:
 - a direct HTTPS `.khmod` URL;
 - a direct HTTPS `.pak` URL for Birth by Sleep 0.2 or Kingdom Hearts III;
 - `.kh1pcpatch`, `.kh2pcpatch`, `.compcpatch`, `.bbspcpatch`, and
-  `.dddpcpatch` files used by KHPCPatchManager.
+  `.dddpcpatch` files used by KHPCPatchManager;
+- `.days` projects for the [PC port of 358/2 Days](ports-adapter.md).
 
 Recognizing a source does not make it installable. A source becomes installable
 only after its package translator can emit bounded declarative operations and
@@ -78,7 +81,8 @@ inspected as bounded legacy ZIP containers, and shown in the same `mod.yml`
 review used by repositories before conversion. They are published only after
 translation and complete native verification.
 
-The local picker accepts the same five archive extensions. It also accepts a
+The local picker accepts the same five archive extensions and `.days`. A `.zip` can have a
+mod with `mod.yml` or the folders of a mod of the [PC ports](ports-adapter.md). It also accepts a
 single `.pak` or a `.zip` containing one or more PAK files. A PAK ZIP containing
 `mod.yml` is always treated as a legacy archive instead of being silently
 reinterpreted. All PAK entries in a plain bundle are hashed and wrapped together

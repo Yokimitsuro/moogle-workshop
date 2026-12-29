@@ -1,0 +1,19 @@
+[package]
+name = "moogle-installed-ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+moogle-product-catalog = { path = "../product-catalog" }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

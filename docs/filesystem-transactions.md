@@ -59,9 +59,12 @@ files whose current hashes still match. Original files are never patched in plac
    space; durably record every intended target and recovery mapping.
 2. **Staged:** stream and verify independent copies of adapter output.
 3. **Validated:** the adapter validates the snapshot; hashes are checked again.
-4. **BackedUp:** copy, flush and verify every original before changing any target.
+4. **BackedUp:** keep and verify every original before changing any target. The backup is
+   a second name (hard link) of the same file, so nothing is copied. Disks without hard
+   links get a flushed copy.
 5. **Committing:** persist this state before the first target replacement.
-   Publish each verified working file, then verify the installed hash.
+   Move each verified file from `staged/` to its target. When all of them are in place,
+   verify every installed hash.
 6. **Committed:** all destinations match and the committed journal is persisted.
 7. **RollingBack:** persist restoration intent before restoring any destination.
    This state also makes an interrupted explicit uninstall recoverable. Each
@@ -102,16 +105,19 @@ has a cancellable read-only preflight. After the durable `RollingBack` transitio
 cancellation is ignored so restoration cannot stop halfway. Cancellation after
 the committed journal is persisted is too late and returns success.
 
+With 32 files or more, reading and copying them is shared between several threads. The
+replacements are always made one by one and in order.
+
 The observer receives persisted state boundaries, file-level byte progress, and
 before/after replacement/restoration events. It runs synchronously; the eventual
 desktop integration must call the engine in a supervised background worker.
 
 ## Bounds and threat model
 
-- 4,096 targets, 64 GiB per file, 16 MiB per journal; all copy/hash I/O uses
+- 16,384 targets, 64 GiB per file, 16 MiB per journal; all copy/hash I/O uses
   buffers of at most 1 MiB and checks cancellation between chunks while still read-only.
-- Space preflight includes snapshot copies, backups, the largest installation
-  working copy and journal allowance. Rollback reuses the installed file and
+- Space preflight includes snapshot copies, backups (in case they have to be copied) and
+  journal allowance. Rollback reuses the installed file and
   backup through same-volume atomic renames, so it does not require another
   full-sized restoration copy. This is a check, not a reservation against
   other processes consuming disk space; an I/O failure still triggers recovery.
@@ -143,8 +149,7 @@ state tests and the subprocess test entry point. Coverage includes cancellation
 at every observed checkpoint, interrupted state/commit/rollback boundaries,
 large-file cancellation, disk-space rejection, corrupt inputs/backup/journal,
 external edits, ownership/lock checks, and Windows junction/sharing failures.
-Six child-process exit cases bypass destructors while staging, backing up,
-copying an installation file, committing, removing an added file during rollback,
+Five child-process exit cases bypass destructors while staging, backing up, committing, removing an added file during rollback,
 and verifying a restoration. Additional recovery tests cover interruption after
 either rename in the atomic restore swap. Reopening the engine restores original
 contents. Rust formatting and strict Clippy checks also pass. Linux/Steam Deck

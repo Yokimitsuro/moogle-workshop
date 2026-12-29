@@ -1,17 +1,9 @@
-//! The library keeps its own copy of every imported mod in the application data folder.
+//! The library keeps its own copy of every imported mod in the folder of the mods.
 //! Copies that no library entry uses any more are deleted here.
 
 use moogle_library::ModLibrary;
 use std::fs;
 use std::path::{Path, PathBuf};
-
-pub fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    use tauri::Manager;
-    app.path()
-        .app_data_dir()
-        .map(|data| data.join("packages"))
-        .map_err(|error| error.to_string())
-}
 
 /// Deletes the `candidates` stored in `packages` that `library` no longer uses.
 /// Save the library first: an extra copy is harmless, a missing one is not.

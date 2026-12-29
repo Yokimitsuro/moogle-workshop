@@ -29,7 +29,7 @@ struct Active {
     state: Arc<AtomicU8>,
 }
 
-pub(super) struct Job {
+pub(crate) struct Job {
     app: tauri::AppHandle,
     pub(super) id: String,
     state: Arc<AtomicU8>,
@@ -54,7 +54,7 @@ pub struct Progress {
 }
 
 impl Job {
-    pub(super) fn start(app: &tauri::AppHandle, id: String) -> Result<Self, String> {
+    pub(crate) fn start(app: &tauri::AppHandle, id: String) -> Result<Self, String> {
         if id.len() != 36
             || !id
                 .bytes()
@@ -81,7 +81,7 @@ impl Job {
         Ok(job)
     }
 
-    pub(super) fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         if self.state.load(Ordering::Acquire) == 1 {
             Err(CANCELLED.into())
         } else {
@@ -90,13 +90,13 @@ impl Job {
     }
 
     /// Cancellation and publication are mutually exclusive atomic transitions.
-    pub(super) fn commit(&self) -> Result<(), String> {
+    pub(crate) fn commit(&self) -> Result<(), String> {
         begin_commit(&self.state)?;
         self.progress("saving", 0, None);
         Ok(())
     }
 
-    pub(super) fn progress(&self, stage: &str, completed: u64, total: Option<u64>) {
+    pub(crate) fn progress(&self, stage: &str, completed: u64, total: Option<u64>) {
         let _ = self.app.emit(
             "mod-operation-progress",
             Progress {

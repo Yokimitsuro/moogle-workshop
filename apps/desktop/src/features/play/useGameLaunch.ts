@@ -4,7 +4,7 @@ import { activateModProfile, loadProfileState } from "../../api/profiles";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
 import type { ProductSlot, ProfileProduct, ProfileSummary } from "../../types";
-import { preferredInstallation } from "../installations/products";
+import { profileInstallation } from "../installations/products";
 import { khMelonMixLaunchId, khMelonMixProduct } from "../khmelonmix/khMelonMixGames";
 import { profilesForGame } from "../profiles/gameProfiles";
 import type { ModProfiles } from "../profiles/useModProfiles";
@@ -54,9 +54,11 @@ export function useGameLaunch(
 
   function play(product: ProductSlot, gameId: string, profile: ProfileSummary | null) {
     if (blocked()) return;
-    const installation = preferredInstallation(product);
+    const installation = profileInstallation(product, profile);
     if (!installation) {
-      setError(t("Configura y valida primero la instalación de esta colección"));
+      setError(profile?.installation
+        ? t("La instalación elegida para este perfil ya no está. Elige otra en Perfiles.")
+        : t("Configura y valida primero la instalación de esta colección"));
       return;
     }
     void start(gameId, async () => {

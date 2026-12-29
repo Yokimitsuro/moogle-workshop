@@ -582,3 +582,27 @@ fn endpoint_moves_preserve_other_mods_and_enabled_flags() {
             .all(|selection| selection.variant_id == "default")
     );
 }
+
+#[test]
+fn a_profile_can_choose_its_game_folder() {
+    let mut library = ModLibrary::default();
+    let profile = library
+        .create_profile("Critical Mix", edition("pc-hd-1.5-2.5"))
+        .expect("profile");
+    let folder = package_path("game").with_extension("");
+    library
+        .set_profile_installation(profile, Some(folder.clone()))
+        .expect("absolute folder");
+    library.validate().expect("valid library");
+    assert_eq!(library.profiles[0].installation, Some(folder));
+
+    let relative = library.set_profile_installation(profile, Some(PathBuf::from("game")));
+    assert!(matches!(
+        relative,
+        Err(LibraryError::InvalidInstallation(_))
+    ));
+    library
+        .set_profile_installation(profile, None)
+        .expect("usual folder");
+    assert_eq!(library.profiles[0].installation, None);
+}

@@ -121,4 +121,5 @@ adapter evidence required before writes are enabled.
 
 The desktop remembers one validated folder per collection. It is validated again
 on every start and detection; a folder that is unavailable stays listed with the
-reason until it returns or the user forgets it.
+reason until it returns or the user forgets it. Several installations of one collection
+can be listed at once, and [each profile chooses its own](library-profiles.md).

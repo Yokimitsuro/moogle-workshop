@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocalePreference } from "../../i18n";
-import type { ProductSlot } from "../../types";
+import type { ProductSlot, ProfileSummary } from "../../types";
 import { LibraryGameCard } from "../library/LibraryGameCard";
 import { ModsView } from "../mods/ModsView";
 import type { ModProfiles } from "../profiles/useModProfiles";
-import { moddableProducts } from "./products";
+import { InstallationChoice } from "../profiles/InstallationChoice";
+import { checkedInstallations, moddableProducts, profileInstallation } from "./products";
 import { ProductCard } from "./ProductCard";
 
 const installation = { store: "Epic", version: "1.0", root: "D:\\Games\\KH_MoM",
@@ -56,5 +57,45 @@ describe("a game whose mods cannot be installed", () => {
     expect(view).toContain("bring their own installer");
     expect(view).toContain("lucide-compass");
     expect(view.match(/Add mods/g)).toHaveLength(1);
+  });
+});
+
+describe("a game that is installed twice", () => {
+  const steam = { ...installation, store: "Steam", root: "C:\\Steam\\KH" };
+  const epic = { ...installation, root: "D:\\Games\\KH" };
+  const broken = { ...installation, root: "E:\\KH", validation: { ...installation.validation, state: "not-validated" as const } };
+  const twice: ProductSlot = { id: "kh-1.5-2.5", displayName: "KINGDOM HEARTS HD 1.5+2.5 ReMIX",
+    games: ["kh2-final-mix"], installations: [broken, epic, steam, { ...steam, store: "Manual", root: "c:\\steam\\kh" }] };
+  const profile: ProfileSummary = { id: "p", name: "Critical Mix", productId: "kh-1.5-2.5", edition: "pc-hd-1.5-2.5",
+    gameId: "kh2-final-mix", mods: [] };
+  const choice = (product: ProductSlot, installationRoot: string | null) => renderToStaticMarkup(
+    <InstallationChoice product={product} profile={{ ...profile, installation: installationRoot }}
+      disabled={false} onChoose={nothing} />);
+
+  beforeEach(() => setLocalePreference("en"));
+
+  it("lists each folder once and prefers Steam", () => {
+    expect(checkedInstallations(twice)).toEqual([steam, epic]);
+    expect(profileInstallation(twice, null)).toBe(steam);
+    expect(profileInstallation(twice, profile)).toBe(steam);
+  });
+
+  it("uses the folder of the profile, and never another one", () => {
+    expect(profileInstallation(twice, { ...profile, installation: "d:\\games\\kh" })).toBe(epic);
+    expect(profileInstallation(twice, { ...profile, installation: "F:\\Gone" })).toBeNull();
+  });
+
+  it("asks only when there is something to choose", () => {
+    expect(choice({ ...twice, installations: [steam] }, null)).toBe("");
+    expect(choice(twice, epic.root)).toMatch(/aria-pressed="true"[^>]*>Epic</);
+    expect(choice(twice, null)).toMatch(/aria-pressed="true"[^>]*>Steam</);
+    expect(choice({ ...twice, installations: [steam] }, "F:\\Gone")).toContain("cannot be found any more: F:\\Gone");
+  });
+
+  it("can restore each one", () => {
+    const card = renderToStaticMarkup(<ProductCard product={twice} busy={false}
+      onSelect={nothing} onForget={nothing} onRestore={nothing} onManage={nothing} />);
+    expect(card).toContain("Restore originals · Steam");
+    expect(card).toContain("Restore originals · Epic");
   });
 });

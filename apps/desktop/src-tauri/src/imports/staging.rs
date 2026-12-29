@@ -5,14 +5,14 @@ use std::time::{Duration, SystemTime};
 use tauri::Manager as _;
 use tempfile::TempDir;
 
+use crate::library::storage::Storage;
+
 pub(super) const STALE_STAGING_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub(super) fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?
-        .join("import-staging");
+    let storage = Storage::read(app)?;
+    storage.require_folder()?;
+    let root = storage.import_staging();
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     tempfile::Builder::new()
         .prefix("job-")
@@ -84,11 +84,7 @@ pub(super) fn cleanup_stale_staging_root(
 
 pub fn cleanup_stale_staging(app: &tauri::AppHandle) -> Result<usize, String> {
     let now = SystemTime::now();
-    let imports = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?
-        .join("import-staging");
+    let imports = Storage::read(app)?.import_staging();
     let installs = app
         .path()
         .app_cache_dir()

@@ -8,7 +8,7 @@ use moogle_domain::{Digest, PatchPlan};
 use moogle_external_tools::panacea;
 use moogle_profile_planner::ProfilePackages;
 use moogle_transaction::TransactionState;
-use std::path::PathBuf;
+use std::path::Path;
 
 use super::install::{find_installed, install, key_of, restore_previous, verify};
 use super::{BeforeWrite, Preparation, Request, Target};
@@ -21,18 +21,24 @@ pub(super) fn apply(
     target: &Target<'_>,
     before_write: &mut BeforeWrite<'_>,
 ) -> Result<Preparation> {
-    let selection = Selection::read(request, target)?;
+    // Files that are made from the original ones cannot be made from changed packages.
+    let has_changes = has_changed_packages(request.root).explain()?;
+    let mut selection = Selection::read(request, target, !has_changes)?;
     if selection.is_installed()? {
         before_write()?;
         return Ok(Preparation::Ready);
     }
     // This must fail before the current profile is taken out.
-    selection
-        .adapter
-        .validate_plan(&selection.parts.native, &mut |event| {
-            request.job.build_event(event)
-        })
-        .explain()?;
+    if let Err(error) = selection.validate() {
+        let works_with_originals =
+            has_changes && Selection::read(request, target, true)?.validate().is_ok();
+        if !works_with_originals {
+            return Err(error);
+        }
+        restore_previous(request, before_write)?;
+        selection = Selection::read(request, target, true)?;
+        selection.validate()?;
+    }
     let mut code = Vec::new();
     let mut runtime = None;
     if let Some(loader) = &selection.loader {
@@ -64,8 +70,8 @@ struct Selection<'a> {
     loader: Option<LoaderState>,
     installed: InstalledFiles,
     key: Digest,
-    /// The files for Panacea stay here, to change of profile quickly.
-    cache: PathBuf,
+    /// The folder of the files for Panacea.
+    cache: &'a Path,
     cache_key: Digest,
 }
 
@@ -81,13 +87,16 @@ fn open_adapter(request: &Request<'_>, target: &Target<'_>) -> Result<PcAdapter>
 }
 
 impl<'a> Selection<'a> {
-    fn read(request: &'a Request<'a>, target: &'a Target<'a>) -> Result<Self> {
+    fn read(
+        request: &'a Request<'a>,
+        target: &'a Target<'a>,
+        has_original_packages: bool,
+    ) -> Result<Self> {
         let job = request.job;
         let direct = request.prefer_direct_overlays;
         let adapter = open_adapter(request, target)?;
         let (plan, packages) = request.plan(target, adapter.fingerprint())?;
-        // Files that are made from the original ones cannot be made from changed packages.
-        let structured = direct && !has_changed_packages(request.root).explain()?;
+        let structured = direct && has_original_packages;
         let parts = adapter
             .split_plan(&plan, direct, structured, &mut |event| {
                 job.build_event(event)
@@ -106,11 +115,6 @@ impl<'a> Selection<'a> {
             );
             loader = Some(state.explain()?);
         }
-        let cache = request
-            .stage
-            .parent()
-            .ok_or("Profile staging directory has no parent")?
-            .join("pc-hd-profile-cache");
         Ok(Self {
             key: selection_key(request, target, &adapter, &plan, loader.as_ref())?,
             cache_key: cache_key(target, &adapter, &parts)?,
@@ -121,8 +125,17 @@ impl<'a> Selection<'a> {
             packages,
             loader,
             installed,
-            cache,
+            cache: &request.prepared.current,
         })
+    }
+
+    /// Fails if the game does not have a file that the profile changes.
+    fn validate(&self) -> Result<()> {
+        self.adapter
+            .validate_plan(&self.parts.native, &mut |event| {
+                self.request.job.build_event(event)
+            })
+            .explain()
     }
 
     /// The game already has this profile, and nobody has changed its files.
@@ -142,7 +155,7 @@ impl<'a> Selection<'a> {
             return Ok(true);
         }
         let is_ready =
-            lua_backend::verify_profile_cache(&self.cache, self.cache_key, &mut |event| {
+            lua_backend::verify_profile_cache(self.cache, self.cache_key, &mut |event| {
                 job.build_event(event)
             })
             .explain()?;
@@ -184,7 +197,7 @@ impl<'a> Selection<'a> {
         let (root, game) = (self.request.root, self.target.game);
         let mut inputs = parts.runtime_inputs().with_originals(&self.adapter);
         if self.request.prefer_direct_overlays {
-            inputs = inputs.with_profile_cache(&self.cache, self.cache_key);
+            inputs = inputs.with_profile_cache(self.cache, self.cache_key);
         }
         let observer = &mut |event| job.build_event(event);
         let downloads = self.request.stage.join("runtime-cache");
@@ -255,7 +268,7 @@ impl<'a> Selection<'a> {
         })?;
         if request.prefer_direct_overlays && self.cache.is_dir() {
             // Old files only take space. If this fails, the next change tries again.
-            let _ = lua_backend::prune_profile_caches(&self.cache);
+            let _ = lua_backend::prune_profile_caches(self.cache);
         }
         Ok(())
     }
@@ -318,7 +331,7 @@ fn selection_key(
     loader: Option<&LoaderState>,
 ) -> Result<Digest> {
     key_of(&(
-        "pc-hd-selection-v11",
+        "pc-hd-selection-v12",
         lua_backend::ARCHIVE_SHA256,
         panacea::ARCHIVE_SHA256,
         loader.map(LoaderState::originals),
@@ -327,7 +340,10 @@ fn selection_key(
         target.profile,
         target.game,
         target.edition,
-        request.prefer_direct_overlays,
+        // Panacea has the address of this folder.
+        request
+            .prefer_direct_overlays
+            .then_some(&request.prepared.current),
         request.language,
         adapter.executable_digest(),
         plan.operations(),

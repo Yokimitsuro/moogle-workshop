@@ -43,7 +43,10 @@ export function useImportOperation() {
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  async function run<T>(action: (operation: ImportOperation) => Promise<T>): Promise<T> {
+  async function run<T>(
+    action: (operation: ImportOperation) => Promise<T>,
+    cancelledNotice = t("Importación cancelada. No se ha cambiado el juego ni la biblioteca."),
+  ): Promise<T> {
     if (active.current) throw new Error(t("Ya hay una importación en curso."));
     const operationId = crypto.randomUUID();
     active.current = operationId;
@@ -58,7 +61,7 @@ export function useImportOperation() {
         },
       });
     } catch (reason) {
-      if (isImportCancelled(reason)) setNotice(t("Importación cancelada. No se ha cambiado el juego ni la biblioteca."));
+      if (isImportCancelled(reason)) setNotice(cancelledNotice);
       throw reason;
     } finally {
       if (active.current === operationId) {
@@ -90,6 +93,8 @@ export function useImportOperation() {
   return { progress, cancelling, notice, run, cancel };
 }
 
+export type ImportOperationRunner = ReturnType<typeof useImportOperation>["run"];
+
 export function ImportProgressPanel({ progress, cancelling, cancel }: {
   progress: ImportProgress; cancelling: boolean; cancel: () => Promise<void>;
 }) {
@@ -111,11 +116,12 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     verifying: t("Verificando contenido…"),
     copying: t("Guardando paquete…"),
     saving: t("Finalizando…"),
+    moving: t("Moviendo tus mods…"),
   };
   const percent = operationPercent(progress);
   // Git only lets the size of the whole download be estimated.
   const estimated = progress.stage === "receiving";
-  const amount = estimated || progress.stage === "downloading" ? transferSize(progress.completed, progress.total, estimated)
+  const amount = estimated || ["downloading", "moving"].includes(progress.stage) ? transferSize(progress.completed, progress.total, estimated)
     : percent === undefined ? null : `${percent}%`;
   const label = cancelling ? t("Cancelando y limpiando…") : stages[progress.stage] ?? t("Importando…");
   return <section className="import-progress-panel" aria-label={t("Progreso de importación")}>

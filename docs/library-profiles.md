@@ -5,6 +5,26 @@ The manager keeps package discovery separate from game modification. Importing a
 metadata and absolute path; it does not extract package contents or write to a
 game installation.
 
+## Where the mods are
+
+| Files | Windows | Linux |
+|---|---|---|
+| The mods | `%APPDATA%\io.github.yokimitsuro.moogleworkshop\packages` | `~/.local/share/io.github.yokimitsuro.moogleworkshop/packages` |
+| The files prepared to play | `%LOCALAPPDATA%\io.github.yokimitsuro.moogleworkshop\pc-hd-profile-cache` | `~/.cache/io.github.yokimitsuro.moogleworkshop/pc-hd-profile-cache` |
+
+**Settings › Mods folder** moves both to a folder of the user's choice, which has the
+subfolders `packages`, `import-staging` and `pc-hd-profile-cache`. The choice is saved in
+`mods-folder.json`, next to `library.json`.
+
+- The folder must be writable and outside the games.
+- The mods are copied first, or linked in the same disk. Then the library and the choice
+  change together, and only after that the old files are deleted. An error or a
+  cancellation deletes the new copies and leaves everything as it was.
+- Prepared files are not moved, because a game may still read them. Each game is prepared
+  in the new folder the next time that it is played, and its old files are deleted then.
+- If the disk of the folder is not connected, no mod can be added, no profile with mods
+  can be played, and the application explains why.
+
 ## Schema v1
 
 The reusable `moogle-library` crate models:
@@ -14,7 +34,13 @@ The reusable `moogle-library` crate models:
 - named profiles targeting a game edition;
 - one selected package variant per mod in a profile;
 - explicit enabled state and deterministic integer priority;
-- the profile currently selected by the desktop UI.
+- the profile currently selected by the desktop UI;
+- the installation of the game that a profile uses, when the user chose one.
+
+A collection can be installed twice, for example from Steam and Epic, or in an older
+version that a mod needs. The profile then shows both and uses the chosen folder to play.
+Without a choice it is the one of Steam. A chosen folder that disappears is an error: the
+profile never changes another installation instead.
 
 The state has bounded collection and text sizes, rejects dangling references,
 and can be validated after deserialization. Package paths must be absolute local

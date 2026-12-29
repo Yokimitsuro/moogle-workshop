@@ -63,6 +63,16 @@ export async function renameModProfile(profileId: string, name: string): Promise
   return invoke<ProfileState>("rename_profile", { profileId, name: normalized });
 }
 
+export async function setProfileInstallation(profileId: string, root: string | null): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
+      (profile) => profile.id === profileId ? { ...profile, installation: root } : profile,
+    ) };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("set_profile_installation", { profileId, root });
+}
+
 export async function deleteModProfile(profileId: string): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
     browserProfiles = {

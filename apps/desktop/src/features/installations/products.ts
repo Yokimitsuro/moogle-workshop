@@ -1,19 +1,28 @@
-import type { InstallationCandidate, ProductSlot } from "../../types";
+import type { InstallationCandidate, ProductSlot, ProfileSummary } from "../../types";
 
-/** A checked installation, from Steam when there is one. */
-export function preferredInstallation(
-  product: ProductSlot,
+const sameFolder = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+
+/** The checked installations of a collection. Steam goes first, and no folder is repeated. */
+export function checkedInstallations(product: ProductSlot): InstallationCandidate[] {
+  const isSteam = (installation: InstallationCandidate) => installation.store.toLowerCase() === "steam";
+  return product.installations
+    .filter((installation) => installation.validation.state === "validated")
+    .sort((left, right) => Number(isSteam(right)) - Number(isSteam(left)))
+    .filter((installation, index, all) =>
+      all.findIndex((other) => sameFolder(other.root, installation.root)) === index);
+}
+
+export function preferredInstallation(product: ProductSlot): InstallationCandidate | null {
+  return checkedInstallations(product)[0] ?? null;
+}
+
+/** The one that a profile plays with. Null when the chosen folder is not there any more. */
+export function profileInstallation(
+  product: ProductSlot, profile: ProfileSummary | null,
 ): InstallationCandidate | null {
-  const validated = product.installations.filter(
-    (installation) => installation.validation.state === "validated",
-  );
-  return (
-    validated.find(
-      (installation) => installation.store.toLowerCase() === "steam",
-    ) ??
-    validated[0] ??
-    null
-  );
+  const chosen = profile?.installation;
+  if (!chosen) return preferredInstallation(product);
+  return checkedInstallations(product).find((installation) => sameFolder(installation.root, chosen)) ?? null;
 }
 
 /** The mods of Melody of Memory bring their own installer; the catalog links to their page. */

@@ -92,7 +92,8 @@ The independent restricted worker remains separate and is not enabled by Play.
    Playing without the profile restores the prior files and removes manager-added
    files. The full upstream archive is cached but not bundled or redistributed.
 8. Approved native profile files are materialized in an immutable, content-keyed
-   application cache outside the game installation under
+   application cache, or the chosen [mods folder](library-profiles.md), outside the game
+   installation under
    `<profile-cache>/<content-key>/content/<game>/dll/<relative-path>`; both legacy
    `dlls/` and runtime `dll/` manifest prefixes normalize to that single tree. Every relative
    component is validated and traversal is rejected. The manager verifies the
@@ -148,8 +149,9 @@ The independent restricted worker remains separate and is not enabled by Play.
    again before staging and at transaction preflight. A changed file revokes
    approval. Profile switches preserve the first journaled originals, not our DLL.
    The notice explains that the loader/configuration is shared by the collection.
-   `DINPUT8.dll` (`DBGHELP.dll` on Linux), `lua54.dll`, links and unknown owned-directory entries still
+   `DINPUT8.dll` (`DBGHELP.dll` on Linux), links and unknown owned-directory entries still
    block replacement; these require their original installer's removal workflow.
+   `lua54.dll` is only a library that other loaders leave there: it is never read or changed.
 11. Turning mods off, choosing no profile and pressing Play restores owned files,
    including any previous loader/configuration and its previous script behavior.
    Cancellation during commit also restores them; interrupted journals are

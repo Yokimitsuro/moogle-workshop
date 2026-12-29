@@ -9,6 +9,7 @@ use super::jobs::{Job, Jobs, Progress, Running};
 use super::restore::restore_originals_for_job;
 use super::status::{Status, status};
 use super::{Explain, Result};
+use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store};
 
 #[tauri::command]
@@ -107,6 +108,7 @@ pub async fn run_profile_install(
                 root,
                 language: &language,
                 stage: &stage,
+                prepared: &Storage::read(&app)?.prepared(),
                 job: &job,
                 prefer_direct_overlays: false,
                 consent: None,

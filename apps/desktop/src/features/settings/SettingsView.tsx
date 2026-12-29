@@ -4,14 +4,20 @@ import { ProductCard } from "../installations/ProductCard";
 import type { Installations } from "../installations/useInstallations";
 import { KhMelonMixPanel } from "../khmelonmix/KhMelonMixPanel";
 import type { KhMelonMix } from "../khmelonmix/useKhMelonMix";
+import type { ImportOperationRunner } from "../sources/importOperation";
 import type { PcProductId } from "../../types";
 import { ApprovedCode } from "./ApprovedCode";
 import { LanguagePanel } from "./LanguagePanel";
+import { ModsFolderPanel } from "./ModsFolderPanel";
 import { ThemePanel } from "./ThemePanel";
 
-export function SettingsView({ installations, melonMix, onRestore, onShowGames }: {
+export function SettingsView({ installations, melonMix, working, runOperation, onModsMoved, onRestore, onShowGames }: {
   installations: Installations;
   melonMix: KhMelonMix;
+  /** A mod is being added or a game is starting. */
+  working: boolean;
+  runOperation: ImportOperationRunner;
+  onModsMoved: () => void;
   onRestore: (root: string) => void;
   onShowGames: (product: PcProductId) => void;
 }) {
@@ -24,6 +30,7 @@ export function SettingsView({ installations, melonMix, onRestore, onShowGames }
       <ThemePanel />
       <LanguagePanel />
       <ApprovedCode />
+      <ModsFolderPanel run={runOperation} disabled={working} onMoved={onModsMoved} />
       <div className="section-heading settings-heading">
         <div>
           <h2>{t("Tus juegos")}</h2>

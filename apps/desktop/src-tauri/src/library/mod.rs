@@ -1,7 +1,9 @@
 //! The mods that have been added.
 
+pub(crate) mod mods_folder;
 pub(crate) mod package_copies;
 pub(crate) mod presentation;
+pub(crate) mod storage;
 pub(crate) mod store;
 pub(crate) mod summary;
 
@@ -74,8 +76,8 @@ pub(crate) fn remove_mod_package(
     store.save(&library).map_err(|error| error.to_string())?;
     // Only the library's own copy goes; the archive the user picked and the installed
     // game files are never deleted. The mod is already removed if this fails.
-    if let Ok(packages) = crate::library::package_copies::folder(&app) {
-        crate::library::package_copies::remove_unused(&packages, &library, &[removed.path]);
+    if let Ok(storage) = storage::Storage::read(&app) {
+        package_copies::remove_unused(&storage.packages(), &library, &[removed.path]);
     }
     Ok(RemoveModResponse {
         mods: library

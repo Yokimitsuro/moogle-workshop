@@ -3,6 +3,7 @@
 use moogle_domain::{EditionId, GameId, ProfileId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use crate::package::PackageKey;
 
@@ -50,6 +51,9 @@ pub struct ModProfile {
     /// Concrete game; absent only on legacy collection-wide profiles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<GameId>,
+    /// Folder of the game to play with, for people who have it twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation: Option<PathBuf>,
     /// Selected mods in user-managed order.
     pub mods: Vec<ProfileMod>,
 }

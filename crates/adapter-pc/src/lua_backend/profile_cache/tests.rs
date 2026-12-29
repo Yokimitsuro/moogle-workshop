@@ -197,4 +197,21 @@ fn cleaning_keeps_recent_active_and_unknown_folders() {
     }
     assert!(f.cache().join("unrelated.txt").exists());
     assert_eq!(prune_profile_caches(&f.cache()).unwrap(), 0);
+    // After moving the mods, only the ones that a game can be reading stay.
+    assert_eq!(keep_active_profile_caches(&f.cache()).unwrap(), 5);
+    assert!(f.verified(0) && f.verified(100));
+}
+
+#[test]
+fn the_files_of_a_game_are_deleted_when_it_does_not_read_them() {
+    let f = Fixture::new();
+    f.prepare(1, &[("a.bin", "one")]).unwrap();
+    f.prepare(2, &[("a.bin", "two")]).unwrap();
+    let game = f.temp.path().join("game");
+    let other = f.temp.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    forget_profile_caches(&f.cache(), &other).unwrap();
+    assert!(f.verified(1) && f.verified(2));
+    forget_profile_caches(&f.cache(), &game).unwrap();
+    assert!(!f.cache().exists());
 }

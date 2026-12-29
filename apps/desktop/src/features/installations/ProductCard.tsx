@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
 import { gameStyle } from "../themes/themes";
 import { InstallationRow } from "./InstallationRow";
-import { canInstallMods, collectionMark, preferredInstallation } from "./products";
+import { canInstallMods, checkedInstallations, collectionMark } from "./products";
 import type { ProductSlot } from "../../types";
 
 interface ProductCardProps {
@@ -23,7 +23,7 @@ export function ProductCard({
   onRestore,
   onManage,
 }: ProductCardProps) {
-  const installed = preferredInstallation(product);
+  const installed = product.games.some(canInstallMods) ? checkedInstallations(product) : [];
   const isInstalled = product.installations.length > 0;
   const isValidated = product.installations.some(
     (installation) => installation.validation.state === "validated",
@@ -85,13 +85,13 @@ export function ProductCard({
             )}
             {t("Elegir carpeta")}
           </button>
-          {installed && product.games.some(canInstallMods) && (
-            <button className="secondary-button" type="button" disabled={busy}
-              onClick={() => onRestore(installed.root)}>
+          {installed.map(({ store, root }) => (
+            <button className="secondary-button" type="button" disabled={busy} key={root}
+              title={root} onClick={() => onRestore(root)}>
               <RotateCcw size={16} />
-              {t("Restaurar originales")}
+              {t("Restaurar originales") + (installed.length > 1 ? " · " + store : "")}
             </button>
-          )}
+          ))}
           <button
             className="secondary-button"
             type="button"

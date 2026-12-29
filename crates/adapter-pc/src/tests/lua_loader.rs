@@ -496,8 +496,7 @@ fn loader_changed_after_review_or_staging_is_never_overwritten() {
 #[test]
 fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
     for name in [
-        lua_backend::OTHER_LOADERS[0],
-        "lua54.dll",
+        lua_backend::OTHER_LOADER,
         ".moogle-lua-kh1/foreign.lua",
         ".moogle-lua-kh1/profile.lua",
     ] {
@@ -510,15 +509,21 @@ fn unsupported_loader_or_unknown_owned_scripts_are_not_adopted() {
 }
 
 #[test]
+fn a_lua_library_in_the_game_is_left_alone() {
+    let f = Fixture::new();
+    let library = f.game.join("lua54.dll");
+    fs::write(&library, b"library").unwrap();
+    let reviewed = inspect_script(&f.game, &[], KH1_GAME).unwrap();
+    assert!(reviewed.replacement_files().is_empty());
+    assert_eq!(fs::read(&library).unwrap(), b"library");
+}
+
+#[test]
 fn another_loader_appearing_after_staging_blocks_commit() {
     let f = Fixture::new();
     let reviewed = existing_loader(&f);
     let built = prepare_loader(&f, &reviewed);
-    fs::write(
-        f.game.join(lua_backend::OTHER_LOADERS[0]),
-        b"another installer",
-    )
-    .unwrap();
+    fs::write(f.game.join(lua_backend::OTHER_LOADER), b"another installer").unwrap();
     assert!(
         built
             .install(&mut |_| true, &mut |_| InstallControl::Continue)

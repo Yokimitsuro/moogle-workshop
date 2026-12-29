@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
+use crate::library::storage::PreparedFolders;
 use crate::play::Result;
 use crate::play::apply::{BeforeWrite, Preparation, Request};
 use crate::play::jobs::Job;
@@ -103,6 +104,7 @@ pub(super) struct Fixture {
     pub(super) temp: TempDir,
     pub(super) root: PathBuf,
     pub(super) stage: PathBuf,
+    pub(super) prepared: PreparedFolders,
     pub(super) library: ModLibrary,
     pub(super) profile: ProfileId,
     pub(super) job: Job,
@@ -179,6 +181,7 @@ impl Fixture {
         for name in [executable, collection_executable] {
             fs::write(root.join(name), pe()).unwrap();
         }
+        let prepared_folder = temp.path().join("prepared");
         let mut original_first = None;
         for (i, name) in packages.iter().enumerate() {
             let pair = if game == BBS_GAME && i == 0 {
@@ -203,6 +206,10 @@ impl Fixture {
             .unwrap();
         Self {
             temp,
+            prepared: PreparedFolders {
+                current: prepared_folder,
+                old: Vec::new(),
+            },
             root,
             stage,
             library,
@@ -227,9 +234,41 @@ impl Fixture {
 
     pub(super) fn add_file(&mut self, id: &str, target: &str, restriction: &str, bytes: &[u8]) {
         let hash = Digest::new(Sha256::digest(bytes).into());
+        let operation = format!(
+            r#"[[variants.operations]]
+kind = "replace"
+target = {{ path = "{target}" }}
+source = "content/file.bin"
+size = {size}
+sha256 = "{hash}"
+"#,
+            size = bytes.len(),
+        );
+        self.add_operation(id, restriction, &operation, Some(bytes));
+    }
+
+    /// A mod that copies a file of the game to another name.
+    pub(super) fn add_copy(&mut self, id: &str, target: &str, original: &str) {
+        let operation = format!(
+            r#"[[variants.operations]]
+kind = "copy_original"
+target = {{ path = "{target}" }}
+source = {{ path = "{original}" }}
+"#
+        );
+        self.add_operation(id, "", &operation, None);
+    }
+
+    fn add_operation(
+        &mut self,
+        id: &str,
+        restriction: &str,
+        operation: &str,
+        content: Option<&[u8]>,
+    ) {
         let edition = edition_for_game(self.game).unwrap();
         let manifest = format!(
-            r#"format_version = 1
+            r#"format_version = 4
 id = "{id}"
 name = "{id}"
 version = "1.0.0"
@@ -239,14 +278,7 @@ id = "default"
 games = ["{game}"]
 editions = ["{edition}"]
 {restriction}
-[[variants.operations]]
-kind = "replace"
-target = {{ path = "{target}" }}
-source = "content/file.bin"
-size = {size}
-sha256 = "{hash}"
-"#,
-            size = bytes.len(),
+{operation}"#,
             game = self.game,
         );
         let path = self.temp.path().join(format!("{id}.khmod"));
@@ -257,9 +289,11 @@ sha256 = "{hash}"
         )
         .unwrap();
         zip.write_all(manifest.as_bytes()).unwrap();
-        zip.start_file("content/file.bin", SimpleFileOptions::default())
-            .unwrap();
-        zip.write_all(bytes).unwrap();
+        if let Some(bytes) = content {
+            zip.start_file("content/file.bin", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(bytes).unwrap();
+        }
         zip.finish().unwrap();
         let record = package_record(&ModPackage::open(path, &PackageLimits::default()).unwrap());
         let key = record.key.clone();
@@ -286,6 +320,7 @@ sha256 = "{hash}"
             root: &self.root,
             language: "dt",
             stage: &self.stage,
+            prepared: &self.prepared,
             job: &self.job,
             prefer_direct_overlays: false,
             consent: None,

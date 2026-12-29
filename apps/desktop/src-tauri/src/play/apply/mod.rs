@@ -15,6 +15,7 @@ use super::approved_code::{ApprovedCode, ReviewedMod};
 use super::jobs::Job;
 use super::restore::restore_originals_for_job;
 use super::{Explain, Result};
+use crate::library::storage::PreparedFolders;
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
@@ -46,6 +47,8 @@ pub(super) struct Request<'a> {
     pub(super) language: &'a str,
     /// A folder for temporary files.
     pub(super) stage: &'a Path,
+    /// The files for Panacea stay here, to change of profile quickly.
+    pub(super) prepared: &'a PreparedFolders,
     pub(super) job: &'a Job,
     /// Puts the files in a folder that Panacea reads, instead of inside the packages of the
     /// game. It is much faster.

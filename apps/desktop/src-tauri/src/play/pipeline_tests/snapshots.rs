@@ -1,9 +1,12 @@
+use moogle_adapter_pc::{KH1_GAME, lua_backend};
 use moogle_library::ModLibrary;
 use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_transaction::{FileInstaller, InstallControl, TransactionState};
 use std::fs;
 
-use super::fixture::Fixture;
+use super::fixture::{Fixture, pe_dll};
+use crate::play::apply::Request;
+use crate::play::launch::prepare_for_play;
 use crate::play::restore::restore_originals;
 use crate::play::status::{ensure_launchable, status};
 
@@ -245,4 +248,59 @@ fn cancellation_during_a_switch_preserves_the_previous_snapshot_and_can_retry() 
     assert_eq!(status(&f.root).unwrap().transactions.len(), 1);
     restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
     f.original();
+}
+
+#[test]
+fn copies_of_the_original_files_wait_until_the_packages_are_restored() {
+    let mut f = Fixture::new();
+    let runtime = f.root.join(lua_backend::PANACEA_RUNTIME);
+    fs::write(runtime, pe_dll(0x31)).unwrap();
+    fs::write(
+        f.root.join("panacea_settings.txt"),
+        "mod_path=C:\\user-mods\n",
+    )
+    .unwrap();
+    f.add("voice.mod", "remastered/room0.ard/voice.bin", "");
+    f.apply().unwrap();
+    assert_eq!(status(&f.root).unwrap().transactions[0].files.len(), 2);
+
+    f.add_copy("copy.mod", "new/room.ard", "room0.ard");
+    let request = Request {
+        prefer_direct_overlays: true,
+        ..f.request()
+    };
+    request.apply_without_review(&mut || Ok(())).unwrap();
+    f.original();
+    assert!(f.prepared.current.is_dir());
+
+    f.play(None, KH1_GAME, &mut || Ok(())).unwrap();
+    f.original();
+}
+
+#[test]
+fn moving_the_mods_prepares_the_profile_again_and_cleans_the_old_folder() {
+    let mut f = Fixture::new();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), pe_dll(0x31)).unwrap();
+    fs::write(
+        f.root.join("panacea_settings.txt"),
+        "mod_path=C:\\user-mods\n",
+    )
+    .unwrap();
+    f.add("overlay.mod", "new/virtual/asset.bin", "");
+    let play = |f: &Fixture| {
+        let request = Request {
+            prefer_direct_overlays: true,
+            ..f.request()
+        };
+        prepare_for_play(&request, KH1_GAME, &mut || Ok(())).unwrap();
+        fs::read_to_string(f.root.join("panacea_settings.txt")).unwrap()
+    };
+    let before = play(&f);
+    assert_eq!(play(&f), before);
+
+    let old = std::mem::replace(&mut f.prepared.current, f.temp.path().join("moved"));
+    f.prepared.old = vec![old.clone()];
+    assert_ne!(play(&f), before);
+    assert!(f.prepared.current.is_dir());
+    assert!(!old.exists());
 }

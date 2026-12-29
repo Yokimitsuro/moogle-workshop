@@ -19,7 +19,7 @@ mod tests;
 
 pub use backend_files::BackendFiles;
 pub use files::{
-    ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD, LUA_RUNTIME, OTHER_LOADERS, OWNED_FILES,
+    ARCHIVE_SHA256, ARCHIVE_SIZE, DOWNLOAD, LUA_RUNTIME, OTHER_LOADER, OWNED_FILES,
     PANACEA_MOD_DIR, PANACEA_RUNTIME, SCRIPT_DIR, VERSION, WINE_OVERRIDES, is_managed_install_path,
     managed_originals, shared_file,
 };
@@ -32,4 +32,6 @@ pub(crate) use overlays::{
     original_overlay, overlay,
 };
 pub use partition::{Partition, partition};
-pub use profile_cache::{prune_profile_caches, verify_profile_cache};
+pub use profile_cache::{
+    forget_profile_caches, keep_active_profile_caches, prune_profile_caches, verify_profile_cache,
+};

@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::fixture::pe;
+use crate::library::storage::PreparedFolders;
 use crate::play::apply::{Preparation, Request};
 use crate::play::jobs::Job;
 use crate::play::launch::prepare_for_play;
@@ -113,6 +114,7 @@ impl UnrealFixture {
             root: &self.root,
             language: "dt",
             stage: &self.stage,
+            prepared: &PreparedFolders::default(),
             job: &self.job,
             prefer_direct_overlays: false,
             consent: None,

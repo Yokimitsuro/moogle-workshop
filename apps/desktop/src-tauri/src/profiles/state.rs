@@ -3,6 +3,8 @@ use moogle_library::ModLibrary;
 use moogle_product_catalog::KH_PRODUCTS;
 use serde::Serialize;
 
+use crate::host::display_path;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProfileState {
@@ -18,6 +20,8 @@ struct ProfileSummary {
     product_id: String,
     edition: String,
     game_id: Option<String>,
+    /// The folder of the game that was chosen for this profile.
+    installation: Option<String>,
     mods: Vec<ProfileModSummary>,
 }
 
@@ -79,6 +83,7 @@ pub(crate) fn profile_state(library: &ModLibrary) -> ProfileState {
                 },
                 edition: profile.edition.to_string(),
                 game_id: profile.game.as_ref().map(ToString::to_string),
+                installation: profile.installation.as_deref().map(display_path),
                 mods: profile
                     .mods
                     .iter()

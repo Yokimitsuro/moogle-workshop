@@ -175,6 +175,17 @@ fn validate_package_path(path: &Path) -> Result<(), LibraryError> {
     Ok(())
 }
 
+pub(crate) fn validate_installation(folder: Option<&Path>) -> Result<(), LibraryError> {
+    match folder {
+        Some(folder)
+            if !folder.is_absolute() || folder.to_string_lossy().len() > MAX_PATH_BYTES =>
+        {
+            Err(LibraryError::InvalidInstallation(folder.to_path_buf()))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn validate_text(field: &'static str, text: &str) -> Result<(), LibraryError> {
     if text.trim().is_empty() || text.len() > MAX_DISPLAY_TEXT_BYTES {
         return Err(LibraryError::InvalidDisplayText { field });

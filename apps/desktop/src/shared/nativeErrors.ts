@@ -2,6 +2,18 @@ import { t } from "../i18n";
 
 /** Native errors are technical English. The ones a player can meet and solve get a plain explanation. */
 const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
+  [/Another loader is present: ([\w.-]+\.dll)/i, (match) =>
+    t("En la carpeta del juego hay otro cargador de mods: {file}. Los dos a la vez no funcionan. Quítalo con el programa que lo puso o bórralo, y vuelve a intentarlo.", { file: match[1] ?? "" })],
+  [/^The mods folder is missing: (.+)$/i, (match) =>
+    t("No se encuentra la carpeta de tus mods: {folder}. Conecta su disco o elige otra en Ajustes.", { folder: match[1] ?? "" })],
+  [/^This folder cannot be used for the mods/i, () =>
+    t("No se puede escribir en esa carpeta. Elige otra.")],
+  [/^Choose a folder that is not inside a game/i, () =>
+    t("Esa carpeta es de un juego. Elige otra fuera de él.")],
+  [/^There is not enough free space in this folder/i, () =>
+    t("No hay espacio suficiente en esa carpeta.")],
+  [/^A mod changed while it was being moved/i, () =>
+    t("Un mod ha cambiado mientras se movía. Tus mods siguen donde estaban; vuelve a intentarlo.")],
   [/^Close epic\S* before preparing mods/i, () =>
     t("Cierra Epic Games Launcher del todo y vuelve a intentarlo. Suele quedarse abierto junto al reloj de Windows.")],
   [/^Close (.+?) before preparing mods/i, (match) =>

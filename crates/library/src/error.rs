@@ -33,6 +33,9 @@ pub enum LibraryError {
     /// Package path was relative, too long, or not a `.khmod` file.
     #[error("package path must be an absolute .khmod file path: {0}")]
     InvalidPackagePath(PathBuf),
+    /// The folder of a game was relative or too long.
+    #[error("game folder must be an absolute path: {0}")]
+    InvalidInstallation(PathBuf),
     /// Package contained no authors.
     #[error("package must contain at least one author")]
     MissingAuthors,

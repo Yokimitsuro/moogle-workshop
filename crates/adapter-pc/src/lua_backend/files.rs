@@ -30,11 +30,12 @@ pub const LUA_RUNTIME: &str = if cfg!(target_os = "linux") {
 pub const PANACEA_RUNTIME: &str = moogle_external_tools::panacea::RUNTIME_DESTINATION;
 /// Makes Wine load these files from the game folder instead of its own ones.
 pub const WINE_OVERRIDES: &str = "version,dinput8,LuaBackend=n,b";
-/// Loaders of other programs. Two at the same time do not work.
-pub const OTHER_LOADERS: [&str; 2] = if cfg!(target_os = "linux") {
-    ["DBGHELP.dll", "lua54.dll"]
+/// The loader of another program. Two at the same time do not work. `lua54.dll` is not a
+/// loader, only a library that some of them leave in the game.
+pub const OTHER_LOADER: &str = if cfg!(target_os = "linux") {
+    "DBGHELP.dll"
 } else {
-    ["DINPUT8.dll", "lua54.dll"]
+    "DINPUT8.dll"
 };
 pub const OWNED_FILES: [&str; 3] = [
     LUA_RUNTIME,

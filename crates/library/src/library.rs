@@ -9,7 +9,8 @@ use crate::limits::{LIBRARY_SCHEMA_VERSION, MAX_MODS_PER_PROFILE, MAX_PACKAGES, 
 use crate::package::{PackageKey, PackageRecord};
 use crate::profile::{ModProfile, ProfileMod};
 use crate::validate::{
-    check_count, duplicate, package_key_text, validate_package, validate_selection, validate_text,
+    check_count, duplicate, package_key_text, validate_installation, validate_package,
+    validate_selection, validate_text,
 };
 
 /// Complete serializable state of the local library.
@@ -57,6 +58,7 @@ impl ModLibrary {
         let mut profile_ids = BTreeSet::new();
         for profile in &self.profiles {
             validate_text("profile name", &profile.name)?;
+            validate_installation(profile.installation.as_deref())?;
             check_count("profile mods", profile.mods.len(), MAX_MODS_PER_PROFILE)?;
             if !profile_ids.insert(profile.id) {
                 return Err(duplicate("profile", profile.id.to_string()));

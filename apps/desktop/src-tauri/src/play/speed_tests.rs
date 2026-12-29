@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use super::apply::{Preparation, Request};
 use super::jobs::Job;
 use super::launch::prepare_for_play;
+use crate::library::storage::PreparedFolders;
 
 fn setting(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
@@ -61,7 +62,12 @@ fn play_timings() {
             .any(|part| part.as_os_str() == "moogle-e2e"),
         "refusing to write to an installation outside a moogle-e2e folder"
     );
-    let stage = PathBuf::from(setting("MOOGLE_SPEED_WORK")).join("pc-hd-staging");
+    let work = PathBuf::from(setting("MOOGLE_SPEED_WORK"));
+    let stage = work.join("pc-hd-staging");
+    let prepared = PreparedFolders {
+        current: work.join("pc-hd-profile-cache"),
+        old: Vec::new(),
+    };
     std::fs::create_dir_all(&stage).unwrap();
     let mut library = ModLibrary::default();
     let mut packages = BTreeMap::new();
@@ -112,6 +118,7 @@ fn play_timings() {
                     root: &root,
                     language: "dt",
                     stage: &stage,
+                    prepared: &prepared,
                     job: &job,
                     prefer_direct_overlays: true,
                     consent: consent.as_deref(),

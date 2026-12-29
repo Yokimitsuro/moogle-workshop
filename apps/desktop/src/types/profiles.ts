@@ -21,6 +21,8 @@ export interface ProfileSummary {
   productId: ProfileProductId | "custom";
   edition: string;
   gameId: string | null;
+  /** Folder of the game chosen for this profile. Without it, the usual one is used. */
+  installation?: string | null;
   mods: ProfileModSummary[];
 }
 

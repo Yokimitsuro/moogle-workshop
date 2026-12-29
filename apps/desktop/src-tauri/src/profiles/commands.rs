@@ -2,6 +2,7 @@ use moogle_domain::{EditionId, GameId, ModId, ProfileId};
 use moogle_library::MoveDirection;
 use moogle_product_catalog::{game_by_id, product_by_id};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
+use std::path::PathBuf;
 use tauri::Manager;
 
 use crate::library::store::{LibraryWrite, app_library_store, package_key};
@@ -65,6 +66,27 @@ pub(crate) fn rename_profile(
     let mut library = store.load().map_err(|error| error.to_string())?;
     library
         .rename_profile(id, name)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
+/// Chooses the folder of the game that a profile uses. Without one, it is the usual folder.
+#[tauri::command(async)]
+pub(crate) fn set_profile_installation(
+    app: tauri::AppHandle,
+    profile_id: String,
+    root: Option<String>,
+) -> Result<ProfileState, String> {
+    let id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .set_profile_installation(id, root.map(PathBuf::from))
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))

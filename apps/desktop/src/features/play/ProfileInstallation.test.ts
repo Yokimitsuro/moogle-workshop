@@ -44,6 +44,6 @@ describe("installation controls", () => {
     // Messages after an interrupted preparation send the player there.
     expect(appSource).toContain("onRestore={setRestoring}");
     expect(appSource).toContain("<ProfileInstallation root={restoring} profile={null}");
-    expect(productCardSource).toContain("onRestore(installed.root)");
+    expect(productCardSource).toContain("onRestore(root)");
   });
 });

@@ -1,12 +1,13 @@
 //! Adding, renaming and removing profiles.
 
 use moogle_domain::{EditionId, GameId, ProfileId};
+use std::path::PathBuf;
 
 use crate::error::LibraryError;
 use crate::library::ModLibrary;
 use crate::limits::MAX_PROFILES;
 use crate::profile::ModProfile;
-use crate::validate::{check_count, validate_text};
+use crate::validate::{check_count, validate_installation, validate_text};
 
 impl ModLibrary {
     /// Creates and activates an empty profile.
@@ -24,6 +25,7 @@ impl ModLibrary {
             name,
             edition,
             game: None,
+            installation: None,
             mods: Vec::new(),
         });
         self.active_profile = Some(id);
@@ -51,6 +53,17 @@ impl ModLibrary {
         let name = name.into().trim().to_owned();
         validate_text("profile name", &name)?;
         self.profile_mut(id)?.name = name;
+        Ok(())
+    }
+
+    /// Chooses the folder of the game that the profile uses. `None` is the usual one.
+    pub fn set_profile_installation(
+        &mut self,
+        id: ProfileId,
+        installation: Option<PathBuf>,
+    ) -> Result<(), LibraryError> {
+        validate_installation(installation.as_deref())?;
+        self.profile_mut(id)?.installation = installation;
         Ok(())
     }
 

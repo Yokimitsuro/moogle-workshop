@@ -5,16 +5,18 @@ import {
   deleteModProfile,
   moveProfileMod,
   renameModProfile,
+  setProfileInstallation,
   setProfileModEnabled,
   setProfileModOptionEnabled,
   unassignModFromProfile,
 } from "../../api/profiles";
 import { GameFilter } from "../../shared/GameFilter";
-import { preferredInstallation } from "../installations/products";
+import { profileInstallation } from "../installations/products";
 import { isKhMelonMixGame, khMelonMixProduct } from "../khmelonmix/khMelonMixGames";
 import type { GameLaunch } from "../play/useGameLaunch";
-import type { ProductSlot, ProfileProduct } from "../../types";
+import type { ProductSlot, ProfileProduct, ProfileSummary } from "../../types";
 import { profilesForGame } from "./gameProfiles";
+import { InstallationChoice } from "./InstallationChoice";
 import { ProfileCard } from "./ProfileCard";
 import type { ModProfiles } from "./useModProfiles";
 
@@ -36,6 +38,9 @@ export function ProfilesView({
   const visibleProfiles = profiles.all.filter(
     (profile) => selectedGame === "all" || profile.gameId === selectedGame,
   );
+
+  const productOf = (profile: ProfileSummary) => products.find((product) =>
+    profilesForGame([profile], product, profile.gameId ?? "").length > 0);
 
   function create(gameId: string) {
     const product = choices.find((item) => item.games.includes(gameId));
@@ -74,8 +79,9 @@ export function ProfilesView({
         selected={selectedGame} onChange={onSelectGame} />}
       {visibleProfiles.length ? (
         <div className="profile-grid">
-          {visibleProfiles.map((profile) => (
-            <ProfileCard
+          {visibleProfiles.map((profile) => {
+            const product = productOf(profile);
+            return <ProfileCard
               key={profile.id}
               profile={profile}
               packages={profiles.mods}
@@ -91,15 +97,15 @@ export function ProfilesView({
               launching={launch.launchingGame === profile.gameId}
               canPlay={isKhMelonMixGame(profile.gameId)
                 ? melonMixGames.includes(profile.gameId ?? "")
-                : products.some((product) =>
-                  !!preferredInstallation(product) && profilesForGame([profile], product, profile.gameId ?? "").length > 0)}
+                : !!product && !!profileInstallation(product, profile)}
+              installationChoice={product && <InstallationChoice product={product} profile={profile}
+                disabled={launch.locked}
+                onChoose={(root) => void profiles.change(() => setProfileInstallation(profile.id, root))} />}
               onPlay={() => {
                 if (profile.gameId && isKhMelonMixGame(profile.gameId)) {
                   launch.playDs(profile.gameId, profile.id);
                   return;
                 }
-                const product = products.find((item) =>
-                  profilesForGame([profile], item, profile.gameId ?? "").length > 0);
                 if (product && profile.gameId) launch.play(product, profile.gameId, profile);
               }}
               onRename={(name) => void profiles.change(() => renameModProfile(profile.id, name))}
@@ -127,8 +133,8 @@ export function ProfilesView({
                   moveProfileMod(profile.id, modId, direction),
                 )
               }
-            />
-          ))}
+            />;
+          })}
         </div>
       ) : (
         <div className="empty-state">

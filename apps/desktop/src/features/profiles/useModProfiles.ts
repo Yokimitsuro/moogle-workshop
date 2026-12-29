@@ -34,10 +34,14 @@ export function useModProfiles(
   const [pickerProfileId, setPickerProfileId] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
-  useEffect(() => {
+  function reloadMods() {
     void loadModLibrary()
       .then(setMods)
       .catch((reason: unknown) => setError(errorText(reason)));
+  }
+
+  useEffect(() => {
+    reloadMods();
     void loadProfileState()
       .then((loaded) => {
         setState(loaded);
@@ -170,6 +174,7 @@ export function useModProfiles(
     picker: state.profiles.find((profile) => profile.id === pickerProfileId),
     dialogError,
     setState,
+    reloadMods,
     change,
     create,
     addMod,

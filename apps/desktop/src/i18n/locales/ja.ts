@@ -337,8 +337,8 @@ export const japanese: Record<string, string> = {
   ,"Reinstalar assets descargados": "ダウンロード済み assets を再インストール"
   ,"La compatibilidad con mods para estos juegos llegará más adelante.": "これらのゲームの Mod 対応は今後追加されます。"
   ,"Mods próximamente": "Mod 対応予定"
-  ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "現在はプロフィールを作成して選択できます。Mod のインストールは今後のバージョンで追加されます。"
-  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "ROM ごとに別のプロフィールを使用できます。Mod 対応は今後追加されます。"
+  ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "現在はプロファイルを作成して選択できます。Mod のインストールは今後のバージョンで追加されます。"
+  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "ROM ごとに別のプロファイルを使用できます。Mod 対応は今後追加されます。"
   ,"Este juego no se puede iniciar con KHMelonMix": "このゲームは KHMelonMix では起動できません"
   ,"Abrir descarga en Drive": "Drive のダウンロードを開く"
   ,"Instalar automáticamente": "自動インストール"
@@ -483,4 +483,24 @@ export const japanese: Record<string, string> = {
   "Se instala siguiendo las instrucciones de su página.": "配布ページの説明に従ってインストールします。",
   "Con un mod.yml se puede añadir desde aquí; sin él, sale con un enlace a su página. Con un icon.png tendrá imagen.": "mod.ymlがあればここから追加でき、なければ配布ページへのリンクが表示されます。icon.pngを置くと画像が付きます。",
   "Añadiendo…": "追加しています…",
+  "Los textos en japonés de las escenas no se incluyen todavía.": "イベントシーンの日本語テキストはまだ含まれません。",
+  "En la carpeta del juego hay otro cargador de mods: {file}. Los dos a la vez no funcionan. Quítalo con el programa que lo puso o bórralo, y vuelve a intentarlo.": "ゲームのフォルダーに別のModローダーがあります：{file}。2つ同時には動作しません。追加したプログラムで取り除くか削除してから、もう一度お試しください。",
+  "No se encuentra la carpeta de tus mods: {folder}. Conecta su disco o elige otra en Ajustes.": "Modのフォルダーが見つかりません：{folder}。ドライブを接続するか、設定で別のフォルダーを選んでください。",
+  "No se puede escribir en esa carpeta. Elige otra.": "そのフォルダーには書き込めません。別のフォルダーを選んでください。",
+  "Esa carpeta es de un juego. Elige otra fuera de él.": "そのフォルダーはゲームのものです。ゲームの外のフォルダーを選んでください。",
+  "No hay espacio suficiente en esa carpeta.": "そのフォルダーには十分な空き容量がありません。",
+  "Un mod ha cambiado mientras se movía. Tus mods siguen donde estaban; vuelve a intentarlo.": "移動中にModが変更されました。Modは元の場所にあります。もう一度お試しください。",
+  "Elige dónde guardar los mods": "Modの保存先を選択",
+  "Operación cancelada. Tus mods siguen donde estaban.": "キャンセルしました。Modは元の場所にあります。",
+  "Carpeta de los mods": "Modのフォルダー",
+  "Aquí se guardan los mods que añades y los archivos que se preparan para jugar. Si la cambias, tus mods se mueven solos.": "追加したModと、プレイ用に準備したファイルはここに保存されます。変更すると、Modは自動で移動します。",
+  "Cambiar carpeta": "フォルダーを変更",
+  "Abrir carpeta": "フォルダーを開く",
+  "Volver a la carpeta de siempre": "いつものフォルダーに戻す",
+  "Listo. Tus mods ya están en esta carpeta.": "完了しました。Modはこのフォルダーにあります。",
+  "Moviendo tus mods…": "Modを移動しています…",
+  "Jugar con la instalación de": "使用するインストール",
+  "Ya no se encuentra: {folder}": "見つかりません：{folder}",
+  "La instalación elegida para este perfil ya no está. Elige otra en Perfiles.": "このプロファイルで選んだインストールが見つかりません。プロファイルで別のものを選んでください。",
+  "La instalación de este perfil ya no está": "このプロファイルのインストールが見つかりません",
 };

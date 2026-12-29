@@ -16,6 +16,7 @@ use super::start::Game;
 use super::status::{ensure_launchable, status};
 use super::{Explain, Result, can_install_mods};
 use crate::host::current_host;
+use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store};
 
 #[tauri::command]
@@ -62,6 +63,10 @@ pub async fn run_profile_launch(
         let profile = profile_id
             .map(|id| id.parse::<ProfileId>().explain())
             .transpose()?;
+        let storage = Storage::read(&app)?;
+        if profile.is_some() {
+            storage.require_folder()?;
+        }
         let stage = app.path().app_cache_dir().explain()?.join("pc-hd-staging");
         require_stopped_clients(root)?;
         let steam = moogle_store_steam::ensure_installation_idle(root)?;
@@ -82,6 +87,7 @@ pub async fn run_profile_launch(
             root,
             language: "dt",
             stage: &stage,
+            prepared: &storage.prepared(),
             job: &job,
             prefer_direct_overlays: true,
             consent: lua_consent_key.as_deref(),
@@ -160,13 +166,21 @@ pub(super) fn prepare_for_play(
     if !files.all(|path| is_known_file(path)) {
         return Err("The installation contains a snapshot outside the supported PC HD scope. Use recovery in Settings.".into());
     }
-    if profile.is_some() {
+    let prepared = if profile.is_some() {
         std::fs::create_dir_all(request.stage).explain()?;
-        return request.apply(before_write);
+        request.apply(before_write)?
+    } else {
+        before_write()?;
+        restore_originals_for_job(request.root, request.job)?;
+        Preparation::Ready
+    };
+    if matches!(prepared, Preparation::Ready) {
+        // The game does not read them any more. If this fails, the next time tries again.
+        for old in &request.prepared.old {
+            let _ = lua_backend::forget_profile_caches(old, request.root);
+        }
     }
-    before_write()?;
-    restore_originals_for_job(request.root, request.job)?;
-    Ok(Preparation::Ready)
+    Ok(prepared)
 }
 
 /// A file that the profiles of this application can change.
@@ -180,6 +194,7 @@ fn is_known_file(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::storage::PreparedFolders;
 
     // Integration coverage uses only generated temporary installations.
     #[test]
@@ -194,6 +209,7 @@ mod tests {
                     root: Path::new("unused"),
                     language: "dt",
                     stage: Path::new("unused"),
+                    prepared: &PreparedFolders::default(),
                     job: &job,
                     prefer_direct_overlays: false,
                     consent: None,

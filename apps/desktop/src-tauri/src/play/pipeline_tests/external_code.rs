@@ -297,7 +297,7 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
 
 /// The folder with the prepared files of the only profile played so far.
 fn only_prepared_folder(f: &Fixture) -> PathBuf {
-    let folders = fs::read_dir(f.stage.parent().unwrap().join("pc-hd-profile-cache"))
+    let folders = fs::read_dir(&f.prepared.current)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect::<Vec<_>>();

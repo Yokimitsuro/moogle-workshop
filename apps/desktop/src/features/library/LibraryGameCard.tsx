@@ -1,7 +1,7 @@
 import { Boxes, Play, RefreshCw, Settings2 } from "lucide-react";
 import { t } from "../../i18n";
 import { gameLabels, shortGameLabels } from "../../shared/gameLabels";
-import { canInstallMods, preferredInstallation } from "../installations/products";
+import { canInstallMods, profileInstallation } from "../installations/products";
 import { GameProfilePicker } from "../profiles/GameProfilePicker";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
@@ -21,7 +21,7 @@ export function LibraryGameCard({
   onPlay: () => void;
   onConfigure: () => void;
 }) {
-  const installation = preferredInstallation(product);
+  const installation = profileInstallation(product, selected);
   return (
     <article className="library-game" style={gameStyle(gameId)}
       data-search-target={searchTargetKey({ kind: "game", gameId, productId: product.id })}>
@@ -33,7 +33,9 @@ export function LibraryGameCard({
         <small className={installation ? undefined : "missing"}>
           {installation
             ? t("Listo para jugar") + " · " + installation.store
-            : t("Falta indicar dónde está instalado")}
+            : selected?.installation
+              ? t("La instalación de este perfil ya no está")
+              : t("Falta indicar dónde está instalado")}
         </small>
       </div>
       {canInstallMods(gameId) && <GameProfilePicker gameName={gameLabels[gameId] ?? gameId}

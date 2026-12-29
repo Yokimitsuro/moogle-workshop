@@ -2917,6 +2917,7 @@ name = "moogle-workshop-desktop"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "fs2",
  "moogle-adapter-api",
  "moogle-adapter-pc",
  "moogle-adapter-unreal-pak",

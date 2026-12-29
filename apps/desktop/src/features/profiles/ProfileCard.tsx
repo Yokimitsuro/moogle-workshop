@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil, Trash2, Play, Plus, RefreshCw } from "lucide-react";
 import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
@@ -18,6 +18,7 @@ export function ProfileCard({
   busy,
   launching,
   canPlay,
+  installationChoice,
   onPlay,
   onActivate,
   onToggle,
@@ -35,6 +36,7 @@ export function ProfileCard({
   busy: boolean;
   launching: boolean;
   canPlay: boolean;
+  installationChoice: ReactNode;
   onPlay: () => void;
   onActivate: () => void;
   onToggle: (modId: string, enabled: boolean) => void;
@@ -132,6 +134,7 @@ export function ProfileCard({
           <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>{t("Cancelar")}</button>
         </div>}
       </div>
+      {installationChoice}
       {!modsSupported ? (
         <p className="profile-empty-copy">
           {t("Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.")}

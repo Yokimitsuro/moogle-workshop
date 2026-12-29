@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::configuration::supported_game;
 use super::files::{
-    LUA_BACKEND_SETTINGS, LUA_RUNTIME, MODULE_DIR, OTHER_LOADERS, OWNED_FILES, PANACEA_LUA_BACKEND,
+    LUA_BACKEND_SETTINGS, LUA_RUNTIME, MODULE_DIR, OTHER_LOADER, OWNED_FILES, PANACEA_LUA_BACKEND,
     PANACEA_RUNTIME, PANACEA_SETTINGS, SCRIPT_DIR, is_module_path,
 };
 use super::inputs::BackendInputs;
@@ -67,7 +67,7 @@ pub(super) fn inspect_requirements(
 ) -> Result<LoaderState> {
     let root = io::root(root)?;
     let managed = Managed(managed);
-    reject_other_loaders(&root)?;
+    reject_other_loader(&root)?;
     inspect_managed_panacea_tree(&root, managed.0)?;
     let uses_panacea = !needs.plugins.is_empty() || !needs.overlays.is_empty();
     let runtime = runtime_state(
@@ -137,16 +137,14 @@ impl Managed<'_> {
     }
 }
 
-fn reject_other_loaders(root: &Path) -> Result<()> {
-    for name in OTHER_LOADERS {
-        if present(root, name)? {
-            io::file(root, Path::new(name))?;
-            return Err(Error::Runtime(format!(
-                "Another loader is present: {name}. Automatic replacement supports {LUA_RUNTIME} and LuaBackend.toml only. Remove this other loader with its original installer first."
-            )));
-        }
+fn reject_other_loader(root: &Path) -> Result<()> {
+    if !present(root, OTHER_LOADER)? {
+        return Ok(());
     }
-    Ok(())
+    io::file(root, Path::new(OTHER_LOADER))?;
+    Err(Error::Runtime(format!(
+        "Another loader is present: {OTHER_LOADER}. Automatic replacement supports {LUA_RUNTIME} and LuaBackend.toml only. Remove this other loader with its original installer first."
+    )))
 }
 
 /// LuaBackend runs every script in this folder, so it can only have ours. The modules can

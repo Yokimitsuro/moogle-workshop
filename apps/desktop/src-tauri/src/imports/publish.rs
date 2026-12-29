@@ -12,6 +12,7 @@ use super::jobs::Job;
 use super::messages::Artifact;
 use crate::host::display_path;
 use crate::library::package_copies::remove_unused;
+use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store, open_local_package};
 use crate::library::summary::{ModSummary, mod_summary_from_record};
 use crate::profiles::default_profile;
@@ -87,11 +88,14 @@ pub(super) fn publish_many(
     artifacts: Vec<Artifact>,
 ) -> Result<ExternalDownloadResponse, String> {
     let verified = are_verified(&artifacts)?;
-    let destination = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?
-        .join(if verified { "packages" } else { "quarantine" });
+    let destination = if verified {
+        let storage = Storage::read(app)?;
+        storage.require_folder()?;
+        storage.packages()
+    } else {
+        let data = app.path().app_data_dir();
+        data.map_err(|error| error.to_string())?.join("quarantine")
+    };
     fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
     let mut staged = stage(job, staging, &destination, artifacts)?;
 

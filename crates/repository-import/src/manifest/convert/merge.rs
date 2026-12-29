@@ -8,8 +8,8 @@ use crate::manifest::actions::{ArchiveTree, ArchiveTreeEntry, NativeAction};
 /// Both changes as a single one. `None` when they cannot be joined.
 pub(super) fn merge(previous: NativeAction, next: NativeAction) -> Option<NativeAction> {
     use NativeAction::{
-        Archive, AreaDataScript, BbsArc, BdScript, Copy, CopyOriginal, Fac, Imgd, Kh1ArdResource,
-        RootListPatch, SpawnPoint, SynthesisPatch,
+        Archive, AreaDataScript, BbsArc, BdScript, ChangedCopy, Copy, CopyOriginal, Fac, Imgd,
+        Kh1ArdResource, ListPatch, MessagePatch, RootListPatch, SpawnPoint, SynthesisPatch,
     };
     Some(match (previous, next) {
         // These write the whole file, so nothing is left of the previous change.
@@ -49,7 +49,38 @@ pub(super) fn merge(previous: NativeAction, next: NativeAction) -> Option<Native
             kind,
             sources: [first, sources].concat(),
         },
+        (
+            ListPatch {
+                kind,
+                sources: first,
+            },
+            ListPatch {
+                kind: same,
+                sources,
+            },
+        ) if kind == same => ListPatch {
+            kind,
+            sources: [first, sources].concat(),
+        },
+        (
+            MessagePatch {
+                language,
+                sources: first,
+            },
+            MessagePatch {
+                language: same,
+                sources,
+            },
+        ) if language == same => MessagePatch {
+            language,
+            sources: [first, sources].concat(),
+        },
         (Archive(first), Archive(tree)) => Archive(merge_trees(first, tree)?),
+        (Copy(source), Archive(changes)) => ChangedCopy { source, changes },
+        (ChangedCopy { source, changes }, Archive(tree)) => ChangedCopy {
+            source,
+            changes: merge_trees(changes, tree)?,
+        },
         (BbsArc(first), BbsArc(tree)) => BbsArc(merge_trees(first, tree)?),
         _ => return None,
     })

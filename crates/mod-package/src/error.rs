@@ -91,6 +91,9 @@ pub enum ManifestError {
     /// Copying original game content requires package format version 4.
     #[error("copying original game content requires package format version 4")]
     OriginalCopyRequiresVersion4,
+    /// Several patches for the same part of an archive require version 5.
+    #[error("several patches for one archive entry require package format version 5")]
+    SeveralPatchesRequireVersion5,
     /// Partitioned paths require the version-two manifest schema.
     #[error("partitioned path targets require khmod format version 2")]
     PartitionRequiresVersion2,

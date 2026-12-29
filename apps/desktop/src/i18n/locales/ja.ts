@@ -441,7 +441,7 @@ export const japanese: Record<string, string> = {
   "Nuevo o cambiado": "新規または変更あり",
   "Funcionan dentro del juego y pueden abrir tus archivos o conectarse a internet. Usa solo mods de confianza y guarda una copia de tus partidas.": "ゲーム内で動作し、ファイルを開いたりインターネットに接続したりできます。信頼できるModだけを使い、セーブデータのコピーを保管してください。",
   "El cargador de mods ha cambiado desde tu última autorización.": "前回の承認以降にModローダーが変更されました。",
-  "Se instalará el cargador de mods de OpenKH. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "OpenKHのModローダーをインストールします。初回は約80 MBをダウンロードします。Modなしでプレイすると削除されます。",
+  "Se instalará Panacea, el cargador de mods. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "ModローダーのPanaceaをインストールします。初回は約80 MBをダウンロードします。Modなしでプレイすると削除されます。",
   "Se descargará e instalará LuaBackend, el cargador que usan estos mods. Al jugar sin mods se quita.": "これらのModが使うローダー「LuaBackend」をダウンロードしてインストールします。Modなしでプレイすると削除されます。",
   "El cargador que ya tienes se guardará y volverá al jugar sin mods. Hasta entonces no funcionará en los juegos de esta colección.": "現在のローダーは保存され、Modなしでプレイすると元に戻ります。それまでは、このコレクションのゲームでは動作しません。",
   "Solo se te volverá a preguntar si algo cambia. Puedes retirar el permiso en Ajustes.": "変更があった場合にのみ再確認します。許可は設定で取り消せます。",
@@ -503,4 +503,8 @@ export const japanese: Record<string, string> = {
   "Ya no se encuentra: {folder}": "見つかりません：{folder}",
   "La instalación elegida para este perfil ya no está. Elige otra en Perfiles.": "このプロファイルで選んだインストールが見つかりません。プロファイルで別のものを選んでください。",
   "La instalación de este perfil ya no está": "このプロファイルのインストールが見つかりません",
+  "Faltan archivos del mod en su repositorio. Esos cambios no se incluyen.": "この Mod のファイルの一部がリポジトリにありません。その変更は含まれません。",
+  "Algunos cambios indican varios archivos para el mismo sitio. Solo se usa el primero.": "同じ場所に複数のファイルを指定している変更があります。最初のものだけを使用します。",
+  "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor.": "この Mod が使うファイルはリポジトリにありません。作者のプログラムで先に作成する必要があるか、Mod のページで確認してください。",
+  "El repositorio no contiene mod.yml en su raíz": "リポジトリのルートに mod.yml がありません",
 };

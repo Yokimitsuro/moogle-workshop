@@ -112,7 +112,7 @@ pub(crate) fn encode_command(command: &str, output: &mut Vec<u8>) -> Result<(), 
     match name {
         ":reset" if command == name => output.push(0x03),
         ":clear" if command == name => output.push(0x10),
-        _ if command == name => return Err(unsupported(command)),
+        _ if command == name && !name.starts_with(":unk") => return Err(unsupported(command)),
         ":scale" => output.extend([0x0a, parse_byte(value, "scale")?]),
         ":width" => output.extend([0x0b, parse_byte(value, "width")?]),
         ":color" => {
@@ -148,6 +148,13 @@ pub(crate) fn encode_command(command: &str, output: &mut Vec<u8>) -> Result<(), 
         }
         // How long each letter waits, in frames.
         ":chardelay" => push_values(0x15, value, command, output)?,
+        // How long the text waits, in frames.
+        ":delay" => push_values(0x14, value, command, output)?,
+        ":delayandfade" => push_values(0x17, value, command, output)?,
+        // One of the colours of the world.
+        ":theme" => push_values(0x04, value, command, output)?,
+        // Its name was forgotten, so nobody can know what it does.
+        _ if name.strip_prefix(':').and_then(parse_hex).is_some() => {}
         _ => {
             // A command without a name: its number, and then its values.
             let number = name

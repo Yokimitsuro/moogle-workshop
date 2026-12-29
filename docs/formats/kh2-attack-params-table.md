@@ -4,12 +4,9 @@ Status: independently implemented bounded `atkp` list patch.
 
 ## Sources and scope
 
-The field layout and public YAML names are derived from the published
-[KH2 `00battle.bin` specification](https://openkh.dev/kh2/file/type/00battle.html)
-and the public
-[`atkp` listpatch example](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#atkp-source-example).
-The implementation was written independently and is verified with synthetic
-fixtures owned by this project.
+The field layout and public YAML names are derived from the published KH2 `00battle.bin`
+specification and the public `atkp` listpatch example. The implementation was written
+independently and is verified with synthetic fixtures owned by this project.
 
 Moogle Workshop accepts this table only at the exact type-2 `atkp` entry of
 `00battle.bin` for KH2. A different target, selector, game, or nesting route is
@@ -24,7 +21,8 @@ All integers are little-endian. The file starts with an eight-byte header:
 | 0 | `u32` | File type; must be `6` |
 | 4 | `u32` | Record count |
 
-Exactly `count` 48-byte records follow. Trailing bytes are rejected.
+Exactly `count` 48-byte records follow. The table of the PC version has text after them,
+which is kept.
 
 | Offset | Type | YAML field |
 | ---: | --- | --- |
@@ -69,6 +67,14 @@ documented bits: `BGHit`, `LimitPAX`, `Land`, `CapturePAX`, `ThankYou`, and
 `ReactionCommand`. Masks may be a number, a comma- or pipe-separated string,
 or a YAML string list; undocumented bits fail closed.
 
+These fields can also use names, whose numbers go from 0 in this order:
+
+- `Type`: `NormalAttack`, `PierceArmor`, `Guard`, `SGuard`, `Special`, `Cure`, `CCure`
+- `RefactSelf` and `RefactOther`: `Reflect`, `Guard`, `Nothing`
+- `AttackTrReaction`: `Attack`, `Charge`, `Crash`, `Wall`
+
+`ReflectedHitBack` and `HPDrain` are other spellings of `ReflectHitBack` and `HpDrain`.
+
 ## Patch semantics
 
 The YAML root is a non-empty sequence. `(Id, SubId)` is the record identity:
@@ -83,8 +89,10 @@ The YAML root is a non-empty sequence. `(Id, SubId)` is the record identity:
 
 Existing records may declare any non-empty subset of fields. Their position and
 all omitted bytes remain unchanged. A new identity must declare every field and
-is appended in deterministic `(Id, SubId)` order. Duplicate identities in the
-source or original table are rejected.
+is appended in deterministic `(Id, SubId)` order.
+
+The game repeats some identities with another `Switch`. The record with the same `Switch`
+is changed, or the first one. If a patch repeats a record, its last values are used.
 
 Multiple profile operations compose from low to high priority. A later patch
 overrides only its declared fields.

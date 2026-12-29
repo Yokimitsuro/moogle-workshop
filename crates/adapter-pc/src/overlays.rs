@@ -2,7 +2,8 @@
 
 use moogle_adapter_api::Observer;
 use moogle_domain::{
-    ArchiveRecipe, AssetTarget, ContentRef, ListPatchKind, PatchAction, PatchOperation, PatchPlan,
+    ArchiveRecipe, AssetPartition, AssetTarget, ContentRef, ListPatchKind, PatchAction,
+    PatchOperation, PatchPlan,
 };
 use std::collections::BTreeMap;
 
@@ -62,9 +63,7 @@ impl PcAdapter {
                 plan.operations().len() as u64,
             )?;
             let optional = plan.target_is_optional(index);
-            let Some(path) =
-                self.panacea_path(operation, optional, prefer_direct_overlays, &partitioned)
-            else {
+            let Some(path) = panacea_path(operation, prefer_direct_overlays, &partitioned) else {
                 native.push(operation, optional);
                 continue;
             };
@@ -102,7 +101,10 @@ impl PcAdapter {
                     let source = source.clone();
                     Some(lua_backend::original_overlay(self.game, path, source)?)
                 }
-                _ => self.make_overlay(path, operation, lower, over_original)?,
+                action => {
+                    let source = self.original_of(&operation.target);
+                    self.make_overlay(path, action, &source, lower, over_original)?
+                }
             };
             match overlay {
                 Some(overlay) => {
@@ -136,56 +138,42 @@ impl PcAdapter {
         packages.any(|pair| pair.index.find(path).is_some())
     }
 
-    /// The path that Panacea would use. It does not know about packages, so a file for only one
-    /// of them needs a name that nobody else uses.
-    fn panacea_path<'a>(
-        &self,
-        operation: &'a PatchOperation,
-        optional: bool,
-        prefer_direct_overlays: bool,
-        partitioned: &BTreeMap<String, Option<ContentRef>>,
-    ) -> Option<&'a str> {
-        match &operation.target {
-            AssetTarget::Path(path) => Some(path.as_str()),
-            AssetTarget::PartitionedPath { partition, path } => {
-                let is_unique = partitioned
-                    .get(&path.as_str().to_ascii_lowercase())
-                    .is_some_and(Option::is_some);
-                let is_known = self
-                    .pairs
-                    .iter()
-                    .any(|pair| pair.matches_partition(partition.as_str()));
-                let can_serve = prefer_direct_overlays
-                    && !optional
-                    && is_direct(&operation.action)
-                    && is_unique
-                    && is_known;
-                can_serve.then_some(path.as_str())
+    /// Where the original of a file is. Some mods name a package that does not have it, and then
+    /// it is looked for in all of them.
+    fn original_of(&self, target: &AssetTarget) -> AssetTarget {
+        if let AssetTarget::PartitionedPath { partition, path } = target {
+            let base = split_remastered(path.as_str()).map_or(path.as_str(), |(base, _)| base);
+            let is_there = self.pairs.iter().any(|pair| {
+                pair.matches_partition(partition.as_str()) && pair.index.find(base).is_some()
+            });
+            if !is_there {
+                return AssetTarget::Path(path.clone());
             }
-            AssetTarget::Opaque { .. } => None,
         }
+        target.clone()
     }
 
-    /// The file for Panacea, or `None` when it cannot be made. `lower` is the file of the mods
-    /// with less priority.
+    /// The file for Panacea, or `None` when it cannot be made. `source` is the original, and
+    /// `lower` the file of the mods with less priority.
     fn make_overlay(
         &self,
         path: &str,
-        operation: &PatchOperation,
+        action: &PatchAction,
+        source: &AssetTarget,
         lower: Option<&OverlayContent>,
         over_original: bool,
     ) -> Result<Option<Overlay>> {
-        Ok(match &operation.action {
+        Ok(match action {
             PatchAction::Replace(content) | PatchAction::Add(content) => {
                 Some(lua_backend::overlay(self.game, path, content.clone())?)
             }
             PatchAction::ListPatch { kind, patches } if over_original => {
-                Some(self.list_overlay(path, &operation.target, *kind, patches, lower)?)
+                Some(self.list_overlay(path, source, *kind, patches, lower)?)
             }
             PatchAction::Transform(recipe)
                 if !path.to_ascii_lowercase().starts_with("remastered/") =>
             {
-                self.archive_overlay(path, &operation.target, recipe, lower, over_original)?
+                self.archive_overlay(path, source, recipe, lower, over_original)?
             }
             _ => None,
         })
@@ -271,25 +259,49 @@ fn is_direct(action: &PatchAction) -> bool {
     matches!(action, PatchAction::Replace(_) | PatchAction::Add(_))
 }
 
-/// Files that the plan writes to a named package. The value is `None` when
-/// different packages receive different files under the same name.
-fn partitioned_files(plan: &PatchPlan) -> BTreeMap<String, Option<ContentRef>> {
-    let mut files = BTreeMap::<String, Option<ContentRef>>::new();
+/// The path that Panacea would use. It does not know about packages, so different changes for
+/// the same file of two packages are not possible.
+fn panacea_path<'a>(
+    operation: &'a PatchOperation,
+    prefer_direct_overlays: bool,
+    partitioned: &BTreeMap<String, Partitioned<'_>>,
+) -> Option<&'a str> {
+    match &operation.target {
+        AssetTarget::Path(path) => Some(path.as_str()),
+        AssetTarget::PartitionedPath { path, .. } => {
+            let can_serve = prefer_direct_overlays
+                && partitioned[&path.as_str().to_ascii_lowercase()].is_unique;
+            can_serve.then_some(path.as_str())
+        }
+        AssetTarget::Opaque { .. } => None,
+    }
+}
+
+/// A file that the plan changes in a named package.
+struct Partitioned<'a> {
+    partition: &'a AssetPartition,
+    action: &'a PatchAction,
+    /// No other package has a different change under the same name.
+    is_unique: bool,
+}
+
+fn partitioned_files(plan: &PatchPlan) -> BTreeMap<String, Partitioned<'_>> {
+    let mut files = BTreeMap::<String, Partitioned<'_>>::new();
     for operation in plan.operations() {
-        let AssetTarget::PartitionedPath { path, .. } = &operation.target else {
+        let AssetTarget::PartitionedPath { partition, path } = &operation.target else {
             continue;
         };
-        let (PatchAction::Replace(content) | PatchAction::Add(content)) = &operation.action else {
-            continue;
-        };
+        let action = &operation.action;
         files
             .entry(path.as_str().to_ascii_lowercase())
-            .and_modify(|selected| {
-                if selected.as_ref() != Some(content) {
-                    *selected = None;
-                }
+            .and_modify(|file| {
+                file.is_unique &= file.partition == partition || file.action == action;
             })
-            .or_insert_with(|| Some(content.clone()));
+            .or_insert(Partitioned {
+                partition,
+                action,
+                is_unique: true,
+            });
     }
     files
 }

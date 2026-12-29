@@ -4,6 +4,7 @@ mod archives;
 mod files;
 mod images;
 mod merge;
+mod options;
 mod patches;
 
 use std::collections::BTreeMap;
@@ -27,25 +28,22 @@ impl LegacyManifest {
             return Err(ImportError::Manifest(blocker));
         }
         let mut result = Vec::<NativeAsset>::new();
-        // For each target, its place in `result` and the last asset that changed it.
-        let mut targets = BTreeMap::<(Option<String>, String), (usize, usize)>::new();
+        // For each option and target, its place in `result` and the last asset that changed it.
+        let mut targets = BTreeMap::<_, (usize, usize)>::new();
         for (index, asset) in self.assets.iter().enumerate() {
             if !asset.is_used() {
                 continue;
             }
             let action = action(asset)?;
-            let optional = asset
-                .collection_optional
-                .then(|| optional_group(asset, index + 1));
+            let optional = options::option_of(self, asset, index + 1)?;
             for target in
                 std::iter::once(&asset.name).chain(asset.multi.iter().map(|target| &target.name))
             {
-                let key = (asset.package.clone(), target.to_ascii_lowercase());
+                let option = optional.as_ref().map(|(id, _)| id.clone());
+                let key = (option, asset.package.clone(), target.to_ascii_lowercase());
                 if let Some((place, last)) = targets.get_mut(&key) {
                     let previous = &mut result[*place];
-                    // The same change twice, or a choice that the user has not made.
-                    let is_repeated = *last == index || previous.optional != optional;
-                    if previous.target == *target && is_repeated {
+                    if previous.target == *target && *last == index {
                         continue;
                     }
                     let merged = merge::merge(previous.action.clone(), action.clone())
@@ -77,22 +75,12 @@ impl LegacyManifest {
     }
 }
 
-/// Identifier and name of the option that turns this asset on.
-fn optional_group(asset: &Asset, number: usize) -> (String, String) {
-    let name = if asset.name.len() <= 256 {
-        asset.name.clone()
-    } else {
-        format!("Optional asset {number}")
-    };
-    (format!("collection-option-{number:05}"), name)
-}
-
 fn action(asset: &Asset) -> Result<NativeAction, ImportError> {
     let sources = asset.source.as_slice();
     match asset.method.as_str() {
         "copy" => match sources {
-            [source] => files::copy(source),
-            _ => Err(ImportError::InvalidSourceCount(asset.name.clone())),
+            [source, ..] => files::copy(source),
+            [] => Err(ImportError::InvalidSourceCount(asset.name.clone())),
         },
         "bar" | "binarc" => archives::bar(sources, asset.motionset_type).map(NativeAction::Archive),
         "bbsarc" => archives::bbs_arc(sources).map(NativeAction::BbsArc),

@@ -72,8 +72,3 @@ or non-contiguous blocks, wrong record counts, duplicate edits, mismatched
 identity fields, out-of-range levels, empty edits, excessive input, and
 cancellation. It never resizes the table and returns a new buffer only after
 the entire source and patch pass validation.
-
-## References
-
-- [OpenKH 00battle file layout](https://openkh.dev/kh2/file/type/00battle.html)
-- [OpenKH listpatch format information](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html)

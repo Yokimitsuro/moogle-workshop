@@ -10,20 +10,22 @@ use crate::manifest::tables::{
 
 /// A table inside an archive.
 pub(super) fn list(entry: &Source) -> Result<NativeAction, ImportError> {
-    let patch = match entry.source.as_slice() {
-        [patch] if entry.has_type("list") => patch,
-        _ => {
-            return Err(invalid(
-                "A list patch requires one source and an archive entry type of List.",
-            ));
+    let mut table = None;
+    for patch in &entry.source {
+        if !patch.is_file_with(&[SourceOption::Type]) {
+            return Err(invalid("A list patch source must be one plain YAML file."));
         }
-    };
-    if !patch.is_file_with(&[SourceOption::Type]) {
-        return Err(invalid("A list patch source must be one plain YAML file."));
+        let kind = list_kind(patch)?;
+        if *table.get_or_insert(kind) != kind {
+            return Err(invalid("A list patch cannot mix table types."));
+        }
     }
+    let kind = table.filter(|_| entry.has_type("list")).ok_or_else(|| {
+        invalid("A list patch requires a source and an archive entry type of List.")
+    })?;
     Ok(NativeAction::ListPatch {
-        kind: list_kind(patch)?,
-        source: patch.name.clone(),
+        kind,
+        sources: names(&entry.source),
     })
 }
 
@@ -87,14 +89,23 @@ pub(super) fn kh1_ard(sources: &[Source]) -> Result<NativeAction, ImportError> {
 }
 
 pub(super) fn message(entry: &Source) -> Result<NativeAction, ImportError> {
-    let patch = match entry.source.as_slice() {
-        [patch] if entry.has_type("list") => patch,
-        _ => {
-            return Err(invalid(
-                "A KH2 message patch requires one source and an archive entry type of List.",
-            ));
+    let mut language = None;
+    for patch in &entry.source {
+        let next = message_language(patch)?;
+        if *language.get_or_insert(next) != next {
+            return Err(invalid("A KH2 message patch cannot mix languages."));
         }
-    };
+    }
+    let language = language.filter(|_| entry.has_type("list")).ok_or_else(|| {
+        invalid("A KH2 message patch requires a source and an archive entry type of List.")
+    })?;
+    Ok(NativeAction::MessagePatch {
+        language,
+        sources: names(&entry.source),
+    })
+}
+
+fn message_language(patch: &Source) -> Result<NativeMessageLanguage, ImportError> {
     if !patch.is_file_with(&[SourceOption::Language]) {
         return Err(invalid(
             "A KH2 message patch source must be one plain YAML file with a language.",
@@ -104,12 +115,8 @@ pub(super) fn message(entry: &Source) -> Result<NativeAction, ImportError> {
         .language
         .as_deref()
         .ok_or_else(|| invalid("A KH2 message patch source must declare its language."))?;
-    let language = NativeMessageLanguage::parse(language).ok_or_else(|| {
+    NativeMessageLanguage::parse(language).ok_or_else(|| {
         ImportError::UnsupportedMethod(format!("kh2msg/language/{}", language.to_ascii_lowercase()))
-    })?;
-    Ok(NativeAction::MessagePatch {
-        language,
-        source: patch.name.clone(),
     })
 }
 

@@ -12,6 +12,7 @@ use zip::{CompressionMethod, ZipArchive};
 
 use crate::error::ImportError;
 use crate::files::repository_path;
+use crate::identity::ARCHIVE_HOST;
 use crate::limits::{
     COMPRESSION_RATIO_GRACE, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_COMPRESSION_RATIO,
     MAX_SOURCE_BYTES, MAX_TOTAL_BYTES,
@@ -45,7 +46,7 @@ pub fn inspect_legacy_archive_with_progress(
         .prefix("legacy-archive-")
         .tempdir_in(staging_dir)?;
     extract_legacy_archive(source, checkout.path(), progress)?;
-    let url = Url::parse(&format!("https://archive.moogle.invalid/{digest}"))
+    let url = Url::parse(&format!("https://{ARCHIVE_HOST}/{digest}"))
         .map_err(|error| ImportError::InvalidUrl(error.to_string()))?;
     prepare_checkout(checkout, url, digest, progress)
 }

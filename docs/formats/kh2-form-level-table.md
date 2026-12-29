@@ -60,8 +60,3 @@ action = { kind = "list_patch", table = "kh2_form_level", source = "content/form
 
 Root form-level actions, other targets, and other BAR selectors are rejected
 before staging.
-
-## Public specifications
-
-- [OpenKH list-patch information](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html)
-- [OpenKH 00battle file layout](https://openkh.dev/kh2/file/type/00battle.html)

@@ -35,10 +35,8 @@ Each 64-byte record contains:
 | 0x26 | `u8` | sound pause |
 | 0x27 | 25 bytes | explicit padding |
 
-The public format specification is
-[Kingdom Hearts II - 14mission.bin](https://openkh.dev/kh2/file/type/14mission.html).
-The public declarative field names are documented in the
-[`slct` listpatch example](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#slct-source-example).
+The public format specification is Kingdom Hearts II - 14mission.bin. The public
+declarative field names are documented in the `slct` listpatch example.
 
 ## YAML contract
 

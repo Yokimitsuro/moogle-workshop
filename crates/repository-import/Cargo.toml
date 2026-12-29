@@ -7,6 +7,7 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+moogle-formats-bar = { path = "../formats-bar" }
 moogle-formats-bbs-arc = { path = "../formats-bbs-arc" }
 moogle-formats-kh2-bdscript = { path = "../formats-kh2-bdscript" }
 moogle-formats-kh2-image = { path = "../formats-kh2-image" }

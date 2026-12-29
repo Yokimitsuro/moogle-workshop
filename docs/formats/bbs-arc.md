@@ -44,9 +44,3 @@ Synthetic tests cover reading, replacement, append, nested recipes, preserved
 links and payloads, duplicate and malformed input rejection, cancellation cleanup,
 transactional installation, installed-output verification and exact rollback.
 This evidence does not establish support for a retail build.
-
-Public behavioral references:
-
-- [OpenKH BBS ARC reader and writer](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Bbs/Arc.cs)
-- [OpenKH BBS ARC tests](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Tests/Bbs/ArcTests.cs)
-- [OpenKH patch recipe dispatcher](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Patcher/PatcherProcessor.cs)

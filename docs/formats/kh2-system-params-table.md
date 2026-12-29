@@ -4,13 +4,10 @@ Status: independently implemented bounded `sstm` list patch.
 
 ## Sources and scope
 
-The field layout and legacy YAML names follow the public
-[KH2 `03system.bin` format documentation](https://openkh.dev/kh2/file/type/03system.html)
-and the public
-[system-parameter documentation](https://openkh.dev/kh2/file/type/preferences.html).
-The accepted recipe shape follows the public
-[listpatch format information](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html).
-The implementation does not use another manager or its runtime.
+The field layout and legacy YAML names follow the public KH2 `03system.bin` format
+documentation and the public system-parameter documentation. The accepted recipe shape
+follows the public listpatch format information. The implementation does not use another
+manager or its runtime.
 
 A bounded, read-only observation of user-owned installation metadata confirmed
 the outer pointer table size and entry location. No game bytes were modified.

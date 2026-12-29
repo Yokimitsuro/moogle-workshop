@@ -2,12 +2,10 @@
 
 Status: experimental foundation, not a game-installation adapter.
 
-Evidence: GovanifY's first-hand format research, section “Kingdom Hearts 2
-Overview”, https://govanify.com/post/re-3d-model-mdlx/ (2018-04-17, consulted
-2026-08-31), and the public OpenKH BAR field and type table,
-https://openkh.dev/kh2/file/type/bar.html (consulted 2026-09-08). Only published
-format data and independent observation of user-owned game data are used; no
-third-party manager source or runtime.
+Evidence: GovanifY's first-hand format research, section “Kingdom Hearts 2 Overview”,
+https://govanify.com/post/re-3d-model-mdlx/ (2018-04-17, consulted 2026-08-31), and
+public BAR field and type tables. Only published format data and independent observation
+of user-owned game data are used; no third-party manager source or runtime.
 
 All integers below are little-endian. Offsets are relative to the beginning of
 the BAR stream, not an enclosing PC package. The caller supplies the exact stream

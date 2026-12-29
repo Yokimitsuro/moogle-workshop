@@ -1,6 +1,7 @@
 //! The contents of a `mod.yml`.
 
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_yaml_ng::Value;
 use std::collections::BTreeMap;
 
@@ -9,6 +10,8 @@ use super::motionset::LegacyMotionsetType;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LegacyManifest {
+    /// The name of the repository when the author wrote none.
+    #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub specifications: Option<u32>,
@@ -26,7 +29,40 @@ pub(crate) struct LegacyManifest {
     pub collection_games: Vec<String>,
     #[serde(default)]
     pub dependencies: Option<Vec<LegacyDependency>>,
+    #[serde(default)]
+    pub preferences: Vec<Preference>,
     pub assets: Vec<Asset>,
+}
+
+/// Something that the user can choose, such as the color of a crown.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct Preference {
+    pub key: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    /// What is chosen at the start.
+    #[serde(default, deserialize_with = "optional_text")]
+    pub value: Option<String>,
+}
+
+/// The asset is only used when this value of a preference is chosen.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Condition {
+    pub key: String,
+    #[serde(default, deserialize_with = "optional_text")]
+    pub value: Option<String>,
+}
+
+/// A value that can also be a number or `true`.
+fn optional_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Null => None,
+        Value::String(text) => Some(text),
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Number(value) => Some(value.to_string()),
+        _ => return Err(D::Error::custom("a preference value must be one text")),
+    })
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -54,6 +90,8 @@ pub(crate) struct Asset {
     pub motionset_type: Option<LegacyMotionsetType>,
     #[serde(default, rename = "collectionOptional")]
     pub collection_optional: bool,
+    #[serde(default)]
+    pub condition: Option<Condition>,
     // Authors also write these fields here, where they have no effect.
     #[serde(default, rename = "language")]
     pub _language: Option<String>,
@@ -128,6 +166,13 @@ pub(super) enum SourceOption {
     Language,
     Swizzled,
 }
+
+/// The position means nothing in the file of a copy, but some tools write it.
+pub(super) const COPY_OPTIONS: &[SourceOption] = &[
+    SourceOption::Type,
+    SourceOption::Language,
+    SourceOption::Index,
+];
 
 impl Source {
     /// Whether this is the path of one file, with no other fields than `allowed`.

@@ -68,8 +68,3 @@ binary or patch keys, unknown fields, empty edits, incomplete new records,
 voice arrays of any other length, out-of-range values, excessive input, and
 cancellation. It returns a new buffer only after the complete table and patch
 pass validation.
-
-## References
-
-- [OpenKH 00battle file layout](https://openkh.dev/kh2/file/type/00battle.html)
-- [OpenKH listpatch format information](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html)

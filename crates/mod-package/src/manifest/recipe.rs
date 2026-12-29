@@ -87,6 +87,9 @@ pub enum ArchiveEntryActionSpec {
         source: VirtualPath,
         size: u64,
         sha256: Digest,
+        /// More patches, in the order they are applied.
+        #[serde(default)]
+        then: Vec<ArchiveContentSpec>,
     },
     /// Patch a selected message list using one verified declarative source.
     MessagePatch {
@@ -95,6 +98,9 @@ pub enum ArchiveEntryActionSpec {
         source: VirtualPath,
         size: u64,
         sha256: Digest,
+        /// More patches, in the order they are applied.
+        #[serde(default)]
+        then: Vec<ArchiveContentSpec>,
     },
     /// Compile a declarative KH2 spawnpoint source.
     SpawnPoint {
@@ -174,23 +180,27 @@ impl ArchiveEntryActionSpec {
                 size,
                 sha256,
             }
-            | Self::ListPatch {
+            | Self::SpawnPoint {
                 source,
                 size,
                 sha256,
+            } => vec![Content(source, *size, *sha256)],
+            Self::ListPatch {
+                source,
+                size,
+                sha256,
+                then,
                 ..
             }
             | Self::MessagePatch {
                 source,
                 size,
                 sha256,
+                then,
                 ..
-            }
-            | Self::SpawnPoint {
-                source,
-                size,
-                sha256,
-            } => vec![Content(source, *size, *sha256)],
+            } => std::iter::once(Content(source, *size, *sha256))
+                .chain(then.iter().map(ArchiveContentSpec::content))
+                .collect(),
             Self::CopyOriginal { .. } => Vec::new(),
             Self::AreaDataScript { sources } | Self::SynthesisPatch { sources, .. } => {
                 sources.iter().map(ArchiveContentSpec::content).collect()

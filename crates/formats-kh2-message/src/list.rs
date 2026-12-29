@@ -58,7 +58,8 @@ pub(crate) fn read(
     }
     ranges.sort_unstable();
     for pair in ranges.windows(2) {
-        if pair[1].0 < pair[0].1 {
+        // A message can be the end of another one.
+        if pair[1].0 < pair[0].1 && pair[1].1 != pair[0].1 {
             return Err(MessagePatchError::InvalidFile("overlapping messages"));
         }
     }
@@ -131,16 +132,18 @@ pub(crate) fn message_end(
     Err(MessagePatchError::InvalidFile("unterminated message"))
 }
 
+/// How many bytes a command has, with its values. All the texts of the PC version finish
+/// where the next one starts with these numbers.
 pub(crate) fn command_length(command: u8, language: MessageLanguage) -> usize {
     if language == MessageLanguage::Japanese && (0x19..=0x1f).contains(&command) {
         return 2;
     }
     match command {
-        0x00..=0x04 | 0x06 | 0x0d | 0x10 | 0x19..=0x1f => 1,
+        0x00..=0x03 | 0x0d | 0x10 | 0x19..=0x1f => 1,
         0x05 => 7,
         0x07 => 5,
         0x08 => 4,
-        0x09..=0x0c | 0x0e | 0x16 => 2,
+        0x04 | 0x06 | 0x09..=0x0c | 0x0e | 0x16 => 2,
         0x0f => 6,
         0x11 | 0x13 => 5,
         0x12 | 0x14 | 0x15 | 0x17 | 0x18 => 3,

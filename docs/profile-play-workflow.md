@@ -85,9 +85,9 @@ the game may be back on originals; the error is shown and launch is blocked.
 External edits are never overwritten to force recovery.
 
 The one exception is the shared runtime configuration (`LuaBackend.toml` and
-`panacea_settings.txt`). OpenKH Mods Manager rewrites both whenever it starts a
-game, so a changed copy is expected: it is kept as the new original, the rest of
-the previous profile is restored, and Play continues. Game containers stay strict.
+`panacea_settings.txt`). Another mod manager can rewrite both when it starts a game, so
+a changed copy is expected: it is kept as the new original, the rest of the previous
+profile is restored, and Play continues. Game containers stay strict.
 
 Regression cases were added for receipt reuse, profile changes, disable-all,
 no-profile, wrong-game isolation, unsupported switches, cancellation and Steam

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::schema::{Asset, LegacyManifest, Source, SourceOption};
+use super::schema::{Asset, COPY_OPTIONS, LegacyManifest, Source};
 
 /// Methods that work both on a file and on an entry of an archive.
 const METHODS: [&str; 11] = [
@@ -62,6 +62,12 @@ impl LegacyManifest {
         result
     }
 
+    /// Whether a copy has several files. A file can only be replaced by one, the first.
+    pub fn has_extra_files(&self) -> bool {
+        self.pc_assets()
+            .any(|asset| asset.method == "copy" && asset.source.len() > 1)
+    }
+
     /// Reasons why the files of this recipe cannot be copied.
     pub fn copy_blockers(&self) -> Vec<String> {
         let mut issues = BTreeSet::new();
@@ -70,10 +76,10 @@ impl LegacyManifest {
             {
                 issues.insert("The mod declares asset options that are not supported yet.");
             }
-            let one_file = matches!(
-                asset.source.as_slice(),
-                [source] if source.is_file_with(&[SourceOption::Type, SourceOption::Language])
-            );
+            let one_file = asset
+                .source
+                .first()
+                .is_some_and(|source| source.is_file_with(COPY_OPTIONS));
             if asset.method == "copy" && !one_file {
                 issues.insert(
                     "A copy requires exactly one source file without nested transformations.",

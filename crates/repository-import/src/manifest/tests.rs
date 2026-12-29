@@ -36,9 +36,9 @@ fn index_only_localset_entry_is_preserved_as_a_native_recipe() {
             selector: NativeSelector::Position(4),
             action: NativeAction::ListPatch {
                 kind: NativeListPatchKind::LocalSet,
-                source
+                sources
             }
-        } if source == "data/table.yml"
+        } if *sources == ["data/table.yml"]
     ));
 }
 
@@ -313,9 +313,13 @@ fn repeated_changes_are_joined_in_order() {
         NativeAction::Copy(path) if path == "second.mset"
     ));
 
-    // A table over a whole file cannot be joined.
+    // The archive of the mod is changed, and not the one of the game.
     let mixed = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: copy\n  source: [{ name: a.bin }]\n- name: 03system.bin\n  method: binarc\n  source: [{ name: item, type: list, method: copy, source: [{ name: b.bin }] }]\n").unwrap();
-    assert!(mixed.native_assets().is_err());
+    assert!(matches!(
+        &mixed.native_assets().unwrap()[0].action,
+        NativeAction::ChangedCopy { source, changes }
+            if source == "a.bin" && changes.entries.len() == 1
+    ));
 }
 
 #[test]
@@ -412,8 +416,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Treasure,
-            source
-        } if source == "data/treasures.yml"
+            sources
+        } if *sources == ["data/treasures.yml"]
     ));
 
     let localset = parse(b"title: Synthetic\nassets:\n- name: 07localset.bin\n  method: binarc\n  source:\n  - index: 4\n    type: List\n    method: listpatch\n    source:\n    - name: data/localset.yml\n      type: localset\n").unwrap();
@@ -425,8 +429,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &localset_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::LocalSet,
-            source
-        } if source == "data/localset.yml"
+            sources
+        } if *sources == ["data/localset.yml"]
     ));
 
     let skeleton = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: sklt\n    type: List\n    method: listpatch\n    source:\n    - name: data/skeleton.yml\n      type: sklt\n").unwrap();
@@ -438,8 +442,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &skeleton_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Skeleton,
-            source
-        } if source == "data/skeleton.yml"
+            sources
+        } if *sources == ["data/skeleton.yml"]
     ));
 
     let went = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: went\n    type: List\n    method: listpatch\n    source:\n    - name: data/went.yml\n      type: went\n").unwrap();
@@ -458,8 +462,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &went_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Went,
-            source
-        } if source == "data/went.yml"
+            sources
+        } if *sources == ["data/went.yml"]
     ));
 
     let member = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: memt\n    type: List\n    method: listpatch\n    source:\n    - name: data/member.yml\n      type: memt\n").unwrap();
@@ -478,8 +482,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &member_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Member,
-            source
-        } if source == "data/member.yml"
+            sources
+        } if *sources == ["data/member.yml"]
     ));
 
     let area_info = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: arif\n    type: List\n    method: listpatch\n    source:\n    - name: data/arif.yml\n      type: arif\n").unwrap();
@@ -498,8 +502,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &area_info_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::AreaInfo,
-            source
-        } if source == "data/arif.yml"
+            sources
+        } if *sources == ["data/arif.yml"]
     ));
 
     let item = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: item\n    type: List\n    method: listpatch\n    source:\n    - name: data/items.yml\n      type: item\n").unwrap();
@@ -511,8 +515,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &item_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Item,
-            source
-        } if source == "data/items.yml"
+            sources
+        } if *sources == ["data/items.yml"]
     ));
 
     let libretto = parse(b"title: Synthetic\nassets:\n- name: libretto-hb.bar\n  method: binarc\n  source:\n  - name: hb\n    type: List\n    method: listpatch\n    source:\n    - name: data/libretto.yml\n      type: libretto\n").unwrap();
@@ -524,8 +528,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &libretto_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Libretto,
-            source
-        } if source == "data/libretto.yml"
+            sources
+        } if *sources == ["data/libretto.yml"]
     ));
 
     let unsupported = parse(b"title: Synthetic\nassets:\n- name: system.bin\n  method: binarc\n  source:\n  - name: othr\n    type: List\n    method: listpatch\n    source:\n    - name: data/other.yml\n      type: unknown_table\n").unwrap();
@@ -543,8 +547,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &prize_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Prize,
-            source
-        } if source == "data/prizes.yml"
+            sources
+        } if *sources == ["data/prizes.yml"]
     ));
 
     let battle_level = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: btlv\n    type: List\n    method: listpatch\n    source:\n    - name: data/battle-levels.yml\n      type: btlv\n").unwrap();
@@ -556,8 +560,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &battle_level_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::BattleLevel,
-            source
-        } if source == "data/battle-levels.yml"
+            sources
+        } if *sources == ["data/battle-levels.yml"]
     ));
 
     let magic = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: magc\n    type: List\n    method: listpatch\n    source:\n    - name: data/magic.yml\n      type: magc\n").unwrap();
@@ -569,8 +573,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &magic_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Magic,
-            source
-        } if source == "data/magic.yml"
+            sources
+        } if *sources == ["data/magic.yml"]
     ));
 
     let limit = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: limt\n    type: List\n    method: listpatch\n    source:\n    - name: data/limits.yml\n      type: limt\n").unwrap();
@@ -582,8 +586,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &limit_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Limit,
-            source
-        } if source == "data/limits.yml"
+            sources
+        } if *sources == ["data/limits.yml"]
     ));
 
     let voice = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: vtbl\n    type: List\n    method: listpatch\n    source:\n    - name: data/voices.yml\n      type: vtbl\n").unwrap();
@@ -595,8 +599,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &voice_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::Voice,
-            source
-        } if source == "data/voices.yml"
+            sources
+        } if *sources == ["data/voices.yml"]
     ));
 
     let enemy = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: enmp\n    type: List\n    method: listpatch\n    source:\n    - name: data/enemies.yml\n      type: enmp\n").unwrap();
@@ -608,8 +612,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &enemy_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::EnemyParams,
-            source
-        } if source == "data/enemies.yml"
+            sources
+        } if *sources == ["data/enemies.yml"]
     ));
 
     let attack = parse(b"title: Synthetic\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: atkp\n    type: List\n    method: listpatch\n    source:\n    - name: data/attacks.yml\n      type: atkp\n").unwrap();
@@ -628,8 +632,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &attack_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::AttackParams,
-            source
-        } if source == "data/attacks.yml"
+            sources
+        } if *sources == ["data/attacks.yml"]
     ));
 
     let sound_info = parse(b"title: Synthetic\nassets:\n- name: 12soundinfo.bar\n  method: binarc\n  source:\n  - name: zz\n    type: List\n    method: listpatch\n    source:\n    - name: data/sound.yml\n      type: soundinfo\n").unwrap();
@@ -648,8 +652,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &sound_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::SoundInfo,
-            source
-        } if source == "data/sound.yml"
+            sources
+        } if *sources == ["data/sound.yml"]
     ));
 
     let system = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: binarc\n  source:\n  - name: pref\n    type: Binary\n    method: binarc\n    source:\n    - name: sstm\n      type: List\n      method: listpatch\n      source:\n      - name: data/system.yml\n        type: sstm\n").unwrap();
@@ -671,8 +675,8 @@ fn translates_supported_list_patches_and_rejects_other_table_types() {
         &preference_tree.entries[0].action,
         NativeAction::ListPatch {
             kind: NativeListPatchKind::SystemParams,
-            source
-        } if source == "data/system.yml"
+            sources
+        } if *sources == ["data/system.yml"]
     ));
 }
 
@@ -707,8 +711,8 @@ fn translates_kh2_message_patch_with_an_explicit_language() {
         &tree.entries[0].action,
         NativeAction::MessagePatch {
             language: NativeMessageLanguage::En,
-            source
-        } if source == "data/messages.yml"
+            sources
+        } if *sources == ["data/messages.yml"]
     ));
 
     for language in ["", "unknown"] {

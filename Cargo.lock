@@ -2828,6 +2828,7 @@ dependencies = [
  "base64 0.22.1",
  "git2",
  "moogle-domain",
+ "moogle-formats-bar",
  "moogle-formats-bbs-arc",
  "moogle-formats-kh2-bdscript",
  "moogle-formats-kh2-image",

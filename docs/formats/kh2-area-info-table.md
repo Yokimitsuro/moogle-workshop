@@ -1,10 +1,8 @@
 # KH2 area-info table
 
-Moogle Workshop implements the `arif` table independently from the public
-[`03system.bin` layout](https://openkh.dev/kh2/file/type/03system.html) and the
-documented legacy
-[`arif` patch](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#arif-source-example).
-No third-party implementation or runtime is used.
+Moogle Workshop implements the `arif` table independently from the public `03system.bin`
+layout and the documented legacy `arif` patch. No third-party implementation or runtime
+is used.
 
 ## Binary layout
 

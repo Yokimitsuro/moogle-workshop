@@ -13,13 +13,12 @@ network.
 
 ## Catalog
 
-The catalog lists GitHub repositories that carry the topic `moogle-workshop` and
-a game topic. Both are required. For now it also lists the repositories that carry
-`openkh-mod` and a game topic. The `openkh-catalog` feature of the desktop crate
-controls this, and it is on by default. The game topic is any name the importer
-accepts in `mod.yml`: `kh1`, `kh2`, `recom` or `com`, `bbs`, `kh3d` or `ddd`,
-`kh02` and `kh3`. Games whose mods cannot be added yet have `khmom` (Melody of
-Memory), `khdays` and `khrecoded`.
+The catalog lists GitHub repositories that carry the topic `moogle-workshop` and a game
+topic. Both are required. For now it also lists other repositories of mods that carry a
+game topic. The `wide-catalog` feature of the desktop crate controls this, and it is on
+by default. The game topic is any name the importer accepts in `mod.yml`: `kh1`, `kh2`,
+`recom` or `com`, `bbs`, `kh3d` or `ddd`, `kh02` and `kh3`. Games whose mods cannot be
+added yet have `khmom` (Melody of Memory), `khdays` and `khrecoded`.
 
 A repository without `mod.yml` in its root cannot be added, for example a mod
 with its own installer. It is still listed, but its only action opens its GitHub

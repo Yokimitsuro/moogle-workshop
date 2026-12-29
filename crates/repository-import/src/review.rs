@@ -3,12 +3,14 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use std::path::Path;
 use tempfile::TempDir;
 use url::Url;
 
 use crate::error::ImportError;
 use crate::games::{known_game, select_collection_game, validate_collection_scope};
 use crate::manifest::{Asset, LegacyDependency, LegacyManifest, read_manifest};
+use crate::package::leave_out;
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
 use crate::script_review::{self, ScriptReview};
@@ -62,7 +64,7 @@ pub(crate) fn prepare_checkout(
     progress: ImportProgress<'_>,
 ) -> Result<PreparedRepository, ImportError> {
     progress("reviewing", 0, None);
-    let manifest = read_manifest(checkout.path())?;
+    let manifest = read_manifest(checkout.path(), &url)?;
     let collection_games = validate_collection_scope(&manifest)?;
     let is_collection = collection_games.is_some();
     let mut warnings = Vec::new();
@@ -74,12 +76,28 @@ pub(crate) fn prepare_checkout(
         );
     }
     let supported_games = collection_games.unwrap_or_default();
-    let importable_games = importable_games(&manifest, &supported_games, &mut warnings);
+    let mut reviewer = Reviewer {
+        root: checkout.path(),
+        has_missing_files: false,
+        warnings: &mut warnings,
+    };
+    let importable_games = reviewer.importable_games(&manifest, &supported_games);
     let can_import = if is_collection {
         !importable_games.is_empty()
     } else {
-        check_recipe(&manifest, &mut warnings)
+        reviewer.check_recipe(&manifest)
     };
+    if reviewer.has_missing_files {
+        warnings.push(
+            "Faltan archivos del mod en su repositorio. Esos cambios no se incluyen.".to_owned(),
+        );
+    }
+    if manifest.has_extra_files() {
+        warnings.push(
+            "Algunos cambios indican varios archivos para el mismo sitio. Solo se usa el primero."
+                .to_owned(),
+        );
+    }
     let disabled_optional_assets = manifest
         .assets
         .iter()
@@ -144,39 +162,56 @@ pub(crate) fn prepare_checkout(
     })
 }
 
-/// The games of a collection whose changes are all supported.
-fn importable_games(
-    manifest: &LegacyManifest,
-    games: &[String],
-    warnings: &mut Vec<String>,
-) -> Vec<String> {
-    let mut importable = Vec::new();
-    for game in games {
-        match select_collection_game(manifest.clone(), game)
-            .and_then(|selected| selected.native_assets())
-        {
-            Ok(_) => importable.push(game.clone()),
-            Err(error) => warnings.push(format!(
-                "Collection game {game} is not importable yet: {error}"
-            )),
-        }
-    }
-    importable
+/// Finds out which parts of a recipe can be imported.
+struct Reviewer<'a> {
+    root: &'a Path,
+    has_missing_files: bool,
+    warnings: &'a mut Vec<String>,
 }
 
-/// Whether the mod can be imported. When it cannot, adds the reasons.
-fn check_recipe(manifest: &LegacyManifest, warnings: &mut Vec<String>) -> bool {
-    let methods = manifest.unsupported_methods();
-    if !methods.is_empty() {
-        let methods = methods.into_iter().collect::<Vec<_>>().join(", ");
-        warnings.push(format!("Unsupported operations: {methods}"));
+impl Reviewer<'_> {
+    /// The games of a collection whose changes are all supported.
+    fn importable_games(&mut self, manifest: &LegacyManifest, games: &[String]) -> Vec<String> {
+        let mut importable = Vec::new();
+        for game in games {
+            match select_collection_game(manifest.clone(), game)
+                .and_then(|selected| self.check_assets(&selected))
+            {
+                Ok(()) => importable.push(game.clone()),
+                Err(error) => self.warnings.push(format!(
+                    "Collection game {game} is not importable yet: {error}"
+                )),
+            }
+        }
+        importable
     }
-    warnings.extend(manifest.copy_blockers());
-    let Err(error) = manifest.native_assets() else {
-        return true;
-    };
-    warnings.push(format!("This recipe is not importable yet: {error}"));
-    false
+
+    /// Whether the mod can be imported. When it cannot, adds the reasons.
+    fn check_recipe(&mut self, manifest: &LegacyManifest) -> bool {
+        let methods = manifest.unsupported_methods();
+        if !methods.is_empty() {
+            let methods = methods.into_iter().collect::<Vec<_>>().join(", ");
+            self.warnings
+                .push(format!("Unsupported operations: {methods}"));
+        }
+        self.warnings.extend(manifest.copy_blockers());
+        let Err(error) = self.check_assets(manifest) else {
+            return true;
+        };
+        self.warnings
+            .push(format!("This recipe is not importable yet: {error}"));
+        false
+    }
+
+    fn check_assets(&mut self, manifest: &LegacyManifest) -> Result<(), ImportError> {
+        let mut assets = manifest.native_assets()?;
+        let has_missing_files = leave_out(self.root, &mut assets);
+        if assets.is_empty() {
+            return Err(ImportError::MissingFiles);
+        }
+        self.has_missing_files |= has_missing_files;
+        Ok(())
+    }
 }
 
 fn shorten(text: &str, limit: usize) -> String {

@@ -1,11 +1,15 @@
 //! Compiles the scripts and images that a recipe describes.
 
+use moogle_formats_bar::{Replacement, Selector, rebuild_to_new_file};
 use std::collections::BTreeMap;
+use std::fs;
+use std::io::Cursor;
 use std::path::Path;
 
 use crate::error::ImportError;
 use crate::files::read_repository_file;
-use crate::manifest::{NativeAction, NativeAsset, NativeImageSource};
+use crate::limits::MAX_SOURCE_BYTES;
+use crate::manifest::{ArchiveTree, NativeAction, NativeAsset, NativeImageSource, NativeSelector};
 
 /// Replaces every script and image of `assets` with a copy of its compiled file.
 /// Returns those files by the name that the copies use.
@@ -54,14 +58,67 @@ impl Compiler<'_> {
                     indexed.image.swizzled = false;
                 }
             }
-            NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => {
-                for entry in &mut tree.entries {
-                    self.action(&mut entry.action)?;
-                }
+            NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => self.entries(tree)?,
+            NativeAction::ChangedCopy { source, changes } => {
+                self.entries(changes)?;
+                let bytes = self.changed_archive(source, changes)?;
+                *action = NativeAction::Copy(self.add("bar", bytes));
             }
             _ => {}
         }
         Ok(())
+    }
+
+    fn entries(&mut self, tree: &mut ArchiveTree) -> Result<(), ImportError> {
+        tree.entries
+            .iter_mut()
+            .try_for_each(|entry| self.action(&mut entry.action))
+    }
+
+    /// A BAR of the mod with some of its files replaced.
+    fn changed_archive(&self, source: &str, tree: &ArchiveTree) -> Result<Vec<u8>, ImportError> {
+        let original = self.read(source)?;
+        let mut replacements = Vec::with_capacity(tree.entries.len());
+        for entry in &tree.entries {
+            let NativeAction::Copy(content) = &entry.action else {
+                return Err(ImportError::Manifest(format!(
+                    "Only whole files can be changed inside '{source}'."
+                )));
+            };
+            let selector = match &entry.selector {
+                NativeSelector::Position(position) => Selector::Position(*position as usize),
+                NativeSelector::Named { kind, name } => Selector::Named {
+                    kind: *kind,
+                    name: bar_name(name),
+                },
+                NativeSelector::Name(name) => {
+                    return Err(ImportError::InvalidSourceCount(name.clone()));
+                }
+            };
+            replacements.push(Replacement {
+                selector,
+                bytes: self.read(content)?,
+                insert_if_missing: true,
+            });
+        }
+        let folder = tempfile::tempdir()?;
+        let output = folder.path().join("changed.bar");
+        rebuild_to_new_file(
+            &mut Cursor::new(&original),
+            original.len() as u64,
+            &output,
+            &replacements,
+            &|| false,
+        )?;
+        Ok(fs::read(output)?)
+    }
+
+    /// A file of the repository, or one that has been compiled before.
+    fn read(&self, name: &str) -> Result<Vec<u8>, ImportError> {
+        match self.files.get(name) {
+            Some(bytes) => Ok(bytes.clone()),
+            None => read_repository_file(self.root, name, MAX_SOURCE_BYTES),
+        }
     }
 
     fn script(&self, source: &str) -> Result<Vec<u8>, ImportError> {
@@ -92,4 +149,13 @@ impl Compiler<'_> {
         self.files.insert(name.clone(), bytes);
         name
     }
+}
+
+/// The names inside a BAR have four letters, with zeros at the end of the short ones.
+fn bar_name(name: &str) -> [u8; 4] {
+    let mut letters = [0; 4];
+    for (letter, byte) in letters.iter_mut().zip(name.bytes()) {
+        *letter = byte;
+    }
+    letters
 }

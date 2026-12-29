@@ -1,23 +1,28 @@
 //! Reads a `mod.yml` and rejects what is unsafe or malformed.
 
 use serde_yaml_ng::Value;
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
+use url::Url;
 
+use super::motionset::LegacyMotionsetType;
 use super::schema::{Asset, LegacyDependency, LegacyManifest, Source};
 use crate::error::ImportError;
-use crate::files::{safe_virtual_path, validate_text};
+use crate::files::{name_on_disk, safe_virtual_path, validate_text};
+use crate::identity::ARCHIVE_HOST;
 use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
 
 const MAX_DEPTH: usize = 32;
 const MAX_VALUES: usize = 500_000;
 const MAX_DEPENDENCIES: usize = 1_024;
 const MAX_COLLECTION_GAMES: usize = 32;
+const MAX_PREFERENCES: usize = 256;
 
-/// Reads the `mod.yml` of a repository.
-pub(crate) fn read_manifest(root: &Path) -> Result<LegacyManifest, ImportError> {
+/// Reads the `mod.yml` of the repository at `url`, which was downloaded to `root`.
+pub(crate) fn read_manifest(root: &Path, url: &Url) -> Result<LegacyManifest, ImportError> {
     let path = root.join("mod.yml");
     let metadata = fs::symlink_metadata(&path).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => ImportError::MissingManifest,
@@ -33,13 +38,47 @@ pub(crate) fn read_manifest(root: &Path) -> Result<LegacyManifest, ImportError> 
     File::open(&path)?
         .take(MAX_MANIFEST_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    parse(&bytes)
+    let mut manifest = parse(&bytes)?;
+    if manifest.title.is_empty() {
+        manifest.title = repository_name(url).to_owned();
+    }
+    for source in manifest
+        .assets
+        .iter_mut()
+        .flat_map(|asset| &mut asset.source)
+    {
+        find_file(root, source);
+    }
+    Ok(manifest)
+}
+
+fn repository_name(url: &Url) -> &str {
+    let name = url.path().trim_end_matches('/').rsplit('/').next();
+    let name = name.unwrap_or_default().trim_end_matches(".git");
+    if name.is_empty() || url.host_str() == Some(ARCHIVE_HOST) {
+        "Mod"
+    } else {
+        name
+    }
+}
+
+/// Uses the capital letters of the real file, which matter on Linux.
+fn find_file(root: &Path, source: &mut Source) {
+    if source.source.is_empty()
+        && let Some(name) = name_on_disk(root, &source.name)
+    {
+        source.name = name;
+    }
+    for child in &mut source.source {
+        find_file(root, child);
+    }
 }
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);
     }
+    let bytes = &*without_empty_assets(bytes);
     // The size is checked before the recipe is read, because YAML aliases can
     // turn a small file into a huge one.
     let value: Value = serde_yaml_ng::from_slice(bytes)
@@ -48,7 +87,9 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     // Reading the text again keeps names such as `121`, which would be numbers above.
     let mut manifest: LegacyManifest = serde_yaml_ng::from_slice(bytes)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
-    validate_text("title", &manifest.title)?;
+    if !manifest.title.trim().is_empty() {
+        validate_text("title", &manifest.title)?;
+    }
     if manifest.specifications.is_some_and(|version| version > 1) {
         return Err(ImportError::Manifest(
             "This mod.yml uses a newer unsupported specification version.".into(),
@@ -63,6 +104,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     if manifest.assets.is_empty()
         || manifest.assets.len() > MAX_ASSETS
         || manifest.collection_games.len() > MAX_COLLECTION_GAMES
+        || manifest.preferences.len() > MAX_PREFERENCES
     {
         return Err(ImportError::TooLarge);
     }
@@ -79,6 +121,39 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         normalize_asset(asset)?;
     }
     Ok(manifest)
+}
+
+/// Some authors leave an empty `assets:` before the good one, and YAML does not allow the same
+/// key twice.
+fn without_empty_assets(bytes: &[u8]) -> Cow<'_, [u8]> {
+    let mut result = Cow::Borrowed(bytes);
+    let mut empty = None;
+    let mut start = 0;
+    for line in bytes.split_inclusive(|byte| matches!(byte, b'\n' | b'\r')) {
+        let text = line.trim_ascii();
+        let is_assets = line.starts_with(b"assets:") && text == b"assets:";
+        if is_assets && let Some(place) = empty {
+            let end = place + text.len();
+            result.to_mut()[place..end].fill(b' ');
+        }
+        if is_assets {
+            empty = Some(start);
+        } else if !text.is_empty() && !text.starts_with(b"#") {
+            empty = None;
+        }
+        start += line.len();
+    }
+    result
+}
+
+/// Some tools write every field, also the ones without a value.
+fn remove_empty_fields(extra: &mut BTreeMap<String, Value>) {
+    extra.retain(|_, value| match value {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(text) => !text.is_empty(),
+        Value::Sequence(values) => !values.is_empty(),
+        _ => true,
+    });
 }
 
 fn check_size(value: &Value, depth: usize, remaining: &mut usize) -> Result<(), ImportError> {
@@ -143,10 +218,10 @@ fn normalize_asset(asset: &mut Asset) -> Result<(), ImportError> {
         .map(|platform| normalize_platform(&platform))
         .transpose()?
         .flatten();
-    if asset.motionset_type.is_some() {
-        check_motionset(Some(&asset.method))?;
-    }
+    check_motionset(&mut asset.motionset_type, Some(&asset.method))?;
+    remove_empty_fields(&mut asset.extra);
     for target in &mut asset.multi {
+        remove_empty_fields(&mut target.extra);
         target.name = normalize_path(&target.name)?;
     }
     for source in &mut asset.source {
@@ -179,8 +254,15 @@ fn normalize_platform(platform: &str) -> Result<Option<String>, ImportError> {
     }
 }
 
-fn check_motionset(method: Option<&str>) -> Result<(), ImportError> {
-    if matches!(method, Some("bar" | "binarc")) {
+fn check_motionset(
+    kind: &mut Option<LegacyMotionsetType>,
+    method: Option<&str>,
+) -> Result<(), ImportError> {
+    if kind.is_none() || matches!(method, Some("bar" | "binarc")) {
+        return Ok(());
+    }
+    if *kind == Some(LegacyMotionsetType::Default) {
+        *kind = None;
         return Ok(());
     }
     Err(ImportError::Manifest(
@@ -199,6 +281,7 @@ fn normalize_path(path: &str) -> Result<String, ImportError> {
 }
 
 fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
+    remove_empty_fields(&mut source.extra);
     if let Some(method) = &source.method {
         validate_text("method", method)?;
         if source.source.is_empty() {
@@ -210,9 +293,7 @@ fn normalize_source(source: &mut Source) -> Result<(), ImportError> {
                 .into(),
         ));
     }
-    if source.motionset_type.is_some() {
-        check_motionset(source.method.as_deref())?;
-    }
+    check_motionset(&mut source.motionset_type, source.method.as_deref())?;
     if !source.name.is_empty() {
         source.name = normalize_path(&source.name)?;
     }

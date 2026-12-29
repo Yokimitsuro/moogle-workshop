@@ -12,8 +12,6 @@ pub enum MessagePatchError {
     InvalidFile(&'static str),
     #[error("invalid message patch: {0}")]
     InvalidPatch(String),
-    #[error("message patch selects duplicate id {0}")]
-    DuplicatePatchId(u32),
     #[error("message text contains unsupported character or command: {0}")]
     UnsupportedText(String),
     #[error("message patch cancelled")]

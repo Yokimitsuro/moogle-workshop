@@ -1,10 +1,12 @@
 mod archives;
 mod artwork;
+mod changes;
 mod compiled;
 mod copies;
 mod dependencies;
 mod fixture;
 mod games;
+mod incomplete;
 mod maps;
 mod nested;
 mod platforms;

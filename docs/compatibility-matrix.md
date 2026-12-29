@@ -73,8 +73,8 @@ the same path, composing same-table patches in profile order without rewriting
 HED/PKG containers. An active legacy snapshot that owns HED/PKG files uses the
 native container path for that transition so patched data is never used as an
 original.
-Equivalent direct replacements scoped to a known physical package partition use
-the same logical overlay path. Conflicting per-partition payloads remain on the
+Equivalent replacements and archive changes scoped to a known physical package partition
+use the same logical overlay path. Conflicting per-partition payloads remain on the
 strict native route instead of being collapsed.
 When Panacea is absent, Play can request explicit approval, download
 the pinned official `release2-1691` archive, verify the full archive and every

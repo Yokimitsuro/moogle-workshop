@@ -18,6 +18,11 @@ pub(crate) struct NativeAsset {
 pub(crate) enum NativeAction {
     Copy(String),
     CopyOriginal(String),
+    /// An archive of the mod, with other files of the mod inside.
+    ChangedCopy {
+        source: String,
+        changes: ArchiveTree,
+    },
     BdScript(String),
     Imgd(NativeImageSource),
     Fac(Vec<NativeImageSource>),
@@ -26,7 +31,7 @@ pub(crate) enum NativeAction {
     BbsArc(ArchiveTree),
     ListPatch {
         kind: NativeListPatchKind,
-        source: String,
+        sources: Vec<String>,
     },
     RootListPatch {
         kind: NativeListPatchKind,
@@ -34,7 +39,7 @@ pub(crate) enum NativeAction {
     },
     MessagePatch {
         language: NativeMessageLanguage,
-        source: String,
+        sources: Vec<String>,
     },
     SpawnPoint {
         source: String,

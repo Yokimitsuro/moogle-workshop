@@ -126,6 +126,85 @@ fn validates_complete_raw_command_sequences() {
 }
 
 #[test]
+fn waits_and_colours_of_the_world_have_values() {
+    let output = patch_system_messages(
+        &golden(),
+        b"- id: 16\n  en: old\n  en: 'A{:theme 0A}{:delay C8 00}{:CC 00}{:delayandfade 07 B4}'\n",
+        MessageLanguage::English,
+        &|| false,
+    )
+    .unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(
+        messages[&16],
+        [0x2e, 0x04, 0x0a, 0x14, 0xc8, 0, 0x17, 0x07, 0xb4, 0]
+    );
+}
+
+#[test]
+fn a_zero_can_be_the_value_of_a_command() {
+    let mut original = golden();
+    // Commands 0x06 and 0x04 with the value zero, and then a letter.
+    original[24..32].copy_from_slice(&[0x06, 0, 0x2e, 0, 0x04, 0, 0x2f, 0]);
+    let output = patch_system_messages(
+        &original,
+        b"- id: 24\n  en: '{:unk06 02}A{:unk0d }'\n",
+        MessageLanguage::English,
+        &|| false,
+    )
+    .unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(messages[&0x10], [0x06, 0, 0x2e, 0]);
+    assert_eq!(messages[&0x20], [0x04, 0, 0x2f, 0]);
+    assert_eq!(messages[&24], [0x06, 0x02, 0x2e, 0x0d, 0]);
+}
+
+#[test]
+fn letters_that_the_game_does_not_have_use_a_similar_one() {
+    let patch = |text: &str| {
+        let yaml = format!("- id: 16\n  en: \"{text}\"\n");
+        patch_system_messages(
+            &golden(),
+            yaml.as_bytes(),
+            MessageLanguage::English,
+            &|| false,
+        )
+    };
+    assert_eq!(patch("„A“\\t\\u200b‘B").unwrap(), patch("“A“ ‛B").unwrap());
+    assert!(patch("漢").is_err());
+}
+
+#[test]
+fn roman_numerals_are_one_letter() {
+    let patch = |text: &str, language| {
+        let yaml = format!("- id: 16\n  uk: other\n  en: '{text}'\n  jp: '{text}'\n");
+        patch_system_messages(&golden(), yaml.as_bytes(), language, &|| false)
+    };
+    let output = patch("{I}{X}{XIII}{XI}{XII}œ", MessageLanguage::English).unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(messages[&16], [0x74, 0x7d, 0x7e, 0x84, 0x85, 0xb5, 0]);
+    assert!(patch("{XIV}", MessageLanguage::English).is_err());
+    assert!(patch("{XIII}", MessageLanguage::Japanese).is_err());
+}
+
+#[test]
+fn the_last_text_of_a_repeated_id_is_used() {
+    let patch = |yaml: &str| {
+        patch_system_messages(
+            &golden(),
+            yaml.as_bytes(),
+            MessageLanguage::English,
+            &|| false,
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        patch("- id: 16\n  en: a\n- id: 0x10\n  en: b\n"),
+        patch("- id: 16\n  en: b\n")
+    );
+}
+
+#[test]
 fn rejects_truncation_offsets_overlap_and_unterminated_commands() {
     for length in 0..golden().len() {
         assert!(list::read(&golden()[..length], MessageLanguage::English, &|| false).is_err());
@@ -134,8 +213,12 @@ fn rejects_truncation_offsets_overlap_and_unterminated_commands() {
     offset_into_directory[12..16].copy_from_slice(&8_u32.to_le_bytes());
     assert!(list::read(&offset_into_directory, MessageLanguage::English, &|| false).is_err());
 
+    // The second message can be the end of the first one, but not start inside a command.
     let mut overlap = golden();
     overlap[20..24].copy_from_slice(&25_u32.to_le_bytes());
+    let messages = list::read(&overlap, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(messages[&0x20], vec![0x2f, 0x30, 0]);
+    overlap[24] = 0x08;
     assert!(matches!(
         list::read(&overlap, MessageLanguage::English, &|| false),
         Err(MessagePatchError::InvalidFile("overlapping messages"))
@@ -152,14 +235,8 @@ fn rejects_truncation_offsets_overlap_and_unterminated_commands() {
 }
 
 #[test]
-fn rejects_duplicate_unknown_oversized_and_missing_language_patches() {
-    for yaml in [
-        "- id: 16\n  en: a\n- id: 0x10\n  en: b\n",
-        "- id: 16\n  unknown: a\n",
-        "- id: -1\n  en: a\n",
-        "- id: 16\n  jp: a\n",
-        "[]\n",
-    ] {
+fn rejects_oversized_and_missing_language_patches() {
+    for yaml in ["- id: -1\n  en: a\n", "- id: 16\n  jp: a\n", "[]\n"] {
         assert!(
             patch_system_messages(
                 &golden(),

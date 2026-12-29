@@ -16,10 +16,11 @@ const LINK_ONLY_TOPICS: [(&str, &str); 5] = [
     ("kh-recoded", "kh-recoded"),
 ];
 pub(super) const MOD_TOPIC: &str = "moogle-workshop";
+pub(super) const OTHER_MODS_TOPIC: &str = "openkh-mod";
 /// The topics to look for and how many pages to ask for at once.
 /// GitHub is slow, so the pages are not requested one after another.
-pub(super) const LISTED: &[(&str, usize)] = if cfg!(feature = "openkh-catalog") {
-    &[(MOD_TOPIC, 1), ("openkh-mod", 4)]
+pub(super) const LISTED: &[(&str, usize)] = if cfg!(feature = "wide-catalog") {
+    &[(MOD_TOPIC, 1), (OTHER_MODS_TOPIC, 4)]
 } else {
     &[(MOD_TOPIC, 1)]
 };

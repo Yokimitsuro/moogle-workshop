@@ -2,6 +2,7 @@
 
 mod format;
 mod generated;
+mod missing;
 mod operations;
 mod sources;
 mod write;
@@ -12,6 +13,7 @@ use url::Url;
 
 pub(crate) use self::format::PackageDependency;
 use self::format::{PackageManifest, PackageVariant};
+pub(crate) use self::missing::leave_out;
 use self::sources::Sources;
 use crate::error::ImportError;
 use crate::files::hash_file;
@@ -23,7 +25,7 @@ use crate::prepared::{ImportProgress, RepositoryImport};
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
-pub(crate) const RECIPE_REVISION: u32 = 51;
+pub(crate) const RECIPE_REVISION: u32 = 52;
 
 pub(crate) fn translate_checkout(
     root: &Path,
@@ -33,12 +35,16 @@ pub(crate) fn translate_checkout(
     selected_game: Option<&str>,
     progress: ImportProgress<'_>,
 ) -> Result<RepositoryImport, ImportError> {
-    let manifest = read_manifest(root)?;
+    let manifest = read_manifest(root, url)?;
     let (game, edition) = resolve_manifest_game(&manifest, selected_game)?;
     let manifest = select_collection_game(manifest, game)?;
     let root = root.canonicalize()?;
     // The whole recipe is checked before any file is read or written.
     let mut assets = manifest.native_assets()?;
+    leave_out(&root, &mut assets);
+    if assets.is_empty() {
+        return Err(ImportError::MissingFiles);
+    }
     let id = scoped_repository_id(url, game);
     let dependencies = translate_dependencies(
         manifest.dependencies.as_deref().unwrap_or_default(),

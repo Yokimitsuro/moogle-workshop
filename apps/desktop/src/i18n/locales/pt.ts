@@ -441,7 +441,7 @@ export const portuguese: Record<string, string> = {
   "Nuevo o cambiado": "Novo ou alterado",
   "Funcionan dentro del juego y pueden abrir tus archivos o conectarse a internet. Usa solo mods de confianza y guarda una copia de tus partidas.": "Funcionam dentro do jogo e podem abrir os seus ficheiros ou ligar-se à internet. Use apenas mods de confiança e guarde uma cópia dos seus jogos gravados.",
   "El cargador de mods ha cambiado desde tu última autorización.": "O carregador de mods mudou desde a sua última autorização.",
-  "Se instalará el cargador de mods de OpenKH. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "Será instalado o carregador de mods do OpenKH. Na primeira vez são transferidos cerca de 80 MB. Ao jogar sem mods é removido.",
+  "Se instalará Panacea, el cargador de mods. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "Será instalado o Panacea, o carregador de mods. Na primeira vez são transferidos cerca de 80 MB. Ao jogar sem mods é removido.",
   "Se descargará e instalará LuaBackend, el cargador que usan estos mods. Al jugar sin mods se quita.": "O LuaBackend, o carregador que estes mods usam, será transferido e instalado. Ao jogar sem mods é removido.",
   "El cargador que ya tienes se guardará y volverá al jugar sin mods. Hasta entonces no funcionará en los juegos de esta colección.": "O carregador que já tem será guardado e voltará ao jogar sem mods. Até lá não funcionará nos jogos desta coleção.",
   "Solo se te volverá a preguntar si algo cambia. Puedes retirar el permiso en Ajustes.": "Só voltará a ser perguntado se algo mudar. Pode retirar a permissão nas Definições.",
@@ -503,4 +503,8 @@ export const portuguese: Record<string, string> = {
   "Ya no se encuentra: {folder}": "Já não se encontra: {folder}",
   "La instalación elegida para este perfil ya no está. Elige otra en Perfiles.": "A instalação escolhida para este perfil já não existe. Escolha outra em Perfis.",
   "La instalación de este perfil ya no está": "A instalação deste perfil já não existe",
+  "Faltan archivos del mod en su repositorio. Esos cambios no se incluyen.": "Faltam arquivos do mod no seu repositório. Essas mudanças não são incluídas.",
+  "Algunos cambios indican varios archivos para el mismo sitio. Solo se usa el primero.": "Algumas mudanças indicam vários arquivos para o mesmo lugar. Só o primeiro é usado.",
+  "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor.": "Os arquivos que este mod usa não estão no seu repositório. Veja na página dele se é preciso criá-los antes com um programa do autor.",
+  "El repositorio no contiene mod.yml en su raíz": "O repositório não tem um mod.yml na pasta raiz",
 };

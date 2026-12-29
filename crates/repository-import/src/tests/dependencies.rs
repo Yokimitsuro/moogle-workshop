@@ -7,14 +7,14 @@ use crate::review::{RepositoryDependencyReview, review_dependencies};
 
 #[test]
 fn legacy_dependencies_become_verified_game_scoped_constraints() {
-    let repository = Repository::new("title: Dependant fixture\ngame: kh2\ndependencies:\n- name: OpenKH/Shared-Assets.git\nassets:\n- name: remastered/example.bin\n  method: copy\n  source:\n  - name: source.bin\n")
+    let repository = Repository::new("title: Dependant fixture\ngame: kh2\ndependencies:\n- name: Example/Shared-Assets.git\nassets:\n- name: remastered/example.bin\n  method: copy\n  source:\n  - name: source.bin\n")
         .file("source.bin", "synthetic");
 
     let package = repository.package(None);
     let dependency = &package.manifest().dependencies[0];
     assert_eq!(
         dependency.id.as_str(),
-        "external.github.com.openkh.shared-assets.kh2-final-mix"
+        "external.github.com.example.shared-assets.kh2-final-mix"
     );
     assert_eq!(dependency.requirement.to_string(), "*");
     assert!(!dependency.optional);

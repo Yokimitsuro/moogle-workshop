@@ -1,6 +1,6 @@
 //! Writes each change of a recipe in the format of our packages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::format::{
     PackageAction, PackageEntry, PackageEntryAction, PackageOperation, PackageOptionalGroup,
@@ -38,7 +38,15 @@ pub(super) fn operations(
 
 /// The oldest version of the format that has everything these changes need.
 pub(super) fn format_version(assets: &[NativeAsset]) -> u32 {
-    if assets.iter().any(|asset| copies_original(&asset.action)) {
+    let mut targets = BTreeSet::new();
+    let repeats_target = !assets
+        .iter()
+        .all(|asset| targets.insert((&asset.package, &asset.target)));
+    if repeats_target || uses(assets, has_several_patches) {
+        5
+    } else if uses(assets, |action| {
+        matches!(action, NativeAction::CopyOriginal(_))
+    }) {
         4
     } else if assets.iter().any(|asset| asset.optional.is_some()) {
         3
@@ -52,15 +60,24 @@ pub(super) fn format_version(assets: &[NativeAsset]) -> u32 {
     }
 }
 
-fn copies_original(action: &NativeAction) -> bool {
-    match action {
-        NativeAction::CopyOriginal(_) => true,
-        NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => tree
-            .entries
-            .iter()
-            .any(|entry| copies_original(&entry.action)),
-        _ => false,
+/// Whether any change is like this, also inside the archives.
+fn uses(assets: &[NativeAsset], is_match: fn(&NativeAction) -> bool) -> bool {
+    fn visit(action: &NativeAction, is_match: fn(&NativeAction) -> bool) -> bool {
+        let entries = match action {
+            NativeAction::Archive(tree) | NativeAction::BbsArc(tree) => tree.entries.as_slice(),
+            _ => &[],
+        };
+        is_match(action) || entries.iter().any(|entry| visit(&entry.action, is_match))
     }
+    assets.iter().any(|asset| visit(&asset.action, is_match))
+}
+
+fn has_several_patches(action: &NativeAction) -> bool {
+    matches!(
+        action,
+        NativeAction::ListPatch { sources, .. } | NativeAction::MessagePatch { sources, .. }
+            if sources.len() > 1
+    )
 }
 
 fn operation(asset: &NativeAsset, sources: &Sources) -> PackageOperation {
@@ -155,14 +172,22 @@ fn entry_action(action: &NativeAction, sources: &Sources) -> PackageEntryAction 
         NativeAction::CopyOriginal(path) => PackageEntryAction::CopyOriginal {
             source: original(path),
         },
-        NativeAction::ListPatch { kind, source } => PackageEntryAction::ListPatch {
+        NativeAction::ListPatch {
+            kind,
+            sources: patches,
+        } => PackageEntryAction::ListPatch {
             table: kind.package_name(),
-            content: sources.content(source),
+            content: sources.content(&patches[0]),
+            then: sources.contents(&patches[1..]),
         },
-        NativeAction::MessagePatch { language, source } => PackageEntryAction::MessagePatch {
+        NativeAction::MessagePatch {
+            language,
+            sources: patches,
+        } => PackageEntryAction::MessagePatch {
             format: "kh2_system",
             language: language.package_name(),
-            content: sources.content(source),
+            content: sources.content(&patches[0]),
+            then: sources.contents(&patches[1..]),
         },
         NativeAction::SpawnPoint { source } => {
             PackageEntryAction::SpawnPoint(sources.content(source))

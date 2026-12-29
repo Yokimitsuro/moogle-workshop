@@ -1,10 +1,8 @@
 # KH2 weapon-entity table
 
-Moogle Workshop implements this table independently from public format and
-manifest documentation. The primary references are the public
-[`03system.bin` layout](https://openkh.dev/kh2/file/type/03system.html) and the
-documented legacy [`went` patch](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#went-source-example).
-No third-party implementation or runtime is used.
+Moogle Workshop implements this table independently from public format and manifest
+documentation. The primary references are the public `03system.bin` layout and the
+documented legacy `went` patch. No third-party implementation or runtime is used.
 
 ## Binary layout
 

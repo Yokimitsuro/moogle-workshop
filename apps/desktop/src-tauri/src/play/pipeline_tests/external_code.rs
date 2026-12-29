@@ -375,7 +375,7 @@ fn approved_code_is_reviewed_again_only_when_some_of_it_is_new() {
     assert_eq!(play_with_approvals(&f, Some(&store)), everything_is_new);
 
     // Another manager rewrites the settings, or the player leaves and returns.
-    settings("openkh");
+    settings("other");
     assert_eq!(play_with_approvals(&f, Some(&store)), None);
     restore_originals(&f.root, &mut |_| InstallControl::Continue).unwrap();
     assert_eq!(play_with_approvals(&f, Some(&store)), None);
@@ -469,9 +469,9 @@ fn another_mod_manager_can_rewrite_the_settings_between_games() {
     play_and_authorize(&f);
     assert!(!settings_of("before"));
 
-    // OpenKH Mods Manager starts a game: both files now belong to it. The same
+    // Another manager starts a game: both files now belong to it. The same
     // profile must still be playable, without preparing its files again.
-    for manager in ["openkh", "openkh-again"] {
+    for manager in ["other", "other-again"] {
         write_settings(manager);
         play_and_authorize(&f);
         let folder = only_prepared_folder(&f);
@@ -483,7 +483,7 @@ fn another_mod_manager_can_rewrite_the_settings_between_games() {
     }
     // Playing without mods gives the other manager its own files back.
     f.play(None, f.game, &mut || Ok(())).unwrap();
-    assert!(settings_of("openkh-again"));
+    assert!(settings_of("other-again"));
 
     // The same holds for "Restore originals" and for a rewrite while installed.
     play_and_authorize(&f);

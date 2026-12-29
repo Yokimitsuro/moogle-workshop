@@ -99,12 +99,17 @@ pub(super) enum PackageEntryAction {
         table: &'static str,
         #[serde(flatten)]
         content: PackageContent,
+        /// More files, in the order they are applied.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<PackageContent>,
     },
     MessagePatch {
         format: &'static str,
         language: &'static str,
         #[serde(flatten)]
         content: PackageContent,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<PackageContent>,
     },
     SpawnPoint(PackageContent),
     AreaDataScript {

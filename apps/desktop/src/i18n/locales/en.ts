@@ -442,7 +442,7 @@ export const english: Record<string, string> = {
   "Nuevo o cambiado": "New or changed",
   "Funcionan dentro del juego y pueden abrir tus archivos o conectarse a internet. Usa solo mods de confianza y guarda una copia de tus partidas.": "They run inside the game and can open your files or connect to the internet. Only use mods you trust and keep a copy of your saves.",
   "El cargador de mods ha cambiado desde tu última autorización.": "The mod loader has changed since your last approval.",
-  "Se instalará el cargador de mods de OpenKH. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "The OpenKH mod loader will be installed. The first time, about 80 MB are downloaded. Playing without mods removes it.",
+  "Se instalará Panacea, el cargador de mods. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "Panacea, the mod loader, will be installed. The first time, about 80 MB are downloaded. Playing without mods removes it.",
   "Se descargará e instalará LuaBackend, el cargador que usan estos mods. Al jugar sin mods se quita.": "LuaBackend, the loader these mods use, will be downloaded and installed. Playing without mods removes it.",
   "El cargador que ya tienes se guardará y volverá al jugar sin mods. Hasta entonces no funcionará en los juegos de esta colección.": "The loader you already have will be saved and will return when you play without mods. Until then it will not work in the games of this collection.",
   "Solo se te volverá a preguntar si algo cambia. Puedes retirar el permiso en Ajustes.": "You will only be asked again if something changes. You can withdraw the permission in Settings.",
@@ -504,4 +504,8 @@ export const english: Record<string, string> = {
   "Ya no se encuentra: {folder}": "It cannot be found any more: {folder}",
   "La instalación elegida para este perfil ya no está. Elige otra en Perfiles.": "The installation chosen for this profile is gone. Choose another one in Profiles.",
   "La instalación de este perfil ya no está": "This profile's installation is gone",
+  "Faltan archivos del mod en su repositorio. Esos cambios no se incluyen.": "Some files of the mod are missing from its repository. Those changes are not included.",
+  "Algunos cambios indican varios archivos para el mismo sitio. Solo se usa el primero.": "Some changes name several files for the same place. Only the first one is used.",
+  "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor.": "The files that this mod uses are not in its repository. Check its page: they may have to be created first with a program made by the author.",
+  "El repositorio no contiene mod.yml en su raíz": "The repository does not have a mod.yml in its root",
 };

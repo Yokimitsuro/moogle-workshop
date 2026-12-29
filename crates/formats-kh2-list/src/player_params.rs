@@ -200,7 +200,6 @@ mod tests {
             "- { Id: 7, Character: 1 }",
             "- { Id: 7, Character: 1, Padding: [1] }",
             "- { Id: 9, Character: 9, Hp: 1 }",
-            "- { Id: 7, Character: 1, Ap: 2 }\n- { Id: 7, Character: 1, Hp: 3 }",
             "- { Id: 7, Character: 1, Unknown: 2 }",
         ] {
             assert!(matches!(

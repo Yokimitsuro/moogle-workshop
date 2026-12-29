@@ -5,7 +5,7 @@ Moogle Workshop is a new implementation and must remain build-time and runtime i
 ## Allowed sources
 
 - Specifications written for this repository.
-- Publicly documented file-format facts and platform APIs, with sources recorded in the relevant format document.
+- Publicly documented file-format facts and platform APIs.
 - Synthetic files created specifically for tests.
 - Behavioral observations and non-sensitive hashes from lawfully owned game installations kept outside Git.
 - Official store, operating-system, framework, and emulator documentation.

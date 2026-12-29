@@ -1,6 +1,7 @@
 //! The bones where the characters hold their weapons.
 
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 
 use crate::bytes::{read_u32, write_u32};
 use crate::error::ListPatchError;
@@ -12,8 +13,20 @@ const ENTRY_BYTES: usize = 8;
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct SkeletonEdit {
     character_id: u32,
+    #[serde(default, deserialize_with = "bone")]
     bone1: Option<u16>,
+    #[serde(default, deserialize_with = "bone")]
     bone2: Option<u16>,
+}
+
+/// Without a bone, the number is `65535`, which is also written as `-1`.
+fn bone<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
+    Option::<i32>::deserialize(deserializer)?
+        .map(|bone| match bone {
+            -1 => Ok(u16::MAX),
+            bone => u16::try_from(bone).map_err(D::Error::custom),
+        })
+        .transpose()
 }
 
 fields!(SkeletonEdit { bone1: 4, bone2: 6 });

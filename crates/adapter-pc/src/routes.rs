@@ -359,21 +359,25 @@ impl PcAdapter {
             .filter(|(_, pair)| pair.implicit)
             .filter_map(|(pair, value)| value.index.find(base).map(|position| (pair, position)))
             .collect::<Vec<_>>();
-        // A whole file may be in several packages: an overlay replaces all of them.
+        // A file may be in several packages: an overlay replaces all of them.
         let RouteTarget::Section(section) = target else {
             return Ok(!found.is_empty());
         };
-        let (pair, position) = match found.as_slice() {
-            [] => return Ok(false),
-            [found] => *found,
-            _ => return Err(Error::Missing(raw.to_owned())),
-        };
-        let bundle = match bundles.entry((pair, position)) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => {
-                entry.insert(bundles_for_route(&self.root, &self.pairs[pair], position)?)
+        for (pair, position) in found {
+            // The game has some files without contents.
+            if self.pairs[pair].index.entries()[position].stored_size == 0 {
+                continue;
             }
-        };
-        Ok(bundle.sections.iter().any(|entry| entry.name == section))
+            let bundle = match bundles.entry((pair, position)) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => {
+                    entry.insert(bundles_for_route(&self.root, &self.pairs[pair], position)?)
+                }
+            };
+            if bundle.sections.iter().any(|entry| entry.name == section) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }

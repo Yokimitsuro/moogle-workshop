@@ -6,7 +6,7 @@ use crate::manifest::actions::NativeAction;
 use crate::manifest::schema::{Source, SourceOption};
 
 pub(super) fn copy(source: &Source) -> Result<NativeAction, ImportError> {
-    if !source.is_file_with(&[SourceOption::Type]) {
+    if !source.is_file_with(&[SourceOption::Type, SourceOption::Index]) {
         return Err(invalid(
             "A copy leaf must contain exactly one plain source path.",
         ));

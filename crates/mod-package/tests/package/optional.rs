@@ -78,3 +78,53 @@ sha256 = "{}"
         ))
     ));
 }
+
+#[test]
+fn an_option_can_replace_a_file_since_version_five() {
+    let operation = |group: &str| {
+        format!(
+            r#"
+[[variants.{group}operations]]
+kind = "replace"
+target = {{ path = "image/crown.dds" }}
+source = "content/crown.dds"
+size = {}
+sha256 = "{}"
+"#,
+            CONTENT.len(),
+            digest(CONTENT),
+        )
+    };
+    let open = |version: u32, repeated: &str| {
+        let directory = TempDir::new().unwrap();
+        let text = format!(
+            r#"format_version = {version}
+id = "example.optional"
+name = "Optional package"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "ddd-pc"
+games = ["kh-dream-drop-distance-hd"]
+{}
+[[variants.optional_groups]]
+id = "gold"
+name = "Gold"
+{}{repeated}"#,
+            operation(""),
+            operation("optional_groups."),
+        );
+        let path = write_package(&directory, &text, &[("content/crown.dds", CONTENT)]);
+        ModPackage::open(path, &PackageLimits::default())
+    };
+    assert!(open(5, "").is_ok());
+    for result in [open(4, ""), open(5, &operation("optional_groups."))] {
+        assert!(matches!(
+            result,
+            Err(PackageError::Manifest(
+                ManifestError::DuplicateTarget { .. }
+            ))
+        ));
+    }
+}

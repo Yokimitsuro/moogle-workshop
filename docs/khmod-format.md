@@ -74,7 +74,7 @@ Top-level fields:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, or `3` for optional operation groups. |
+| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, `3` for optional operation groups, `4` for copies of files of the game, or `5` for options that replace other changes and entries with several patches. |
 | `id` | yes | Stable, validated mod identifier. |
 | `name` | yes | Display name. |
 | `version` | yes | Semantic version. |
@@ -132,17 +132,22 @@ profile, not baked into or removed from the package. The complete package is
 still structurally checked and every payload is verified before a plan is
 returned. Group IDs are unique within a variant, groups cannot be empty, and a
 target cannot appear more than once across required and optional operations.
+
+Since version 5, a group may repeat targets of the operations before it, but not its own. The
+required operations go first and then the enabled groups, in the order of the package, so the
+last one is used. This is how one of several colours replaces the initial one.
+
 A variant must contain at least one required operation or optional group.
 
 ## Operations
 
-Versions 1, 2 and 3 support:
+All versions support:
 
 - `replace`: replace an existing logical game target with one payload.
 - `add`: add one payload at a logical game target supported by the adapter.
 - `remove`: remove a logical target through the transaction system.
 
-Versions 2 and 3 additionally support:
+Since version 2:
 
 - `transform`: rebuild an existing archive from a bounded declarative recipe.
 - an optional `partition` on path targets when an adapter must disambiguate
@@ -744,6 +749,27 @@ documented default. See
 Describing a recipe does not imply every adapter can execute it. Adapter
 validation occurs before staging and must reject the entire plan when an archive
 format, selector, nesting level, or target is not implemented.
+
+### Entries with several patches
+
+Since version 5, a `list_patch` or `message_patch` entry can have more patches in `then`. They
+are applied in order after the first one:
+
+```toml
+[[variants.operations.recipe.entries]]
+selector = { by = "named", kind = 2, name = "sys" }
+
+[variants.operations.recipe.entries.action]
+kind = "message_patch"
+format = "kh2_system"
+language = "en"
+source = "content/names.yml"
+size = 14
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+then = [
+  { source = "content/more-names.yml", size = 18, sha256 = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" },
+]
+```
 
 ## Validation and streaming
 

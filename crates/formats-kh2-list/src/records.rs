@@ -25,12 +25,23 @@ pub(crate) trait RecordEdit: Sized {
     const BAD_PATCH: fn(String) -> ListPatchError;
     /// New records go in the order of the patch, not in the order of their keys.
     const KEEPS_ORDER: bool = false;
-    /// The game's own table repeats keys. The first record is the one that changes.
+    /// The game's own table repeats keys. A change is for the record with the same `variant`,
+    /// or for the first one.
     const REPEATS_KEYS: bool = false;
+    /// The game's own table has more data after the records. It is kept.
+    const HAS_EXTRA_DATA: bool = false;
 
     fn key(&self) -> Self::Key;
     fn read_key(record: &[u8]) -> Self::Key;
     fn write_key(key: Self::Key, record: &mut [u8]);
+
+    /// What tells apart the records that repeat a key.
+    fn variant(&self) -> Option<u8> {
+        None
+    }
+    fn read_variant(_record: &[u8]) -> Option<u8> {
+        None
+    }
 
     fn check(&self) -> Result<(), String> {
         Ok(())
@@ -91,10 +102,15 @@ pub(crate) fn apply_edits<E: RecordEdit>(
     }
     let (header, records) = original.split_at(HEADER_BYTES);
     let count = read_u32(original, 4) as usize;
+    let (records, extra) = match count.checked_mul(E::RECORD_BYTES) {
+        Some(end) if E::HAS_EXTRA_DATA && end < records.len() => records.split_at(end),
+        _ => (records, [].as_slice()),
+    };
     let mut records = edit_records(records, count, edits, cancel)?;
     let mut output = header.to_vec();
     write_u32(&mut output, 4, (records.len() / E::RECORD_BYTES) as u32);
     output.append(&mut records);
+    output.extend(extra);
     Ok(output)
 }
 
@@ -119,12 +135,16 @@ pub(crate) fn edit_records<E: RecordEdit>(
     for edit in edits {
         cancelled(cancel)?;
         let key = edit.key();
-        let start = *positions.entry(key).or_insert_with(|| {
+        let starts = positions.entry(key).or_insert_with(|| {
             let start = output.len();
             output.resize(start + E::RECORD_BYTES, 0);
             E::write_key(key, &mut output[start..]);
-            start
+            vec![start]
         });
+        let same_variant = |start: &&usize| {
+            edit.variant().is_some() && edit.variant() == E::read_variant(&output[**start..])
+        };
+        let start = *starts.iter().find(same_variant).unwrap_or(&starts[0]);
         if HEADER_BYTES + output.len() > MAX_TABLE_BYTES {
             return Err(ListPatchError::TableTooLarge);
         }
@@ -138,25 +158,23 @@ pub(crate) fn edit_records<E: RecordEdit>(
 fn record_positions<E: RecordEdit>(
     records: &[u8],
     cancel: &impl Fn() -> bool,
-) -> Result<BTreeMap<E::Key, usize>, ListPatchError> {
-    let mut positions = BTreeMap::new();
+) -> Result<BTreeMap<E::Key, Vec<usize>>, ListPatchError> {
+    let mut positions = BTreeMap::<_, Vec<usize>>::new();
     for start in (0..records.len()).step_by(E::RECORD_BYTES) {
         cancelled(cancel)?;
         let key = E::read_key(&records[start..start + E::RECORD_BYTES]);
-        if positions.contains_key(&key) {
-            if E::REPEATS_KEYS {
-                continue;
-            }
+        let starts = positions.entry(key).or_default();
+        if !starts.is_empty() && !E::REPEATS_KEYS {
             return Err(E::BAD_TABLE("duplicate record key"));
         }
-        positions.insert(key, start);
+        starts.push(start);
     }
     Ok(positions)
 }
 
 fn check_edits<E: RecordEdit>(
     edits: &[E],
-    positions: &BTreeMap<E::Key, usize>,
+    positions: &BTreeMap<E::Key, Vec<usize>>,
     cancel: &impl Fn() -> bool,
 ) -> Result<(), ListPatchError> {
     let mut keys = BTreeSet::new();
@@ -169,7 +187,7 @@ fn check_edits<E: RecordEdit>(
             format!("{name} {key:?} does not change any field")
         } else if !positions.contains_key(&key) && !edit.is_complete() {
             format!("new {name} {key:?} must declare every field")
-        } else if !keys.insert(key) {
+        } else if !keys.insert(key) && !E::REPEATS_KEYS {
             format!("duplicate {name} {key:?}")
         } else {
             continue;

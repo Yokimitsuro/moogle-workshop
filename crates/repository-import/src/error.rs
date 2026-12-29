@@ -45,6 +45,10 @@ pub enum ImportError {
     UnsafePath(String),
     #[error("Falta el archivo declarado '{0}'")]
     MissingSource(String),
+    #[error(
+        "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor."
+    )]
+    MissingFiles,
     #[error("El archivo '{0}' es un enlace simbólico o no es un archivo normal")]
     UnsupportedFile(String),
     #[error(
@@ -75,6 +79,8 @@ pub enum ImportError {
     Toml(#[from] toml::ser::Error),
     #[error("BDX script compilation failed: {0}")]
     BdScript(#[from] moogle_formats_kh2_bdscript::BdScriptError),
+    #[error("No se pudo cambiar un archivo BAR del mod: {0}")]
+    Bar(#[from] moogle_formats_bar::BarError),
     #[error("KH2 image compilation failed: {0}")]
     Kh2Image(#[from] moogle_formats_kh2_image::ImageError),
 }

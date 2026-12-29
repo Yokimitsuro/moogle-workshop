@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 51.
+Status: independent compatibility subset, recipe revision 52.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from an HTTPS Git repository, a
@@ -29,7 +29,8 @@ graph before the root package is published.
 
 Supported fields:
 
-- `title`, `originalAuthor`, `description`, and `game`;
+- `title`, `originalAuthor`, `description`, and `game`. Without a title, the name of the
+  repository is used;
 - an empty or null `dependencies` value, or a bounded list of required
   `{name: owner/repository}` GitHub dependencies. Each dependency is mapped to
   the same game-scoped package identity with an unrestricted version range.
@@ -37,7 +38,15 @@ Supported fields:
   downloads, translates and verifies the complete required graph before any
   package is published. Dependencies are assigned before the requested mod
   when it is added to a profile;
-- `assets` entries with `name`, `method: copy`, and exactly one leaf `source.name`;
+- `assets` entries with `name`, `method: copy`, and a leaf `source.name`. If a copy names
+  several files, the first one is used and the review says so. On systems that tell capital
+  letters apart, a file is also found when only its capital letters are different;
+- `preferences` and the `condition` of an asset. Each value of a preference becomes an option
+  of the package, such as `Crown: Royal Gold`. The changes of the initial value are always
+  applied, and the options replace them;
+- several changes to the same file. They are joined in the order of the recipe: a later whole
+  file replaces what came before, patches of the same table or texts are applied one after
+  another, and a change of an archive that the mod also copies is made to the copy of the mod;
 - PC import accepts an absent or empty `platform`, `platform: both`, and
   `platform: pc`. Assets marked `platform: ps2` are ignored consistently during
   review, script inspection, target listing, and package translation. Unknown
@@ -140,7 +149,8 @@ Supported fields:
   `(Character, Id)` and preserve omitted fields and reserved bytes;
 - nested `method: listpatch` with one plain `type: atkp` YAML source for the
   exact `atkp` list entry of `00battle.bin`. Existing attack-parameter records
-  are selected by `Id` and `SubId` and preserve omitted bytes; complete new
+  are selected by `Id` and `SubId`, and by `Switch` when the game repeats them, and
+  preserve omitted bytes; complete new
   identities append in deterministic order;
 - nested `method: listpatch` with one plain `type: soundinfo` YAML source for a
   documented world entry of `12soundinfo.bar`. Existing records are selected
@@ -276,6 +286,10 @@ every method other than the listed subset fail closed instead of being silently
 dropped. Any unsupported recipe blocks the entire package, including otherwise
 supported copies; no partial complex-mod import is marked successful.
 
+There is one exception: a change whose files are not in the repository is left out, because the
+author forgot them or they come from another place. The review says so. If no change is left,
+the mod is not imported, and the message suggests to look for a program of the author.
+
 The native PC adapters currently execute KH1 ARD resource-name patches, root `00objentry.bin`,
 `14mission.bin`, `15jigsaw.bin`, and KH2 synthesis-table patches, plus bounded BAR recipe trees with direct copy leaves,
 the typed KH2 treasure, command, skeleton, form-level, enemy level-parameter,
@@ -363,7 +377,7 @@ root or inside media/. Root takes precedence.
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. Declared paths cannot escape
 the checkout, no network image fetch occurs, and an explicit logo is not duplicated
-as a preview. Previously generated packages require reimport. The recipe50 cache
+as a preview. Previously generated packages require reimport. The recipe52 cache
 suffix prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,

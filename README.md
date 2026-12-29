@@ -19,7 +19,7 @@ or Disney.
 - Finds your games in Steam and Epic, or in a folder that you choose.
 - Adds mods from the catalog, a GitHub link, a `.khmod`, `.zip` or `.pak` file, or
   a KHPCPatchManager patch.
-- Reads mods made for OpenKH (`mod.yml`). OpenKH does not have to be installed.
+- Reads mods with a `mod.yml`. No other mod manager has to be installed.
 - Keeps several profiles for each game, with the order and the options of each mod.
 - Prepares the game when you press Play, and only changes what is needed.
 - Makes a copy of every file before changing it. If something fails, it goes back.
@@ -86,7 +86,7 @@ game.
 | `khdays` | 358/2 Days |
 | `khrecoded` | Re:coded |
 
-For now the catalog also shows the mods with `openkh-mod` and the topic of a game.
+For now the catalog also shows other mods that have the topic of a game.
 
 With a `mod.yml` in the main folder, players can add the mod from the application.
 Without it, the catalog links to your page.

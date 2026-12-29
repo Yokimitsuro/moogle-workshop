@@ -106,14 +106,22 @@ fn validate_variant(variant: &VariantManifest, version: u32) -> Result<(), Manif
         }
     }
     let mut targets = BTreeSet::new();
-    for operation in operations(variant) {
-        validate_operation(operation, version)?;
-        let target = operation.target();
-        if !targets.insert(target.clone()) {
-            return Err(ManifestError::DuplicateTarget {
-                variant: variant.id.clone(),
-                target,
-            });
+    let groups = variant.optional_groups.iter();
+    let groups = groups.map(|group| &group.operations);
+    for operations in std::iter::once(&variant.operations).chain(groups) {
+        // Since version 5, an option can replace the files of the changes before it.
+        if version >= 5 {
+            targets.clear();
+        }
+        for operation in operations {
+            validate_operation(operation, version)?;
+            let target = operation.target();
+            if !targets.insert(target.clone()) {
+                return Err(ManifestError::DuplicateTarget {
+                    variant: variant.id.clone(),
+                    target,
+                });
+            }
         }
     }
     Ok(())
@@ -133,9 +141,12 @@ fn validate_operation(operation: &OperationSpec, version: u32) -> Result<(), Man
     }
     if version < 4
         && (matches!(operation, OperationSpec::CopyOriginal { .. })
-            || recipe.is_some_and(recipe_contains_original_copy))
+            || recipe.is_some_and(|recipe| recipe_uses(recipe, is_original_copy)))
     {
         return Err(ManifestError::OriginalCopyRequiresVersion4);
+    }
+    if version < 5 && recipe.is_some_and(|recipe| recipe_uses(recipe, has_several_patches)) {
+        return Err(ManifestError::SeveralPatchesRequireVersion5);
     }
     if version < 2 && matches!(operation.target(), AssetTarget::PartitionedPath { .. }) {
         return Err(ManifestError::PartitionRequiresVersion2);
@@ -256,12 +267,24 @@ fn validate_recipe(
     Ok(())
 }
 
-fn recipe_contains_original_copy(recipe: &ArchiveRecipeSpec) -> bool {
+fn recipe_uses(recipe: &ArchiveRecipeSpec, is_match: fn(&ArchiveEntryActionSpec) -> bool) -> bool {
     recipe.entries.iter().any(|entry| match &entry.action {
-        ArchiveEntryActionSpec::CopyOriginal { .. } => true,
-        ArchiveEntryActionSpec::Transform { recipe } => recipe_contains_original_copy(recipe),
-        _ => false,
+        ArchiveEntryActionSpec::Transform { recipe } => recipe_uses(recipe, is_match),
+        action => is_match(action),
     })
+}
+
+fn is_original_copy(action: &ArchiveEntryActionSpec) -> bool {
+    matches!(action, ArchiveEntryActionSpec::CopyOriginal { .. })
+}
+
+fn has_several_patches(action: &ArchiveEntryActionSpec) -> bool {
+    matches!(
+        action,
+        ArchiveEntryActionSpec::ListPatch { then, .. }
+            | ArchiveEntryActionSpec::MessagePatch { then, .. }
+            if !then.is_empty()
+    )
 }
 
 fn validate_display_text(

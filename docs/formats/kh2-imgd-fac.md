@@ -6,17 +6,10 @@ another mod manager.
 
 ## Interoperability evidence
 
-The binary field layout, pixel-format identifiers, palette permutation, PS2
-alpha range, page swizzle and FAC alignment were checked against the public
-format behavior in the OpenKH repository:
-
-- [`Imgd.cs`](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Kh2/Imgd.cs)
-- [`Imgd.Create.cs`](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Kh2/Imgd.Create.cs)
-- [`Imgz.cs`](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Kh2/Imgz.cs)
-- [`PatcherProcessor.cs`](https://github.com/OpenKH/OpenKh/blob/master/OpenKh.Patcher/PatcherProcessor.cs)
-
-These links are specifications and behavioral evidence only. The Rust encoder
-and its bounds, validation, error model and tests are original to this project.
+The binary field layout, pixel-format identifiers, palette permutation, PS2 alpha range,
+page swizzle and FAC alignment were checked against public format behavior, used as
+evidence only. The Rust encoder and its bounds, validation, error model and tests are
+original to this project.
 
 ## Supported import recipes
 

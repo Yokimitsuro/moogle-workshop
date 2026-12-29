@@ -8,10 +8,9 @@ transaction layer.
 
 ## Evidence and layout
 
-The public [OpenKH object-entry format documentation](https://openkh.dev/kh2/file/type/00objentry.html)
-describes the semantic fields and enumerations. Independent read-only
-observation of a user-owned PC installation established the surrounding table
-shape used here:
+The public object-entry format documentation describes the semantic fields and
+enumerations. Independent read-only observation of a user-owned PC installation
+established the surrounding table shape used here:
 
 - little-endian `u32` version, required to be `3`;
 - little-endian `u32` record count;

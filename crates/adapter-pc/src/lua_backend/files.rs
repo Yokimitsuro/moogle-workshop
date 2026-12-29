@@ -70,12 +70,15 @@ pub fn is_managed_install_path(path: &str) -> bool {
     matches!(game, "kh1" | "recom" | "kh2" | "bbs" | "kh3d") && is_safe_name(file)
 }
 
-/// Whether a script can load this file with `require`.
+/// Whether this file can be next to the ones that a script loads with `require`.
 pub(super) fn is_module_path(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
     path.strip_prefix(&format!("{MODULE_DIR}/"))
         .is_some_and(|name| {
-            is_safe_name(name) && (name.ends_with(".dll") || name.ends_with(".lua"))
+            is_safe_name(name)
+                && [".dll", ".lua", ".txt"]
+                    .iter()
+                    .any(|extension| name.ends_with(extension))
         })
 }
 
@@ -91,7 +94,7 @@ pub(super) fn is_safe_name(name: &str) -> bool {
         })
 }
 
-/// Files that OpenKH Mods Manager also uses and rewrites each time it starts a game.
+/// Files that another mod manager can also use and rewrite each time it starts a game.
 /// A different version is normal. Everything else here is only ours.
 pub fn shared_file(path: &str) -> Option<SharedFile> {
     if [LUA_BACKEND_SETTINGS, PANACEA_SETTINGS]

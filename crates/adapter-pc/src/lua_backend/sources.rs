@@ -66,6 +66,7 @@ pub(super) fn prepare_modules(
         match module.kind {
             ModuleKind::Dll => check_dll(&module.target, &bytes)?,
             ModuleKind::Lua => check_lua(&module.target, &bytes)?,
+            ModuleKind::Text => {}
         }
         prepared.push((module.destination.clone(), bytes));
     }

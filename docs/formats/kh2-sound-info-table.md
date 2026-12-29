@@ -1,11 +1,9 @@
 # KH2 sound-info table
 
-Moogle Workshop implements this table independently from the public binary and
-manifest documentation. The primary references are the public
-[`12soundinfo.bar` layout](https://openkh.dev/kh2/file/type/12soundinfo.html),
-the public [BAR layout](https://openkh.dev/kh2/file/type/bar.html), and the
-documented legacy [`soundinfo` patch](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#soundinfo-source-example).
-No third-party implementation or runtime is used.
+Moogle Workshop implements this table independently from the public binary and manifest
+documentation. The primary references are the public `12soundinfo.bar` layout, the
+public BAR layout, and the documented legacy `soundinfo` patch. No third-party
+implementation or runtime is used.
 
 ## Binary layout
 

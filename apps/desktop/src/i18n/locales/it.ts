@@ -441,7 +441,7 @@ export const italian: Record<string, string> = {
   "Nuevo o cambiado": "Nuova o modificata",
   "Funcionan dentro del juego y pueden abrir tus archivos o conectarse a internet. Usa solo mods de confianza y guarda una copia de tus partidas.": "Funzionano dentro il gioco e possono aprire i tuoi file o connettersi a internet. Usa solo mod di cui ti fidi e conserva una copia dei salvataggi.",
   "El cargador de mods ha cambiado desde tu última autorización.": "Il caricatore di mod è cambiato dalla tua ultima autorizzazione.",
-  "Se instalará el cargador de mods de OpenKH. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "Verrà installato il caricatore di mod di OpenKH. La prima volta vengono scaricati circa 80 MB. Giocando senza mod viene rimosso.",
+  "Se instalará Panacea, el cargador de mods. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.": "Verrà installato Panacea, il caricatore di mod. La prima volta vengono scaricati circa 80 MB. Giocando senza mod viene rimosso.",
   "Se descargará e instalará LuaBackend, el cargador que usan estos mods. Al jugar sin mods se quita.": "LuaBackend, il caricatore usato da queste mod, verrà scaricato e installato. Giocando senza mod viene rimosso.",
   "El cargador que ya tienes se guardará y volverá al jugar sin mods. Hasta entonces no funcionará en los juegos de esta colección.": "Il caricatore che hai già verrà salvato e tornerà giocando senza mod. Fino ad allora non funzionerà nei giochi di questa raccolta.",
   "Solo se te volverá a preguntar si algo cambia. Puedes retirar el permiso en Ajustes.": "Ti verrà chiesto di nuovo solo se qualcosa cambia. Puoi revocare il permesso nelle Impostazioni.",
@@ -503,4 +503,8 @@ export const italian: Record<string, string> = {
   "Ya no se encuentra: {folder}": "Non si trova più: {folder}",
   "La instalación elegida para este perfil ya no está. Elige otra en Perfiles.": "L'installazione scelta per questo profilo non c'è più. Scegline un'altra in Profili.",
   "La instalación de este perfil ya no está": "L'installazione di questo profilo non c'è più",
+  "Faltan archivos del mod en su repositorio. Esos cambios no se incluyen.": "Alcuni file della mod mancano nel suo repository. Quelle modifiche non sono incluse.",
+  "Algunos cambios indican varios archivos para el mismo sitio. Solo se usa el primero.": "Alcune modifiche indicano più file per lo stesso punto. Viene usato solo il primo.",
+  "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor.": "I file usati da questa mod non sono nel suo repository. Controlla nella sua pagina se vanno prima creati con un programma dell'autore.",
+  "El repositorio no contiene mod.yml en su raíz": "Il repository non contiene un mod.yml nella cartella principale",
 };

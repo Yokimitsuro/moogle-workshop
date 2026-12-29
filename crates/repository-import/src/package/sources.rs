@@ -133,12 +133,12 @@ fn add_source_names(action: &NativeAction, output: &mut BTreeSet<String>) {
     match action {
         NativeAction::Copy(source)
         | NativeAction::BdScript(source)
-        | NativeAction::ListPatch { source, .. }
-        | NativeAction::MessagePatch { source, .. }
         | NativeAction::SpawnPoint { source } => {
             output.insert(source.clone());
         }
-        NativeAction::RootListPatch { sources, .. }
+        NativeAction::ListPatch { sources, .. }
+        | NativeAction::MessagePatch { sources, .. }
+        | NativeAction::RootListPatch { sources, .. }
         | NativeAction::AreaDataScript { sources }
         | NativeAction::SynthesisPatch { sources, .. }
         | NativeAction::Kh1ArdResource { sources } => output.extend(sources.iter().cloned()),
@@ -156,6 +156,7 @@ fn add_source_names(action: &NativeAction, output: &mut BTreeSet<String>) {
                 add_source_names(&entry.action, output);
             }
         }
-        NativeAction::CopyOriginal(_) => {}
+        // It has been compiled before.
+        NativeAction::ChangedCopy { .. } | NativeAction::CopyOriginal(_) => {}
     }
 }

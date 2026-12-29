@@ -4,11 +4,9 @@ Status: independently implemented bounded `enmp` list patch.
 
 ## Sources and scope
 
-The field layout and legacy YAML names follow the public
-[KH2 `00battle.bin` format documentation](https://openkh.dev/kh2/file/type/00battle.html#enmp)
-and the public
-[`enmp` listpatch example](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#enmp-source-example).
-The implementation does not use another manager or its runtime.
+The field layout and legacy YAML names follow the public KH2 `00battle.bin` format
+documentation and the public `enmp` listpatch example. The implementation does not use
+another manager or its runtime.
 
 This table is accepted only as the exact type-2 `enmp` BAR entry of
 `00battle.bin` for the KH2 game adapter. Other routes fail before staging.

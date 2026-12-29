@@ -8,6 +8,8 @@ followed by fixed 8-byte records:
 - unsigned 16-bit primary weapon bone;
 - unsigned 16-bit secondary weapon bone.
 
+`-1` is another way to write `65535`, which means no bone.
+
 The YAML source is a sequence selected by `CharacterId`. `Bone1` and `Bone2`
 are optional for an existing character so undeclared values remain unchanged.
 A new character ID may be appended in source order only when both bone values

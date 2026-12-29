@@ -10,9 +10,11 @@ use std::io::Cursor;
 
 use super::content::{MapProvider, Provider};
 use super::fixture::{
-    Fixture, Kh2Fixture, bar_fixture, plaintext_bar_pair, plaintext_pair_with_bar,
+    Fixture, Kh2Fixture, bar_fixture, fixture_pair, plaintext_bar_pair, plaintext_pair_with_bar,
 };
-use super::operations::{archive_operation, ard_resource_patch_operation, operation};
+use super::operations::{
+    archive_operation, ard_resource_patch_operation, operation, partitioned_operation,
+};
 use super::tables::{root_synthesis_recipe_patch_operation, synthesis_recipe_table_fixture};
 use crate::error::Error;
 use crate::games::{KH1_GAME, KH2_GAME};
@@ -926,4 +928,79 @@ fn changes_for_a_language_that_the_game_does_not_have_are_skipped() {
     // No version of the game has this one: it is an error of the mod.
     let (native, _) = split(vec![change("ard/jp/other.ard")]);
     assert_eq!(native.operations().len(), 1);
+}
+
+#[test]
+fn a_change_for_a_named_package_does_not_rebuild_it() {
+    let fixture = Kh2Fixture::new();
+    for (package, file) in [("kh2_first", "obj/a.mdlx"), ("kh2_second", "obj/b.mdlx")] {
+        let (hed, pkg) = plaintext_bar_pair(file);
+        fs::write(fixture.game.join(format!("Image/dt/{package}.hed")), hed).unwrap();
+        fs::write(fixture.game.join(format!("Image/dt/{package}.pkg")), pkg).unwrap();
+    }
+    let change = |package: &str, path: &str, bytes: &[u8]| {
+        let mut operation = archive_operation(path, ArchiveEntrySelector::Position(0), bytes);
+        operation.target = partitioned_operation(package, path, bytes).target;
+        operation
+    };
+    let split = |operations, optional| {
+        let plan = PatchPlan::new_with_optional_targets(fixture.id, operations, optional).unwrap();
+        fixture
+            .adapter()
+            .partition_panacea_overlays(&plan, true, true, &mut |_| true)
+            .unwrap()
+    };
+    let (native, overlays) = split(
+        vec![
+            change("kh2_first", "obj/a.mdlx", b"new"),
+            // Some mods name a package that does not have the file.
+            change("kh2_first", "obj/b.mdlx", b"new"),
+            change("kh2_first", "obj/other.mdlx", b"new"),
+        ],
+        vec![2],
+    );
+    assert!(native.operations().is_empty());
+    let sources = overlays.iter().map(|overlay| match &overlay.content {
+        lua_backend::OverlayContent::OriginalArchive { source, .. } => source.clone(),
+        content => panic!("expected a changed archive, found {content:?}"),
+    });
+    assert!(sources.eq([
+        partitioned_operation("kh2_first", "obj/a.mdlx", b"").target,
+        operation("obj/b.mdlx", b"").target,
+    ]));
+
+    // Panacea has one folder for all the packages, so it cannot serve two versions of a file.
+    let (native, overlays) = split(
+        vec![
+            change("kh2_first", "obj/a.mdlx", b"one"),
+            change("kh2_second", "obj/a.mdlx", b"two"),
+        ],
+        Vec::new(),
+    );
+    assert_eq!(native.operations().len(), 2);
+    assert!(overlays.is_empty());
+}
+
+#[test]
+fn a_part_of_a_file_is_found_in_any_of_its_packages() {
+    let fixture = Fixture::new();
+    for package in ["kh1_first", "kh1_second", "kh1_third"] {
+        let (mut hed, pkg) = fixture_pair("shared.bin");
+        // The game has some files without contents.
+        if package == "kh1_first" {
+            hed[24..32].fill(0);
+        }
+        fs::write(fixture.game.join(format!("Image/dt/{package}.hed")), hed).unwrap();
+        fs::write(fixture.game.join(format!("Image/dt/{package}.pkg")), pkg).unwrap();
+    }
+    let part = operation("remastered/shared.bin/voice.bin", b"new");
+    let plan = PatchPlan::new(fixture.id, vec![part]).unwrap();
+    let split = |prefer| {
+        fixture
+            .adapter()
+            .partition_panacea_overlays(&plan, prefer, prefer, &mut |_| true)
+            .unwrap()
+    };
+    assert_eq!(split(true).1.len(), 1);
+    assert_eq!(split(false).0.operations().len(), 1);
 }

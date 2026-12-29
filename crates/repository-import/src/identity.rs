@@ -7,6 +7,9 @@ use crate::error::ImportError;
 use crate::manifest::LegacyDependency;
 use crate::package::PackageDependency;
 
+/// The mods that come as a file use this address, which does not exist.
+pub(crate) const ARCHIVE_HOST: &str = "archive.moogle.invalid";
+
 pub(crate) fn repository_id(url: &Url) -> String {
     let host = url.host_str().unwrap_or("git").to_ascii_lowercase();
     let path = url

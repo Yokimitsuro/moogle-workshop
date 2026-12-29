@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use super::github::{SearchPage, checked_repository};
-use super::listing::{LISTED, MAX_SEARCHES, MOD_TOPIC, catalog_mod, load};
+use super::listing::{LISTED, MAX_SEARCHES, MOD_TOPIC, OTHER_MODS_TOPIC, catalog_mod, load};
 
 fn repository(name: &str, topics: &[&str]) -> serde_json::Value {
     serde_json::json!({
@@ -26,7 +26,7 @@ fn a_mod_needs_the_topic_of_a_supported_game() {
             &[
                 repository("Sora/Camera", &["kh1", MOD_TOPIC]),
                 repository("Riku/Any-Game", &[MOD_TOPIC]),
-                repository("Aqua/Both", &["bbs", "kh2", "openkh-mod", MOD_TOPIC]),
+                repository("Aqua/Both", &["bbs", "kh2", OTHER_MODS_TOPIC, MOD_TOPIC]),
                 repository("bad name/../x", &["kh2", MOD_TOPIC]),
             ],
         ))
@@ -110,9 +110,9 @@ fn every_page_is_read_within_the_searches_github_allows() {
 }
 
 #[test]
-fn only_personal_builds_list_the_mods_published_for_openkh() {
-    let openkh = LISTED.iter().any(|(topic, _)| *topic == "openkh-mod");
-    assert_eq!(openkh, cfg!(feature = "openkh-catalog"));
+fn only_the_wide_catalog_lists_other_mods() {
+    let is_wide = LISTED.iter().any(|(topic, _)| *topic == OTHER_MODS_TOPIC);
+    assert_eq!(is_wide, cfg!(feature = "wide-catalog"));
 }
 
 #[test]
@@ -120,17 +120,20 @@ fn several_topics_share_the_searches_and_list_each_mod_once() {
     let searches = Mutex::new(Vec::new());
     let load_total = |total: usize| {
         searches.lock().unwrap().clear();
-        load(&[(MOD_TOPIC, 1), ("openkh-mod", 4)], &|topic, number| {
-            searches.lock().unwrap().push((topic.to_owned(), number));
-            Ok(if topic == MOD_TOPIC {
-                page(1, &[repository("Sora/Mod-1", &["kh2", MOD_TOPIC])])
-            } else {
-                page(
-                    total,
-                    &[repository(&format!("Sora/Mod-{number}"), &["kh2", topic])],
-                )
-            })
-        })
+        load(
+            &[(MOD_TOPIC, 1), (OTHER_MODS_TOPIC, 4)],
+            &|topic, number| {
+                searches.lock().unwrap().push((topic.to_owned(), number));
+                Ok(if topic == MOD_TOPIC {
+                    page(1, &[repository("Sora/Mod-1", &["kh2", MOD_TOPIC])])
+                } else {
+                    page(
+                        total,
+                        &[repository(&format!("Sora/Mod-{number}"), &["kh2", topic])],
+                    )
+                })
+            },
+        )
         .unwrap()
     };
     let catalog = load_total(378);

@@ -1,10 +1,8 @@
 # KH2 member table
 
-Moogle Workshop implements the `memt` table independently from the public
-[`03system.bin` layout](https://openkh.dev/kh2/file/type/03system.html) and the
-documented legacy
-[`memt` patch](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html#memt-source-example).
-No third-party implementation or runtime is used.
+Moogle Workshop implements the `memt` table independently from the public `03system.bin`
+layout and the documented legacy `memt` patch. No third-party implementation or runtime
+is used.
 
 ## Binary layout
 

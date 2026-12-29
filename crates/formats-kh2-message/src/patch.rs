@@ -2,8 +2,9 @@
 
 use crate::error::MessagePatchError;
 use crate::{MAX_PATCH_BYTES, MessageLanguage};
-use serde::de::{self, Visitor};
+use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
+use std::collections::BTreeMap;
 use std::fmt;
 
 const MAX_PATCH_MESSAGES: usize = 65_536;
@@ -60,37 +61,58 @@ impl<'de> Deserialize<'de> for MessageId {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub(crate) struct MessageEdit {
     pub(crate) id: MessageId,
-    #[serde(default)]
-    en: Option<String>,
-    #[serde(default)]
-    fr: Option<String>,
-    #[serde(default)]
-    gr: Option<String>,
-    #[serde(default)]
-    it: Option<String>,
-    #[serde(default)]
-    sp: Option<String>,
-    #[serde(default)]
-    jp: Option<String>,
-    /// The Japanese scenes, which have other letters. They are not changed yet.
-    #[serde(default, rename = "je")]
-    _scenes: Option<String>,
+    /// The text of each column. The last one counts when a column is repeated.
+    texts: BTreeMap<String, Option<String>>,
+}
+
+impl<'de> Deserialize<'de> for MessageEdit {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct EditVisitor;
+        impl<'de> Visitor<'de> for EditVisitor {
+            type Value = MessageEdit;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a message with its id and its texts")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut id = None;
+                let mut texts = BTreeMap::new();
+                while let Some(column) = map.next_key::<String>()? {
+                    if column == "id" {
+                        id = Some(map.next_value()?);
+                    } else {
+                        texts.insert(column, map.next_value()?);
+                    }
+                }
+                let id = id.ok_or_else(|| de::Error::missing_field("id"))?;
+                Ok(MessageEdit { id, texts })
+            }
+        }
+        deserializer.deserialize_map(EditVisitor)
+    }
 }
 
 impl MessageEdit {
     pub(crate) fn text(&self, language: MessageLanguage) -> Option<&str> {
-        match language {
-            MessageLanguage::English => self.en.as_deref(),
-            MessageLanguage::French => self.fr.as_deref(),
-            MessageLanguage::German => self.gr.as_deref(),
-            MessageLanguage::Italian => self.it.as_deref(),
-            MessageLanguage::Spanish => self.sp.as_deref(),
-            MessageLanguage::Japanese => self.jp.as_deref(),
-        }
+        let column = match language {
+            MessageLanguage::English => "en",
+            MessageLanguage::French => "fr",
+            MessageLanguage::German => "gr",
+            MessageLanguage::Italian => "it",
+            MessageLanguage::Spanish => "sp",
+            MessageLanguage::Japanese => "jp",
+        };
+        self.texts.get(column)?.as_deref()
     }
 }
 

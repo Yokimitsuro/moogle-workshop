@@ -11,7 +11,6 @@ mod tests;
 mod text;
 
 use error::cancelled;
-use std::collections::BTreeSet;
 
 pub use error::MessagePatchError;
 
@@ -32,7 +31,8 @@ pub enum MessageLanguage {
 }
 
 /// Replaces or adds the messages of a patch that have a text in this language. The rest stay as
-/// they were. The file is written again, in the order of the ids.
+/// they were, and the last text of an id is the one that counts. The file is written again, in the
+/// order of the ids.
 pub fn patch_system_messages(
     original: &[u8],
     patch_yaml: &[u8],
@@ -41,13 +41,9 @@ pub fn patch_system_messages(
 ) -> Result<Vec<u8>, MessagePatchError> {
     let mut messages = list::read(original, language, cancel)?;
     let mut has_language = false;
-    let mut ids = BTreeSet::new();
     for edit in patch::read(patch_yaml)? {
         cancelled(cancel)?;
         let id = edit.id.0;
-        if !ids.insert(id) {
-            return Err(MessagePatchError::DuplicatePatchId(id));
-        }
         if let Some(text) = edit.text(language) {
             messages.insert(id, text::encode_text(text, language)?);
             has_language = true;

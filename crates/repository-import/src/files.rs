@@ -11,6 +11,25 @@ pub(crate) fn repository_path(root: &Path, name: &str) -> PathBuf {
     root.join(name.replace('/', MAIN_SEPARATOR_STR))
 }
 
+/// The name of a file with the capital letters that it has on the disk. `None` when `name` is
+/// already right or there is no such file.
+pub(crate) fn name_on_disk(root: &Path, name: &str) -> Option<String> {
+    if safe_virtual_path(name).is_err() || repository_path(root, name).exists() {
+        return None;
+    }
+    let mut folder = root.to_path_buf();
+    let mut parts = Vec::new();
+    for part in name.split('/') {
+        let names = fs::read_dir(&folder).ok()?;
+        let real = names
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .find(|real| real.eq_ignore_ascii_case(part))?;
+        folder.push(&real);
+        parts.push(real);
+    }
+    Some(parts.join("/"))
+}
+
 /// Reads a file of at most `limit` bytes. Links are not followed.
 pub(crate) fn read_repository_file(
     root: &Path,

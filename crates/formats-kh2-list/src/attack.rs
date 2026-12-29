@@ -1,6 +1,7 @@
 //! Damage and effects of the attacks.
 
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 
 use crate::bytes::{put, read_u16, write_u16};
 use crate::error::ListPatchError;
@@ -96,12 +97,57 @@ fn parse_mask_names<'a>(
     kind.validate(value)
 }
 
+/// A number, or the name that it has in the documentation of the table.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Choice {
+    Number(u8),
+    Name(String),
+}
+
+fn choice<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    names: &[&str],
+) -> Result<Option<u8>, D::Error> {
+    let name = match Option::<Choice>::deserialize(deserializer)? {
+        None => return Ok(None),
+        Some(Choice::Number(value)) => return Ok(Some(value)),
+        Some(Choice::Name(name)) => name,
+    };
+    names
+        .iter()
+        .position(|known| known.eq_ignore_ascii_case(&name))
+        .map(|value| Some(value as u8))
+        .ok_or_else(|| D::Error::custom(format!("unknown value {name}")))
+}
+
+fn attack_type<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    const NAMES: &[&str] = &[
+        "NormalAttack",
+        "PierceArmor",
+        "Guard",
+        "SGuard",
+        "Special",
+        "Cure",
+        "CCure",
+    ];
+    choice(deserializer, NAMES)
+}
+
+fn refact<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    choice(deserializer, &["Reflect", "Guard", "Nothing"])
+}
+
+fn tr_reaction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    choice(deserializer, &["Attack", "Charge", "Crash", "Wall"])
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct AttackEdit {
     id: u16,
     sub_id: u16,
-    #[serde(rename = "Type")]
+    #[serde(rename = "Type", default, deserialize_with = "attack_type")]
     attack_type: Option<u8>,
     critical_adjust: Option<u8>,
     power: Option<u16>,
@@ -113,9 +159,12 @@ struct AttackEdit {
     knockback_strength2: Option<i16>,
     unknown: Option<i16>,
     flags: Option<ByteMask>,
+    #[serde(default, deserialize_with = "refact")]
     refact_self: Option<u8>,
+    #[serde(default, deserialize_with = "refact")]
     refact_other: Option<u8>,
     reflected_motion: Option<u8>,
+    #[serde(alias = "ReflectedHitBack")]
     reflect_hit_back: Option<i16>,
     reflect_action: Option<i32>,
     reflect_hit_sound: Option<i32>,
@@ -129,10 +178,12 @@ struct AttackEdit {
     floor_check: Option<u8>,
     drive_drain: Option<u8>,
     revenge_damage: Option<u8>,
+    #[serde(default, deserialize_with = "tr_reaction")]
     attack_tr_reaction: Option<u8>,
     combo_group: Option<u8>,
     random_effect: Option<u8>,
     kind: Option<ByteMask>,
+    #[serde(alias = "HPDrain")]
     hp_drain: Option<u8>,
 }
 
@@ -186,6 +237,8 @@ impl RecordEdit for AttackEdit {
     const NAME: &'static str = "attack";
     const RECORD_BYTES: usize = ENTRY_BYTES;
     const FILE_TYPE: u32 = 6;
+    const REPEATS_KEYS: bool = true;
+    const HAS_EXTRA_DATA: bool = true;
     const BAD_TABLE: fn(&'static str) -> ListPatchError = ListPatchError::InvalidAttackTable;
     const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidAttackPatch;
 
@@ -200,6 +253,14 @@ impl RecordEdit for AttackEdit {
     fn write_key(key: Self::Key, record: &mut [u8]) {
         write_u16(record, 0, key.1);
         write_u16(record, 2, key.0);
+    }
+
+    fn variant(&self) -> Option<u8> {
+        self.switch
+    }
+
+    fn read_variant(record: &[u8]) -> Option<u8> {
+        record.get(37).copied()
     }
 
     fn check(&self) -> Result<(), String> {
@@ -286,6 +347,39 @@ mod tests {
     }
 
     #[test]
+    fn repeated_attacks_and_the_text_after_them_are_kept() {
+        let mut original = fixture();
+        original.copy_within(8..12, 56);
+        original[8 + 37] = 1;
+        original[56 + 37] = 2;
+        original.extend(b"idle\0");
+        let patch =
+            |yaml: &str| patch_attack_params_table(&original, yaml.as_bytes(), &|| false).unwrap();
+        let output = patch(
+            "[{ Id: 10, SubId: 3, Switch: 2, Power: 5 }, { Id: 10, SubId: 3, Switch: 2, Power: 6 }]",
+        );
+        assert_eq!(output.len(), original.len());
+        assert!(output.ends_with(b"idle\0"));
+        assert_eq!(output[8..56], original[8..56]);
+        assert_eq!(output[56 + 6], 6);
+        // Without a switch, the first one.
+        assert_eq!(patch("[{ Id: 10, SubId: 3, Power: 5 }]")[8 + 6], 5);
+    }
+
+    #[test]
+    fn some_values_can_be_written_with_their_names() {
+        let patch = |fields: &str| {
+            let yaml = format!("- {{ Id: 10, SubId: 3, {fields} }}");
+            patch_attack_params_table(&fixture(), yaml.as_bytes(), &|| false)
+        };
+        assert_eq!(
+            patch("Type: PierceArmor, RefactSelf: Nothing, RefactOther: Guard, AttackTrReaction: Attack, ReflectedHitBack: 5, HPDrain: 1").unwrap(),
+            patch("Type: 1, RefactSelf: 2, RefactOther: 1, AttackTrReaction: 0, ReflectHitBack: 5, HpDrain: 1").unwrap()
+        );
+        assert!(patch("Type: Reflect").is_err());
+    }
+
+    #[test]
     fn appends_complete_records_in_key_order_and_maps_every_field() {
         const FIELDS: &str = "Type: 1, CriticalAdjust: 2, Power: 3, Team: 4, Element: 5, EnemyReaction: 6, EffectOnHit: 7, KnockbackStrength1: -8, KnockbackStrength2: -9, Unknown: -10, Flags: 3, RefactSelf: 1, RefactOther: 2, ReflectedMotion: 13, ReflectHitBack: -14, ReflectAction: -15, ReflectHitSound: -16, ReflectRC: 17, ReflectRange: 18, ReflectAngle: -19, DamageEffect: 20, Switch: 21, Interval: 22, FloorCheck: 23, DriveDrain: 24, RevengeDamage: 25, AttackTrReaction: 3, ComboGroup: 27, RandomEffect: 28, Kind: 6, HpDrain: 30";
         let yaml =
@@ -349,11 +443,7 @@ mod tests {
     fn rejects_invalid_tables_patches_limits_and_cancellation() {
         let mut wrong_type = fixture();
         wrong_type[0] = 5;
-        let mut duplicate = fixture();
-        duplicate[56..60].copy_from_slice(&fixture()[8..12]);
-        let mut trailing = fixture();
-        trailing.push(0);
-        for invalid in [wrong_type, duplicate, fixture()[..103].to_vec(), trailing] {
+        for invalid in [wrong_type, fixture()[..103].to_vec()] {
             assert!(matches!(
                 patch_attack_params_table(&invalid, b"- { Id: 10, SubId: 3, Power: 4 }", &|| false),
                 Err(ListPatchError::InvalidAttackTable(_))
@@ -363,7 +453,6 @@ mod tests {
             b"[]".as_slice(),
             b"- { Id: 10, SubId: 3 }".as_slice(),
             b"- { Id: 12, SubId: 1, Power: 2 }".as_slice(),
-            b"- { Id: 10, SubId: 3, Power: 2 }\n- { Id: 10, SubId: 3, Team: 2 }".as_slice(),
             b"- { Id: 10, SubId: 3, Extra: 2 }".as_slice(),
             b"- { Id: 10, SubId: 3, Type: 7 }".as_slice(),
             b"- { Id: 10, SubId: 3, CriticalAdjust: 3 }".as_slice(),

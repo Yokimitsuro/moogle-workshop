@@ -32,6 +32,7 @@ fn modules_go_next_to_the_scripts_with_their_own_name() {
             plugin_operation("Scripts/IO_Packages/MyNet.dll", "high", &high),
             plugin_operation("scripts/io_packages/socket/core.dll", "nested", &low),
             plugin_operation("scripts/io_packages/helper.lua", "lua", b"return {}"),
+            plugin_operation("scripts/io_packages/LICENSE.txt", "text", b"MIT"),
             plugin_operation("dlls/plugin.dll", "plugin", &low),
         ]),
         BBS_GAME,
@@ -50,6 +51,7 @@ fn modules_go_next_to_the_scripts_with_their_own_name() {
             (".moogle-lua-kh1/io_packages/MyNet.dll", "high"),
             (".moogle-lua-kh1/io_packages/socket/core.dll", "nested"),
             (".moogle-lua-kh1/io_packages/helper.lua", "lua"),
+            (".moogle-lua-kh1/io_packages/LICENSE.txt", "text"),
         ]
     );
     for (destination, _) in found {
@@ -60,7 +62,7 @@ fn modules_go_next_to_the_scripts_with_their_own_name() {
 #[test]
 fn other_files_and_folders_of_the_scripts_are_rejected() {
     for target in [
-        "scripts/io_packages/notes.txt",
+        "scripts/io_packages/notes.exe",
         "scripts/io_packages/library",
         "scripts/io_packages/.dll",
         "scripts/io_packages/.hidden/net.dll",
@@ -73,7 +75,7 @@ fn other_files_and_folders_of_the_scripts_are_rejected() {
     }
     for path in [
         MODULE_DIR,
-        ".moogle-lua-kh1/io_packages/notes.txt",
+        ".moogle-lua-kh1/io_packages/notes.exe",
         ".moogle-lua-kh1/io_packages/../profile.dll",
         ".moogle-lua-kh1/other/net.dll",
         "io_packages/net.dll",

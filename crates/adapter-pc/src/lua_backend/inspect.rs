@@ -171,7 +171,8 @@ fn check_script_folder(root: &Path, managed: &Managed<'_>) -> Result<()> {
                 continue;
             }
             io::file(root, Path::new(&name))?;
-            let is_code = !in_modules || is_module_path(&name);
+            let is_text = name.to_ascii_lowercase().ends_with(".txt");
+            let is_code = !in_modules || (is_module_path(&name) && !is_text);
             let is_ours = (OWNED_FILES.contains(&name.as_str()) || is_module_path(&name))
                 && managed.original(&name).is_some();
             if is_code && !is_ours {

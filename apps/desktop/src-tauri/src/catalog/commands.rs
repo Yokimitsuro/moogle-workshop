@@ -72,7 +72,7 @@ pub async fn mod_catalog_details(repository: String) -> Result<CatalogDetails> {
     .map_err(|error| error.to_string())?
 }
 
-/// OpenKH mods keep their picture in `icon.png`.
+/// The mods keep their picture in `icon.png`.
 fn icon(url: &str) -> Result<Option<String>> {
     let bytes = body(get(url)?, MAX_ICON_BYTES)?;
     Ok(image_mime(&bytes, 8_000_000)

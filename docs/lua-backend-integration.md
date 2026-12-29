@@ -6,7 +6,7 @@ The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, Re:Chain of Memories, KH2, BBS FINAL MIX or Dream Drop Distance PC profiles to this
 integration. Files in `scripts/io_packages/` are supported too: they are the DLLs
-and Lua modules that a script loads with `require`. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
+and Lua modules that a script loads with `require`, and the `.txt` files next to them. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
 explicitly consented native profile files: AMD64 DLL plugins plus bounded `.cfg`,
 `.ini`, `.json`, `.toml` and `.txt` companions. Direct copy/add targets that
 are absent from the selected game's HED/PKG indexes can use Panacea as bounded
@@ -134,10 +134,11 @@ The independent restricted worker remains separate and is not enabled by Play.
    restored safely once. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
    Same-path conflicts preserve profile precedence. A missing conditional target
    is skipped instead. Equivalent required direct replacements scoped to known
-   physical package partitions use the same logical overlay; conflicting
-   per-partition payloads retain strict native validation. Optional partitioned
-   targets and root recipes that need an unavailable entry also retain strict
-   adapter validation. Data-only
+   physical package partitions use the same logical overlay, also when they are
+   conditional or change an archive, so packages of several gigabytes are not rebuilt.
+   The original is read from the named package, or from the others if it is not there.
+   Conflicting per-partition payloads retain strict native validation. Root recipes
+   that need an unavailable entry also retain strict adapter validation. Data-only
    overlays request runtime authorization only when Panacea must be installed.
    Settings and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
    files in the reserved manager tree fail closed before restoration or staging.
@@ -165,10 +166,9 @@ The expected archive has two entries; the native DLL is 935,424 bytes. The
 release's sample configuration is not installed. The archive was inspected in
 memory during research, without installation or execution.
 
-Pinned Panacea release: **release2-1691**, `openkh.zip`, 80,524,149 bytes,
-SHA-256 `6e88976744a0fba13f605357238e88285e86ce8c092d2434b935d3feb4ac6eb2`.
-Only the fixed loader/dependency allowlist is retained after full-archive
-verification.
+Pinned Panacea release: **release2-1691**, one archive of 80,524,149 bytes, SHA-256
+`6e88976744a0fba13f605357238e88285e86ce8c092d2434b935d3feb4ac6eb2`. Only the fixed
+loader/dependency allowlist is retained after full-archive verification.
 
 ## Script behavior and limitations
 
@@ -207,9 +207,8 @@ mods are advertised as working by adding Lua alone.
 - [Author's installation contract](https://github.com/Sirius902/LuaBackend/blob/hook/INSTALL.md)
 - [Author's API documentation](https://github.com/Sirius902/LuaBackend/blob/hook/DOCUMENT.md)
 - [Pinned release and original source](https://github.com/Sirius902/LuaBackend/releases/tag/v1.9.1-hook)
-- [Pinned Panacea release](https://github.com/OpenKH/OpenKh/releases/tag/release2-1691)
 
-LuaBackend identifies its license as GPL-3.0 and OpenKH identifies its license as
-Apache-2.0. The binaries are fetched separately from their official releases,
-not embedded into or copied into this repository. No third-party manager source,
-assembly, extracted game data or executable was used.
+LuaBackend identifies its license as GPL-3.0 and Panacea identifies its license as
+Apache-2.0. The binaries are fetched separately from their official releases, not
+embedded into or copied into this repository. No third-party manager source, assembly,
+extracted game data or executable was used.

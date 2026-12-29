@@ -144,6 +144,8 @@ fn script(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Script
 fn module(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Module> {
     let (kind, size_limit) = if name.ends_with(".dll") {
         (ModuleKind::Dll, MAX_PLUGIN_BYTES)
+    } else if name.ends_with(".txt") {
+        (ModuleKind::Text, MAX_PLUGIN_COMPANION_BYTES)
     } else {
         (ModuleKind::Lua, moogle_lua_runtime::MAX_SOURCE_BYTES as u64)
     };

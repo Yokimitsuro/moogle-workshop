@@ -42,8 +42,3 @@ The parser rejects truncation, trailing data, wrong file types, duplicate
 binary or patch IDs, unknown fields, empty edits, incomplete new records,
 out-of-range numeric values, excessive input, and cancellation. It returns a
 new buffer only after the complete table and patch pass validation.
-
-## References
-
-- [OpenKH 00battle file layout](https://openkh.dev/kh2/file/type/00battle.html)
-- [OpenKH listpatch format information](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html)

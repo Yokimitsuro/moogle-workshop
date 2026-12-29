@@ -62,9 +62,3 @@ binary or patch keys, unknown actor names or fields, empty edits, incomplete
 new records, invalid file names or padding, out-of-range values, excessive
 input, and cancellation. It returns a new buffer only after the complete table
 and patch pass validation.
-
-## References
-
-- [OpenKH 00battle file layout](https://openkh.dev/kh2/file/type/00battle.html)
-- [OpenKH listpatch format information](https://openkh.dev/tool/GUI.ModsManager/listpatch_information.html)
-- [OpenKH character dictionary](https://openkh.dev/kh2/dictionary/characters.html)

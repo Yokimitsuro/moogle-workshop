@@ -1,7 +1,7 @@
 //! The versions of a file for other languages. Each release of the game only has some of them,
 //! and mods often change all.
 
-const LANGUAGES: [&str; 8] = ["jp", "us", "uk", "fr", "gr", "it", "sp", "fm"];
+const LANGUAGES: [&str; 9] = ["jp", "us", "uk", "fr", "gr", "de", "it", "sp", "fm"];
 
 fn is_language(name: &str) -> bool {
     LANGUAGES

@@ -32,6 +32,8 @@ pub struct Module {
 pub(super) enum ModuleKind {
     Dll,
     Lua,
+    /// Usually a license.
+    Text,
 }
 
 #[derive(Debug, Clone)]

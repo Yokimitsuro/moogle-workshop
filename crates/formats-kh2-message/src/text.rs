@@ -18,12 +18,22 @@ pub(crate) fn encode_text(
             let (command, rest) = command
                 .split_once('}')
                 .ok_or_else(|| MessagePatchError::UnsupportedText("unterminated command".into()))?;
-            encode_command(command, &mut output)?;
             remainder = rest;
+            if language != MessageLanguage::Japanese
+                && let Some(numeral) = european::encode_numeral(command)
+            {
+                output.push(numeral);
+                continue;
+            }
+            encode_command(command, &mut output)?;
+            continue;
+        }
+        remainder = &remainder[character.len_utf8()..];
+        // A space without width, which is not seen.
+        if character == '\u{200b}' {
             continue;
         }
         encode_character(character, language, &mut output)?;
-        remainder = &remainder[character.len_utf8()..];
         if output.len() >= MAX_MESSAGE_FILE_BYTES {
             return Err(MessagePatchError::FileTooLarge);
         }

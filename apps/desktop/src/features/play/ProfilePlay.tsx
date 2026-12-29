@@ -187,7 +187,7 @@ export function LuaConsentReview({ luaConsent, acknowledged, setAcknowledged }: 
     </>}
     {luaConsent.loaderChanged && <p>{t("El cargador de mods ha cambiado desde tu última autorización.")}</p>}
     {installPanacea
-      ? <p>{t("Se instalará el cargador de mods de OpenKH. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.")}</p>
+      ? <p>{t("Se instalará Panacea, el cargador de mods. La primera vez se descargan unos 80 MB. Al jugar sin mods se quita.")}</p>
       : !existingRuntime && <p>{t("Se descargará e instalará LuaBackend, el cargador que usan estos mods. Al jugar sin mods se quita.")}</p>}
     {replacesLoader && <p>{t("El cargador que ya tienes se guardará y volverá al jugar sin mods. Hasta entonces no funcionará en los juegos de esta colección.")}</p>}
     <p>{t("Solo se te volverá a preguntar si algo cambia. Puedes retirar el permiso en Ajustes.")}</p>

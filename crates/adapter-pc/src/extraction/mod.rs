@@ -36,11 +36,11 @@ pub struct ExtractionSize {
 #[must_use]
 pub fn extraction_size(game: &str) -> Option<ExtractionSize> {
     let (original, remastered) = match game {
-        KH1_GAME => (4_000, 19_200),
-        RECOM_GAME => (2_000, 12_300),
-        KH2_GAME => (9_600, 35_800),
-        BBS_GAME => (2_800, 16_600),
-        DDD_GAME => (3_100, 49_100),
+        KH1_GAME => (4_000, 20_200),
+        RECOM_GAME => (2_100, 12_200),
+        KH2_GAME => (9_400, 36_200),
+        BBS_GAME => (3_200, 16_700),
+        DDD_GAME => (3_100, 51_000),
         _ => return None,
     };
     let megabytes = |size: u64| size * 1_000_000;

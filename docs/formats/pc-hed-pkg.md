@@ -144,7 +144,7 @@ replacement, its decoded size; retain hash and directory order. Never write to
 the original input streams.
 
 Limits: 65,536 index entries, 4,096 sections per bundle, 64 GiB PKG, signed-32-bit
-bundle/logical sizes, 512 MiB per replacement, 200,000 cached descriptors per
+bundle, logical and replacement sizes, 200,000 cached descriptors per
 build/preflight, 256 KiB copy buffers. Metadata-only
 index reads do not extract or allocate payloads. Every copy has cancellation
 boundaries, exact length checks and SHA-256 verification. Encoded and compressed

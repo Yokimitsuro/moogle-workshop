@@ -131,7 +131,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    for its later recipe. Overlay output is fully materialized, bounded and hashed
    before the cache is atomically published. Only the small runtime configuration
    participates in the game installation transaction; legacy snapshots are still
-   restored safely once. Bounds are 50,000 files, 512 MiB per file and 16 GiB total.
+   restored safely once. Bounds are 50,000 files, 2 GiB per file and 16 GiB total.
    Same-path conflicts preserve profile precedence. A missing conditional target
    is skipped instead. Equivalent required direct replacements scoped to known
    physical package partitions use the same logical overlay, also when they are

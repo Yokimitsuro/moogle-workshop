@@ -1,5 +1,6 @@
 //! The names of the files of each game. Its packages only have a digest of each name, so a file
-//! that is not in these lists cannot be extracted.
+//! that is not in these lists cannot be extracted. They have all the files of the games of today;
+//! an update can add others.
 //!
 //! A line that ends with `/` is a folder, and the next lines are its files.
 
@@ -46,11 +47,11 @@ mod tests {
     #[test]
     fn every_name_can_be_a_file_of_any_system() {
         for (game, count) in [
-            (KH1_GAME, 3_397),
-            (RECOM_GAME, 12_345),
-            (KH2_GAME, 45_002),
-            (BBS_GAME, 22_724),
-            (DDD_GAME, 18_547),
+            (KH1_GAME, 3_759),
+            (RECOM_GAME, 12_689),
+            (KH2_GAME, 45_852),
+            (BBS_GAME, 25_753),
+            (DDD_GAME, 21_442),
         ] {
             let mut names = BTreeSet::new();
             for path in paths(list_of(game)) {

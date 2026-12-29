@@ -9,11 +9,14 @@ Moogle Workshop is a new implementation and must remain build-time and runtime i
 - Synthetic files created specifically for tests.
 - Behavioral observations and non-sensitive hashes from lawfully owned game installations kept outside Git.
 - Official store, operating-system, framework, and emulator documentation.
+- The names of the files of the games, wherever they were found, if the digest of each one
+  is in the packages of an owned installation. They are facts about the games.
 
 ## Prohibited inputs
 
 - Copied or mechanically translated third-party manager source code.
-- References to third-party manager assemblies, packages, executables, configuration, or extracted data directories.
+- References to third-party manager assemblies, packages, executables, configuration, or extracted data directories. The
+  only exception is the names of the files, as said above: never their contents.
 - Committed copyrighted game files, keys, credentials, or private user data. The only
   exception is the picture of each theme, in `apps/desktop/src/assets/themes`.
 - Tests whose only oracle is calling another manager at runtime.

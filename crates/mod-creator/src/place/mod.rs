@@ -12,7 +12,8 @@ use crate::folder::FolderFile;
 use crate::game::{Game, GameFiles, Kind};
 
 /// The packages of the games do not accept larger files.
-const MAX_FILE: u64 = 512 * 1024 * 1024;
+/// The games of the collections read the sizes as signed numbers.
+const MAX_FILE: u64 = i32::MAX as u64;
 const MAX_PAK: u64 = 16 * 1024 * 1024 * 1024;
 
 /// A file of the mod.
@@ -100,4 +101,17 @@ fn is_valid(target: &str, size: u64) -> bool {
         && !target.contains(['<', '>', '"', '|', '?', '*'])
         && target.split('/').all(|name| name.len() <= 255)
         && VirtualPath::new(target).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_can_be_as_big_as_the_games_can_read() {
+        assert!(is_valid("end.dat", 1_062_959_104));
+        assert!(is_valid("end.dat", MAX_FILE));
+        assert!(!is_valid("end.dat", MAX_FILE + 1));
+        assert!(!is_valid("end.dat", 0));
+    }
 }

@@ -18,13 +18,15 @@ The game is only read. The application remembers the folder of each game.
 Only the games of the HD collections need it, because their files are inside packages.
 These are the sizes, more or less:
 
-| Game | Original files | With HD pictures and sounds | Known files |
-|---|---:|---:|---:|
-| KH Final Mix | 4 GB | 23 GB | 90 % |
-| Re:Chain of Memories | 2 GB | 14 GB | 97 % |
-| KH II Final Mix | 10 GB | 45 GB | 98 % |
-| Birth by Sleep Final Mix | 3 GB | 19 GB | 88 % |
-| Dream Drop Distance HD | 3 GB | 52 GB | 86 % |
+| Game | Original files | With HD pictures and sounds |
+|---|---:|---:|
+| KH Final Mix | 4 GB | 24 GB |
+| Re:Chain of Memories | 2 GB | 14 GB |
+| KH II Final Mix | 9 GB | 46 GB |
+| Birth by Sleep Final Mix | 3 GB | 20 GB |
+| Dream Drop Distance HD | 3 GB | 54 GB |
+
+All the files of these games are extracted, except the 77 that are empty in the game.
 
 The files go to a new folder with the name of the game, as they must be in a mod. If
 you stop, extract to the same place again and it goes on from there. A file that is
@@ -32,18 +34,21 @@ already in the folder is never replaced, so your changes are safe. To get an ori
 file back, delete yours and extract again.
 
 The packages do not have the names of the files, only a digest of each name. The names
-are in `crates/adapter-pc/names`. A file whose name is not there cannot be extracted, and
-the page says how many there are. The lists were made for this project: words and patterns
-from the programs and files of owned games were tried against the digests of their own
-packages, and only the names that match were kept. No list or extracted folder of another
-tool was used.
+are in `crates/adapter-pc/names`. If an update of a game adds a file whose name is not
+there, it cannot be extracted, and the page says how many there are.
+
+Most of the names were found by trying words and patterns from the programs and files of
+owned games against the digests of their own packages. The rest, about 7 %,
+were read in a folder that had been extracted with another tool. Only names were taken from
+it, and each one matches a digest in the packages of an owned game.
 
 ## How the changes are found
 
 Each extracted file has a date that depends on its path. A file with that date is the
 original one. Any other file is compared with the game, byte by byte, and it is left out
 if it is the same. So it also works with files that were extracted with another program,
-although it takes longer.
+although it takes longer. The bytes that some programs leave to fill the last block of a
+file do not count as a change, nor do the files that are empty in the game.
 
 ## How the folder must be
 
@@ -79,6 +84,6 @@ and raise the version, and the profiles will know that it is the same mod.
 ## Limits
 
 - A mod is for one game and replaces whole files. It has no options.
-- 49,900 files and 16 GB for each mod. In the HD collections and the PC ports, 512 MB
+- 49,900 files and 16 GB for each mod. In the HD collections and the PC ports, 2 GB
   for each file.
 - The icon must be smaller than 2 MB and 2 million pixels.

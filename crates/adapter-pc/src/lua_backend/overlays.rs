@@ -3,6 +3,7 @@
 use moogle_adapter_api::{BuildEvent, ContentProvider, Observer};
 use moogle_domain::{ArchiveRecipe, AssetTarget, ContentRef, Digest, ListPatchKind};
 use moogle_formats_bar::create_to_new_file as create_bar_to_new_file;
+use moogle_formats_pc_package::MAX_PAYLOAD;
 use sha2::{Digest as _, Sha256};
 use std::fs::File;
 use std::io::Write;
@@ -22,7 +23,7 @@ use crate::io;
 use crate::progress::stop_check;
 
 pub(super) const MAX_OVERLAYS: usize = 50_000;
-const MAX_OVERLAY_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_OVERLAY_BYTES: u64 = MAX_PAYLOAD;
 const MAX_TOTAL_OVERLAY_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone)]

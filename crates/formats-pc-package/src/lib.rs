@@ -17,4 +17,5 @@ pub use index::{Index, IndexEntry, path_hash};
 pub use rebuild::{BaseReplacement, Replacement, rebuild, rebuild_with_base};
 
 pub const MAX_PACKAGE: u64 = 64 * 1024 * 1024 * 1024;
-pub const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
+/// The game reads the sizes as signed numbers. KH1 has a file of 1 GB, `end.dat`.
+pub const MAX_PAYLOAD: u64 = i32::MAX as u64;

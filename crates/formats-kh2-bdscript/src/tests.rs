@@ -161,3 +161,30 @@ fn malformed_or_unbounded_sources_fail_closed() {
         Err(BdScriptError::SourceTooLarge)
     );
 }
+
+#[test]
+fn a_colon_inside_a_text_is_not_a_label() {
+    let bytes = compile_bdscript(
+        "main.bdscript",
+        &document(
+            &basic_header("start"),
+            "section .text\nstart:\nret\nname:\ndb 'BOMB::ID',0",
+        ),
+        |_| Ok(Vec::new()),
+        &|| false,
+    )
+    .unwrap();
+    assert!(bytes.ends_with(b"BOMB::ID\0\0") || bytes.ends_with(b"BOMB::ID\0"));
+
+    // The number of the line counts the header too.
+    let error = compile_bdscript(
+        "main.bdscript",
+        &document("IsEmpty: true", "section .text\n???"),
+        |_| Ok(Vec::new()),
+        &|| false,
+    );
+    assert!(matches!(
+        error,
+        Err(BdScriptError::InvalidSource { line: 5, .. })
+    ));
+}

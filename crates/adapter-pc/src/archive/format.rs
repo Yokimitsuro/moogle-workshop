@@ -23,11 +23,10 @@ pub(crate) fn archive_action_can_create_missing(action: &ArchiveEntryAction) -> 
     match action {
         ArchiveEntryAction::Replace(_)
         | ArchiveEntryAction::CopyOriginal(_)
-        | ArchiveEntryAction::SpawnPoint { .. } => true,
+        | ArchiveEntryAction::SpawnPoint { .. }
+        | ArchiveEntryAction::AreaDataScript { .. } => true,
         ArchiveEntryAction::Transform(recipe) => archive_recipe_can_create(recipe),
-        ArchiveEntryAction::ListPatch { .. }
-        | ArchiveEntryAction::MessagePatch { .. }
-        | ArchiveEntryAction::AreaDataScript { .. } => false,
+        ArchiveEntryAction::ListPatch { .. } | ArchiveEntryAction::MessagePatch { .. } => false,
     }
 }
 

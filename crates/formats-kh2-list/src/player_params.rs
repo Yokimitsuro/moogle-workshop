@@ -65,13 +65,17 @@ impl RecordEdit for PlayerParamsEdit {
     }
 
     fn check(&self) -> Result<(), String> {
-        let has = |length: Option<usize>, expected| length.is_none_or(|length| length == expected);
-        if !has(self.items.as_ref().map(Vec::len), ITEM_COUNT) {
-            return Err(format!("Items must contain exactly {ITEM_COUNT} values"));
+        if self
+            .items
+            .as_ref()
+            .is_some_and(|items| items.len() > ITEM_COUNT)
+        {
+            return Err(format!("Items cannot have more than {ITEM_COUNT} values"));
         }
-        if !has(self.padding.as_ref().map(Vec::len), PADDING_BYTES) {
+        let padding = self.padding.as_deref().unwrap_or_default();
+        if !padding.is_empty() && padding.len() != PADDING_BYTES {
             return Err(format!(
-                "Padding must contain exactly {PADDING_BYTES} bytes"
+                "Padding must be empty or have {PADDING_BYTES} bytes"
             ));
         }
         Ok(())
@@ -87,10 +91,14 @@ impl RecordEdit for PlayerParamsEdit {
 
     fn write(&self, record: &mut [u8]) -> Result<(), String> {
         self.write_fields(record);
-        for (index, item) in self.items.iter().flatten().enumerate() {
-            write_u16(record, 12 + index * 2, *item);
+        if let Some(items) = &self.items {
+            // The places without an item are zero.
+            let items = items.iter().copied().chain(std::iter::repeat(0));
+            for (index, item) in items.take(ITEM_COUNT).enumerate() {
+                write_u16(record, 12 + index * 2, item);
+            }
         }
-        if let Some(padding) = &self.padding {
+        if let Some(padding) = self.padding.as_ref().filter(|bytes| !bytes.is_empty()) {
             record[PADDING_OFFSET..].copy_from_slice(padding);
         }
         Ok(())
@@ -190,7 +198,6 @@ mod tests {
         for yaml in [
             "[]",
             "- { Id: 7, Character: 1 }",
-            "- { Id: 7, Character: 1, Items: [1] }",
             "- { Id: 7, Character: 1, Padding: [1] }",
             "- { Id: 9, Character: 9, Hp: 1 }",
             "- { Id: 7, Character: 1, Ap: 2 }\n- { Id: 7, Character: 1, Hp: 3 }",
@@ -201,6 +208,19 @@ mod tests {
                 Err(ListPatchError::InvalidPlayerParamsPatch(_))
             ));
         }
+    }
+
+    #[test]
+    fn a_short_list_of_items_empties_the_other_places() {
+        let output = patch_player_params_table(
+            &fixture(),
+            b"- { Id: 7, Character: 1, Items: [5, 6], Padding: [] }",
+            &|| false,
+        )
+        .unwrap();
+        let items = &output[HEADER_BYTES + 12..HEADER_BYTES + PADDING_OFFSET];
+        assert_eq!(&items[..4], &[5, 0, 6, 0]);
+        assert!(items[4..].iter().all(|byte| *byte == 0));
     }
 
     #[test]

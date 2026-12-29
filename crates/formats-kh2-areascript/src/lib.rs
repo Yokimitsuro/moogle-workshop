@@ -34,13 +34,17 @@ pub fn compile_area_script(
 }
 
 /// Replaces or adds the programs that the sources declare. If two sources have the same one,
-/// the last one wins. The rest stay as they were.
+/// the last one wins. The rest stay as they were. `original` is empty for a new file.
 pub fn patch_area_script(
     original: &[u8],
     sources: &[&[u8]],
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, AreaScriptError> {
-    let mut programs = binary::read(original, cancel)?;
+    let mut programs = if original.is_empty() {
+        Vec::new()
+    } else {
+        binary::read(original, cancel)?
+    };
     let mut positions = programs
         .iter()
         .enumerate()

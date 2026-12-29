@@ -37,7 +37,9 @@ impl FormName {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct FormLevelEdit {
-    form_id: u8,
+    /// Some mods count the forms from another number. The name of the group is what matters.
+    #[serde(rename = "FormId")]
+    _form_id: Option<u8>,
     form_level: u8,
     growth_ability_level: Option<u8>,
     anti_rate: Option<u8>,
@@ -64,22 +66,19 @@ impl RecordEdit for FormEdit {
     const BAD_PATCH: fn(String) -> ListPatchError = ListPatchError::InvalidFormLevelPatch;
 
     fn key(&self) -> Self::Key {
-        (self.1.form_id, self.1.form_level)
+        (self.0.id(), self.1.form_level)
     }
 
     fn read_key(record: &[u8]) -> Self::Key {
-        (record[0] & 0x0f, record[0] >> 4)
+        (record[0] >> 4, record[0] & 0x0f)
     }
 
     fn write_key(key: Self::Key, record: &mut [u8]) {
-        record[0] = key.0 | (key.1 << 4);
+        record[0] = (key.0 << 4) | key.1;
     }
 
     fn check(&self) -> Result<(), String> {
-        let Self(form, edit) = self;
-        if edit.form_id != form.id() {
-            return Err(format!("{form:?} requires FormId {}", form.id()));
-        }
+        let Self(_, edit) = self;
         // These values share a byte with another one.
         let small = [
             Some(edit.form_level),
@@ -106,10 +105,10 @@ impl RecordEdit for FormEdit {
         let Self(_, edit) = self;
         edit.write_fields(record);
         if let Some(value) = edit.anti_rate {
-            record[1] = (record[1] & 0xf0) | value;
+            record[1] = (record[1] & 0x0f) | (value << 4);
         }
         if let Some(value) = edit.growth_ability_level {
-            record[1] = (record[1] & 0x0f) | (value << 4);
+            record[1] = (record[1] & 0xf0) | value;
         }
         Ok(())
     }
@@ -145,8 +144,8 @@ mod tests {
         bytes[9] = 0xa3;
         write_u16(&mut bytes, 10, 100);
         bytes[12..16].copy_from_slice(&200_i32.to_le_bytes());
-        bytes[16] = 0x25;
-        bytes[17] = 0x40;
+        bytes[16] = 0x52;
+        bytes[17] = 0x04;
         write_u16(&mut bytes, 18, 300);
         bytes[20..24].copy_from_slice(&400_i32.to_le_bytes());
         bytes
@@ -161,7 +160,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(output.len(), fixture().len());
-        assert_eq!(output[9], 0x73);
+        assert_eq!(output[9], 0xa7);
         assert_eq!(u16::from_le_bytes(output[10..12].try_into().unwrap()), 578);
         assert_eq!(i32::from_le_bytes(output[12..16].try_into().unwrap()), 12);
         assert_eq!(&output[16..], &fixture()[16..]);
@@ -176,20 +175,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(u32::from_le_bytes(output[4..8].try_into().unwrap()), 3);
-        assert_eq!(&output[24..32], &[0x35, 0x24, 0x58, 0x02, 0xbc, 0x02, 0, 0]);
+        assert_eq!(&output[24..32], &[0x53, 0x42, 0x58, 0x02, 0xbc, 0x02, 0, 0]);
     }
 
     #[test]
-    fn rejects_group_mismatches_and_incomplete_new_records() {
-        assert!(matches!(
-            patch_form_level_table(
-                &fixture(),
-                b"Final: [{ FormId: 4, FormLevel: 2, Ability: 1 }]",
-                &|| false
-            ),
-            Err(ListPatchError::InvalidFormLevelPatch(message))
-                if message.contains("requires FormId")
-        ));
+    fn uses_the_name_of_the_group_and_rejects_incomplete_new_records() {
+        let output = patch_form_level_table(
+            &fixture(),
+            b"Final: [{ FormId: 4, FormLevel: 2, Ability: 1 }]",
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(output[18], 1);
         assert!(matches!(
             patch_form_level_table(
                 &fixture(),

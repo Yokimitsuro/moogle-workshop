@@ -30,8 +30,8 @@ pub enum Failure<E> {
 ///
 /// `progress` runs on the calling thread with the number of finished items, at
 /// least every few milliseconds; returning `false` cancels. After the first
-/// failure no further item starts. If several items fail, the error of the
-/// earliest one is returned.
+/// failure no further item starts, and that error is returned: the ones after it
+/// may only say that the work was stopped.
 pub fn map<T, R, E>(
     items: &[T],
     progress: &mut dyn FnMut(usize) -> bool,
@@ -50,7 +50,7 @@ where
         .min(items.len());
     let mut results = Vec::with_capacity(items.len());
     results.resize_with(items.len(), || None);
-    let mut failure: Option<(usize, E)> = None;
+    let mut failure = None;
     let mut cancelled = !progress(0);
     if cancelled {
         return Err(Failure::Cancelled);
@@ -78,14 +78,9 @@ where
                     results[index] = Some(result);
                     finished += 1;
                 }
-                Ok((index, Err(error))) => {
-                    // An error that follows a cancellation is only its echo.
-                    if !cancelled
-                        && failure
-                            .as_ref()
-                            .is_none_or(|(earliest, _)| index < *earliest)
-                    {
-                        failure = Some((index, error));
+                Ok((_, Err(error))) => {
+                    if !cancelled && failure.is_none() {
+                        failure = Some(error);
                     }
                     stop.0.store(true, Ordering::Relaxed);
                 }
@@ -101,7 +96,7 @@ where
     if cancelled {
         return Err(Failure::Cancelled);
     }
-    if let Some((_, error)) = failure {
+    if let Some(error) = failure {
         return Err(Failure::Task(error));
     }
     Ok(results
@@ -150,6 +145,23 @@ mod tests {
         });
         assert_eq!(result, Err(Failure::Task(3)));
         assert!(started.load(Ordering::Relaxed) < 10_000);
+    }
+
+    #[test]
+    fn a_stopped_task_does_not_hide_the_error() {
+        let result = map(&[0, 1], &mut |_| true, |item, stop| {
+            if *item == 1 {
+                return Err("the real error");
+            }
+            for _ in 0..500 {
+                if stop.requested() {
+                    return Err("stopped");
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(())
+        });
+        assert_eq!(result, Err(Failure::Task("the real error")));
     }
 
     #[test]

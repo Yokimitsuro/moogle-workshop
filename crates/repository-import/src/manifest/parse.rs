@@ -45,7 +45,8 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     let value: Value = serde_yaml_ng::from_slice(bytes)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
     check_size(&value, 0, &mut { MAX_VALUES })?;
-    let mut manifest: LegacyManifest = serde_yaml_ng::from_value(value)
+    // Reading the text again keeps names such as `121`, which would be numbers above.
+    let mut manifest: LegacyManifest = serde_yaml_ng::from_slice(bytes)
         .map_err(|error| ImportError::Manifest(error.to_string()))?;
     validate_text("title", &manifest.title)?;
     if manifest.specifications.is_some_and(|version| version > 1) {

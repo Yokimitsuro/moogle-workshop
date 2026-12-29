@@ -31,7 +31,7 @@ pub(super) fn inspect(
 ) -> Result<(Vec<ScriptReview>, bool), ImportError> {
     let mut scripts = Vec::new();
     let mut total = 0;
-    for asset in manifest.assets.iter().filter(|asset| asset.applies_to_pc()) {
+    for asset in manifest.assets.iter().filter(|asset| asset.is_used()) {
         if !asset.name.to_ascii_lowercase().ends_with(".lua")
             && !asset
                 .source

@@ -18,8 +18,7 @@ rejected.
 The item fields are `Id`, `Type`, `Flag0`, `Flag1`, `Rank`, `StatEntry`, `Name`,
 `Description`, `ShopBuy`, `ShopSell`, `Command`, `Slot`, `Picture`, `Icon1`, and
 `Icon2`. `Type` accepts documented category names or an integer from 0 through
-23. `Rank` is accepted only as a verified numeric byte; unverified symbolic
-rank names fail closed.
+23. `Rank` accepts `C`, `B`, `A`, `S`, or a number.
 
 The statistic fields are `Id`, `Ability`, `Attack`, `Magic`, `Defense`,
 `AbilityPoints`, `Unknown08`, `FireResistance`, `IceResistance`,

@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 50.
+Status: independent compatibility subset, recipe revision 51.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from an HTTPS Git repository, a

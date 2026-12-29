@@ -1,7 +1,6 @@
 //! Changes to the entries of an archive, which can have other archives inside.
 
-use std::collections::BTreeSet;
-
+use super::merge::merge_entries;
 use super::{files, images, invalid, patches};
 use crate::error::ImportError;
 use crate::manifest::actions::{ArchiveTree, ArchiveTreeEntry, NativeAction, NativeSelector};
@@ -18,7 +17,7 @@ pub(super) fn bar(
     }
     Ok(ArchiveTree {
         motionset_type,
-        entries: sources.iter().map(bar_entry).collect::<Result<_, _>>()?,
+        entries: entries(sources, bar_entry)?,
     })
 }
 
@@ -29,27 +28,18 @@ pub(super) fn bbs_arc(sources: &[Source]) -> Result<ArchiveTree, ImportError> {
     }
     Ok(ArchiveTree {
         motionset_type: None,
-        entries: sources
-            .iter()
-            .map(bbs_arc_entry)
-            .collect::<Result<_, _>>()?,
+        entries: entries(sources, bbs_arc_entry)?,
     })
 }
 
-/// Fails when two changes of an archive are for the same entry.
-pub(super) fn check_unique(tree: &ArchiveTree) -> Result<(), ImportError> {
-    let mut selectors = BTreeSet::new();
-    for entry in &tree.entries {
-        if !selectors.insert(&entry.selector) {
-            return Err(invalid(
-                "An archive recipe selects the same entry more than once.",
-            ));
-        }
-        if let NativeAction::Archive(nested) | NativeAction::BbsArc(nested) = &entry.action {
-            check_unique(nested)?;
-        }
-    }
-    Ok(())
+fn entries(
+    sources: &[Source],
+    entry: impl Fn(&Source) -> Result<ArchiveTreeEntry, ImportError>,
+) -> Result<Vec<ArchiveTreeEntry>, ImportError> {
+    let entries = sources.iter().map(entry).collect::<Result<Vec<_>, _>>()?;
+    merge_entries(entries).ok_or_else(|| {
+        invalid("An archive recipe changes the same entry in ways that cannot be joined.")
+    })
 }
 
 fn bar_entry(source: &Source) -> Result<ArchiveTreeEntry, ImportError> {
@@ -138,12 +128,9 @@ fn bar_selector(source: &Source) -> Result<NativeSelector, ImportError> {
     if source.name.is_empty() {
         return Ok(NativeSelector::Position(0));
     }
-    if source.name.len() > 4
-        || !source.name.bytes().all(|byte| byte.is_ascii_graphic())
-        || source.name.contains('/')
-    {
+    if !source.name.bytes().all(|byte| byte.is_ascii_graphic()) || source.name.contains('/') {
         return Err(invalid(
-            "A named archive selector requires one to four printable ASCII bytes.",
+            "A named archive selector requires printable ASCII characters.",
         ));
     }
     let kind = source
@@ -155,7 +142,8 @@ fn bar_selector(source: &Source) -> Result<NativeSelector, ImportError> {
         })?;
     Ok(NativeSelector::Named {
         kind,
-        name: source.name.clone(),
+        // The archive only has room for four letters, and mods write longer names.
+        name: source.name.chars().take(4).collect(),
     })
 }
 

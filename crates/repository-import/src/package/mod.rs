@@ -23,7 +23,7 @@ use crate::prepared::{ImportProgress, RepositoryImport};
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
-const RECIPE_REVISION: u32 = 50;
+pub(crate) const RECIPE_REVISION: u32 = 51;
 
 pub(crate) fn translate_checkout(
     root: &Path,

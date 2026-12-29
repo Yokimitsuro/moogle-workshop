@@ -43,13 +43,13 @@ fn selects_language_and_encodes_documented_commands() {
     assert_eq!(
         messages[&16],
         vec![
-            0xe5, 0x40, 0xc0, 0x48, 0x07, 0x33, 0x22, 0x11, 0x44, 0x11, 0xfe, 0xff, 0x2c, 0x01, 0
+            0xe5, 0x40, 0xc0, 0x48, 0x07, 0x11, 0x22, 0x33, 0x44, 0x11, 0xfe, 0xff, 0x2c, 0x01, 0
         ]
     );
 }
 
 #[test]
-fn encodes_dynamic_controller_icons_and_rejects_unknown_icons() {
+fn encodes_icons_and_rejects_unknown_icons() {
     let output = patch_system_messages(
         &golden(),
         b"- id: 16\n  en: '{:icon dynamic-cross}{:icon dynamic-l1}{:icon dynamic-right-analog-right}'\n",
@@ -239,5 +239,36 @@ fn cancellation_never_mutates_the_input() {
         );
         assert!(matches!(result, Err(MessagePatchError::Cancelled)));
         assert_eq!(original, golden());
+    }
+}
+
+#[test]
+fn encodes_the_icons_and_commands_of_published_mods() {
+    let output = patch_system_messages(
+        &golden(),
+        b"- id: 16\n  je: other letters\n  en: '{:icon item-consumable}{:icon party}{:icon gumi-gear}{:unk08 02 00 06}{:color F0F00080}{:chardelay A1 00}A{:clear }'\n",
+        MessageLanguage::English,
+        &|| false,
+    )
+    .unwrap();
+    let messages = list::read(&output, MessageLanguage::English, &|| false).unwrap();
+    assert_eq!(
+        messages[&16],
+        vec![
+            0x09, 0, 0x09, 19, 0x09, 59, 0x08, 2, 0, 6, 0x07, 0xf0, 0xf0, 0, 0x80, 0x15, 0xa1, 0,
+            0x2e, 0x10, 0
+        ]
+    );
+
+    for text in [
+        "{:chardelay A1}",
+        "{:unk08 02 00}",
+        "{:unk08 02 00 6}",
+        "{:unk}",
+    ] {
+        let patch = format!("- id: 16\n  en: '{text}'\n");
+        let language = MessageLanguage::English;
+        let result = patch_system_messages(&golden(), patch.as_bytes(), language, &|| false);
+        assert!(result.is_err(), "accepted {text}");
     }
 }

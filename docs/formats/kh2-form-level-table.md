@@ -16,8 +16,8 @@ Each record contains:
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
-| `0x00` | two nibbles | form ID, then form level |
-| `0x01` | two nibbles | anti rate, then growth-ability level |
+| `0x00` | two nibbles | high: form ID; low: form level |
+| `0x01` | two nibbles | high: anti rate; low: growth-ability level |
 | `0x02` | `u16` | ability ID |
 | `0x04` | `i32` | experience requirement |
 
@@ -28,11 +28,11 @@ any staged output is created.
 ## Declarative patch
 
 The YAML maps one of `Summon`, `Valor`, `Wisdom`, `Limit`, `Master`, `Final`,
-or `Anti` to a sequence of records. Every record declares `FormId` and
-`FormLevel`; it may partially update `GrowthAbilityLevel`, `AntiRate`,
+or `Anti` to a sequence of records. Every record declares `FormLevel`; it may partially update `GrowthAbilityLevel`, `AntiRate`,
 `Ability`, and `Experience`.
 
-The form ID must match its named group. Existing records preserve every
+The name of the group chooses the form. `FormId` is accepted but not used, because
+some mods number the forms in another way. Existing records preserve every
 undeclared field, including the opposite nibble in a partially updated byte.
 A new identity requires all four writable values and is appended in
 deterministic form and list order. Nibble, integer, duplicate, and completeness

@@ -49,3 +49,26 @@ fn pc_import_accepts_both_and_ignores_ps2_only_recipes() {
         AssetTarget::Path(VirtualPath::new("remastered/pc.bin").unwrap())
     );
 }
+
+#[test]
+fn japanese_scenes_are_left_out_with_a_warning() {
+    let source = tempfile::tempdir().unwrap();
+    let staging = tempfile::tempdir().unwrap();
+    let archive = source.path().join("scenes.zip");
+    write_legacy_zip(
+        &archive,
+        &[
+            (
+                "mod.yml",
+                b"title: Scenes\ngame: kh2\nassets:\n- name: msg/jp/al.bar\n  method: binarc\n  source:\n  - name: al\n    type: list\n    method: kh2msg\n    source: [{ name: al.yml, language: je }]\n- name: msg/us/al.bar\n  method: binarc\n  source:\n  - name: al\n    type: list\n    method: kh2msg\n    source: [{ name: al.yml, language: en }]\n",
+            ),
+            ("al.yml", b"- id: 1\n  je: a\n  en: a\n"),
+        ],
+    );
+    let prepared =
+        inspect_legacy_archive_with_progress(&archive, staging.path(), &|_, _, _| {}).unwrap();
+    let review = prepared.review();
+    assert!(review.can_import);
+    assert_eq!(review.files, ["msg/us/al.bar"]);
+    assert!(review.warnings.iter().any(|text| text.contains("japon")));
+}

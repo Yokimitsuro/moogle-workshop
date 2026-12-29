@@ -149,8 +149,8 @@ The exact `fmlv` entry of `00battle.bin` supports typed form and summon level
 patches with validated packed nibbles and partial-field preservation.
 The exact `lvpm` entry supports typed partial edits to its fixed 99 enemy-level
 records without permitting table growth.
-The exact `lvup` entry supports typed partial edits to the fixed levels 2
-through 100 of thirteen validated character blocks while preserving pointers
+The exact `lvup` entry supports typed partial edits to the fixed levels 1
+through 99 of thirteen validated character blocks while preserving pointers
 and undeclared record fields.
 The exact `bons` entry supports typed partial reward edits keyed by event and
 character, including deterministic insertion of complete new identities.

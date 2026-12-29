@@ -153,7 +153,7 @@ fn rejects_malformed_tables_and_edits() {
         "Items: [{ Id: 2, Name: 2 }]",
         "Items: [{ Id: 2, Type: Unknown }]",
         "Items: [{ Id: 2, Type: 24 }]",
-        "Items: [{ Id: 1, Rank: C }]",
+        "Items: [{ Id: 1, Rank: D }]",
     ] {
         assert!(
             patch_item_table(&original, yaml.as_bytes(), &|| false).is_err(),

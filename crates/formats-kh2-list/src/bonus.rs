@@ -20,6 +20,7 @@ enum Character {
     Goofy,
     Mickey,
     Auron,
+    #[serde(alias = "Ping/Mulan", alias = "PingMulan")]
     Mulan,
     Aladdin,
     #[serde(alias = "JackSparrow", alias = "Jack Sparrow")]
@@ -70,6 +71,7 @@ struct BonusEdit {
     armor_slot_upgrade: Option<u8>,
     bonus_item1: Option<u16>,
     bonus_item2: Option<u16>,
+    #[serde(alias = "Padding")]
     unknown0c: Option<i32>,
     description: Option<String>,
 }
@@ -293,10 +295,11 @@ mod tests {
     fn accepts_documented_character_names() {
         let output = patch_bonus_table(
             &fixture(),
-            b"2:\n  Sora: { HpIncrease: 31 }\n  Donald: { MpIncrease: 32 }\n",
+            b"2:\n  Sora: { HpIncrease: 31 }\n  Donald: { MpIncrease: 32 }\n  Ping/Mulan: { CharacterId: 6, HpIncrease: 1, MpIncrease: 2, DriveGaugeUpgrade: 3, ItemSlotUpgrade: 4, AccessorySlotUpgrade: 5, ArmorSlotUpgrade: 6, BonusItem1: 7, BonusItem2: 8, Padding: 0 }\n",
             &|| false,
         )
         .unwrap();
+        assert_eq!(&output[40..42], &[2, 6]);
         assert_eq!(output[10], 31);
         assert_eq!(output[27], 32);
     }

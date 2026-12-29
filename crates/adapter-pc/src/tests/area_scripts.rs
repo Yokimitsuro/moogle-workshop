@@ -63,6 +63,29 @@ fn area_script_operation_from(
 }
 
 #[test]
+fn a_script_that_the_map_does_not_have_is_added() {
+    const SCRIPT: &[u8] = b"Program 3\nBgm Default Default\n";
+    let fixture = Kh2Fixture::new();
+    let (hed, pkg) = plaintext_pair_with_bar("kh2_room0.ard", &area_script_bar_fixture());
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), hed).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), pkg).unwrap();
+    let mut operation = area_script_operation("kh2_room0.ard", SCRIPT);
+    let PatchAction::Transform(recipe) = &mut operation.action else {
+        unreachable!()
+    };
+    let selector = ArchiveEntrySelector::Named {
+        kind: 13,
+        name: *b"btl\0",
+    };
+    recipe.entries[0].selector = selector;
+    let plan = PatchPlan::new(fixture.id, vec![operation]).unwrap();
+    fixture
+        .adapter()
+        .prepare(&plan, &Provider(SCRIPT), &fixture.stage, &mut |_| true)
+        .unwrap();
+}
+
+#[test]
 fn area_script_is_patched_inside_bar_installed_and_rolled_back() {
     const SCRIPT: &[u8] = b"Program 2\nMapVisibility 0xffffffff 1\nIf Entrance 5\n StatusFlag5\n\nProgram 3\nBgm Default Default\n";
     let fixture = Kh2Fixture::new();

@@ -260,7 +260,7 @@ fn translates_an_omitted_archive_selector_to_position_zero() {
 }
 
 #[test]
-fn archive_translation_maps_documented_symbolic_types_and_rejects_duplicates() {
+fn archive_translation_maps_documented_symbolic_types() {
     let symbolic = parse(b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - name: item\n    type: list\n    method: copy\n    source:\n    - name: files/replacement.bin\n").unwrap();
     let assets = symbolic.native_assets().unwrap();
     let NativeAction::Archive(tree) = &assets[0].action else {
@@ -273,8 +273,49 @@ fn archive_translation_maps_documented_symbolic_types_and_rejects_duplicates() {
             name: "item".into()
         }
     );
-    let duplicate = parse(b"title: Synthetic\nassets:\n- name: obj/example.bar\n  method: binarc\n  source:\n  - index: 1\n    method: copy\n    source:\n    - name: files/a.bin\n  - index: 1\n    method: copy\n    source:\n    - name: files/b.bin\n").unwrap();
-    assert!(duplicate.native_assets().is_err());
+}
+
+#[test]
+fn names_that_look_like_numbers_stay_as_text() {
+    let manifest = parse(b"title: Synthetic\nassets:\n- name: ard/dc05.ard\n  method: binarc\n  source:\n  - name: 0121\n    type: areadataspawn\n    method: copy\n    source:\n    - name: a.bin\n").unwrap();
+    assert_eq!(manifest.assets[0].source[0].name, "0121");
+}
+
+#[test]
+fn long_archive_names_are_cut_like_in_the_file() {
+    let manifest = parse(b"title: Synthetic\nassets:\n- name: ard/dc05.ard\n  method: binarc\n  source:\n  - name: starting_abilities\n    type: areadataspawn\n    method: copy\n    source:\n    - name: a.bin\n").unwrap();
+    let assets = manifest.native_assets().unwrap();
+    let NativeAction::Archive(tree) = &assets[0].action else {
+        panic!("expected archive tree");
+    };
+    let NativeSelector::Named { name, .. } = &tree.entries[0].selector else {
+        panic!("expected a name");
+    };
+    assert_eq!(name, "star");
+}
+
+#[test]
+fn repeated_changes_are_joined_in_order() {
+    let manifest = parse(b"title: Synthetic\nassets:\n- name: ard/a.ard\n  method: binarc\n  source:\n  - name: btl\n    type: areadatascript\n    method: areadatascript\n    source: [{ name: one.script }]\n  - name: btl\n    type: areadatascript\n    method: areadatascript\n    source: [{ name: two.script }]\n- name: obj/a.mset\n  method: copy\n  source: [{ name: first.mset }]\n- name: ard/a.ard\n  method: binarc\n  source:\n  - name: btl\n    type: areadatascript\n    method: areadatascript\n    source: [{ name: three.script }]\n  - name: evt\n    type: areadatascript\n    method: areadatascript\n    source: [{ name: evt.script }]\n- name: obj/a.mset\n  method: copy\n  source: [{ name: second.mset }]\n").unwrap();
+    let assets = manifest.native_assets().unwrap();
+    assert_eq!(assets.len(), 2);
+    let NativeAction::Archive(tree) = &assets[0].action else {
+        panic!("expected archive tree");
+    };
+    assert_eq!(tree.entries.len(), 2);
+    assert!(matches!(
+        &tree.entries[0].action,
+        NativeAction::AreaDataScript { sources }
+            if *sources == ["one.script", "two.script", "three.script"]
+    ));
+    assert!(matches!(
+        &assets[1].action,
+        NativeAction::Copy(path) if path == "second.mset"
+    ));
+
+    // A table over a whole file cannot be joined.
+    let mixed = parse(b"title: Synthetic\nassets:\n- name: 03system.bin\n  method: copy\n  source: [{ name: a.bin }]\n- name: 03system.bin\n  method: binarc\n  source: [{ name: item, type: list, method: copy, source: [{ name: b.bin }] }]\n").unwrap();
+    assert!(mixed.native_assets().is_err());
 }
 
 #[test]

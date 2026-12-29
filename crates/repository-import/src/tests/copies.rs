@@ -7,6 +7,7 @@ use super::fixture::{Repository, open_package};
 use crate::error::ImportError;
 use crate::files::safe_virtual_path;
 use crate::manifest::LegacyManifest;
+use crate::package::RECIPE_REVISION;
 
 #[test]
 fn parses_the_documented_copy_subset() {
@@ -76,7 +77,7 @@ fn explicit_legacy_package_becomes_a_verified_partitioned_target() {
             .file_name()
             .unwrap()
             .to_string_lossy()
-            .ends_with("-recipe50.khmod")
+            .ends_with(&format!("-recipe{RECIPE_REVISION}.khmod"))
     );
     let package = open_package(&imported.package_path);
     assert_eq!(package.manifest().format_version, 2);

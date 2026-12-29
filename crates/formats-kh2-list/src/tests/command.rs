@@ -136,3 +136,24 @@ fn is_bounded_and_cancellable_without_mutating_input() {
         assert_eq!(original, command_table());
     }
 }
+
+#[test]
+fn accepts_names_and_empty_values() {
+    let yaml = br#"
+- Id: 1
+  CmdIcon: Magic
+  CmdCamera: null
+  CmdReceiver: Both
+  CmdAction: Idle
+"#;
+    let mut original = command_table();
+    original[8 + 29] = 3;
+    let output = patch_command_table(&original, yaml, &|| false).unwrap();
+    assert_eq!(output[8 + 7], 2);
+    assert_eq!(output[8 + 29], 0);
+    assert_eq!(output[8 + 31], 2);
+    assert_eq!(output[8 + 37], 1);
+    for yaml in ["- { Id: 1, CmdIcon: Unknown }", "- { Id: 1, CmdIcon: 256 }"] {
+        assert!(patch_command_table(&original, yaml.as_bytes(), &|| false).is_err());
+    }
+}

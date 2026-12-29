@@ -38,22 +38,27 @@ recipe chooses exactly one column. IDs may replace existing messages or add new
 ones; untouched message byte strings are preserved. A single UTF-8 byte-order
 mark is accepted only at the beginning of the YAML document.
 
+The texts of the Japanese scenes (`je`) use other letters. They are accepted and left out,
+and the review of the mod says so.
+
 International system text supports the documented Latin letters, digits,
 punctuation, symbols and accented characters plus these explicit commands:
 
 - `{:reset}` and `{:clear}`
-- `{:color #RRGGBBAA}`
+- `{:color #RRGGBBAA}`, also without `#`
 - `{:scale N}` and `{:width N}`
 - `{:position X,Y}` where each coordinate fits a signed 16-bit integer
-- `{:icon NAME}` for the documented dynamic controller icons
+- `{:icon NAME}` for the documented dynamic controller icons and for the icons of
+  items, abilities, gems, ranks and buttons
+- `{:chardelay XX XX}` for the wait after each letter
+- `{:unkXX VALUES}` for a command without a name, with exactly the bytes that it needs
 - `{:unk XX}` for one hexadecimal encoded byte; complete raw control commands
   are accepted only when the final message framing validates exactly
 
 Japanese system text supports the independently verified single-byte glyphs
 and the four populated double-byte character tables. Prefix bytes `0x19` to
 `0x1f` consume their following table index while parsing, including index zero.
-Unknown glyphs, placeholder table cells, static icon aliases, and unverified
-named icon commands remain fail-closed. Dynamic controller icons are preferred
+Unknown glyphs, placeholder table cells and unknown icon names remain fail-closed. Dynamic controller icons are preferred
 for the PC release because they follow the active input device.
 
 ## Safety limits

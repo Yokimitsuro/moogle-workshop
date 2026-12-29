@@ -21,7 +21,7 @@ const METHODS: [&str; 11] = [
 
 impl LegacyManifest {
     pub(super) fn pc_assets(&self) -> impl Iterator<Item = &Asset> {
-        self.assets.iter().filter(|asset| asset.applies_to_pc())
+        self.assets.iter().filter(|asset| asset.is_used())
     }
 
     pub fn target_paths(&self) -> Vec<String> {

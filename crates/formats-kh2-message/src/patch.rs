@@ -76,6 +76,9 @@ pub(crate) struct MessageEdit {
     sp: Option<String>,
     #[serde(default)]
     jp: Option<String>,
+    /// The Japanese scenes, which have other letters. They are not changed yet.
+    #[serde(default, rename = "je")]
+    _scenes: Option<String>,
 }
 
 impl MessageEdit {

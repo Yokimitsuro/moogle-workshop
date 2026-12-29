@@ -11,9 +11,10 @@ use crate::archive::{
     archive_recipe_can_create, validate_archive_recipe, validate_root_list_patch,
 };
 use crate::error::{Error, Result};
+use crate::languages::other_versions;
 use crate::lua_backend::{self, Overlay, OverlayContent};
 use crate::progress::check;
-use crate::routes::{RouteTarget, merge_archive_recipes};
+use crate::routes::{RouteTarget, merge_archive_recipes, split_remastered};
 
 /// The operations that still change the packages.
 #[derive(Default)]
@@ -36,7 +37,8 @@ impl PcAdapter {
     ///
     /// New files always go to Panacea. Existing ones only when a preference allows
     /// it, because the profile already needs Panacea. Optional changes to files
-    /// that do not exist are dropped. What Panacea cannot serve stays in the plan,
+    /// that do not exist are dropped, and so are recipes for a language that this
+    /// release does not have. What Panacea cannot serve stays in the plan,
     /// where the strict checks accept or reject it before anything is written.
     pub fn partition_panacea_overlays(
         &self,
@@ -81,13 +83,27 @@ impl PcAdapter {
                 native.push(operation, optional);
                 continue;
             }
-            if !exists && optional {
+            // Changes to a file that this release only has in other languages do nothing.
+            if !exists && (optional || (!direct && self.has_other_version(path))) {
                 continue;
             }
             let key = path.to_ascii_lowercase();
             let lower = overlays.get(&key).map(|(_, overlay)| &overlay.content);
             let over_original = exists && prefer_structured_overlays;
-            let overlay = self.make_overlay(path, operation, lower, over_original)?;
+            let overlay = match &operation.action {
+                // A copy needs packages without changes.
+                PatchAction::CopyOriginal(source) if prefer_structured_overlays => {
+                    if let AssetTarget::Path(source) = source
+                        && self.has_other_version(source.as_str())
+                    {
+                        continue;
+                    }
+                    self.resolve_original_target(source)?;
+                    let source = source.clone();
+                    Some(lua_backend::original_overlay(self.game, path, source)?)
+                }
+                _ => self.make_overlay(path, operation, lower, over_original)?,
+            };
             match overlay {
                 Some(overlay) => {
                     overlays.insert(key, (index, overlay));
@@ -106,6 +122,18 @@ impl PcAdapter {
             .map_err(|_| Error::Invalid("asset plan size"))?,
             overlays.into_iter().map(|(_, overlay)| overlay).collect(),
         ))
+    }
+
+    /// Whether the game does not have this file, but has it in another language.
+    fn has_other_version(&self, path: &str) -> bool {
+        let base = split_remastered(path).map_or(path, |(base, _)| base);
+        let has_file = |path: &str| self.has_file(path);
+        !has_file(base) && other_versions(base).iter().any(|path| has_file(path))
+    }
+
+    fn has_file(&self, path: &str) -> bool {
+        let mut packages = self.pairs.iter().filter(|pair| pair.implicit);
+        packages.any(|pair| pair.index.find(path).is_some())
     }
 
     /// The path that Panacea would use. It does not know about packages, so a file for only one
@@ -151,14 +179,6 @@ impl PcAdapter {
             PatchAction::Replace(content) | PatchAction::Add(content) => {
                 Some(lua_backend::overlay(self.game, path, content.clone())?)
             }
-            PatchAction::CopyOriginal(source) if over_original => {
-                self.resolve_original_target(source)?;
-                Some(lua_backend::original_overlay(
-                    self.game,
-                    path,
-                    source.clone(),
-                )?)
-            }
             PatchAction::ListPatch { kind, patches } if over_original => {
                 Some(self.list_overlay(path, &operation.target, *kind, patches, lower)?)
             }
@@ -180,12 +200,9 @@ impl PcAdapter {
         patches: &[ContentRef],
         lower: Option<&OverlayContent>,
     ) -> Result<Overlay> {
-        let target = path
-            .strip_prefix("remastered/")
-            .and_then(|value| value.rsplit_once('/'))
-            .map_or(RouteTarget::Base, |(_, section)| {
-                RouteTarget::Section(section.to_owned())
-            });
+        let target = split_remastered(path).map_or(RouteTarget::Base, |(_, section)| {
+            RouteTarget::Section(section.to_owned())
+        });
         validate_root_list_patch(self.game, path, &target, &kind, patches)?;
         let mut merged = match lower {
             Some(OverlayContent::OriginalListPatch {

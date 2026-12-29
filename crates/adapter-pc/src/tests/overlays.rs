@@ -852,3 +852,78 @@ fn missing_root_bar_that_needs_an_existing_entry_fails_closed() {
     ));
     fixture.assert_original();
 }
+
+/// A copy of `kh2_room0.ard` or of one of its HD parts.
+fn copy_operation(target: &str, source: &str) -> PatchOperation {
+    let path = |value: &str| AssetTarget::Path(VirtualPath::new(value).unwrap());
+    PatchOperation {
+        source_mod: ModId::new("test.copy").unwrap(),
+        target: path(target),
+        action: PatchAction::CopyOriginal(path(source)),
+    }
+}
+
+#[test]
+fn original_files_can_be_copied_to_new_names() {
+    let fixture = Kh2Fixture::new();
+    let part = "remastered/kh2_room0.ard/voice.bin";
+    let new_part = "remastered/obj/new.a.us/se/obj/se502";
+    let plan = PatchPlan::new(
+        fixture.id,
+        vec![
+            copy_operation("obj/new.a.us", "kh2_room0.ard"),
+            copy_operation(new_part, part),
+        ],
+    )
+    .unwrap();
+    let adapter = fixture.adapter();
+    let (native, overlays) = adapter
+        .partition_panacea_overlays(&plan, true, true, &mut |_| true)
+        .unwrap();
+    assert!(native.operations().is_empty());
+    let destinations = overlays.iter().map(|overlay| overlay.destination.as_str());
+    assert!(destinations.eq([
+        ".moogle-panacea/kh2/obj/new.a.us",
+        ".moogle-panacea/kh2/remastered/obj/new.a.us/se/obj/se502"
+    ]));
+
+    // The packages have changes, so they cannot be copied.
+    let (native, _) = adapter
+        .partition_panacea_overlays(&plan, true, false, &mut |_| true)
+        .unwrap();
+    assert_eq!(native.operations().len(), 2);
+}
+
+#[test]
+fn changes_for_a_language_that_the_game_does_not_have_are_skipped() {
+    let fixture = Kh2Fixture::new();
+    let (hed, pkg) = plaintext_bar_pair("ard/us/al11.ard");
+    fs::write(fixture.game.join("Image/dt/kh2_first.hed"), hed).unwrap();
+    fs::write(fixture.game.join("Image/dt/kh2_first.pkg"), pkg).unwrap();
+    let entry = ArchiveEntrySelector::Position(0);
+    let change = |path: &str| archive_operation(path, entry.clone(), b"new");
+    let split = |operations| {
+        let plan = PatchPlan::new(fixture.id, operations).unwrap();
+        fixture
+            .adapter()
+            .partition_panacea_overlays(&plan, true, true, &mut |_| true)
+            .unwrap()
+    };
+    let (native, overlays) = split(vec![
+        change("ard/jp/al11.ard"),
+        change("ard/al11.ard"),
+        change("ard/us/al11.ard"),
+        copy_operation("remastered/ard/jp/al11.ard/a.png", "ard/us/al11.ard"),
+        copy_operation("ard/new.ard", "ard/fr/al11.ard"),
+    ]);
+    assert!(native.operations().is_empty());
+    assert_eq!(overlays.len(), 1);
+    assert_eq!(
+        overlays[0].destination,
+        ".moogle-panacea/kh2/ard/us/al11.ard"
+    );
+
+    // No version of the game has this one: it is an error of the mod.
+    let (native, _) = split(vec![change("ard/jp/other.ard")]);
+    assert_eq!(native.operations().len(), 1);
+}

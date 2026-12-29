@@ -1,63 +1,110 @@
 //! The objects of the game: characters, enemies, weapons, chests…
 
-mod names;
-
-use names::{ObjectForm, ObjectShadowSize, ObjectTargetType, ObjectType};
 use serde::Deserialize;
 
-use crate::bytes::{put, put_file_name, read_u16, read_u32, set_flag, write_u16, write_u32};
+use crate::bytes::{put_file_name, read_u16, read_u32, set_flag, write_u16, write_u32};
 use crate::error::ListPatchError;
+use crate::names::named_values;
 use crate::patch::{UniqueMap, check_sizes, read_yaml};
 use crate::records::{HEADER_BYTES, RecordEdit, edit_records, fields};
 
 const ENTRY_BYTES: usize = 96;
 
+named_values! {
+    object_type: [
+        "PLAYER", "FRIEND", "NPC", "BOSS", "ZAKO", "WEAPON", "E_WEAPON", "SP", "F_OBJ", "BTLNPC",
+        "TREASURE", "SUBMENU", "L_BOSS", "G_OBJ", "MEMO", "RTN", "MINIGAME", "WORLDMAP",
+        "PRIZEBOX", "SUMMON", "SHOP", "L_ZAKO", "MASSEFFECT", "E_OBJ", "JIGSAW",
+    ],
+    target_type: ["M", "S", "L"],
+    shadow_size: [
+        "NoShadow", "SmallShadow", "MiddleShadow", "LargeShadow", "SmallMovingShadow",
+        "MiddleMovingShadow", "LargeMovingShadow",
+    ],
+    // Which commands the character has.
+    object_form: [
+        "SoraRoxasDefault", "ValorForm", "WisdomForm", "LimitForm", "MasterForm", "FinalForm",
+        "AntiForm", "LionSora", "AtlanticaSora", "CarpetSora", "RoxasDualWield", "Default",
+        "CubeCardForm",
+    ],
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 struct ObjectEntryEdit {
     object_id: Option<u32>,
-    object_type: Option<ObjectType>,
+    #[serde(default, deserialize_with = "object_type")]
+    object_type: Option<u8>,
+    #[serde(alias = "SubType")]
     object_subtype: Option<u8>,
     draw_priority: Option<u8>,
     weapon_joint: Option<u8>,
     model_name: Option<String>,
     animation_name: Option<String>,
+    #[serde(alias = "Flag")]
     flags: Option<u16>,
-    object_target_type: Option<ObjectTargetType>,
+    #[serde(default, alias = "TargetType", deserialize_with = "target_type")]
+    object_target_type: Option<u8>,
+    padding: Option<u8>,
     neo_status: Option<u16>,
     neo_moveset: Option<u16>,
     weight: Option<f32>,
     spawn_limiter: Option<u8>,
     page: Option<u8>,
-    object_shadow_size: Option<ObjectShadowSize>,
-    object_form: Option<ObjectForm>,
+    #[serde(default, alias = "ShadowSize", deserialize_with = "shadow_size")]
+    object_shadow_size: Option<u8>,
+    #[serde(default, alias = "CommandMenuOption", deserialize_with = "object_form")]
+    object_form: Option<u8>,
+    spawn_object1: Option<u16>,
+    spawn_object2: Option<u16>,
+    spawn_object3: Option<u16>,
+    spawn_object4: Option<u16>,
     no_apdx: Option<bool>,
+    before: Option<bool>,
+    fix_color: Option<bool>,
+    fly: Option<bool>,
     scissoring: Option<bool>,
+    is_pirate: Option<bool>,
+    wall_occlusion: Option<bool>,
+    hift: Option<bool>,
 }
 
 fields!(ObjectEntryEdit {
+    object_type: 4,
     object_subtype: 5,
     draw_priority: 6,
     weapon_joint: 7,
+    object_target_type: 74,
+    padding: 75,
     neo_status: 76,
     neo_moveset: 78,
     weight: 80,
     spawn_limiter: 84,
     page: 85,
+    object_shadow_size: 86,
+    object_form: 87,
+    spawn_object1: 88,
+    spawn_object2: 90,
+    spawn_object3: 92,
+    spawn_object4: 94,
 });
 
 /// The changes of one object, with the key that it has in the patch.
 struct ObjectEdit(u32, ObjectEntryEdit);
 
 impl ObjectEdit {
-    /// Values written with a name, and their positions.
-    fn named_values(&self) -> [(usize, Option<u8>); 4] {
+    /// The options that share a number, from the first bit to the last one.
+    fn options(&self) -> [Option<bool>; 8] {
         let edit = &self.1;
         [
-            (4, edit.object_type.map(ObjectType::value)),
-            (74, edit.object_target_type.map(ObjectTargetType::value)),
-            (86, edit.object_shadow_size.map(ObjectShadowSize::value)),
-            (87, edit.object_form.map(ObjectForm::value)),
+            edit.no_apdx,
+            edit.before,
+            edit.fix_color,
+            edit.fly,
+            edit.scissoring,
+            edit.is_pirate,
+            edit.wall_occlusion,
+            edit.hift,
         ]
     }
 
@@ -116,11 +163,9 @@ impl RecordEdit for ObjectEdit {
     fn changes_record(&self) -> bool {
         let edit = &self.1;
         edit.declares_any()
-            || self.named_values().iter().any(|(_, value)| value.is_some())
             || self.names().iter().any(|(_, name)| name.is_some())
             || edit.flags.is_some()
-            || edit.no_apdx.is_some()
-            || edit.scissoring.is_some()
+            || self.options().iter().any(Option::is_some)
     }
 
     fn is_complete(&self) -> bool {
@@ -130,15 +175,13 @@ impl RecordEdit for ObjectEdit {
     fn write(&self, record: &mut [u8]) -> Result<(), String> {
         let edit = &self.1;
         edit.write_fields(record);
-        for (offset, value) in self.named_values() {
-            put(record, offset, value);
-        }
         for (offset, name) in self.names() {
             put_file_name(record, offset, name);
         }
         let mut flags = edit.flags.unwrap_or_else(|| read_u16(record, 72));
-        set_flag(&mut flags, 1 << 0, edit.no_apdx);
-        set_flag(&mut flags, 1 << 4, edit.scissoring);
+        for (bit, option) in self.options().into_iter().enumerate() {
+            set_flag(&mut flags, 1 << bit, option);
+        }
         write_u16(record, 72, flags);
         Ok(())
     }

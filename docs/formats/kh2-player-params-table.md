@@ -31,11 +31,11 @@ The YAML is a sequence of keyed partial edits:
 ```
 
 Existing records preserve omitted fields, item identifiers, reserved bytes,
-and order. When `Items` is declared it must contain exactly 32 values. An
-optional `Padding` field must contain exactly 52 bytes.
+and order. `Items` can have up to 32 values and the remaining places become zero.
+`Padding` can be empty, which changes nothing, or have exactly 52 bytes.
 
 A new `(Character, Id)` key may be appended only when every gameplay field and
-all 32 item identifiers are present. New records are appended in deterministic
+`Items` are present. New records are appended in deterministic
 key order and use zero reserved bytes unless `Padding` is explicitly supplied.
 
 Parsing, validation, patching, staging, installation, and rollback remain

@@ -22,6 +22,7 @@ mod limits;
 mod local_set;
 mod magic;
 mod member;
+mod names;
 mod object;
 mod party_params;
 mod patch;

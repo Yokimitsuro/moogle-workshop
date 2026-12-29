@@ -136,7 +136,7 @@ fn kh2_form_level_patches_compose_install_and_roll_back_exactly() {
         &|| false,
     )
     .unwrap();
-    assert_eq!(table[9], 0x23);
+    assert_eq!(table[9], 0x12);
     assert_eq!(u16::from_le_bytes(table[10..12].try_into().unwrap()), 700);
     assert_eq!(i32::from_le_bytes(table[12..16].try_into().unwrap()), 600);
     assert_eq!(&table[16..24], &form_level_table_fixture()[16..24]);

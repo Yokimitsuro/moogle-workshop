@@ -3,6 +3,7 @@
 mod archives;
 mod files;
 mod images;
+mod merge;
 mod patches;
 
 use std::collections::BTreeMap;
@@ -25,10 +26,11 @@ impl LegacyManifest {
         if let Some(blocker) = self.copy_blockers().into_iter().next() {
             return Err(ImportError::Manifest(blocker));
         }
-        let mut result = Vec::new();
-        let mut targets = BTreeMap::<(Option<String>, String), String>::new();
+        let mut result = Vec::<NativeAsset>::new();
+        // For each target, its place in `result` and the last asset that changed it.
+        let mut targets = BTreeMap::<(Option<String>, String), (usize, usize)>::new();
         for (index, asset) in self.assets.iter().enumerate() {
-            if !asset.applies_to_pc() {
+            if !asset.is_used() {
                 continue;
             }
             let action = action(asset)?;
@@ -39,15 +41,26 @@ impl LegacyManifest {
                 std::iter::once(&asset.name).chain(asset.multi.iter().map(|target| &target.name))
             {
                 let key = (asset.package.clone(), target.to_ascii_lowercase());
-                match targets.insert(key, target.clone()) {
-                    Some(previous) if previous == *target => continue,
-                    Some(_) => {
-                        return Err(ImportError::Manifest(format!(
-                            "Duplicate or ambiguous target: {target}"
-                        )));
+                if let Some((place, last)) = targets.get_mut(&key) {
+                    let previous = &mut result[*place];
+                    // The same change twice, or a choice that the user has not made.
+                    let is_repeated = *last == index || previous.optional != optional;
+                    if previous.target == *target && is_repeated {
+                        continue;
                     }
-                    None => {}
+                    let merged = merge::merge(previous.action.clone(), action.clone())
+                        .filter(|_| previous.target == *target)
+                        .ok_or_else(|| {
+                            ImportError::Manifest(format!(
+                                "Duplicate or ambiguous target: {target}"
+                            ))
+                        })?;
+                    previous.action = merged;
+                    previous.target_is_optional &= asset.required;
+                    *last = index;
+                    continue;
                 }
+                targets.insert(key, (result.len(), index));
                 result.push(NativeAsset {
                     target: target.clone(),
                     package: asset.package.clone(),
@@ -81,16 +94,8 @@ fn action(asset: &Asset) -> Result<NativeAction, ImportError> {
             [source] => files::copy(source),
             _ => Err(ImportError::InvalidSourceCount(asset.name.clone())),
         },
-        "bar" | "binarc" => {
-            let tree = archives::bar(sources, asset.motionset_type)?;
-            archives::check_unique(&tree)?;
-            Ok(NativeAction::Archive(tree))
-        }
-        "bbsarc" => {
-            let tree = archives::bbs_arc(sources)?;
-            archives::check_unique(&tree)?;
-            Ok(NativeAction::BbsArc(tree))
-        }
+        "bar" | "binarc" => archives::bar(sources, asset.motionset_type).map(NativeAction::Archive),
+        "bbsarc" => archives::bbs_arc(sources).map(NativeAction::BbsArc),
         "listpatch" => patches::root_list(sources),
         "synthpatch" => patches::root_synthesis(sources),
         "kh1ardresource" => patches::kh1_ard(sources),

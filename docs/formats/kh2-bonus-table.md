@@ -49,8 +49,8 @@ alter game bytes.
 ```
 
 The accepted names are the documented playable character IDs from Sora through
-Ping. Unambiguous legacy spellings for Jack Sparrow and Jack Skellington are
-also accepted. A new `(RewardId, CharacterId)` identity must declare every
+Ping. Unambiguous legacy spellings for Jack Sparrow and Jack Skellington, and
+`Ping/Mulan`, are also accepted, and `Padding` is another name of the last field. A new `(RewardId, CharacterId)` identity must declare every
 numeric payload field and is appended in deterministic numeric order.
 
 The native recipe is restricted to this exact route:

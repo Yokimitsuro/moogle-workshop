@@ -146,13 +146,24 @@ pub(crate) enum RouteTarget {
     Section(String),
 }
 
+/// The original file and the name of one of its HD parts. The name can have folders:
+/// `remastered/limit/us/jack.bar/se/limit/se407`.
+pub(crate) fn split_remastered(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("remastered/")?;
+    let mut start = 0;
+    for (slash, _) in rest.match_indices('/') {
+        if rest[start..slash].contains('.') {
+            return Some((&rest[..slash], &rest[slash + 1..]));
+        }
+        start = slash + 1;
+    }
+    rest.rsplit_once('/')
+}
+
 impl RouteTarget {
     /// Splits a mod path into the base asset and the part of it that changes.
     fn split(path: &str) -> Option<(&str, Self)> {
-        let (base, target) = match path
-            .strip_prefix("remastered/")
-            .and_then(|value| value.rsplit_once('/'))
-        {
+        let (base, target) = match split_remastered(path) {
             Some((_, "")) => return None,
             Some((base, section)) => (base, Self::Section(section.to_owned())),
             None if is_runtime_file(path) => return None,

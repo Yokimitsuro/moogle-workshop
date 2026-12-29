@@ -8,12 +8,17 @@ use std::fmt;
 use crate::bytes::{cancelled, put, read_u16, read_u32, write_u16};
 use crate::error::ListPatchError;
 use crate::limits::MAX_TABLE_BYTES;
+use crate::names::named_values;
 use crate::patch::{check_edit_count, check_sizes, read_yaml};
 use crate::records::fields;
 
 const HEADER_BYTES: usize = 8;
 const ITEM_BYTES: usize = 24;
 const STAT_BYTES: usize = 16;
+
+named_values! {
+    rank: ["C", "B", "A", "S"],
+}
 
 #[derive(Debug, Clone, Copy)]
 struct ItemType(u8);
@@ -105,6 +110,7 @@ struct ItemPatch {
     item_type: Option<ItemType>,
     flag0: Option<u8>,
     flag1: Option<u8>,
+    #[serde(default, deserialize_with = "rank")]
     rank: Option<u8>,
     stat_entry: Option<u16>,
     name: Option<u16>,

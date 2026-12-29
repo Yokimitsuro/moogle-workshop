@@ -14,6 +14,8 @@ names reject the complete profile before staging.
 comma-separated string such as `Cursor, InBattleOnly`. The implementation maps
 only documented flag bits and does not infer unknown values.
 
+`Icon`, `Camera`, `Receiver`, and `Action` accept a number or its documented name.
+
 Native packages use `table = "kh2_command"`. The game adapter accepts this
 recipe only for the exact type-2 `cmd` BAR entry in `03system.bin`. Multiple
 patches compose from low to high profile priority and installation remains

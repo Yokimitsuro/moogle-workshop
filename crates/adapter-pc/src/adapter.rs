@@ -14,7 +14,7 @@ use crate::pair::{
     route_decoded_size,
 };
 use crate::progress::check;
-use crate::routes::RouteTarget;
+use crate::routes::{RouteTarget, split_remastered};
 use crate::{games, io};
 
 /// Reads original assets of the game. It cannot write.
@@ -51,10 +51,7 @@ impl PcAdapter {
             }
         };
         let raw = path.as_str();
-        let (base, target) = if let Some((base, name)) = raw
-            .strip_prefix("remastered/")
-            .and_then(|value| value.rsplit_once('/'))
-        {
+        let (base, target) = if let Some((base, name)) = split_remastered(raw) {
             if name.is_empty() {
                 return Err(Error::Unsupported(path.to_string()));
             }

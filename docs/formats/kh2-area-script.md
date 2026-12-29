@@ -47,7 +47,8 @@ before game files are staged.
 
 Patch sources are applied in declared order. A declared program replaces the
 same program ID while all undeclared original program bytes and their order are
-preserved. A new program is appended at its first declaration; a later source
+preserved. A new program is appended at its first declaration, also in an entry that the
+original file does not have; a later source
 for the same ID wins. This lets multiple profile mods compose deterministically.
 
 Each source is limited to 2 MiB and compilation checks cancellation between

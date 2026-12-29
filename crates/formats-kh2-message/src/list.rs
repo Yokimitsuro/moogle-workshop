@@ -131,7 +131,7 @@ pub(crate) fn message_end(
     Err(MessagePatchError::InvalidFile("unterminated message"))
 }
 
-fn command_length(command: u8, language: MessageLanguage) -> usize {
+pub(crate) fn command_length(command: u8, language: MessageLanguage) -> usize {
     if language == MessageLanguage::Japanese && (0x19..=0x1f).contains(&command) {
         return 2;
     }

@@ -133,7 +133,7 @@ fn kh2_level_up_patch_installs_and_rolls_back_exactly() {
         &|| false,
     )
     .unwrap();
-    const SORA_LEVEL_TWO: usize = 64 + 4;
+    const SORA_LEVEL_TWO: usize = 64 + 4 + 16;
     assert_eq!(
         i32::from_le_bytes(
             table[SORA_LEVEL_TWO..SORA_LEVEL_TWO + 4]
@@ -235,7 +235,7 @@ fn kh2_level_up_patches_compose_low_to_high_precedence() {
         &|| false,
     )
     .unwrap();
-    const SORA_LEVEL_TWO: usize = 64 + 4;
+    const SORA_LEVEL_TWO: usize = 64 + 4 + 16;
     assert_eq!(
         i32::from_le_bytes(
             table[SORA_LEVEL_TWO..SORA_LEVEL_TWO + 4]

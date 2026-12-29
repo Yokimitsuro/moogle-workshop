@@ -8,7 +8,7 @@ use url::Url;
 
 use crate::error::ImportError;
 use crate::games::{known_game, select_collection_game, validate_collection_scope};
-use crate::manifest::{LegacyDependency, LegacyManifest, read_manifest};
+use crate::manifest::{Asset, LegacyDependency, LegacyManifest, read_manifest};
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
 use crate::script_review::{self, ScriptReview};
@@ -83,8 +83,11 @@ pub(crate) fn prepare_checkout(
     let disabled_optional_assets = manifest
         .assets
         .iter()
-        .filter(|asset| asset.applies_to_pc() && asset.collection_optional)
+        .filter(|asset| asset.is_used() && asset.collection_optional)
         .count();
+    if manifest.assets.iter().any(Asset::has_japanese_scenes) {
+        warnings.push("Los textos en japonés de las escenas no se incluyen todavía.".to_owned());
+    }
     if disabled_optional_assets > 0 {
         warnings.push(format!(
             "{disabled_optional_assets} optional collection asset(s) remain disabled by default."

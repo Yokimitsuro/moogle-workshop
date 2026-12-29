@@ -27,7 +27,9 @@ pub(crate) fn split_document(bytes: &[u8]) -> Result<(Header, String), BdScriptE
         .ok_or_else(|| BdScriptError::InvalidHeader("missing closing delimiter".into()))?;
     let header = serde_yaml_ng::from_str::<Header>(&lines[first + 1..second].join("\n"))
         .map_err(|error| BdScriptError::InvalidHeader(error.to_string()))?;
-    Ok((header, lines[second + 1..].join("\n")))
+    // The empty lines keep the line numbers of the errors right.
+    let body = lines[second + 1..].join("\n");
+    Ok((header, "\n".repeat(second + 1) + &body))
 }
 
 fn parse_order(text: &str, location: &Location) -> Result<Option<StatementKind>, BdScriptError> {
@@ -203,7 +205,11 @@ where
                 self.parse_file(&include, included)?;
                 continue;
             }
-            if let Some((label, rest)) = line.split_once(':') {
+            // A colon inside a text is not a label.
+            let label = line
+                .split_once(':')
+                .filter(|(label, _)| !label.contains('\''));
+            if let Some((label, rest)) = label {
                 let label = label.trim();
                 if !valid_identifier(label) {
                     return Err(source_error(&location, "invalid label"));

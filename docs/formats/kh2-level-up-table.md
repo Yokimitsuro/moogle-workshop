@@ -16,7 +16,7 @@ The complete supported table has this fixed structure:
 - fourteen `u32` offsets measured in four-byte words;
 - a required null first pointer followed by thirteen ordered character blocks;
 - each character block starts with a `u32` count of exactly `99`;
-- each block contains 99 fixed 16-byte records for levels 2 through 100.
+- each block contains 99 fixed 16-byte records for levels 1 through 99.
 
 The character pointers after the null sentinel are, in order: Sora/Roxas,
 Donald, Goofy, Mickey, Auron, Ping/Mulan, Aladdin, Jack Sparrow, Beast, Jack
@@ -51,7 +51,7 @@ Sora:
     Strength: 7
     SwordAbility: 577
 Riku:
-  100:
+  99:
     Magic: 9
 ```
 

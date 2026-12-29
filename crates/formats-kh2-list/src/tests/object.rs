@@ -137,3 +137,21 @@ fn is_bounded_and_cancellable_without_mutating_input() {
         assert_eq!(original, object_table());
     }
 }
+
+#[test]
+fn accepts_the_two_ways_of_naming_the_fields() {
+    let entry = |yaml: &[u8]| {
+        let output = patch_object_entry_table(&object_table(), yaml, &|| false).unwrap();
+        output[8..104].to_vec()
+    };
+    let long = entry(
+        b"1: { ObjectType: BOSS, ObjectSubtype: 3, Flags: 0, ObjectTargetType: S, ObjectShadowSize: LargeShadow, ObjectForm: Default, SpawnObject1: 7, SpawnObject4: 9, Before: true, Hift: true }",
+    );
+    let short = entry(
+        b"1: { ObjectType: 3, SubType: 3, Flag: 0x82, TargetType: 1, ShadowSize: 3, CommandMenuOption: 11, SpawnObject1: 7, SpawnObject4: 9, Padding: 0 }",
+    );
+    assert_eq!(long, short);
+    assert_eq!(&long[4..6], &[3, 3]);
+    assert_eq!(&long[72..75], &[0x82, 0, 1]);
+    assert_eq!(&long[86..96], &[3, 11, 7, 0, 0, 0, 0, 0, 9, 0]);
+}

@@ -68,8 +68,23 @@ pub(crate) struct Asset {
 }
 
 impl Asset {
-    pub fn applies_to_pc(&self) -> bool {
-        self.platform.as_deref() != Some("ps2")
+    /// Whether this change is made in the PC version.
+    pub fn is_used(&self) -> bool {
+        self.platform.as_deref() != Some("ps2") && !self.has_japanese_scenes()
+    }
+
+    /// The letters of the Japanese scenes are not documented, so these files are left as
+    /// they are. Only the Japanese version of the game reads them.
+    pub fn has_japanese_scenes(&self) -> bool {
+        fn uses_scene_letters(source: &Source) -> bool {
+            let is_scene = |language: &str| language.eq_ignore_ascii_case("je");
+            source.language.as_deref().is_some_and(is_scene)
+                || source.source.iter().any(uses_scene_letters)
+        }
+        std::iter::once(&self.name)
+            .chain(self.multi.iter().map(|target| &target.name))
+            .all(|target| target.to_ascii_lowercase().starts_with("msg/jp/"))
+            && self.source.iter().any(uses_scene_letters)
     }
 }
 

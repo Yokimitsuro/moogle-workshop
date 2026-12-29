@@ -132,7 +132,7 @@ type LevelUpPatch = UniqueMap<Character, UniqueMap<u16, LevelUpEdit>>;
 
 /// Changes the levels of each character.
 ///
-/// The file has a pointer for each character and records for levels 2 to 100. The first pointer
+/// The file has a pointer for each character and records for levels 1 to 99. The first pointer
 /// is always zero.
 pub fn patch_level_up_table(
     original: &[u8],
@@ -168,9 +168,9 @@ pub fn patch_level_up_table(
     for (character, edits) in &patch.0 {
         for (level, edit) in &edits.0 {
             cancelled(cancel)?;
-            if !(2..=100).contains(level) {
+            if !(1..=LEVEL_COUNT).contains(&usize::from(*level)) {
                 return Err(ListPatchError::InvalidLevelUpPatch(format!(
-                    "level {level} is outside the fixed 2..100 table"
+                    "level {level} is outside the table of 99 levels"
                 )));
             }
             if edit
@@ -200,7 +200,7 @@ pub fn patch_level_up_table(
             POINTER_TABLE_BYTES + (character.pointer_index() - 1) * CHARACTER_BLOCK_BYTES + 4;
         for (level, edit) in edits.0 {
             cancelled(cancel)?;
-            let offset = block + (usize::from(level) - 2) * ENTRY_BYTES;
+            let offset = block + (usize::from(level) - 1) * ENTRY_BYTES;
             put(&mut output, offset, edit.exp);
             for (field_offset, value) in [
                 (4, edit.strength),
@@ -259,11 +259,11 @@ mod tests {
         let original = fixture();
         let output = patch_level_up_table(
             &original,
-            b"Sora:\n  2:\n    Character: Sora\n    Level: 2\n    Exp: 100\n    Strength: 7\n    SwordAbility: 577\nRiku:\n  100:\n    Magic: 9\n",
+            b"Sora:\n  2:\n    Character: Sora\n    Level: 2\n    Exp: 100\n    Strength: 7\n    SwordAbility: 577\nRiku:\n  99:\n    Magic: 9\n",
             &|| false,
         )
         .unwrap();
-        let sora = POINTER_TABLE_BYTES + 4;
+        let sora = POINTER_TABLE_BYTES + 4 + ENTRY_BYTES;
         assert_eq!(
             i32::from_le_bytes(output[sora..sora + 4].try_into().unwrap()),
             100
@@ -287,7 +287,7 @@ mod tests {
     fn accepts_documented_character_aliases() {
         let output = patch_level_up_table(
             &fixture(),
-            b"PingMulan: { 2: { Character: Mulan, Ap: 8 } }\nJackSparrow: { 3: { Character: Sparrow, Defense: 4 } }\nJackSkellington: { 4: { Character: Jack, Magic: 5 } }\n",
+            b"PingMulan: { 1: { Character: Mulan, Ap: 8 } }\nJackSparrow: { 2: { Character: Sparrow, Defense: 4 } }\nJackSkellington: { 3: { Character: Jack, Magic: 5 } }\n",
             &|| false,
         )
         .unwrap();
@@ -329,7 +329,8 @@ mod tests {
     #[test]
     fn rejects_invalid_or_duplicate_edits_and_cancellation() {
         for yaml in [
-            b"Sora: { 1: { Exp: 1 } }".as_slice(),
+            b"Sora: { 0: { Exp: 1 } }".as_slice(),
+            b"Sora: { 100: { Exp: 1 } }".as_slice(),
             b"Sora: { 2: { Level: 3, Exp: 1 } }".as_slice(),
             b"Sora: { 2: { Character: Donald, Exp: 1 } }".as_slice(),
             b"Sora: { 2: { Character: Sora, Level: 2 } }".as_slice(),

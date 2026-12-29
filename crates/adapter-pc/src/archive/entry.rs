@@ -2,7 +2,7 @@
 
 use moogle_adapter_api::Observer;
 use moogle_domain::{ArchiveEntryAction, ContentRef, MessageLanguage, MessagePatchKind};
-use moogle_formats_bar::Selector as BarSelector;
+use moogle_formats_bar::{BarError, Selector as BarSelector};
 use moogle_formats_kh2_areascript::{MAX_AREA_SCRIPT_BYTES, patch_area_script};
 use moogle_formats_kh2_message as message;
 use moogle_formats_kh2_spawnpoint::compile_spawnpoint;
@@ -122,13 +122,17 @@ fn patch_area_data_script(
     sources: &[ContentRef],
     observer: &mut Observer<'_>,
 ) -> Result<Vec<u8>> {
-    let original = read_archive_entry(
+    let original = match read_archive_entry(
         input,
         selector,
         MAX_AREA_SCRIPT_BYTES,
         "reading-area-script",
         observer,
-    )?;
+    ) {
+        // The map does not have this script yet.
+        Err(Error::Archive(BarError::Selector)) => Vec::new(),
+        original => original?,
+    };
     let mut scripts = Vec::with_capacity(sources.len());
     for source in sources {
         scripts.push(read_verified_content(

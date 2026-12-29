@@ -5,9 +5,17 @@ use serde_yaml_ng::Value;
 
 use crate::bytes::{put, read_u16, write_u16};
 use crate::error::ListPatchError;
+use crate::names::named_values;
 use crate::records::{RecordEdit, fields, patch_records};
 
 const ENTRY_BYTES: usize = 48;
+
+named_values! {
+    icon: ["None|Null", "Attack", "Magic", "Item", "Form", "Summon", "Friend", "Limit"],
+    camera: ["Null", "Watch", "LockOn", "WatchLockOn"],
+    receiver: ["Player", "Target", "Both"],
+    action: ["Null", "Idle", "Jump"],
+}
 
 #[derive(Debug, Clone, Copy)]
 struct CommandFlags(u32);
@@ -89,6 +97,7 @@ struct CommandEdit {
     argument: Option<i16>,
     #[serde(rename = "SubMenu")]
     submenu: Option<i8>,
+    #[serde(default, deserialize_with = "icon")]
     cmd_icon: Option<u8>,
     message_id: Option<i32>,
     flags: Option<CommandFlags>,
@@ -96,12 +105,15 @@ struct CommandEdit {
     dir: Option<f32>,
     dir_range: Option<f32>,
     cost: Option<u8>,
+    #[serde(default, deserialize_with = "camera")]
     cmd_camera: Option<u8>,
     priority: Option<u8>,
+    #[serde(default, deserialize_with = "receiver")]
     cmd_receiver: Option<u8>,
     time: Option<u16>,
     require: Option<u16>,
     mark: Option<u8>,
+    #[serde(default, deserialize_with = "action")]
     cmd_action: Option<u8>,
     reaction_count: Option<u16>,
     dist_range: Option<u16>,

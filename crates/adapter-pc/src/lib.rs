@@ -9,6 +9,7 @@ mod error;
 mod games;
 mod installed;
 mod io;
+mod languages;
 #[cfg(windows)]
 pub mod lua;
 pub mod lua_backend;

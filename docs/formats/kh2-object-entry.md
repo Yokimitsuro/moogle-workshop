@@ -35,9 +35,14 @@ accepted by the YAML reader. An edit may declare:
 - `ObjectId`, which must equal the map key;
 - `ObjectType`, `ObjectSubtype`, `DrawPriority`, and `WeaponJoint`;
 - `ModelName` and `AnimationName`, limited to 31 printable ASCII bytes;
-- `Flags`, `NoApdx`, and `Scissoring`;
+- `Flags`, or each flag alone: `NoApdx`, `Before`, `FixColor`, `Fly`, `Scissoring`,
+  `IsPirate`, `WallOcclusion`, and `Hift`;
 - `ObjectTargetType`, `NeoStatus`, `NeoMoveset`, and `Weight`;
-- `SpawnLimiter`, `Page`, `ObjectShadowSize`, and `ObjectForm`.
+- `SpawnLimiter`, `Page`, `ObjectShadowSize`, and `ObjectForm`;
+- `SpawnObject1` to `SpawnObject4`, and `Padding`.
+
+The older names `SubType`, `Flag`, `TargetType`, `ShadowSize`, and `CommandMenuOption` are
+also accepted. Types, sizes and forms can be a documented name or its number.
 
 Missing fields preserve the original bytes. A new ID starts from a zeroed
 record, must declare at least one field, and is appended in numeric order.

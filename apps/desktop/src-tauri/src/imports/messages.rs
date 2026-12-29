@@ -6,6 +6,9 @@ use std::path::PathBuf;
 
 pub(super) const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
 
+/// The identifiers of the mods of the library, and their packages.
+pub(super) type InstalledMods = Vec<(String, PathBuf)>;
+
 #[derive(Serialize, Deserialize)]
 pub(super) enum Request {
     Inspect {
@@ -40,6 +43,7 @@ pub(super) enum Request {
         url: String,
         directory: PathBuf,
         game: String,
+        installed: InstalledMods,
     },
     Download {
         url: String,

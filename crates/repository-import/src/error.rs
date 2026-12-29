@@ -67,6 +67,10 @@ pub enum ImportError {
     TooLarge,
     #[error("Legacy game identifier '{0}' does not have a declared mapping yet")]
     UnsupportedGame(String),
+    #[error("No se pudo descargar el mod: {0}")]
+    Download(#[from] moogle_source_download::DownloadError),
+    #[error("No se pudo leer el mod instalado: {0}")]
+    Package(#[from] moogle_mod_package::PackageError),
     #[error("Error al leer o crear el paquete: {0}")]
     Io(#[from] io::Error),
     #[error("No se pudo crear el paquete ZIP: {0}")]

@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::files::read_repository_file;
 
 const MAX_PREVIEWS: usize = 3;
+const PREVIEWS: [&str; 4] = ["preview", "preview-1", "preview-2", "preview-3"];
 
 /// The size limits of a picture.
 #[derive(Clone, Copy)]
@@ -65,7 +66,7 @@ pub(super) fn read_media(root: &Path, declared_logo: Option<&str>) -> Repository
         None => find_raster(root, "icon", used, ICON),
     });
     files.extend(
-        ["preview", "preview-1", "preview-2", "preview-3"]
+        PREVIEWS
             .into_iter()
             .filter_map(|name| find_raster(root, name, used, PREVIEW))
             .take(MAX_PREVIEWS),
@@ -76,13 +77,22 @@ pub(super) fn read_media(root: &Path, declared_logo: Option<&str>) -> Repository
     }
 }
 
+/// Every file that can be the icon or a preview without being named.
+pub(super) fn usual_pictures() -> impl Iterator<Item = String> {
+    std::iter::once("icon")
+        .chain(PREVIEWS)
+        .flat_map(usual_places)
+}
+
+fn usual_places(name: &str) -> impl Iterator<Item = String> {
+    ["", "media/"].into_iter().flat_map(move |folder| {
+        ["png", "jpg", "jpeg", "webp"].map(|extension| format!("{folder}{name}.{extension}"))
+    })
+}
+
 /// Looks for a picture in the usual places, except in the file `used`.
 fn find_raster(root: &Path, name: &str, used: &str, limits: Limits) -> Option<(String, Vec<u8>)> {
-    ["", "media/"]
-        .into_iter()
-        .flat_map(|folder| {
-            ["png", "jpg", "jpeg", "webp"].map(|extension| format!("{folder}{name}.{extension}"))
-        })
+    usual_places(name)
         .filter(|path| !path.eq_ignore_ascii_case(used))
         .find_map(|path| read_raster(root, &path, limits))
         .map(|(extension, bytes)| (format!("media/{name}.{extension}"), bytes))

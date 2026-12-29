@@ -40,6 +40,16 @@ pub(crate) struct LegacyManifest {
     pub is_for_ds: bool,
 }
 
+impl LegacyManifest {
+    /// Every file of the repository that it names.
+    pub fn file_names(&self) -> impl Iterator<Item = &str> {
+        let sources = self.assets.iter().flat_map(|asset| &asset.source);
+        let mut names = Vec::new();
+        sources.for_each(|source| source.add_file_names(&mut names));
+        names.into_iter().chain(self.logo.as_deref())
+    }
+}
+
 /// Something that the user can choose, such as the color of a crown.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Preference {
@@ -205,6 +215,14 @@ impl Source {
             && valid(self.kind.is_some(), SourceOption::Type)
             && valid(self.language.is_some(), SourceOption::Language)
             && valid(self.is_swizzled, SourceOption::Swizzled)
+    }
+
+    fn add_file_names<'a>(&'a self, names: &mut Vec<&'a str>) {
+        names.push(&self.name);
+        names.extend(self.highdef.as_deref());
+        for source in &self.source {
+            source.add_file_names(names);
+        }
     }
 
     pub(super) fn has_type(&self, name: &str) -> bool {

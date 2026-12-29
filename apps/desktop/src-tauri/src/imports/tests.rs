@@ -3,12 +3,12 @@ use moogle_profile_planner::package_record;
 use moogle_repository_import::{DetachedRepository, RepositoryDependencyReview, RepositoryReview};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, SystemTime};
 
-use super::dependencies::import_repository_graph_with;
+use super::dependencies::{copies_of, import_repository_graph_with};
 use super::jobs::{CANCELLED, begin_commit, request_cancellation};
 use super::publish::{Purpose, add_to_library, stage_local_package};
 use super::staging::{
@@ -388,4 +388,20 @@ fn a_file_with_another_version_does_not_replace_the_mod() {
     }
     assert_eq!(library.packages.len(), 2);
     assert_eq!(library.profiles[0].mods[0].package.version.major, 1);
+}
+
+#[test]
+fn an_update_uses_the_packages_of_the_same_repository() {
+    let installed = [
+        ("external.github.com.author.voices.kh1-final-mix", "one"),
+        ("external.github.com.author.voices.kh2-final-mix", "two"),
+        (
+            "external.github.com.author.voices-extra.kh1-final-mix",
+            "other",
+        ),
+    ];
+    let installed = installed.map(|(id, path)| (id.to_owned(), PathBuf::from(path)));
+    let copies = copies_of("https://github.com/Author/Voices.git", &installed);
+    assert_eq!(copies, ["one", "two"].map(PathBuf::from));
+    assert!(copies_of("not an address", &installed).is_empty());
 }

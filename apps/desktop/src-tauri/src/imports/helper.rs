@@ -12,7 +12,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::dependencies::import_repository_graph;
+use super::dependencies::{download_repository, import_repository_graph};
 use super::messages::{Artifact, LuaCheck, Message, Output, Request, write_message};
 use super::publish::stage_local_package;
 use super::unreal_pak;
@@ -121,20 +121,26 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
             game,
             kind,
         } => Ok(Output::Artifacts(import_repository_graph(
-            repository, &directory, game, progress, &verify, &kind,
+            repository,
+            &directory,
+            game,
+            &[],
+            progress,
+            &verify,
+            &kind,
         )?)),
         Request::Update {
             url,
             directory,
             game,
+            installed,
         } => {
-            let repository = inspect_repository_with_progress(&url, &directory, progress)
-                .map_err(|error| error.to_string())?
-                .detach();
+            let repository = download_repository(&url, &directory, &installed, progress)?;
             Ok(Output::Artifacts(import_repository_graph(
                 repository,
                 &directory,
                 Some(game),
+                &installed,
                 progress,
                 &verify,
                 "git-repository",

@@ -10,6 +10,8 @@ use crate::address::{resolve_public_addresses, unbracket_host};
 use crate::error::DownloadError;
 
 pub(crate) const USER_AGENT: &str = "Moogle-Workshop/0.1";
+/// Enough for the largest mods with a slow connection.
+pub(crate) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// A client for the server of a reviewed URL. It connects to the same address that is checked
 /// here.

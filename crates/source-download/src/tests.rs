@@ -1,5 +1,6 @@
 use super::*;
 use crate::address::is_public_ip;
+use crate::fetch::{question, read_pack};
 use crate::quarantine::store;
 use crate::repository::{read_head, repository_of};
 use std::fs;
@@ -176,4 +177,33 @@ fn the_new_address_of_a_repository_comes_from_its_answer() {
         Some("https://example.org/Team/New-Name".to_owned())
     );
     assert_eq!(repository("https://example.org/login"), None);
+}
+
+#[test]
+fn a_question_has_the_length_of_each_line() {
+    assert_eq!(
+        question(&["want abc", "deepen 1"]),
+        "0012command=fetch\n001eagent=Moogle-Workshop/0.1\n0001\
+         0010no-progress\n000eofs-delta\n000dwant abc\n000ddeepen 1\n0009done\n0000"
+    );
+}
+
+#[test]
+fn a_pack_is_taken_out_of_the_answer() {
+    let read = |answer: &str| {
+        let mut pack = Vec::new();
+        read_pack(answer.as_bytes(), &mut pack)
+            .ok()
+            .map(|()| String::from_utf8(pack).unwrap())
+    };
+    let start = "0011shallow-info\n000dshallow \n0001000dpackfile\n";
+    let answer = |end: &str| format!("{start}{end}");
+    assert_eq!(
+        read(&answer("0008\u{1}PAC0009\u{2}wait0006\u{1}K0000")),
+        Some("PACK".to_owned())
+    );
+    // An error of the server, an answer that is cut, and one without a pack.
+    assert_eq!(read(&answer("0008\u{1}PAC0008\u{3}bad0000")), None);
+    assert_eq!(read(&answer("0008\u{1}PAC")), None);
+    assert_eq!(read("000dERR nope\n0000"), None);
 }

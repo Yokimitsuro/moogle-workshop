@@ -74,7 +74,7 @@ fn hash_archive(file: &mut File) -> Result<String, ImportError> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn normalized_archive_name(name: &str) -> Result<String, ImportError> {
+pub(crate) fn normalized_archive_name(name: &str) -> Result<String, ImportError> {
     if name.is_empty() || name.contains(['\\', '\0']) {
         return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
     }

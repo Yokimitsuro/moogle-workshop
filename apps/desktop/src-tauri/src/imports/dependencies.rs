@@ -2,11 +2,13 @@
 
 use moogle_library::PackageRecord;
 use moogle_repository_import::{
-    DetachedRepository, RepositoryDependencyReview, inspect_repository_with_progress,
+    DetachedRepository, PreparedRepository, RepositoryDependencyReview, inspect_new_version,
+    package_id_prefix,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use tauri::Url;
 
 use super::messages::Artifact;
 use crate::host::display_path;
@@ -150,19 +152,41 @@ fn cycle(url: &str) -> String {
     format!("Repository dependency cycle detected at {url}.")
 }
 
+/// Downloads the last version of a repository. When it is an installed mod, only what changes is
+/// downloaded.
+pub(super) fn download_repository(
+    url: &str,
+    directory: &Path,
+    installed: &[(String, PathBuf)],
+    progress: &dyn Fn(&str, u64, Option<u64>),
+) -> Result<DetachedRepository, String> {
+    let copies = copies_of(url, installed);
+    inspect_new_version(url, &copies, directory, progress)
+        .map(PreparedRepository::detach)
+        .map_err(|error| error.to_string())
+}
+
+/// The packages that were made from a repository.
+pub(super) fn copies_of(url: &str, installed: &[(String, PathBuf)]) -> Vec<PathBuf> {
+    let Ok(url) = Url::parse(url) else {
+        return Vec::new();
+    };
+    let prefix = package_id_prefix(&url) + ".";
+    let copies = installed.iter().filter(|(id, _)| id.starts_with(&prefix));
+    copies.map(|(_, path)| path.clone()).collect()
+}
+
 pub(super) fn import_repository_graph(
     repository: DetachedRepository,
     directory: &Path,
     selected_game: Option<String>,
+    installed: &[(String, PathBuf)],
     progress: &dyn Fn(&str, u64, Option<u64>),
     verify: &dyn Fn(String) -> Result<PackageRecord, String>,
     kind: &str,
 ) -> Result<Vec<Artifact>, String> {
-    let load = |url: &str, directory: &Path| -> Result<DetachedRepository, String> {
-        inspect_repository_with_progress(url, directory, progress)
-            .map(|repository| repository.detach())
-            .map_err(|error| error.to_string())
-    };
+    let load =
+        |url: &str, directory: &Path| download_repository(url, directory, installed, progress);
     import_repository_graph_with(
         repository,
         directory,

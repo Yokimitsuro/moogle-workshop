@@ -24,6 +24,8 @@ pub enum DownloadError {
     HttpStatus(u16),
     #[error("La descarga supera el límite de {limit} bytes")]
     TooLarge { limit: u64 },
+    #[error("El servidor dio una respuesta que no se esperaba")]
+    UnexpectedAnswer,
     #[error("Error de red: {0}")]
     Network(#[from] reqwest::Error),
     #[error("Error de almacenamiento: {0}")]

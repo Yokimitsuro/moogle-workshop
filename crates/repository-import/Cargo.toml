@@ -12,6 +12,7 @@ moogle-formats-bbs-arc = { path = "../formats-bbs-arc" }
 moogle-formats-kh2-bdscript = { path = "../formats-kh2-bdscript" }
 moogle-formats-kh2-image = { path = "../formats-kh2-image" }
 moogle-mod-package = { path = "../mod-package" }
+moogle-parallel = { path = "../parallel" }
 moogle-product-catalog = { path = "../product-catalog" }
 moogle-source-download = { path = "../source-download" }
 base64 = "0.22"

@@ -20,6 +20,7 @@ mod review;
 mod script_review;
 #[cfg(test)]
 mod tests;
+mod update;
 
 pub use archive::inspect_legacy_archive_with_progress;
 pub use error::ImportError;
@@ -30,3 +31,4 @@ pub use ports::{Layout as PortMod, find as find_port_mod, install_path as port_i
 pub use prepared::{DetachedRepository, ImportProgress, PreparedRepository, RepositoryImport};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;
+pub use update::inspect_new_version;

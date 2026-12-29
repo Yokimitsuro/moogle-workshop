@@ -10,7 +10,7 @@ use super::publish::{Purpose, publish, publish_many};
 use super::staging::session;
 use super::worker::worker;
 use crate::library::LibraryState;
-use crate::library::origin::origin_of;
+use crate::library::origin::{is_from_repository, origin_of};
 use crate::library::store::{app_library_store, package_key};
 use crate::library::summary::ModSummary;
 
@@ -231,6 +231,11 @@ pub fn update(
     let origin = record
         .and_then(origin_of)
         .ok_or("This mod did not come from a repository")?;
+    let installed = library.packages.iter();
+    let installed = installed.filter(|record| is_from_repository(record));
+    let installed = installed
+        .map(|record| (record.key.mod_id.to_string(), record.path.clone()))
+        .collect();
     let directory = session(&app)?;
     let Output::Artifacts(artifacts) = worker(
         &job,
@@ -238,6 +243,7 @@ pub fn update(
             url: origin.url,
             directory: directory.path().to_owned(),
             game: origin.game,
+            installed,
         },
     )?
     else {

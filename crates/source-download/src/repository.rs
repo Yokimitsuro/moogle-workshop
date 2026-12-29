@@ -55,7 +55,7 @@ fn split<'a, A, B>(
 }
 
 /// A repository that changed its name sends to the new one, in the same server.
-fn same_server(attempt: Attempt<'_>) -> Action {
+pub(crate) fn same_server(attempt: Attempt<'_>) -> Action {
     let first = attempt.previous().first();
     let is_same = first.is_some_and(|first| first.origin() == attempt.url().origin());
     if is_same && attempt.previous().len() <= MAX_REDIRECTS {
@@ -85,7 +85,7 @@ fn latest_commit(server: &Client, repository: &Url) -> Option<String> {
     read_head(ask(server, repository)?)
 }
 
-fn ask(server: &Client, repository: &Url) -> Option<Response> {
+pub(crate) fn ask(server: &Client, repository: &Url) -> Option<Response> {
     let mut url = repository.clone();
     let path = repository.path().trim_end_matches('/');
     url.set_path(&format!("{path}{QUESTION}"));
@@ -116,15 +116,13 @@ pub(crate) fn read_head(mut answer: impl Read) -> Option<String> {
     String::from_utf8(commit.to_ascii_lowercase()).ok()
 }
 
-/// Each line starts with its length, in four hexadecimal digits that also count.
-fn read_line(answer: &mut impl Read) -> Option<Vec<u8>> {
+/// Each line starts with its length, in four hexadecimal digits that also count. The smallest
+/// ones separate the parts of the answer, and give an empty line.
+pub(crate) fn read_line(answer: &mut impl Read) -> Option<Vec<u8>> {
     let mut length = [0; 4];
     answer.read_exact(&mut length).ok()?;
     let length = usize::from_str_radix(std::str::from_utf8(&length).ok()?, 16).ok()?;
-    if length == 0 {
-        return Some(Vec::new());
-    }
-    let mut line = vec![0; length.checked_sub(4)?];
+    let mut line = vec![0; length.saturating_sub(4)];
     answer.read_exact(&mut line).ok()?;
     Some(line)
 }

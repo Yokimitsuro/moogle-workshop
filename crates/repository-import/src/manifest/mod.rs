@@ -14,7 +14,5 @@ pub(crate) use actions::{
     ArchiveTree, NativeAction, NativeAsset, NativeImageSource, NativeSelector,
 };
 pub(crate) use motionset::LegacyMotionsetType;
-#[cfg(test)]
-pub(crate) use parse::parse;
-pub(crate) use parse::{check_yaml, read_manifest};
+pub(crate) use parse::{check_yaml, parse, read_manifest};
 pub(crate) use schema::{Asset, LegacyDependency, LegacyManifest};

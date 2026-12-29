@@ -3,9 +3,8 @@
 use reqwest::Url;
 use reqwest::redirect::Policy;
 use std::path::Path;
-use std::time::Duration;
 
-use crate::client::{USER_AGENT, client_of};
+use crate::client::{DOWNLOAD_TIMEOUT, USER_AGENT, client_of};
 use crate::error::DownloadError;
 use crate::quarantine::{QuarantinedSource, store};
 use crate::review::review_source_url;
@@ -22,7 +21,7 @@ pub fn download_with_progress(
     let reviewed = review_source_url(input)?;
     let url = Url::parse(&reviewed.normalized_url)
         .map_err(|error| DownloadError::InvalidUrl(error.to_string()))?;
-    let response = client_of(&url, Policy::none(), Duration::from_secs(2 * 60 * 60))?
+    let response = client_of(&url, Policy::none(), DOWNLOAD_TIMEOUT)?
         .get(url)
         .header("Accept", "application/octet-stream")
         .header("User-Agent", USER_AGENT)

@@ -142,6 +142,27 @@ impl ModPackage {
         Ok(())
     }
 
+    /// The names of all the files, with the pictures and the manifest.
+    pub fn files(&self) -> impl ExactSizeIterator<Item = &VirtualPath> {
+        self.entries.keys()
+    }
+
+    /// Copies one of the `files`. Its digest is not checked.
+    pub fn copy_file_to(
+        &self,
+        file: &VirtualPath,
+        writer: &mut dyn Write,
+    ) -> Result<(), PackageError> {
+        let metadata = self
+            .entries
+            .get(file)
+            .ok_or_else(|| PackageError::MissingContent(file.clone()))?;
+        let mut archive = self.archive.clone();
+        let entry = archive.by_name(file.as_str())?;
+        std::io::copy(&mut entry.take(metadata.size), writer)?;
+        Ok(())
+    }
+
     /// Streams one declared content reference into a writer while verifying size and SHA-256.
     pub fn copy_content_to(
         &self,

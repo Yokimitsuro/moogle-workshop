@@ -2,7 +2,8 @@
 
 use git2::build::{CloneLocal, RepoBuilder};
 use git2::{
-    AutotagOption, FetchOptions, ProxyOptions, RemoteCallbacks, RemoteRedirect, Repository,
+    AutotagOption, FetchOptions, Progress, ProxyOptions, RemoteCallbacks, RemoteRedirect,
+    Repository,
 };
 use moogle_source_download::new_address;
 use std::cell::Cell;
@@ -73,17 +74,7 @@ fn clone(
     let limit_exceeded = Cell::new(false);
     let mut callbacks = RemoteCallbacks::new();
     callbacks.transfer_progress(|stats| {
-        let (stage, completed, total) = transfer_step(
-            stats.received_bytes() as u64,
-            (
-                stats.received_objects() as u64,
-                stats.total_objects() as u64,
-            ),
-            (stats.indexed_deltas() as u64, stats.total_deltas() as u64),
-        );
-        progress(stage, completed, total);
-        let within_limits =
-            stats.received_bytes() <= MAX_RECEIVED_BYTES && stats.total_objects() <= MAX_OBJECTS;
+        let within_limits = report_transfer(&stats, stats.received_bytes() as u64, progress);
         limit_exceeded.set(!within_limits);
         within_limits
     });
@@ -96,6 +87,8 @@ fn clone(
         .follow_redirects(RemoteRedirect::None);
     let mut checkout_progress = git2::build::CheckoutBuilder::new();
     checkout_progress
+        // The files stay as their author made them, so an update can find the ones that change.
+        .disable_filters(true)
         .progress(|_, current, total| progress("checkout", current as u64, Some(total as u64)));
     let cloned = RepoBuilder::new()
         .with_checkout(checkout_progress)
@@ -106,6 +99,24 @@ fn clone(
         return Err(ImportError::TooLarge);
     }
     cloned.map_err(friendly_git_error)
+}
+
+/// Returns whether the download is still inside the limits.
+pub(crate) fn report_transfer(
+    stats: &Progress<'_>,
+    received_bytes: u64,
+    progress: ImportProgress<'_>,
+) -> bool {
+    let (stage, completed, total) = transfer_step(
+        received_bytes,
+        (
+            stats.received_objects() as u64,
+            stats.total_objects() as u64,
+        ),
+        (stats.indexed_deltas() as u64, stats.total_deltas() as u64),
+    );
+    progress(stage, completed, total);
+    received_bytes <= MAX_RECEIVED_BYTES && stats.total_objects() <= MAX_OBJECTS
 }
 
 /// Git says how many objects are coming, but not their size. The total of the

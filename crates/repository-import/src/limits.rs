@@ -1,6 +1,6 @@
 //! The largest sizes that are accepted. They stop broken or hostile files.
 
-pub(crate) const MAX_RECEIVED_BYTES: usize = 2 * 1024 * 1024 * 1024;
+pub(crate) const MAX_RECEIVED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub(crate) const MAX_OBJECTS: usize = 100_000;
 pub(crate) const MAX_ASSETS: usize = 50_000;
 pub(crate) const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;

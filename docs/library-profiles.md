@@ -70,6 +70,11 @@ ten minutes later or more. Mods that came as a file are not checked.
 - **Update** imports the last version like any other mod, together with the mods that it
   needs. Then the library changes in one step: every profile that had the mod gets the new
   version, and the old copy is deleted. An error or a cancellation changes nothing.
+- Only what changes is downloaded. The server first gives the names of the new files and
+  their digests, without their contents. The files with the same digest are taken from the
+  installed mod, and then only the ones that the new `mod.yml` names are downloaded. The
+  result is the same as with the whole repository. If the server does not accept it, or
+  anything goes wrong, the whole repository is downloaded.
 - In each profile the mod keeps its place and whether it is on. Its options are found again
   by name, because their number can change between versions. The ones that do not exist any
   more are lost, and new ones are off.

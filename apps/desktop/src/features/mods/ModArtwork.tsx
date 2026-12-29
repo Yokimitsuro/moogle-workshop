@@ -1,4 +1,4 @@
-import { FileArchive } from "lucide-react";
+import { DefaultModIcon } from "../../shared/DefaultModIcon";
 import type { ModSummary } from "../../types";
 import { RasterImage } from "./RasterImage";
 import { useModPresentation } from "./useModPresentation";
@@ -9,6 +9,6 @@ export function ModArtwork({ mod, source }: { mod?: ModSummary; source?: string 
   const { data } = useModPresentation(source === undefined ? mod : undefined, false, visible);
   const icon = source === undefined ? data.icon : source;
   return <div className="mod-artwork" ref={ref}>
-    {icon ? <RasterImage source={icon} alt="" /> : <FileArchive aria-hidden="true" size={23} />}
+    {icon ? <RasterImage source={icon} alt="" /> : <DefaultModIcon />}
   </div>;
 }

@@ -2,12 +2,19 @@
 
 use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
 
+use std::path::Path;
+
+use crate::Progress;
 use crate::error::{Error, Result};
 
 /// The files of the game that the person has installed.
 pub trait GameFiles {
     /// The path with the capital letters of the game, or `None` when it does not have the file.
     fn find(&self, path: &str) -> Option<String>;
+
+    /// Whether each file has the same contents as the one of the game with that path. Nothing if
+    /// the person cancels.
+    fn compare(&self, files: &[(&str, &Path)], progress: Progress<'_>) -> Option<Vec<bool>>;
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,6 +29,8 @@ pub(crate) enum Kind {
 
 pub(crate) struct Game {
     pub(crate) id: &'static str,
+    /// The folder where the application extracts the game.
+    pub(crate) folder: String,
     pub(crate) kind: Kind,
     pub(crate) edition: &'static str,
 }
@@ -42,6 +51,7 @@ pub(crate) fn find(id: &str) -> Result<Game> {
         .ok_or(Error::UnknownGame)?;
     Ok(Game {
         id: known.id,
+        folder: known.folder_name(),
         kind,
         edition,
     })

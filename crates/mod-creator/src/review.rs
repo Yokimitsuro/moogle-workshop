@@ -3,7 +3,7 @@
 use moogle_product_catalog::{MAX_MOD_INI_BYTES, MOD_INI, ModIni};
 use serde::Serialize;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::Progress;
 use crate::error::{Error, Result};
@@ -12,10 +12,14 @@ use crate::game::{self, Game, GameFiles, Kind};
 use crate::icon::{ModIcon, read_icon};
 use crate::place::{Placed, place};
 
+/// A mod can have 50 000 files, with its icon and its list.
+const MAX_FILES: usize = 49_900;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderReview {
-    /// The name of the folder, or the one that the author wrote in its `mod.ini`.
+    /// The name of the folder, or the one that the author wrote in its `mod.ini`. It is empty when
+    /// the folder only has the name of the game.
     pub name: String,
     pub author: Option<String>,
     pub description: Option<String>,
@@ -23,6 +27,8 @@ pub struct FolderReview {
     /// The files of the mod, as the game knows them.
     pub files: Vec<String>,
     pub size: u64,
+    /// How many files are the same as in the game, so they are not part of the mod.
+    pub unchanged: usize,
     /// Files that the game does not use, so they are not part of the mod.
     pub left_out: Vec<String>,
     /// Files for the same place as another one. Only the first is used.
@@ -53,16 +59,47 @@ pub(crate) fn read(
     progress: Progress<'_>,
 ) -> Result<Placed> {
     let files = folder::list(root, progress)?;
-    let placed = place(game, &files, installed)?;
-    if progress("reviewing", 0, 0) {
-        Ok(placed)
-    } else {
-        Err(Error::Cancelled)
+    let mut placed = place(game, &files, installed)?;
+    if !progress("reviewing", 0, 0) {
+        return Err(Error::Cancelled);
     }
+    if let Some(installed) = installed {
+        leave_out_unchanged(root, &mut placed, installed, progress)?;
+    }
+    if placed.files.len() > MAX_FILES {
+        return Err(Error::TooManyFiles);
+    }
+    Ok(placed)
+}
+
+fn leave_out_unchanged(
+    root: &Path,
+    placed: &mut Placed,
+    installed: &dyn GameFiles,
+    progress: Progress<'_>,
+) -> Result<()> {
+    let files = placed.files.iter();
+    let sources: Vec<PathBuf> = files.map(|file| root.join(&file.source)).collect();
+    let files = placed.files.iter().zip(&sources);
+    let pairs: Vec<_> = files
+        .map(|(file, source)| (file.target.as_str(), source.as_path()))
+        .collect();
+    let same = installed
+        .compare(&pairs, progress)
+        .ok_or(Error::Cancelled)?;
+    let mut same = same.into_iter();
+    let before = placed.files.len();
+    placed.files.retain(|_| !same.next().unwrap_or(false));
+    placed.unchanged += before - placed.files.len();
+    Ok(())
 }
 
 pub(crate) fn describe(root: &Path, game: &Game, placed: &Placed) -> FolderReview {
-    let folder_name = root.file_name().unwrap_or_default().to_string_lossy();
+    let folder_name = root
+        .file_name()
+        .filter(|name| *name != game.folder.as_str())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let about = if game.is_days() {
         read_mod_ini(root, placed)
     } else {
@@ -82,13 +119,14 @@ pub(crate) fn describe(root: &Path, game: &Game, placed: &Placed) -> FolderRevie
     let mut left_out = placed.left_out.clone();
     left_out.retain(|file| Some(file) != icon_file.as_ref());
     FolderReview {
-        name: about.name.unwrap_or_else(|| folder_name.into_owned()),
+        name: about.name.unwrap_or(folder_name),
         author: about.author,
         description: about.description,
         icon,
         size: placed.files.iter().map(|file| file.size).sum(),
         runs_code: placed.files.iter().any(|file| runs_code(&file.target)),
         files: targets(placed),
+        unchanged: placed.unchanged,
         left_out,
         repeated: placed.repeated.clone(),
         unknown: placed.unknown.clone(),

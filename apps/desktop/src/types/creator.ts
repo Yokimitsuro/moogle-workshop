@@ -14,6 +14,8 @@ export interface ModFolderReview {
   icon: ModIcon | null;
   files: string[];
   size: number;
+  /** How many files are the same as in the game. They are not part of the mod. */
+  unchanged: number;
   /** Files that the game does not use. */
   leftOut: string[];
   /** Files for the same place as another one. */
@@ -23,6 +25,20 @@ export interface ModFolderReview {
   runsCode: boolean;
   /** Whether the files were compared with the installed game. Some games do not need it. */
   compared: "yes" | "no" | "notNeeded";
+}
+
+/** What a game takes once it is extracted, in bytes. */
+export interface ExtractionSize {
+  original: number;
+  /** The high-definition pictures and sounds. */
+  remastered: number;
+}
+
+export interface ExtractedGame {
+  folder: string;
+  files: number;
+  /** Files that nobody knows how to extract yet. */
+  missing: number;
 }
 
 export interface ModDetails {

@@ -132,12 +132,10 @@ export default function App() {
               source={source}
               products={moddableProducts(products)}
               onShowMods={() => openView("mods")}
-              onCreate={() => openView("create")}
             />}
             {activeView === "create" && <CreateModView
               creator={creator}
               products={moddableProducts(products)}
-              onBack={() => openView("source")}
               onShowMods={() => openView("mods")}
             />}
             {activeView === "mods" && <ModsView

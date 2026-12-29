@@ -1,5 +1,6 @@
 //! Makes mods from a folder of the player. The game is only read.
 
+pub(crate) mod extraction;
 mod installed;
 
 use moogle_mod_creator::{Error, FolderReview, ModDetails, ModIcon};

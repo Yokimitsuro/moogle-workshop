@@ -1,14 +1,49 @@
 # Making a mod
 
-**Add mods › Create mod** turns a folder into a `.khmod` file. It is optional, and
-it does not edit models or textures: the files are made with other programs.
+**Create mods** turns the files that you change into a `.khmod` file. It is optional,
+and it does not edit models or textures: use other programs for that.
 
-1. Choose the game and the folder with your files.
-2. Read what the page says about them.
-3. Write the name, the author and the version, and choose an icon if you want.
-4. Save the `.khmod`, or add the mod to your library to try it in a profile.
+1. Choose the game.
+2. Press **Extract game** and choose where to save its files. If you already have
+   your files, choose their folder instead.
+3. Change the files that you want, in that folder. Leave the others as they are.
+4. Press **Find my changes**. Only the files that you changed go into the mod.
+5. Write the name, the author and the version, and choose an icon if you want.
+6. Save the `.khmod`, or add the mod to your library to try it in a profile.
 
-The folder and the game are only read.
+The game is only read. The application remembers the folder of each game.
+
+## Extracting a game
+
+Only the games of the HD collections need it, because their files are inside packages.
+These are the sizes, more or less:
+
+| Game | Original files | With HD pictures and sounds | Known files |
+|---|---:|---:|---:|
+| KH Final Mix | 4 GB | 23 GB | 90 % |
+| Re:Chain of Memories | 2 GB | 14 GB | 97 % |
+| KH II Final Mix | 10 GB | 45 GB | 98 % |
+| Birth by Sleep Final Mix | 3 GB | 19 GB | 88 % |
+| Dream Drop Distance HD | 3 GB | 52 GB | 86 % |
+
+The files go to a new folder with the name of the game, as they must be in a mod. If
+you stop, extract to the same place again and it goes on from there. A file that is
+already in the folder is never replaced, so your changes are safe. To get an original
+file back, delete yours and extract again.
+
+The packages do not have the names of the files, only a digest of each name. The names
+are in `crates/adapter-pc/names`. A file whose name is not there cannot be extracted, and
+the page says how many there are. The lists were made for this project: words and patterns
+from the programs and files of owned games were tried against the digests of their own
+packages, and only the names that match were kept. No list or extracted folder of another
+tool was used.
+
+## How the changes are found
+
+Each extracted file has a date that depends on its path. A file with that date is the
+original one. Any other file is compared with the game, byte by byte, and it is left out
+if it is the same. So it also works with files that were extracted with another program,
+although it takes longer.
 
 ## How the folder must be
 
@@ -30,7 +65,8 @@ An `icon.png`, `icon.jpg` or `icon.webp` next to the files is used as the icon.
   stay out of the mod.
 - In the HD collections, the files are compared with the installed game. The capital
   letters are corrected, and the page lists the files that the game does not have:
-  they can be new, or have a wrong name. New files need Panacea, and the application
+  they can be new, or have a wrong name. The ones that are the same as in the game stay
+  out of the mod. New files need Panacea, and the application
   asks the player before installing it.
 - If two files go to the same place, only the first one is used.
 - Scripts and DLL files are allowed, but the player has to accept them before playing.

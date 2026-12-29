@@ -38,6 +38,8 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este mod es para {game} de DS, y esos mods todavía no se pueden usar.", { game: match[1] ?? "" })],
   [/^El archivo '(.+)' del mod está dañado/, (match) =>
     t("El archivo {file} del mod está dañado. Vuelve a descargar el mod.", { file: match[1] ?? "" })],
+  [/^The files of the game have mods/i, () =>
+    t("Este juego tiene mods puestos en sus archivos. Restaura los originales en Ajustes y vuelve a intentarlo.")],
   [/^the folder has no files for this game/i, () => t("En esa carpeta no hay archivos para este juego.")],
   [/^the folder has too many files/i, () => t("Esa carpeta tiene demasiados archivos. Elige solo la del mod.")],
   [/^the folder has several mods/i, () => t("En esa carpeta hay varios mods. Elige la de uno solo.")],

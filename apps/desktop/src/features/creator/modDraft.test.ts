@@ -3,7 +3,7 @@ import type { ModFolderReview } from "../../types";
 import { canCreate, emptyDraft, modFileName, withReview } from "./modDraft";
 
 const review: ModFolderReview = {
-  name: "Ventus", author: null, description: null, icon: null, files: ["sd/A1.TXT"], size: 10,
+  name: "Ventus", author: null, description: null, icon: null, files: ["sd/A1.TXT"], size: 10, unchanged: 0,
   leftOut: [], repeated: [], unknown: [], runsCode: false, compared: "yes",
 };
 const icon = { path: "C:\\icon.png", image: "data:image/png;base64,AA==" };

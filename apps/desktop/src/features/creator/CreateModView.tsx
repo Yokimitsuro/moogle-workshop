@@ -1,31 +1,18 @@
-import { ArrowLeft, Boxes, FolderOpen, ImagePlus, Package, PackageCheck, Save } from "lucide-react";
+import { Boxes, PackageCheck } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
 import { explainError } from "../../shared/nativeErrors";
 import type { ProductSlot } from "../../types";
 import { ImportedProfile } from "../sources/ImportedProfile";
+import { FilesStep } from "./FilesStep";
 import { FolderReport } from "./FolderReport";
+import { ModForm } from "./ModForm";
 import type { ModCreator, ModResult } from "./useModCreator";
 
-/** How the folder of the mod must be. It depends on the game. */
-function folderHelp(game: string): string {
-  if (game === "kh3-remind" || game === "kh-0.2-birth-by-sleep") {
-    return t("Elige la carpeta donde tienes tus archivos .pak.");
-  }
-  if (game === "kh-358-2-days-port") {
-    return t("Elige la carpeta del mod, la misma que pondrías en la carpeta mods del juego.");
-  }
-  if (game === "kh-coded") {
-    return t("Elige la carpeta que tiene dentro data, fonts, hd, lang o sd con los archivos que cambias.");
-  }
-  return t("Elige la carpeta del mod. Dentro, cada archivo debe estar en la misma carpeta que en el juego, por ejemplo obj o remastered.");
-}
-
-export function CreateModView({ creator, products, onBack, onShowMods }: {
+export function CreateModView({ creator, products, onShowMods }: {
   creator: ModCreator;
   products: ProductSlot[];
-  onBack: () => void;
   onShowMods: () => void;
 }) {
   const { draft, working, error, result } = creator;
@@ -33,31 +20,22 @@ export function CreateModView({ creator, products, onBack, onShowMods }: {
     <section id="create-mod">
       <div className="section-heading">
         <div>
-          <h1>{t("Crear mod")}</h1>
-          <p>{t("Convierte los archivos que has cambiado en un mod para compartirlo o probarlo en un perfil.")}</p>
+          <h1>{t("Crear mods")}</h1>
+          <p>{t("Cambia los archivos de un juego y conviértelos en un mod para usarlo o compartirlo.")}</p>
         </div>
-        <button className="secondary-button" type="button" onClick={onBack}>
-          <ArrowLeft size={16} />
-          {t("Volver")}
-        </button>
       </div>
 
       <div className="creator-panel">
-        <h2>{t("Tus archivos")}</h2>
+        <h2>{t("Elige el juego")}</h2>
         <GameFilter products={products} selected={draft.game} onChange={creator.chooseGame}
           allowAll={false} disabled={working} />
-        {draft.game ? <>
-          <p>{folderHelp(draft.game)}</p>
-          <div className="creator-folder">
-            <button className="secondary-button" type="button" disabled={working} onClick={creator.chooseFolder}>
-              <FolderOpen size={16} />
-              {draft.folder ? t("Cambiar carpeta") : t("Elegir carpeta")}
-            </button>
-            {draft.folder && <code title={draft.folder}>{draft.folder}</code>}
-          </div>
-        </> : <p>{t("Primero elige el juego del mod.")}</p>}
-        {draft.review && <FolderReport review={draft.review} />}
       </div>
+
+      {draft.game && <div className="creator-panel">
+        <h2>{t("Prepara los archivos")}</h2>
+        <FilesStep creator={creator} />
+        {draft.review && <FolderReport review={draft.review} />}
+      </div>}
 
       {!!draft.review?.files.length && <ModForm creator={creator} />}
       {error && <InView><p className="source-error" role="alert">{explainError(error)}</p></InView>}
@@ -71,62 +49,6 @@ function InView({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return <div className="creator-outcome" ref={box}>{children}</div>;
-}
-
-function ModForm({ creator }: { creator: ModCreator }) {
-  const { draft, working, write } = creator;
-  return (
-    <form className="creator-panel" onSubmit={(event) => {
-      event.preventDefault();
-      if (creator.ready) creator.saveFile();
-    }}>
-      <h2>{t("Ficha del mod")}</h2>
-      <div className="creator-form">
-        <div className="creator-icon">
-          {draft.icon ? <img src={draft.icon.image} alt="" /> : <span><Package size={34} aria-hidden="true" /></span>}
-          <button className="secondary-button" type="button" disabled={working} onClick={creator.chooseIcon}>
-            <ImagePlus size={16} />
-            {t("Elegir icono")}
-          </button>
-          {draft.icon && <button className="secondary-button" type="button" disabled={working}
-            onClick={creator.removeIcon}>{t("Quitar icono")}</button>}
-        </div>
-        <div className="creator-fields">
-          <label>
-            {t("Nombre")}
-            <input value={draft.name} maxLength={80} required disabled={working}
-              onChange={(event) => write({ name: event.target.value })} />
-          </label>
-          <label>
-            {t("Autor")}
-            <input value={draft.author} maxLength={80} required disabled={working}
-              onChange={(event) => write({ author: event.target.value })} />
-          </label>
-          <label>
-            {t("Versión")}
-            <input value={draft.version} maxLength={40} required disabled={working} spellCheck={false}
-              onChange={(event) => write({ version: event.target.value })} />
-          </label>
-          <label className="creator-description">
-            {t("Descripción (opcional)")}
-            <textarea value={draft.description} maxLength={4000} rows={4} disabled={working}
-              onChange={(event) => write({ description: event.target.value })} />
-          </label>
-        </div>
-      </div>
-      <p>{t("Si publicas otra versión, usa el mismo nombre y el mismo autor, y sube el número.")}</p>
-      <div className="creator-actions">
-        <button className="primary-button" type="submit" disabled={!creator.ready}>
-          <Save size={16} />
-          {t("Guardar .khmod")}
-        </button>
-        <button className="secondary-button" type="button" disabled={!creator.ready} onClick={creator.addToLibrary}>
-          <PackageCheck size={16} />
-          {t("Añadir a mi biblioteca")}
-        </button>
-      </div>
-    </form>
-  );
 }
 
 function Result({ result, onShowMods }: { result: ModResult; onShowMods: () => void }) {

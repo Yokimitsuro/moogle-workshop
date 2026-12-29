@@ -4,7 +4,7 @@
 
 Provide an independent mod manager for multiple Kingdom Hearts games without requiring a full game extraction.
 
-The first product is the Mod Manager. Editors, converters, extractors, research utilities, and other creator tools are later, optional products. The only exception is [Create mod](mod-creator.md), which packs files that are already made.
+The first product is the Mod Manager. Editors, converters, extractors, research utilities, and other creator tools are later, optional products. The only exception is [Create mods](mod-creator.md), which extracts the files of a game if the author asks for it, and packs the ones that were changed.
 
 ## Initial Mod Manager capabilities
 
@@ -37,7 +37,7 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
   runtime are implemented; the independent restricted execution worker still
   requires a validated game/build contract (see [Lua runtime](lua-runtime.md)).
 - Visual asset editors, converters, or a general-purpose game data explorer.
-- Full-game extraction, which will exist only as an optional creator workflow.
+- Full-game extraction to install or play mods. It only exists as an optional step to make them.
 
 ## Meaning of "all games"
 

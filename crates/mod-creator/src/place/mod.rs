@@ -27,6 +27,8 @@ pub(crate) struct ModFile {
 #[derive(Default)]
 pub(crate) struct Placed {
     pub(crate) files: Vec<ModFile>,
+    /// How many files are the same as in the game.
+    pub(crate) unchanged: usize,
     /// Files that the game does not use.
     pub(crate) left_out: Vec<String>,
     /// Files for the same place as another one.

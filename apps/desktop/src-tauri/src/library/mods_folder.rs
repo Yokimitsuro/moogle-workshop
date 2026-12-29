@@ -87,7 +87,7 @@ pub(crate) async fn move_mods_folder(
 }
 
 /// A folder where files can be written, and that is not part of a game.
-fn check_folder(folder: &str) -> Result<PathBuf, String> {
+pub(crate) fn check_folder(folder: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(folder);
     if !path.is_absolute() || folder.len() > 1024 || NamedTempFile::new_in(&path).is_err() {
         return Err("This folder cannot be used for the mods.".into());

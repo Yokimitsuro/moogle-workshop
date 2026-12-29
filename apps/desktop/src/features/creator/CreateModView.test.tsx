@@ -9,29 +9,74 @@ import type { ModCreator } from "./useModCreator";
 const nothing = () => undefined;
 const review: ModFolderReview = {
   name: "Ventus", author: "Ana", description: null, icon: null, files: ["sd/A1.TXT", "sd/B1.TXT"], size: 2_500_000,
+  unchanged: 0,
   leftOut: [], repeated: [], unknown: [], runsCode: false, compared: "yes",
 };
 
 function view(draft: Partial<ModDraft>, more: Partial<ModCreator> = {}) {
   const creator: ModCreator = {
-    draft: { ...emptyDraft, ...draft }, working: false, error: null, result: null, ready: true,
-    chooseGame: nothing, chooseFolder: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing,
+    draft: { ...emptyDraft, ...draft }, extraction: null, extracted: null, working: false, error: null, result: null,
+    ready: true, chooseGame: nothing, chooseFolder: nothing, leaveFolder: nothing, openFolder: nothing,
+    findChanges: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing,
     saveFile: nothing, addToLibrary: nothing, ...more,
   };
-  return renderToStaticMarkup(<CreateModView creator={creator} products={[]} onBack={nothing} onShowMods={nothing} />);
+  return renderToStaticMarkup(<CreateModView creator={creator} products={[]} onShowMods={nothing} />);
 }
 const reviewed = (changes: Partial<ModFolderReview>) =>
   view({ game: "kh-coded", folder: "C:\\Ventus", review: { ...review, ...changes } });
+
+const extraction: ModCreator["extraction"] = {
+  size: { original: 9_600_000_000, remastered: 35_800_000_000 }, installed: true, withRemastered: true,
+  setWithRemastered: nothing, extract: nothing,
+};
+const kh2 = { game: "kh2-final-mix", folder: "D:\\KINGDOM HEARTS II FINAL MIX" };
 
 describe("the page to create a mod", () => {
   beforeEach(() => setLocalePreference("en"));
 
   it("asks for the game before the folder", () => {
-    expect(view({})).toContain("First choose the game");
+    expect(view({})).toContain("Choose the game");
     expect(view({})).not.toContain("Choose folder");
     expect(view({ game: "kh3-remind" })).toContain("your .pak files");
     expect(view({ game: "kh2-final-mix" })).toContain("remastered");
     expect(view({ game: "kh2-final-mix" })).not.toContain("Save .khmod");
+  });
+
+  it("offers to extract the games that can be extracted", () => {
+    const game = { game: "kh2-final-mix" };
+    expect(view(game, { extraction })).toContain("Extract game");
+    expect(view(game, { extraction })).toContain("I already have my files");
+    expect(view(game, { extraction })).toContain("about 45 GB");
+    const small = { ...extraction, withRemastered: false } as ModCreator["extraction"];
+    expect(view(game, { extraction: small })).toContain("about 9.6 GB");
+    expect(view({ game: "kh3-remind" })).not.toContain("Extract game");
+  });
+
+  it("does not extract a game that is not installed", () => {
+    const missing = { ...extraction, installed: false } as ModCreator["extraction"];
+    const html = view({ game: "kh2-final-mix" }, { extraction: missing });
+    expect(html).toContain("the game must be installed");
+    expect(html).toMatch(/disabled=""[^>]*>(?:<svg.*?<\/svg>)?Extract game/);
+  });
+
+  it("says what to do with the extracted files", () => {
+    const html = view(kh2, { extraction, extracted: { folder: kh2.folder, files: 88_510, missing: 850 } });
+    expect(html).toContain("Game extracted: 88,510 files.");
+    expect(html).toContain("850 files of the game that we cannot extract yet");
+    expect(html).toContain("change the files you want");
+    expect(html).toContain("Find my changes");
+    expect(html).toContain("Open folder");
+    expect(html).not.toContain("Save .khmod");
+  });
+
+  it("only takes what was changed", () => {
+    const nothingYet = view({ ...kh2, review: { ...review, files: [], unchanged: 900 } }, { extraction });
+    expect(nothingYet).toContain("You have not changed any file yet.");
+    expect(nothingYet).not.toContain("That folder has no files");
+    const changed = view({ ...kh2, review: { ...review, unchanged: 900 } }, { extraction });
+    expect(changed).toContain("Files of the mod: 2");
+    expect(changed).toContain("are the same as in the game");
+    expect(changed).toContain("Save .khmod");
   });
 
   it("says that all the files fit", () => {

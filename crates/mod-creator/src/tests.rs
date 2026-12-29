@@ -1,3 +1,4 @@
+use moogle_adapter_pc::extraction_date;
 use moogle_domain::{AssetTarget, PatchAction};
 use moogle_mod_package::{ModManifest, ModPackage, PackageLimits};
 use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
@@ -6,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-use crate::{Error, FolderReview, GameFiles, ModDetails, create, review};
+use crate::{Error, FolderReview, GameFiles, ModDetails, Progress, create, review};
 
 const KH2: &str = "kh2-final-mix";
 const KH3: &str = "kh3-remind";
@@ -18,6 +19,13 @@ impl GameFiles for Installed {
     fn find(&self, path: &str) -> Option<String> {
         let found = self.0.iter().find(|name| name.eq_ignore_ascii_case(path));
         found.map(ToString::to_string)
+    }
+
+    /// The files of this game say "original".
+    fn compare(&self, files: &[(&str, &Path)], progress: Progress<'_>) -> Option<Vec<bool>> {
+        let is_same = |file: &Path| fs::read(file).unwrap() == b"original";
+        progress("comparing", 0, files.len() as u64)
+            .then(|| files.iter().map(|(_, file)| is_same(file)).collect())
     }
 }
 
@@ -293,4 +301,57 @@ fn a_mod_that_cannot_be_made_leaves_nothing() {
     assert!(matches!(result, Err(Error::Cancelled)));
     assert!(steps.get() > 1);
     assert_eq!(fs::read_dir(place.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn only_the_changed_files_are_part_of_the_mod() {
+    let folder = folder(&[
+        "obj/P_EX100.mdlx",
+        "msg/us/sys.bar",
+        "00battle.bin",
+        "notes.txt",
+    ]);
+    let write = |file: &str, contents: &str, date: Option<&str>| {
+        let path = folder.path().join(file);
+        fs::write(&path, contents).unwrap();
+        if let Some(date) = date {
+            let file = fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(extraction_date(date)).unwrap();
+        }
+    };
+    // Its date says that nobody has touched it since it was extracted.
+    write("00battle.bin", "extracted", Some("00battle.bin"));
+    // Saved again without changes.
+    write("obj/P_EX100.mdlx", "original", None);
+    let review = look(&folder, KH2, Some(&GAME));
+    assert_eq!(review.files, ["msg/us/sys.bar"]);
+    assert_eq!(review.unchanged, 2);
+    assert_eq!(review.left_out, ["notes.txt"]);
+
+    // A copy of another file of the game keeps the date of that one.
+    write(
+        "obj/P_EX100.mdlx",
+        "another model",
+        Some("obj/P_EX110.mdlx"),
+    );
+    let review = look(&folder, KH2, Some(&GAME));
+    assert_eq!(review.files, ["msg/us/sys.bar", "obj/P_EX100.mdlx"]);
+
+    let stopped = |stage: &str, _, _| stage != "comparing";
+    let result = crate::review(folder.path(), KH2, Some(&GAME), &stopped);
+    assert!(matches!(result, Err(Error::Cancelled)));
+}
+
+#[test]
+fn a_mod_does_not_have_the_name_of_the_game() {
+    let folder = folder(&[
+        "KINGDOM HEARTS II FINAL MIX/00battle.bin",
+        "Halloween/00battle.bin",
+    ]);
+    let name_in = |name: &str| {
+        let folder = folder.path().join(name);
+        review(&folder, KH2, None, &|_, _, _| true).unwrap().name
+    };
+    assert_eq!(name_in("KINGDOM HEARTS II FINAL MIX"), "");
+    assert_eq!(name_in("Halloween"), "Halloween");
 }

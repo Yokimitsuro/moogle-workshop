@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
-  chooseModDestination, chooseModFolder, chooseModIcon, createMod, reviewModFolder, type ModFolderSource,
+  chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModIcon, createMod, extractGame,
+  extractionSize, openFilesFolder, reviewModFolder, type ModFolderSource,
 } from "../../api/creator";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
-import type { ModDetails, ProductSlot } from "../../types";
+import type { ExtractedGame, ExtractionSize, ModDetails, ProductSlot } from "../../types";
 import { preferredInstallation } from "../installations/products";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ImportedMod } from "../sources/ImportedProfile";
 import { isImportCancelled, type ImportOperationRunner } from "../sources/importOperation";
+import { loadMemory, rememberAuthor, rememberFolder } from "./creatorMemory";
 import { canCreate, emptyDraft, modFileName, withReview, type ModDraft } from "./modDraft";
 
 /** Where the new mod is: a file of the player or the library. */
@@ -21,9 +23,14 @@ export function useModCreator({ products, profiles, run }: {
   run: ImportOperationRunner;
 }) {
   const [draft, setDraft] = useState<ModDraft>(emptyDraft);
+  /** What the chosen game takes. Null when it cannot be extracted. */
+  const [size, setSize] = useState<ExtractionSize | null>(null);
+  const [withRemastered, setWithRemastered] = useState(true);
+  const [extracted, setExtracted] = useState<ExtractedGame | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ModResult | null>(null);
+  const chosenGame = useRef("");
 
   async function attempt(action: () => Promise<void>) {
     setWorking(true);
@@ -38,28 +45,53 @@ export function useModCreator({ products, profiles, run }: {
     }
   }
 
-  function sourceOf(folder: string, game: string): ModFolderSource {
+  function rootOf(game: string): string | null {
     const product = products.find((item) => item.games.includes(game));
-    return { folder, game, root: product ? preferredInstallation(product)?.root ?? null : null };
+    return product ? preferredInstallation(product)?.root ?? null : null;
+  }
+
+  function sourceOf(folder: string, game: string): ModFolderSource {
+    return { folder, game, root: rootOf(game) };
   }
 
   async function look(folder: string, game: string) {
-    setDraft((current) => ({ ...current, folder, game }));
-    try {
-      const review = await run((operation) => reviewModFolder(sourceOf(folder, game), operation), t("Operación cancelada."));
-      setDraft((current) => withReview(current, review));
-    } catch (reason) {
-      // The files of the last folder must not be taken for the ones of this one.
-      setDraft((current) => ({ ...current, folder: null, review: null }));
-      throw reason;
-    }
+    setExtracted(null);
+    // The files of the last folder must not be taken for the ones of this one.
+    setDraft((current) => ({ ...current, folder, review: current.folder === folder ? current.review : null }));
+    const review = await run((operation) => reviewModFolder(sourceOf(folder, game), operation), t("Operación cancelada."));
+    rememberFolder(game, folder);
+    setDraft((current) => withReview(current, review));
   }
 
   function chooseGame(game: string) {
     if (game === draft.game) return;
-    const { folder } = draft;
-    if (folder) void attempt(() => look(folder, game));
-    else setDraft((current) => ({ ...current, game }));
+    chosenGame.current = game;
+    const { author, folders } = loadMemory();
+    setDraft({ ...emptyDraft, game, author: draft.author || author, folder: folders[game] ?? null });
+    setSize(null);
+    setExtracted(null);
+    setError(null);
+    setResult(null);
+    extractionSize(game)
+      .then((next) => { if (chosenGame.current === game) setSize(next); })
+      .catch((reason: unknown) => setError(errorText(reason)));
+  }
+
+  function extract() {
+    const { game } = draft;
+    const root = rootOf(game);
+    if (!root) return;
+    void attempt(async () => {
+      const destination = await chooseExtractionFolder();
+      if (!destination) return;
+      const done = await run(
+        (operation) => extractGame({ game, root, destination, withRemastered }, operation),
+        t("Extracción cancelada. Si vuelves a extraer el juego en la misma carpeta, seguirá por donde iba."),
+      );
+      rememberFolder(game, done.folder);
+      setExtracted(done);
+      setDraft((current) => ({ ...current, folder: done.folder, review: null }));
+    });
   }
 
   function chooseFolder() {
@@ -67,6 +99,15 @@ export function useModCreator({ products, profiles, run }: {
       const folder = await chooseModFolder();
       if (folder) await look(folder, draft.game);
     });
+  }
+
+  /** Goes back to choosing between extracting the game and using another folder. */
+  function leaveFolder() {
+    rememberFolder(draft.game, null);
+    setExtracted(null);
+    setError(null);
+    setResult(null);
+    setDraft((current) => ({ ...emptyDraft, game: current.game, author: current.author }));
   }
 
   function chooseIcon() {
@@ -89,6 +130,7 @@ export function useModCreator({ products, profiles, run }: {
       (operation) => createMod(sourceOf(folder, game), details, destination, operation),
       t("Operación cancelada. No se ha guardado el mod."),
     );
+    rememberAuthor(author);
     // The folder can have new files since it was chosen.
     setDraft((current) => ({ ...current, review: created.review }));
     return created.importedMod;
@@ -112,12 +154,17 @@ export function useModCreator({ products, profiles, run }: {
 
   return {
     draft,
+    extraction: size && { size, installed: rootOf(draft.game) !== null, withRemastered, setWithRemastered, extract },
+    extracted,
     working,
     error,
     result,
     ready: canCreate(draft) && !working,
     chooseGame,
     chooseFolder,
+    leaveFolder,
+    openFolder: () => void attempt(async () => { if (draft.folder) await openFilesFolder(draft.folder); }),
+    findChanges: () => void attempt(async () => { if (draft.folder) await look(draft.folder, draft.game); }),
     chooseIcon,
     removeIcon: () => setDraft((current) => ({ ...current, icon: null })),
     write,

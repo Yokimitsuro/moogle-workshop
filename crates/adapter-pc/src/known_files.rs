@@ -1,12 +1,20 @@
-//! Says which files the game has. It helps the people who make mods.
+//! Says which files the game has, and which ones are still the same. It helps the people who
+//! make mods.
 
+use moogle_adapter_api::Observer;
 use moogle_formats_pc_package::path_hash;
-use std::cell::RefCell;
+use moogle_parallel::{Failure, Stop};
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, BufReader, Read, Write};
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use crate::adapter::PcAdapter;
-use crate::pair::bundles_for_route;
-use crate::routes::split_remastered;
+use crate::error::{Error, Result};
+use crate::pair::{bundles_for_route, copy_decoded_route, route_decoded_size};
+use crate::progress::check;
+use crate::routes::{RouteTarget, split_remastered};
 
 /// Where a file is: the package and its position there.
 type Place = (usize, usize);
@@ -16,7 +24,7 @@ pub struct KnownFiles<'a> {
     /// A file can be in several packages.
     files: HashMap<[u8; 16], Vec<Place>>,
     /// The names of the HD parts of the files that were asked.
-    parts: RefCell<HashMap<Place, Vec<String>>>,
+    parts: Mutex<HashMap<Place, Vec<String>>>,
 }
 
 impl PcAdapter {
@@ -39,7 +47,7 @@ impl PcAdapter {
         KnownFiles {
             adapter: self,
             files,
-            parts: RefCell::default(),
+            parts: Mutex::default(),
         }
     }
 }
@@ -57,6 +65,53 @@ impl KnownFiles<'_> {
         Some(format!("remastered/{original}/{part}"))
     }
 
+    /// Whether each file has the same contents as the one of the game. The paths must be the ones
+    /// that `find` returns.
+    pub fn compare(
+        &self,
+        files: &[(&str, &Path)],
+        observer: &mut Observer<'_>,
+    ) -> Result<Vec<bool>> {
+        let total = files.len() as u64;
+        let mut progress = |done| check(observer, "comparing", done as u64, total).is_ok();
+        moogle_parallel::map(files, &mut progress, |(path, file), stop| {
+            Ok(self.is_same(path, file, stop).unwrap_or(false))
+        })
+        .map_err(|failure| match failure {
+            Failure::Cancelled => Error::Cancelled,
+            Failure::Task(error) => error,
+        })
+    }
+
+    fn is_same(&self, path: &str, file: &Path, stop: &Stop) -> Result<bool> {
+        let (original, target) = match split_remastered(path) {
+            Some((original, part)) => (original, RouteTarget::Section(part.to_owned())),
+            None => (path, RouteTarget::Base),
+        };
+        let Some(places) = self.files.get(&path_hash(original)) else {
+            return Ok(false);
+        };
+        let (package, position) = places[0];
+        let pair = &self.adapter.pairs[package];
+        let bundle = bundles_for_route(&self.adapter.root, pair, position)?;
+        if fs::metadata(file)?.len() != route_decoded_size(&bundle, &target)? {
+            return Ok(false);
+        }
+        let mut comparison = Comparison {
+            file: BufReader::new(File::open(file)?),
+            buffer: Vec::new(),
+        };
+        copy_decoded_route(
+            &bundle,
+            &target,
+            &mut File::open(crate::io::file(&self.adapter.root, &pair.pkg)?)?,
+            &mut comparison,
+            "comparing",
+            &mut |_| !stop.requested(),
+        )?;
+        Ok(true)
+    }
+
     fn original(&self, path: &str) -> Option<(String, &[Place])> {
         spellings(path).into_iter().find_map(|name| {
             let places = self.files.get(&path_hash(&name))?;
@@ -65,7 +120,7 @@ impl KnownFiles<'_> {
     }
 
     fn part(&self, place: Place, name: &str) -> Option<String> {
-        let mut parts = self.parts.borrow_mut();
+        let mut parts = self.parts.lock().unwrap_or_else(PoisonError::into_inner);
         let names = parts.entry(place).or_insert_with(|| self.read_parts(place));
         let mut names = names.iter();
         names.find(|part| part.eq_ignore_ascii_case(name)).cloned()
@@ -92,4 +147,25 @@ fn spellings(path: &str) -> [String; 4] {
     let (name, end) = file.split_at(file.find('.').unwrap_or(file.len()));
     let big_name = format!("{folder}{slash}{}{end}", name.to_ascii_uppercase());
     [path.to_owned(), big_name, path.to_ascii_uppercase(), small]
+}
+
+/// Fails when what is written is not the same as the file.
+struct Comparison {
+    file: BufReader<File>,
+    buffer: Vec<u8>,
+}
+
+impl Write for Comparison {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.buffer.resize(bytes.len(), 0);
+        self.file.read_exact(&mut self.buffer)?;
+        if self.buffer != bytes {
+            return Err(io::Error::other("the file is different"));
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }

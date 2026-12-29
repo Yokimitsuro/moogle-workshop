@@ -34,12 +34,14 @@ function Note({ kind, files, children }: { kind: "good" | "info" | "warning"; fi
 
 /** What the folder has, and what the author should look at before sharing the mod. */
 export function FolderReport({ review }: { review: ModFolderReview }) {
-  const { files, leftOut, repeated, unknown, compared } = review;
+  const { files, unchanged, leftOut, repeated, unknown, compared } = review;
   if (!files.length) {
     return (
       <ul className="folder-report" role="status">
-        <Note kind="warning" files={leftOut.length ? leftOut : undefined}>
-          {t("En esa carpeta no hay archivos para este juego. Comprueba que has elegido el juego y la carpeta correctos.")}
+        <Note kind={unchanged ? "info" : "warning"} files={leftOut.length ? leftOut : undefined}>
+          {unchanged
+            ? t("Todavía no has cambiado ningún archivo. Cambia alguno en la carpeta y vuelve a buscar.")
+            : t("En esa carpeta no hay archivos para este juego. Comprueba que has elegido el juego y la carpeta correctos.")}
         </Note>
       </ul>
     );
@@ -57,6 +59,9 @@ export function FolderReport({ review }: { review: ModFolderReview }) {
       </Note>}
       {repeated.length > 0 && <Note kind="warning" files={repeated}>
         {t("Estos archivos van al mismo sitio que otros de la carpeta, así que no se incluyen.")}
+      </Note>}
+      {unchanged > 0 && <Note kind="info">
+        {t("Los demás archivos de la carpeta son iguales que los del juego, así que no se incluyen.")}
       </Note>}
       {leftOut.length > 0 && <Note kind="info" files={leftOut}>
         {t("El juego no usa estos archivos, así que no se incluyen.")}

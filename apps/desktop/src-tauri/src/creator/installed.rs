@@ -1,6 +1,6 @@
 //! The files of the installed game, to tell the player which ones it does not have.
 
-use moogle_adapter_pc::{KnownFiles, PcAdapter};
+use moogle_adapter_pc::{BuildEvent, KnownFiles, PcAdapter};
 use moogle_domain::InstallationId;
 use moogle_mod_creator::{GameFiles, Progress};
 use serde::Serialize;
@@ -59,6 +59,11 @@ struct Collection<'a>(KnownFiles<'a>);
 impl GameFiles for Collection<'_> {
     fn find(&self, path: &str) -> Option<String> {
         self.0.find(path)
+    }
+
+    fn compare(&self, files: &[(&str, &Path)], progress: Progress<'_>) -> Option<Vec<bool>> {
+        let observer = &mut |event: BuildEvent| progress(event.phase, event.completed, event.total);
+        self.0.compare(files, observer).ok()
     }
 }
 

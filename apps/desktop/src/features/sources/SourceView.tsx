@@ -1,4 +1,4 @@
-import { Boxes, FolderOpen, Hammer, Link2, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Boxes, FolderOpen, Link2, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
 import type { ProductSlot } from "../../types";
@@ -6,11 +6,10 @@ import { ImportedProfile } from "./ImportedProfile";
 import { SourceReviewPanel } from "./SourceReviewPanel";
 import type { SourceImport } from "./useSourceImport";
 
-export function SourceView({ source, products, onShowMods, onCreate }: {
+export function SourceView({ source, products, onShowMods }: {
   source: SourceImport;
   products: ProductSlot[];
   onShowMods: () => void;
-  onCreate: () => void;
 }) {
   const { importedMod } = source;
   return (
@@ -20,10 +19,6 @@ export function SourceView({ source, products, onShowMods, onCreate }: {
           <h1>{t("Añadir mods")}</h1>
           <p>{t("Pega el enlace de un mod o elige un archivo que ya tengas en el ordenador.")}</p>
         </div>
-        <button className="secondary-button" type="button" onClick={onCreate}>
-          <Hammer size={16} />
-          {t("Crear mod")}
-        </button>
       </div>
 
       <div className="source-review" id="source-review">

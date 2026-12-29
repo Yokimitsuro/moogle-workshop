@@ -1,6 +1,7 @@
 mod archives;
 mod area_scripts;
 mod content;
+mod extraction;
 mod fixture;
 mod games;
 mod imgz;

@@ -3,7 +3,9 @@
 //! - `obj/P_EX100.mdlx`, as in the game.
 //! - `original/obj/…` and `remastered/obj/…`, also inside a folder such as `kh2_first`.
 //! - Any of these inside the folder of the mod.
+//! - All the files of the game, with some of them changed.
 
+use moogle_adapter_pc::extraction_date;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -31,6 +33,10 @@ pub(super) fn place(files: &[FolderFile], installed: Option<&dyn GameFiles>) -> 
             placed.leave_out(file);
             continue;
         };
+        if file.modified == Some(extraction_date(&target)) {
+            placed.unchanged += 1;
+            continue;
+        }
         match code::is_loaded(&target, file.size) {
             Some(true) if is_valid(&target, file.size) => {
                 placed.add(file, target);

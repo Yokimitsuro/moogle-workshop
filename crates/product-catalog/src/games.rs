@@ -80,6 +80,15 @@ pub const KH_GAMES: &[KhGame] = &[
     },
 ];
 
+impl KhGame {
+    /// Its name for a folder. Windows does not accept some characters.
+    #[must_use]
+    pub fn folder_name(&self) -> String {
+        self.display_name
+            .replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], " ")
+    }
+}
+
 pub fn game_by_id(game_id: &str) -> Option<&'static KhGame> {
     KH_GAMES.iter().find(|game| game.id == game_id)
 }
@@ -88,6 +97,13 @@ pub fn game_by_id(game_id: &str) -> Option<&'static KhGame> {
 mod tests {
     use super::*;
     use crate::KH_PRODUCTS;
+
+    #[test]
+    fn folder_names_are_accepted_by_windows() {
+        let name = |id| game_by_id(id).unwrap().folder_name();
+        assert_eq!(name("kh-re-chain-of-memories"), "Re Chain of Memories");
+        assert_eq!(name("kh2-final-mix"), "KINGDOM HEARTS II FINAL MIX");
+    }
 
     #[test]
     fn playable_titles_exactly_cover_collection_members_without_launchers() {

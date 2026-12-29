@@ -1,14 +1,15 @@
 //! Lists the files of a folder.
 
-use std::fs;
+use std::fs::{self, Metadata};
 use std::path::Path;
+use std::time::SystemTime;
 
 use crate::Progress;
 use crate::error::{Error, Result};
 
 const MAX_DEPTH: usize = 32;
-/// A mod can have 50 000 files, with its icon and its list.
-const MAX_FILES: usize = 49_900;
+/// A whole game has almost 90 000 files.
+const MAX_FILES: usize = 500_000;
 /// Files that the system or the browser leaves in every folder.
 const SYSTEM_FILES: [&str; 3] = ["thumbs.db", "desktop.ini", "__macosx"];
 
@@ -17,6 +18,7 @@ pub(crate) struct FolderFile {
     pub(crate) path: String,
     /// Zero when it cannot be used: it is empty, a link, or its name is not text.
     pub(crate) size: u64,
+    pub(crate) modified: Option<SystemTime>,
 }
 
 /// All the files, in order. The hidden ones are not listed.
@@ -58,11 +60,12 @@ fn add_folder(
             return Err(Error::TooManyFiles);
         }
         let is_usable = kind.is_file() && entry.file_name().to_str().is_some();
-        let size = match entry.metadata() {
-            Ok(metadata) if is_usable => metadata.len(),
-            _ => 0,
-        };
-        files.push(FolderFile { path, size });
+        let metadata = entry.metadata().ok().filter(|_| is_usable);
+        files.push(FolderFile {
+            path,
+            size: metadata.as_ref().map_or(0, Metadata::len),
+            modified: metadata.and_then(|metadata| metadata.modified().ok()),
+        });
         if !progress("reviewing", files.len() as u64, 0) {
             return Err(Error::Cancelled);
         }

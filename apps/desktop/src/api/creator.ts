@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
 import { t } from "../i18n";
-import type { CreatedMod, ModDetails, ModFolderReview, ModIcon } from "../types";
+import type { CreatedMod, ExtractedGame, ExtractionSize, ModDetails, ModFolderReview, ModIcon } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 /** The files of the player and their game. `root` is where the game is, if it is installed. */
@@ -16,6 +16,29 @@ export async function chooseModFolder(): Promise<string | null> {
   if (!isDesktopRuntime()) return null;
   const selected = await open({ directory: true, multiple: false, title: t("Elige la carpeta con tus archivos") });
   return typeof selected === "string" ? selected : null;
+}
+
+export async function chooseExtractionFolder(): Promise<string | null> {
+  if (!isDesktopRuntime()) return null;
+  const selected = await open({ directory: true, multiple: false, title: t("Elige dónde guardar los archivos del juego") });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Null when the game cannot be extracted. */
+export async function extractionSize(game: string): Promise<ExtractionSize | null> {
+  return isDesktopRuntime() ? invoke<ExtractionSize | null>("extraction_size", { game }) : null;
+}
+
+/** Puts the files of the game in a new folder inside `destination`. */
+export async function extractGame(
+  extraction: { game: string; root: string; destination: string; withRemastered: boolean },
+  operation: ImportOperation,
+): Promise<ExtractedGame> {
+  return invokeImport<ExtractedGame>("extract_game", extraction, operation);
+}
+
+export async function openFilesFolder(folder: string): Promise<void> {
+  await invoke("open_files_folder", { folder });
 }
 
 /** Null when no picture was chosen. */

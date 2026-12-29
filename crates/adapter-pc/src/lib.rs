@@ -6,6 +6,7 @@ mod adapter;
 mod archive;
 mod content;
 mod error;
+mod extraction;
 mod games;
 mod installed;
 mod io;
@@ -27,6 +28,7 @@ mod tests;
 pub use adapter::{OriginalAssetProvider, PcAdapter};
 pub use error::Error;
 pub(crate) use error::Result;
+pub use extraction::{Extracted, ExtractionSize, extraction_date, extraction_size};
 pub use games::{
     BBS_GAME, DDD_GAME, KH1_GAME, KH2_GAME, RECOM_GAME, edition_for_game, is_package_path,
 };

@@ -13,4 +13,4 @@ requirements for installing local mods.
 
 ## Consequences
 
-Game adapters must expose read-only streams and rebuild affected containers. Creator extraction is a separate application. Disk-space estimation, staging, validation, journaling, and rollback are first-class features rather than UI conveniences.
+Game adapters must expose read-only streams and rebuild affected containers. Extraction for creators is an optional step of [Create mods](../mod-creator.md); nothing else uses the extracted files. Disk-space estimation, staging, validation, journaling, and rollback are first-class features rather than UI conveniences.

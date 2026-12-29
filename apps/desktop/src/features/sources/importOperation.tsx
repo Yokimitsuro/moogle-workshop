@@ -99,7 +99,7 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
   progress: ImportProgress; cancelling: boolean; cancel: () => Promise<void>;
 }) {
   const stages: Record<string, string> = {
-    starting: t("Preparando importación…"),
+    starting: t("Preparando…"),
     connecting: t("Conectando…"),
     downloading: t("Descargando…"),
     receiving: t("Descargando…"),
@@ -110,6 +110,8 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     extracting: t("Extrayendo archivo…"),
     reviewing: t("Leyendo el mod…"),
     "reading-game": t("Leyendo el juego…"),
+    "extracting-game": t("Extrayendo el juego…"),
+    comparing: t("Comparando con el juego…"),
     hashing: t("Comprobando archivos…"),
     packing: t("Creando paquete…"),
     "wrapping-pak": t("Creando paquete…"),
@@ -122,14 +124,14 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
   const percent = operationPercent(progress);
   // Git only lets the size of the whole download be estimated.
   const estimated = progress.stage === "receiving";
-  const amount = estimated || ["downloading", "moving"].includes(progress.stage) ? transferSize(progress.completed, progress.total, estimated)
+  const amount = estimated || ["downloading", "moving", "extracting-game"].includes(progress.stage) ? transferSize(progress.completed, progress.total, estimated)
     : percent === undefined ? null : `${percent}%`;
   const label = cancelling ? t("Cancelando y limpiando…") : stages[progress.stage] ?? t("Importando…");
   return <section className="import-progress-panel" aria-label={t("Progreso de importación")}>
     <div className="import-progress-copy">
       <div role="status"><strong>{label}</strong>{amount && !cancelling && <span>{amount}</span>}</div>
       <progress max={100} value={cancelling ? undefined : percent} aria-label={label} />
-      <small>{t("Solo biblioteca local; el juego no se modifica.")}</small>
+      <small>{t("El juego no se modifica.")}</small>
     </div>
     <button className="secondary-button" type="button" disabled={!progress.cancellable || cancelling} onClick={() => void cancel()}>
       {t("Cancelar")}

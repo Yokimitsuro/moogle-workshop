@@ -1,6 +1,7 @@
 import {
   Boxes,
   Compass,
+  Hammer,
   LibraryBig,
   PackagePlus,
   Settings2,
@@ -57,8 +58,8 @@ export function Sidebar({ activeView, modCount, profileCount, onOpen }: {
         <NavItem {...item("mods")} icon={Boxes} label={t("Mis mods")} count={modCount} />
         <NavItem {...item("profiles")} icon={SlidersHorizontal} label={t("Perfiles")} count={profileCount} />
         <NavItem {...item("catalog")} icon={Compass} label={t("Catálogo")} />
-        <NavItem {...item("source")} active={["source", "create"].includes(activeView)}
-          icon={PackagePlus} label={t("Añadir mods")} />
+        <NavItem {...item("source")} icon={PackagePlus} label={t("Añadir mods")} />
+        <NavItem {...item("create")} icon={Hammer} label={t("Crear mods")} />
       </nav>
 
       <div className="sidebar-footer">

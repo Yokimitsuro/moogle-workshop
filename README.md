@@ -79,10 +79,10 @@ game.
 | Topic | Game |
 |---|---|
 | `kh1` | Kingdom Hearts Final Mix |
-| `recom` or `com` | Re:Chain of Memories |
+| `recom` | Re:Chain of Memories |
 | `kh2` | Kingdom Hearts II Final Mix |
 | `bbs` | Birth by Sleep Final Mix |
-| `kh3d` or `ddd` | Dream Drop Distance HD |
+| `kh3d` | Dream Drop Distance HD |
 | `kh02` | 0.2 Birth by Sleep |
 | `kh3` | Kingdom Hearts III |
 | `khmom` | Melody of Memory |

@@ -16,7 +16,7 @@ export const catalogGames = [
   "kh-melody-of-memory",
 ];
 
-export const gameTags = "kh1, kh2, recom / com, bbs, kh3d / ddd, kh02, kh3, khmom, khdays, khcoded, khrecoded";
+export const gameTags = "kh1, kh2, recom, bbs, kh3d, kh02, kh3, khmom, khdays, khcoded, khrecoded";
 
 export interface CatalogFilters { game: string; query: string; order: "recent" | "popular" }
 export const defaultCatalogFilters: CatalogFilters = { game: "all", query: "", order: "recent" };

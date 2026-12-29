@@ -522,4 +522,6 @@ export const english: Record<string, string> = {
   "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Some changes of this mod are only for the console. They are not included.",
   "En la carpeta del juego": "In the game folder",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "You put them there. Choose here which ones this profile uses; their files do not change.",
+  "Ver en perfiles": "See in profiles",
+  "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "You put it in the game folder. Each profile chooses whether to use it.",
 };

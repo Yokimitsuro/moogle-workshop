@@ -3,29 +3,40 @@ import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
 import { canInstallMods } from "../installations/products";
 import { isKhMelonMixGame } from "../khmelonmix/khMelonMixGames";
+import { folderModKey, folderModsGame } from "../profiles/folderMods";
 import type { ModProfiles } from "../profiles/useModProfiles";
-import type { ProductSlot } from "../../types";
+import type { FolderMod, ProductSlot } from "../../types";
+import { FolderModDetails } from "./FolderModDetails";
+import { FolderModRow } from "./FolderModRow";
 import { modsForGame } from "./gameScope";
 import { ModDetailPanel } from "./ModDetailPanel";
 import { ModRow } from "./ModRow";
 
 export function ModsView({
-  products, melonMixGames, profiles, locked, selectedGame, onSelectGame, focusedMod, onFocusMod, onAddMods, onOpenCatalog,
+  products, melonMixGames, profiles, folderMods, locked, selectedGame, onSelectGame, focusedMod, onFocusMod,
+  onAddMods, onOpenCatalog, onShowProfiles,
 }: {
   products: ProductSlot[];
   melonMixGames: string[];
   profiles: ModProfiles;
+  /** The ones that the player put in the folder of a game. */
+  folderMods: FolderMod[];
   locked: boolean;
   selectedGame: string;
   onSelectGame: (gameId: string) => void;
-  /** `id@version` of the mod whose details are shown. */
+  /** `id@version`, or the key of its folder, of the mod whose details are shown. */
   focusedMod: string | null;
   onFocusMod: (key: string) => void;
   onAddMods: () => void;
   onOpenCatalog: (gameId: string) => void;
+  onShowProfiles: (gameId: string) => void;
 }) {
   const visibleMods = modsForGame(profiles.mods, selectedGame);
-  const detailMod = visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version) ?? visibleMods[0];
+  const visibleFolderMods = ["all", folderModsGame].includes(selectedGame) ? folderMods : [];
+  const folderMod = visibleFolderMods.find((mod) => focusedMod === folderModKey(mod.folder))
+    ?? (visibleMods.length ? undefined : visibleFolderMods[0]);
+  const detailMod = folderMod ? undefined
+    : visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version) ?? visibleMods[0];
   return (
     <section id="mods">
       <div className="section-heading">
@@ -41,7 +52,7 @@ export function ModsView({
 
       <GameFilter products={products} extraGames={melonMixGames}
         selected={selectedGame} onChange={onSelectGame} />
-      {visibleMods.length ? (
+      {visibleMods.length || visibleFolderMods.length ? (
         <div className="mods-browser">
         <div className="mod-list">
           {visibleMods.map((mod) => (
@@ -55,8 +66,17 @@ export function ModsView({
               onRemove={() => void profiles.openModAction("remove", mod)}
             />
           ))}
+          {visibleFolderMods.map((mod) => (
+            <FolderModRow
+              key={folderModKey(mod.folder)}
+              mod={mod}
+              selected={mod === folderMod}
+              onSelect={() => onFocusMod(folderModKey(mod.folder))}
+              onShowProfiles={() => onShowProfiles(folderModsGame)}
+            />
+          ))}
         </div>
-        <ModDetailPanel key={detailMod && JSON.stringify([detailMod.id, detailMod.version, detailMod.path])} mod={detailMod} />
+        {folderMod ? <FolderModDetails mod={folderMod} /> : <ModDetailPanel key={detailMod && JSON.stringify([detailMod.id, detailMod.version, detailMod.path])} mod={detailMod} />}
         </div>
       ) : (
         <div className="empty-state">

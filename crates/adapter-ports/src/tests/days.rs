@@ -305,7 +305,7 @@ fn the_mods_of_the_player_are_listed_like_in_the_game() {
     write(
         &game.root,
         "mods/Cloud/mod.ini",
-        b"name = Cloud (KH1)\nauthor = Me",
+        b"name = Cloud (KH1)\nauthor = Me\ndescription = Strife",
     );
     write(&game.root, "mods/Playable.days", b"project");
     write(&game.root, "mods/.hidden/a.bin", b"");
@@ -314,19 +314,25 @@ fn the_mods_of_the_player_are_listed_like_in_the_game() {
     write(&game.root, "mods/notes.txt", b"");
     write(&game.root, "mods/Other/a.bin", b"");
     game.play(&cloud()).unwrap();
-    let own = |folder: &str, name: &str, author: Option<&str>, enabled| OwnMod {
+    let own = |folder: &str, name: &str, enabled| OwnMod {
         folder: folder.into(),
         name: name.into(),
-        author: author.map(str::to_owned),
+        author: None,
+        description: None,
         enabled,
+    };
+    let with_everything = OwnMod {
+        author: Some("Me".into()),
+        description: Some("Strife".into()),
+        ..own("Cloud", "Cloud (KH1)", true)
     };
     assert_eq!(
         game.mods().own_mods().unwrap(),
         [
-            own("Cloud", "Cloud (KH1)", Some("Me"), true),
-            own("Mine", "Mine", None, true),
-            own("Other", "Other", None, false),
-            own("Playable.days", "Playable", None, true),
+            with_everything,
+            own("Mine", "Mine", true),
+            own("Other", "Other", false),
+            own("Playable.days", "Playable", true),
         ]
     );
 }

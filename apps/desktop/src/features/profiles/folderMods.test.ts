@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FolderMod, ProfileSummary } from "../../types";
-import { folderModsGame, folderModsIn, needsFirstProfile } from "./folderMods";
+import { allFolderMods, folderModsGame, folderModsIn, needsFirstProfile } from "./folderMods";
 
 const found: FolderMod[] = [
-  { folder: "Cloud", name: "Cloud (KH1)", author: null, enabled: true },
-  { folder: "HD PACK", name: "HD PACK", author: null, enabled: false },
+  { folder: "Cloud", name: "Cloud (KH1)", author: null, description: null, enabled: true },
+  { folder: "HD PACK", name: "HD PACK", author: null, description: null, enabled: false },
 ];
 const profile: ProfileSummary = {
   id: "days", name: "Days", gameId: folderModsGame, productId: "kh-days-port", edition: "pc-days-port", mods: [],
@@ -16,6 +16,13 @@ describe("mods that the player put in the game", () => {
     expect(enabled(profile)).toEqual([true, false]);
     expect(enabled({ ...profile, folderMods: { Cloud: false, "HD PACK": true, Gone: true } })).toEqual([false, true]);
     expect(enabled({ ...profile, gameId: "kh-coded" })).toEqual([]);
+  });
+
+  it("are listed once with the game in two places", () => {
+    const other = { ...found[0], folder: "Other" };
+    const names = allFolderMods({ "C:/a": found, "D:/b": [found[0], other] }).map((mod) => mod.folder);
+    expect(names).toEqual(["Cloud", "HD PACK", "Other"]);
+    expect(allFolderMods({})).toEqual([]);
   });
 
   it("get a first profile only once", () => {

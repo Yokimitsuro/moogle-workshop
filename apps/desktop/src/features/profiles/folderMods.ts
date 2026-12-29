@@ -10,6 +10,16 @@ export function folderModsIn(profile: ProfileSummary, found: FolderMod[]): Folde
   return found.map((mod) => ({ ...mod, enabled: profile.folderMods?.[mod.folder] ?? mod.enabled }));
 }
 
+/** All of them once, although the game is in several places: a profile knows them by their folder. */
+export function allFolderMods(found: Record<string, FolderMod[]>): FolderMod[] {
+  return [...new Map(Object.values(found).flat().map((mod) => [mod.folder, mod])).values()];
+}
+
+/** How the page of mods remembers which one is selected. */
+export function folderModKey(folder: string): string {
+  return "folder:" + folder;
+}
+
 /** The player already had mods, but no profile shows them. A deleted profile does not come back. */
 export function needsFirstProfile(found: FolderMod[], profiles: ProfileSummary[], hasChosen: boolean): boolean {
   return found.length > 0 && !hasChosen && !profiles.some((profile) => profile.gameId === folderModsGame);

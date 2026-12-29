@@ -48,7 +48,7 @@ The game reads each folder of `mods`. A mod of the profile becomes one of them, 
 ### The mods that the player already had
 
 The mods that were already in `mods` are listed in the profiles of the game, with the name
-of their `mod.ini` or of their folder. If there is no profile yet, the application makes one
+of their `mod.ini` or of their folder, and in the page of mods. If there is no profile yet, the application makes one
 the first time, so they can be seen. If the player deletes it, it does not come back.
 
 - They are on or off as the player left them. Each profile can say something else, and only

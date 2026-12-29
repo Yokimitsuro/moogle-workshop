@@ -521,4 +521,6 @@ export const japanese: Record<string, string> = {
   "Algunos cambios de este mod son solo para la consola. No se incluyen.": "この Mod の一部の変更はゲーム機専用です。追加されません。",
   "En la carpeta del juego": "ゲームフォルダー内",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "自分で入れた Mod です。このプロファイルで使うものをここで選べます。ファイルは変わりません。",
+  "Ver en perfiles": "プロファイルで見る",
+  "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "自分でゲームフォルダーに入れた Mod です。使うかどうかは各プロファイルで選べます。",
 };

@@ -1,6 +1,7 @@
 import { Plus, X } from "lucide-react";
 import { t } from "../../i18n";
 import { searchTargetKey } from "../search/localSearch";
+import { gamesOfMod } from "./gameScope";
 import { ModArtwork } from "./ModArtwork";
 import { ModGameBadges } from "./ModGameBadges";
 import { useModPresentation } from "./useModPresentation";
@@ -34,7 +35,7 @@ export function ModRow({
         <div ref={ref}>
         <strong className="mod-title">{mod.name}</strong>
         <p>{mod.authors.join(", ")}</p>
-        <ModGameBadges mod={mod} />
+        <ModGameBadges games={gamesOfMod(mod)} />
         <p className="mod-description-excerpt">{presentation.description}</p>
         </div>
       </div>

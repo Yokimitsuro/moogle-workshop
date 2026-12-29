@@ -11,6 +11,7 @@ pub(crate) struct FolderMod {
     folder: String,
     name: String,
     author: Option<String>,
+    description: Option<String>,
     /// How the player has it. A profile can say something else.
     enabled: bool,
 }
@@ -28,6 +29,7 @@ pub(crate) fn game_folder_mods(root: String) -> Result<Vec<FolderMod>, String> {
         folder: one.folder,
         name: one.name,
         author: one.author,
+        description: one.description,
         enabled: one.enabled,
     };
     Ok(found.map(shown).collect())

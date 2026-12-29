@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { defaultCatalogFilters } from "../features/catalog/catalogFilters";
 import type { LibraryCollection } from "../features/library/libraryGames";
+import { folderModKey } from "../features/profiles/folderMods";
 import { searchTargetKey, type SearchTarget } from "../features/search/localSearch";
 import { parseActiveView, type ActiveView } from "./navigation";
 
@@ -33,6 +34,11 @@ export function useNavigation() {
     openView("mods");
   }
 
+  function openProfiles(gameId: string) {
+    setSelectedGame(gameId);
+    openView("profiles");
+  }
+
   /** Shows the mods of one game; "all" keeps the last search. */
   function openCatalog(gameId: string) {
     if (gameId !== "all") setCatalogFilters({ ...defaultCatalogFilters, game: gameId });
@@ -54,9 +60,11 @@ export function useNavigation() {
     } else if (target.kind === "mod") {
       setFocusedMod(target.modId + "@" + target.version);
       openMods("all");
+    } else if (target.kind === "folder-mod") {
+      setFocusedMod(folderModKey(target.folder));
+      openMods("all");
     } else {
-      setSelectedGame(target.gameId ?? "all");
-      openView("profiles");
+      openProfiles(target.gameId ?? "all");
     }
     requestAnimationFrame(() => {
       const element = Array.from(document.querySelectorAll<HTMLElement>("[data-search-target]"))
@@ -72,6 +80,7 @@ export function useNavigation() {
     openView,
     openLibrary,
     openMods,
+    openProfiles,
     openCatalog,
     goHome,
     openSearchResult,

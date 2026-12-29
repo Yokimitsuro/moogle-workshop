@@ -6,6 +6,10 @@ export function modsForGame(mods: ModSummary[], gameId: string): ModSummary[] {
   );
 }
 
+export function gamesOfMod(mod: ModSummary): string[] {
+  return [...new Set(mod.variants.flatMap((variant) => variant.games))];
+}
+
 export function compatibleVariant(mod: ModSummary, profile: ProfileSummary) {
   const gameId = profile.gameId;
   if (!gameId) return undefined;

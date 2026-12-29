@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink } from "lucide-react";
 import { t } from "../../i18n";
 import type { ModSummary } from "../../types";
+import { gamesOfMod } from "./gameScope";
 import { ModArtwork } from "./ModArtwork";
 import { ModFiles } from "./ModFiles";
 import { ModGameBadges } from "./ModGameBadges";
@@ -28,7 +29,7 @@ export function ModDetailPanel({ mod }: { mod: ModSummary | undefined }) {
       <ModArtwork source={data.icon} />
       <div><h3>{mod.name}</h3><p>{mod.authors.join(", ")}</p></div>
     </header>
-    <ModGameBadges mod={mod} />
+    <ModGameBadges games={gamesOfMod(mod)} />
     {loading ? <p role="status">{t("Cargando ficha…")}</p>
       : <p className="mod-description">{failed ? t("No se pudo leer la ficha del paquete.") : data.description || t("Este mod no incluye descripción.")}</p>}
     {data.repositoryUrl && <div className="mod-source">

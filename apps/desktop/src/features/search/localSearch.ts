@@ -1,15 +1,19 @@
 import { gameLabels } from "../../shared/gameLabels";
-import type { ModSummary, ProductSlot, ProfileSummary } from "../../types";
+import type { FolderMod, ModSummary, ProductSlot, ProfileSummary } from "../../types";
+import { gamesOfMod } from "../mods/gameScope";
+import { folderModsGame } from "../profiles/folderMods";
 
 export type SearchTarget =
   | { kind: "game"; gameId: string; productId: ProductSlot["id"] }
   | { kind: "mod"; modId: string; version: string }
+  | { kind: "folder-mod"; folder: string }
   | { kind: "profile"; profileId: string; gameId: string | null };
 export interface SearchEntry { key: string; title: string; subtitle: string; terms: string; target: SearchTarget }
 
 export function searchTargetKey(target: SearchTarget): string {
   if (target.kind === "game") return JSON.stringify(["game", target.gameId]);
   if (target.kind === "mod") return JSON.stringify(["mod", target.modId, target.version]);
+  if (target.kind === "folder-mod") return JSON.stringify(["folder-mod", target.folder]);
   return JSON.stringify(["profile", target.profileId]);
 }
 
@@ -28,7 +32,9 @@ const aliases: Record<string, string> = {
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const gameTerms = (id: string) => [gameLabels[id] ?? id, id, aliases[id] ?? ""].join(" ");
 
-export function buildSearchIndex(products: ProductSlot[], mods: ModSummary[], profiles: ProfileSummary[]): SearchEntry[] {
+export function buildSearchIndex(
+  products: ProductSlot[], mods: ModSummary[], profiles: ProfileSummary[], folderMods: FolderMod[] = [],
+): SearchEntry[] {
   const entries: SearchEntry[] = [];
   function add(title: string, subtitle: string, terms: string, target: SearchTarget) {
     entries.push({ key: searchTargetKey(target), title, subtitle, terms: normalize([title, subtitle, terms].join(" ")), target });
@@ -37,9 +43,13 @@ export function buildSearchIndex(products: ProductSlot[], mods: ModSummary[], pr
     add(gameLabels[gameId] ?? gameId, product.displayName, gameTerms(gameId), { kind: "game", gameId, productId: product.id });
   }
   for (const mod of mods) {
-    const games = [...new Set(mod.variants.flatMap((variant) => variant.games))];
+    const games = gamesOfMod(mod);
     add(mod.name, [...mod.authors, ...games.map((id) => gameLabels[id] ?? id)].join(" · "),
       [mod.id, ...games.map(gameTerms)].join(" "), { kind: "mod", modId: mod.id, version: mod.version });
+  }
+  for (const mod of folderMods) {
+    add(mod.name, [mod.author, gameLabels[folderModsGame]].filter(Boolean).join(" · "),
+      [mod.folder, gameTerms(folderModsGame)].join(" "), { kind: "folder-mod", folder: mod.folder });
   }
   for (const profile of profiles) {
     add(profile.name, profile.gameId ? gameLabels[profile.gameId] ?? profile.gameId : profile.edition,

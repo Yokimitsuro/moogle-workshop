@@ -29,6 +29,7 @@ pub struct OwnMod {
     pub folder: String,
     pub name: String,
     pub author: Option<String>,
+    pub description: Option<String>,
     /// Whether the player has it on, without the choices of a profile.
     pub enabled: bool,
 }
@@ -45,6 +46,7 @@ impl DaysMods {
                 enabled: as_the_player_has_it(&folder, &listed, &before),
                 name: about.name.unwrap_or_else(|| stem.to_owned()),
                 author: about.author,
+                description: about.description,
                 folder,
             }
         });

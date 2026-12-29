@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Gamepad2, Search, SlidersHorizontal, X } from "lucide-react";
 import { buildSearchIndex, searchLocal, type SearchEntry, type SearchTarget } from "./localSearch";
 import { t } from "../../i18n";
-import type { ModSummary, ProductSlot, ProfileSummary } from "../../types";
+import type { FolderMod, ModSummary, ProductSlot, ProfileSummary } from "../../types";
 
-export function GlobalSearch({ products, mods, profiles, onNavigate }: {
-  products: ProductSlot[]; mods: ModSummary[]; profiles: ProfileSummary[]; onNavigate: (target: SearchTarget) => void;
+export function GlobalSearch({ products, mods, folderMods, profiles, onNavigate }: {
+  products: ProductSlot[]; mods: ModSummary[]; folderMods: FolderMod[]; profiles: ProfileSummary[]; onNavigate: (target: SearchTarget) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const index = useMemo(() => buildSearchIndex(products, mods, profiles), [products, mods, profiles]);
+  const index = useMemo(() => buildSearchIndex(products, mods, profiles, folderMods), [products, mods, profiles, folderMods]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing || document.hidden || !document.hasFocus()) return;
@@ -54,7 +54,7 @@ function SearchDialog({ index, onClose, onSelect }: {
       if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
     };
   }, []);
-  const labels = { game: t("Juego"), mod: t("Mod"), profile: t("Perfil") };
+  const labels = { game: t("Juego"), mod: t("Mod"), "folder-mod": t("Mod"), profile: t("Perfil") };
   return <dialog ref={dialog} className="local-search-dialog" data-controller-dialog data-search-dialog
     aria-labelledby="local-search-title" onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClick={(event) => { if (event.target === event.currentTarget) {
@@ -79,7 +79,7 @@ function SearchDialog({ index, onClose, onSelect }: {
     <p className="search-hint">{t("Solo contenido local. Seleccionar un resultado no inicia juegos ni cambia perfiles.")}</p>
     <div ref={resultsContainer} className="search-results">
       {results.map((entry) => <button type="button" key={entry.key} onClick={() => onSelect(entry.target)}>
-        {entry.target.kind === "game" ? <Gamepad2 size={20} /> : entry.target.kind === "mod" ? <Boxes size={20} /> : <SlidersHorizontal size={20} />}
+        {entry.target.kind === "game" ? <Gamepad2 size={20} /> : entry.target.kind !== "profile" ? <Boxes size={20} /> : <SlidersHorizontal size={20} />}
         <span><strong>{entry.title}</strong><small>{entry.subtitle}</small></span>
         <em>{labels[entry.target.kind]}</em>
       </button>)}

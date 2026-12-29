@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useControllerNavigation } from "../controller/useControllerNavigation";
 import { ModCatalog } from "../features/catalog/ModCatalog";
 import { canInstallMods, moddableProducts, preferredInstallation } from "../features/installations/products";
@@ -11,6 +11,7 @@ import { ProfileModPicker } from "../features/mods/ProfileModPicker";
 import { ProfileInstallation } from "../features/play/ProfileInstallation";
 import { ProfilePlay } from "../features/play/ProfilePlay";
 import { useGameLaunch } from "../features/play/useGameLaunch";
+import { allFolderMods } from "../features/profiles/folderMods";
 import { ProfilesView } from "../features/profiles/ProfilesView";
 import { useFolderMods } from "../features/profiles/useFolderMods";
 import { useModProfiles } from "../features/profiles/useModProfiles";
@@ -47,6 +48,7 @@ export default function App() {
 
   const { products } = installations;
   const folderMods = useFolderMods(products, profiles, launch);
+  const listedFolderMods = useMemo(() => allFolderMods(folderMods), [folderMods]);
   const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
   const melonMix = useKhMelonMix(
     mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null, setError);
@@ -68,7 +70,7 @@ export default function App() {
     <div className="app-shell">
       <Sidebar
         activeView={activeView}
-        modCount={profiles.mods.length}
+        modCount={profiles.mods.length + listedFolderMods.length}
         profileCount={profiles.all.length}
         onOpen={(view) => view === "library" ? navigation.openLibrary() : openView(view)}
       />
@@ -82,6 +84,7 @@ export default function App() {
           <GlobalSearch
             products={products}
             mods={profiles.mods}
+            folderMods={listedFolderMods}
             profiles={profiles.all}
             onNavigate={navigation.openSearchResult}
           />
@@ -131,6 +134,7 @@ export default function App() {
               products={products}
               melonMixGames={melonMix.games}
               profiles={profiles}
+              folderMods={listedFolderMods}
               locked={launch.locked}
               selectedGame={navigation.selectedGame}
               onSelectGame={navigation.setSelectedGame}
@@ -138,6 +142,7 @@ export default function App() {
               onFocusMod={navigation.setFocusedMod}
               onAddMods={() => openView("source")}
               onOpenCatalog={navigation.openCatalog}
+              onShowProfiles={navigation.openProfiles}
             />}
             {activeView === "profiles" && <ProfilesView
               products={moddableProducts(products)}

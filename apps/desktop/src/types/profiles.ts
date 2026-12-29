@@ -33,6 +33,7 @@ export interface FolderMod {
   folder: string;
   name: string;
   author: string | null;
+  description: string | null;
   enabled: boolean;
 }
 

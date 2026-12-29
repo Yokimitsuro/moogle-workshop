@@ -26,6 +26,11 @@ describe("local search", () => {
     const duplicates = buildSearchIndex([], [mod, { ...mod, version: "2.0.0" }], [profile, { ...profile, id: "profile-b" }]);
     expect(new Set(duplicates.map((entry) => searchTargetKey(entry.target))).size).toBe(4);
   });
+  it("finds the mods of the game folder", () => {
+    const own = { folder: "HD PACK", name: "Texturas", author: null, description: null, enabled: true };
+    const found = searchLocal(buildSearchIndex([], [], [], [own]), "hd pack").results;
+    expect(found.map((entry) => entry.target)).toEqual([{ kind: "folder-mod", folder: "HD PACK" }]);
+  });
   it("bounds results without mutating the input and handles empty/no results", () => {
     const many = buildSearchIndex([], [], Array.from({ length: 80 }, (_, i) => ({ ...profile, id: String(i) })));
     const snapshot = JSON.stringify(many);

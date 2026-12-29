@@ -657,6 +657,26 @@ fn compressed_base_corruption_header_changes_and_cancellation_fail_closed() {
 }
 
 #[test]
+fn the_bytes_that_fill_the_last_block_are_left_out() {
+    // It has 815 bytes. Some files of the games have up to 15 more than their size.
+    const PAYLOAD: &str = "3F6B083995D0036EE3988CF9A86E0BCF8ABAD7DB97B4646B7F9B0BFBAE1769A869B9B6A4F6D182EAE79C8965CBF48FAD6EDAB1208D6932F31CC9A71DA00CE285474B26CD0E54E3EBE31E08F94EF2EE48";
+    let decode = |size| {
+        let (bundle, mut package) = encoded_section(PAYLOAD, size, 80);
+        let mut output = Vec::new();
+        bundle
+            .copy_decoded_section(&mut package, "fixture.bin", &mut output, &mut |_, _| true)
+            .map(|digest| (output, digest))
+    };
+    let whole = "Independent remastered compressed payload fixture. ".repeat(16);
+    let (output, digest) = decode(803).unwrap();
+    assert_eq!(output, &whole.as_bytes()[..803]);
+    assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(&output)));
+    for wrong in [800, 816] {
+        assert!(decode(wrong).is_err(), "{wrong}");
+    }
+}
+
+#[test]
 fn opaque_zero_span_records_are_preserved_but_cannot_be_targeted() {
     let (mut hed, pkg) = fixture();
     let mut empty = [0; 32];

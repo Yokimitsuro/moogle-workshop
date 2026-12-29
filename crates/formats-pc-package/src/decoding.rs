@@ -12,6 +12,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 const PREFIX_BYTES: u64 = 256;
 const STREAM_BUFFER: usize = 64 * 1024;
 const ROUND_KEYS: usize = 11;
+/// Compressed data can have some more bytes at the end, to fill the last block.
+const BLOCK: u64 = 16;
 
 /// How this table was obtained is in `docs/formats/pc-hed-pkg.md`.
 const SUBSTITUTION: [u8; 256] = [
@@ -137,7 +139,7 @@ pub(crate) fn copy_encoded(
         mask: derive_mask(seed),
         progress: &progress,
     };
-    copy_exact(&mut { reader }, output, decoded, &progress).map_err(map_cancelled)
+    copy_exact(&mut { reader }, output, decoded, decoded, &progress).map_err(map_cancelled)
 }
 
 /// The same, but it is also compressed.
@@ -161,18 +163,24 @@ pub(crate) fn copy_encoded_zlib(
         progress: &progress,
     };
     let mut decoder = ZlibDecoder::new(reader);
-    let digest =
-        copy_exact(&mut decoder, output, decoded, &progress).map_err(|error| match error {
-            PackageError::Io(error) => match error.kind() {
-                _ if is_cancelled(&error) => PackageError::Cancelled,
-                std::io::ErrorKind::InvalidData
-                | std::io::ErrorKind::InvalidInput
-                | std::io::ErrorKind::UnexpectedEof
-                | std::io::ErrorKind::Other => PackageError::Invalid("compressed base asset"),
-                _ => PackageError::Io(error),
-            },
-            other => other,
-        })?;
+    let digest = copy_exact(
+        &mut decoder,
+        output,
+        decoded,
+        decoded.next_multiple_of(BLOCK),
+        &progress,
+    )
+    .map_err(|error| match error {
+        PackageError::Io(error) => match error.kind() {
+            _ if is_cancelled(&error) => PackageError::Cancelled,
+            std::io::ErrorKind::InvalidData
+            | std::io::ErrorKind::InvalidInput
+            | std::io::ErrorKind::UnexpectedEof
+            | std::io::ErrorKind::Other => PackageError::Invalid("compressed base asset"),
+            _ => PackageError::Io(error),
+        },
+        other => other,
+    })?;
     let mut reader = decoder.into_inner();
     let mut discard = [0_u8; STREAM_BUFFER];
     loop {
@@ -185,10 +193,12 @@ pub(crate) fn copy_encoded_zlib(
     Ok(digest)
 }
 
+/// Copies `expected` bytes. The input can have more, up to `limit`.
 fn copy_exact(
     input: &mut impl Read,
     output: &mut impl Write,
     expected: u64,
+    limit: u64,
     progress: &StreamProgress<'_>,
 ) -> Result<[u8; 32]> {
     let mut hasher = Sha256::new();
@@ -200,15 +210,17 @@ fn copy_exact(
         if read == 0 {
             break;
         }
+        let useful = expected.saturating_sub(done).min(read as u64);
         done = done.checked_add(read as u64).ok_or(PackageError::Limit)?;
-        if done > expected {
+        if done > limit {
             return Err(PackageError::Invalid("decoded base size"));
         }
-        output.write_all(&buffer[..read])?;
-        hasher.update(&buffer[..read]);
-        progress.output(done)?;
+        let useful = &buffer[..useful as usize];
+        output.write_all(useful)?;
+        hasher.update(useful);
+        progress.output(done.min(expected))?;
     }
-    if done != expected {
+    if done < expected {
         return Err(PackageError::Invalid("decoded base size"));
     }
     Ok(hasher.finalize().into())

@@ -74,9 +74,10 @@ For `-1` and positive modes, only the first 256 stored bytes are XOR-transformed
 with a repeating 16-byte mask. The mask is the XOR of eleven independently
 derived 16-byte round-key blocks. Zero bytes in the 16-byte header seed are
 replaced by their byte positions before expansion. Positive storage is decoded
-as a bounded zlib stream after that prefix transform. The decoder requires the
-exact declared decoded length, consumes only the indexed span, verifies SHA-256,
-and rejects truncation, excess output, invalid compression, or cancellation.
+as a bounded zlib stream after that prefix transform. Some streams have up to 15
+bytes after the declared decoded length, which only fill the last 16-byte block;
+the decoder leaves them out. It consumes only the indexed span, verifies SHA-256,
+and rejects truncation, more excess output, invalid compression, or cancellation.
 
 Four committed black-box golden vectors use unrelated synthetic text:
 

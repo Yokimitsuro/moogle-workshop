@@ -6,7 +6,7 @@ import { LibraryGameCard } from "../library/LibraryGameCard";
 import { ModsView } from "../mods/ModsView";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { InstallationChoice } from "../profiles/InstallationChoice";
-import { checkedInstallations, moddableProducts, profileInstallation } from "./products";
+import { canInstallMods, checkedInstallations, hasProfiles, moddableProducts, profileInstallation } from "./products";
 import { ProductCard } from "./ProductCard";
 
 const installation = { store: "Epic", version: "1.0", root: "D:\\Games\\KH_MoM",
@@ -50,6 +50,14 @@ describe("a game whose mods cannot be installed", () => {
     expect(card(melody)).toContain("Choose folder");
     // The name of the game is already the title.
     expect(card(melody).match(/Melody of Memory/g)).toHaveLength(1);
+  });
+
+  it("can have mods in 358/2 Days for DS, but not yet in Re:coded", () => {
+    expect(mods("kh-358-2-days").match(/Add mods/g)).toHaveLength(2);
+    expect(mods("kh-recoded")).toContain("will come later");
+    expect(mods("kh-recoded").match(/Add mods/g)).toHaveLength(1);
+    expect(["kh-358-2-days", "kh-recoded", "kh-melody-of-memory"].map(canInstallMods)).toEqual([true, false, false]);
+    expect(["kh-358-2-days", "kh-recoded", "kh-melody-of-memory"].map(hasProfiles)).toEqual([true, true, false]);
   });
 
   it("sends the player to the catalog", () => {

@@ -21,6 +21,11 @@ export const gameTags = "kh1, kh2, recom / com, bbs, kh3d / ddd, kh02, kh3, khmo
 export interface CatalogFilters { game: string; query: string; order: "recent" | "popular" }
 export const defaultCatalogFilters: CatalogFilters = { game: "all", query: "", order: "recent" };
 
+/** The mods of 358/2 Days are listed together. Some are only for its PC version. */
+export function catalogGame(gameId: string): string {
+  return gameId === "kh-358-2-days" ? "kh-358-2-days-port" : gameId;
+}
+
 /** Repository names use dashes and underscores where a title has spaces. */
 export function catalogTitle(repository: string): string {
   const name = repository.slice(repository.indexOf("/") + 1);

@@ -23,9 +23,9 @@ export function SourceTarget({ source, review, products }: {
         repository ? (
           <>
             {repository.detectedGame ? (
-              <strong>
-                {gameLabels[repository.detectedGame] ?? repository.detectedGame}
-              </strong>
+              [...repository.otherGames, repository.detectedGame].map((game) => (
+                <strong key={game}>{gameLabels[game] ?? game}</strong>
+              ))
             ) : (
               <>
                 <p>{repository.isCollection

@@ -12,8 +12,12 @@ pub(crate) struct ModSummary {
     authors: Vec<String>,
     path: String,
     variants: Vec<ModVariantSummary>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) auto_profile_id: Option<String>,
+    /// The profiles that have it just after importing it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) auto_profile_ids: Vec<String>,
+    /// The player has to choose its profile.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) needs_profile: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -36,7 +40,8 @@ struct ModOptionSummary {
 
 pub(crate) fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
     ModSummary {
-        auto_profile_id: None,
+        auto_profile_ids: Vec::new(),
+        needs_profile: false,
         id: record.key.mod_id.to_string(),
         version: record.key.version.to_string(),
         name: record.name.clone(),

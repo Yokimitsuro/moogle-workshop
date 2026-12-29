@@ -44,7 +44,8 @@ or Disney.
 | Melody of Memory | Only starts the game; its mods have their own installer |
 | 358/2 Days, PC port | Mod folders and `.days` files |
 | coded, PC port | Mod folders |
-| 358/2 Days and Re:coded | Only start the game, with [KHMelonMix](docs/khmelonmix-integration.md) and your own ROMs |
+| 358/2 Days | `.days` files, with [KHMelonMix](docs/khmelonmix-integration.md) and your own ROM |
+| Re:coded | Only starts the game, with KHMelonMix and your own ROM |
 
 The [compatibility matrix](docs/compatibility-matrix.md) has the details.
 
@@ -85,7 +86,7 @@ game.
 | `kh02` | 0.2 Birth by Sleep |
 | `kh3` | Kingdom Hearts III |
 | `khmom` | Melody of Memory |
-| `khdays` | 358/2 Days, PC port |
+| `khdays` | 358/2 Days, PC port and DS |
 | `khcoded` | coded, PC port |
 | `khrecoded` | Re:coded |
 

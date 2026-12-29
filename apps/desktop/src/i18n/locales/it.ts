@@ -328,17 +328,14 @@ export const italian: Record<string, string> = {
   "Tus ROMs": "Le tue ROM",
   "Aún no has seleccionado una carpeta de ROMs.": "Non hai ancora selezionato una cartella ROM.",
   "Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Configurala per mostrare e giocare i tuoi titoli Nintendo DS.",
-  "No encontrada: {file}": "Non trovato: {file}",
   "Seleccionar ROM": "Seleziona ROM",
   "Creando copia de recuperación…": "Creazione del backup di ripristino…",
   "Restaurando archivos originales…": "Ripristino dei file originali…",
   "Desinstalar": "Disinstalla"
   ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Scarica la cartella ufficiale; Moogle Workshop troverà lo ZIP o la cartella in Download."
   ,"Reinstalar assets descargados": "Reinstalla gli asset scaricati"
-  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "Il supporto alle mod per questi giochi verrà aggiunto in seguito."
   ,"Mods próximamente": "Mod in arrivo"
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "Ora puoi creare e selezionare profili; l'installazione delle mod verrà aggiunta in una versione futura."
-  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "Puoi usare un profilo diverso per ogni ROM. Il supporto alle mod verrà aggiunto in seguito."
   ,"Este juego no se puede iniciar con KHMelonMix": "Questo gioco non può essere avviato con KHMelonMix"
   ,"Abrir descarga en Drive": "Apri il download in Drive"
   ,"Instalar automáticamente": "Installa automaticamente"
@@ -518,9 +515,16 @@ export const italian: Record<string, string> = {
   "Este mod incluye programas. No se instalan.": "Questa mod include programmi. Non vengono installati.",
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "Questa mod include un file di salvataggio. Non viene installato, per non perdere il tuo.",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "Questa mod è stata creata con un’altra versione del gioco. Qualcosa potrebbe non funzionare.",
-  "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Alcune modifiche di questa mod sono solo per la console. Non sono incluse.",
+  "Este mod también cambia el programa del juego. Esos cambios no se incluyen.": "Questa mod modifica anche il programma del gioco. Queste modifiche non sono incluse.",
   "En la carpeta del juego": "Nella cartella del gioco",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "Li hai messi tu. Qui scegli quali usa questo profilo; i loro file non cambiano.",
   "Ver en perfiles": "Vedi nei profili",
   "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "L'hai messo tu nella cartella del gioco. In ogni profilo scegli se usarlo.",
+  "Los mods de este juego llegarán más adelante.": "Le mod di questo gioco arriveranno più avanti.",
+  "Preparando el juego con tus mods…": "Preparazione del gioco con le tue mod…",
+  "Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.": "Con le mod, questo profilo ha il proprio salvataggio. La prima volta è una copia del tuo.",
+  "La partida de este perfil no se borra, pero dejará de usarse.": "Il salvataggio di questo profilo non viene eliminato, ma non sarà più usato.",
+  "Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.": "Una delle mod modifica il file {file}, che non è nella tua ROM. Probabilmente è per un’altra versione del gioco.",
+  "Los mods de este perfil ocupan demasiado y no caben en el juego. Desactiva alguno.": "Le mod di questo profilo sono troppo grandi e non entrano nel gioco. Disattivane una.",
+  "Uno de los mods es para otra versión del juego.": "Una delle mod è per un’altra versione del gioco.",
 };

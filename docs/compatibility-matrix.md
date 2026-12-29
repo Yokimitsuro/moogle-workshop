@@ -30,6 +30,11 @@ On 2026-12-29 the PC ports of 358/2 Days and coded were added with their own
 removed on copies of the folders, and every file came back as it was. Neither game has
 been started with a profile yet. They are only found on Windows.
 
+On the same day, 358/2 Days with [KHMelonMix](khmelonmix-integration.md) got mods. A
+published mod was put in a copy of a European ROM, and the game started with it and
+reached the title screen. A mission has not been played yet. The ROM and its saved game
+stayed as they were. Re:coded can only be started.
+
 Steam Deck is included through the Windows/Proton host rows, but is not yet a
 supported claim. The required hardware and SteamOS checks are tracked in
 [Steam Deck validation](steam-deck-validation.md).

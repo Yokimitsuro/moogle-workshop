@@ -15,6 +15,7 @@ use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
 use crate::manifest::{Asset, LegacyManifest};
 pub(crate) use layout::find;
 pub(crate) use place::place;
+pub(crate) use project::GAME_FILES;
 
 const MAX_DEPTH: usize = 32;
 const HAS_LIBRARY: &str = "Este mod incluye un programa (DLL). El juego solo lo usa si activas el código nativo en su página de mods.";

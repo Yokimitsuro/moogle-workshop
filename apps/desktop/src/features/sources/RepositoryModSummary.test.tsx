@@ -7,7 +7,7 @@ const preview = "data:image/png;base64,cHJldmlldw==";
 const review: RepositoryReview = {
   token: "review-1", title: "Example mod", author: "Example author",
   description: "Changes the menu colours.", icon: null, previews: [preview],
-  declaredGame: "kh1", detectedGame: "kh1-final-mix", commit: "a".repeat(40),
+  declaredGame: "kh1", detectedGame: "kh1-final-mix", otherGames: [], commit: "a".repeat(40),
   isCollection: false, supportedGames: [], importableGames: [], disabledOptionalAssets: 0,
   files: [], scripts: [], scriptsTruncated: false, warnings: [], dependencies: [], canImport: true,
 };

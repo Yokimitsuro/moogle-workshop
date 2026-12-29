@@ -1,4 +1,6 @@
+use moogle_domain::TransactionId;
 use moogle_external_tools::khmelonmix as tool;
+use moogle_product_catalog::{DAYS_DS, RECODED_DS};
 use moogle_transaction::InstallerScope;
 use serde::Serialize;
 use std::path::Path;
@@ -13,6 +15,7 @@ use super::config::{InstallationConfig, load_config, save_config};
 use super::install::{recover_incomplete, replace_assets, restore_scope};
 use super::jobs::{Jobs, Progress, Running, start_job};
 use super::legacy::{migrate_legacy_transactions, restore_legacy};
+use super::mods::{Played, rom_of_profile};
 use super::paths::{image_root, installation_root, tool_executable};
 use super::release::{latest_release, pinned_executable_sha256, pinned_executable_size};
 use super::setup::install;
@@ -249,11 +252,18 @@ pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> R
 }
 
 #[tauri::command]
-pub async fn launch_khmelonmix(app: tauri::AppHandle, game: String) -> Result<()> {
+pub async fn launch_khmelonmix(
+    app: tauri::AppHandle,
+    game: String,
+    profile_id: Option<String>,
+) -> Result<()> {
     if app.state::<Jobs>().busy() || app.state::<crate::play::Jobs>().busy() {
         return Err("Wait for the active installation to finish".into());
     }
+    let job = start_job(&app, TransactionId::new().to_string(), "checking")?;
+    let running = Running(app.clone());
     tauri::async_runtime::spawn_blocking(move || {
+        let _running = running;
         let config = load_config(&app)?;
         let installation = config
             .active_installation
@@ -269,21 +279,34 @@ pub async fn launch_khmelonmix(app: tauri::AppHandle, game: String) -> Result<()
             .ok_or("Select a Nintendo DS ROM directory first")?;
         let roms =
             tool::inspect_rom_directory(Path::new(directory)).map_err(|error| error.to_string())?;
-        let rom = match game.as_str() {
-            "days" => roms.days,
-            "recoded" => roms.recoded,
+        let (rom, game) = match game.as_str() {
+            "days" => (roms.days, DAYS_DS),
+            "recoded" => (roms.recoded, RECODED_DS),
             _ => return Err("Unknown Nintendo DS game".into()),
-        }
-        .ok_or("The selected ROM is not available")?;
+        };
+        let rom = rom.ok_or("The selected ROM is not available")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
         let executable = tool_executable(installation.mode, &root)?;
         let working_directory = executable
             .parent()
             .ok_or("Invalid KHMelonMix executable path")?;
+        let rom = match profile_id {
+            Some(profile) => rom_of_profile(
+                &app,
+                &job,
+                &Played {
+                    profile: &profile,
+                    game,
+                    original: &rom.path,
+                    emulator: working_directory,
+                },
+            )?,
+            None => rom.path,
+        };
         std::process::Command::new(&executable)
             .current_dir(working_directory)
             .arg("-f")
-            .arg(rom.path)
+            .arg(rom)
             .spawn()
             .map_err(|error| error.to_string())?;
         Ok(())

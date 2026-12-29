@@ -328,17 +328,14 @@ export const french: Record<string, string> = {
   "Tus ROMs": "Vos ROM",
   "Aún no has seleccionado una carpeta de ROMs.": "Vous n’avez pas encore sélectionné de dossier de ROM.",
   "Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Configurez-le pour afficher et jouer à vos titres Nintendo DS.",
-  "No encontrada: {file}": "Introuvable : {file}",
   "Seleccionar ROM": "Sélectionner une ROM",
   "Creando copia de recuperación…": "Création de la sauvegarde de récupération…",
   "Restaurando archivos originales…": "Restauration des fichiers d’origine…",
   "Desinstalar": "Désinstaller"
   ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Téléchargez le dossier officiel ; Moogle Workshop trouvera le ZIP ou le dossier dans Téléchargements."
   ,"Reinstalar assets descargados": "Réinstaller les assets téléchargés"
-  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "La prise en charge des mods pour ces jeux sera ajoutée ultérieurement."
   ,"Mods próximamente": "Mods prochainement"
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "Vous pouvez créer et sélectionner des profils maintenant ; l'installation des mods sera ajoutée dans une version future."
-  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "Vous pouvez utiliser un profil différent pour chaque ROM. La prise en charge des mods sera ajoutée ultérieurement."
   ,"Este juego no se puede iniciar con KHMelonMix": "Ce jeu ne peut pas être lancé avec KHMelonMix"
   ,"Abrir descarga en Drive": "Ouvrir le téléchargement dans Drive"
   ,"Instalar automáticamente": "Installer automatiquement"
@@ -518,9 +515,16 @@ export const french: Record<string, string> = {
   "Este mod incluye programas. No se instalan.": "Ce mod contient des programmes. Ils ne sont pas installés.",
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "Ce mod contient un fichier de sauvegarde. Il n’est pas installé, pour ne pas perdre la vôtre.",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "Ce mod a été créé avec une autre version du jeu. Certaines choses peuvent ne pas fonctionner.",
-  "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Certains changements de ce mod sont réservés à la console. Ils ne sont pas inclus.",
+  "Este mod también cambia el programa del juego. Esos cambios no se incluyen.": "Ce mod modifie aussi le programme du jeu. Ces changements ne sont pas inclus.",
   "En la carpeta del juego": "Dans le dossier du jeu",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "C'est vous qui les y avez mis. Choisissez ici ceux que ce profil utilise ; leurs fichiers ne changent pas.",
   "Ver en perfiles": "Voir dans les profils",
   "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "Vous l'avez mis dans le dossier du jeu. Choisissez dans chaque profil s'il est utilisé.",
+  "Los mods de este juego llegarán más adelante.": "Les mods de ce jeu arriveront plus tard.",
+  "Preparando el juego con tus mods…": "Préparation du jeu avec vos mods…",
+  "Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.": "Avec des mods, ce profil a sa propre sauvegarde. La première fois, c’est une copie de la vôtre.",
+  "La partida de este perfil no se borra, pero dejará de usarse.": "La sauvegarde de ce profil n’est pas supprimée, mais elle ne sera plus utilisée.",
+  "Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.": "L’un des mods modifie le fichier {file}, qui n’est pas dans votre ROM. Il est sûrement prévu pour une autre version du jeu.",
+  "Los mods de este perfil ocupan demasiado y no caben en el juego. Desactiva alguno.": "Les mods de ce profil sont trop volumineux et ne tiennent pas dans le jeu. Désactivez-en un.",
+  "Uno de los mods es para otra versión del juego.": "L’un des mods est prévu pour une autre version du jeu.",
 };

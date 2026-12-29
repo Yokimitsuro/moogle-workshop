@@ -1,5 +1,5 @@
-//! The mods of Kingdom Hearts DS Project Editor (`.days`). They replace files of the DS game,
-//! which the PC port reads from the `files` folder of a mod.
+//! The mods of Kingdom Hearts DS Project Editor (`.days`). They replace files of the DS game.
+//! The PC port also reads them, from the `files` folder of a mod.
 
 use moogle_product_catalog::{DAYS_PORT, clean_text, decode_text};
 use serde::Deserialize;
@@ -12,10 +12,12 @@ use crate::manifest::{Asset, LegacyManifest, check_yaml};
 
 /// The code of 358/2 Days. The last letter is the region.
 const DAYS_CODE: &str = "YKG";
+/// Where the port reads the files of the DS game that a mod replaces.
+pub(crate) const GAME_FILES: &str = "files/";
 const OTHER_REGION: &str =
     "Este mod se hizo con otra versión del juego. Puede que algo no funcione.";
 const PARTS_LEFT_OUT: &str =
-    "Algunos cambios de este mod son solo para la consola. No se incluyen.";
+    "Este mod también cambia el programa del juego. Esos cambios no se incluyen.";
 
 #[derive(Deserialize)]
 struct Project {
@@ -68,6 +70,7 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
         description: project.description.and_then(|text| clean_text(&text, 4096)),
         logo: project.icon.filter(|icon| safe_virtual_path(icon).is_ok()),
         game: Some(DAYS_PORT.to_owned()),
+        is_for_ds: true,
         ..LegacyManifest::default()
     };
     if !code.ends_with('P') {
@@ -76,7 +79,7 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
     for file in &project.assets {
         let path = file.path.replace('\\', "/");
         safe_virtual_path(&path)?;
-        // The rest is the program of the console, which the port does not use.
+        // The rest is the program of the game. The mods do not change it here.
         let Some(inside) = path.strip_prefix("root/") else {
             if manifest
                 .notes
@@ -97,7 +100,7 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
         {
             return Err(ImportError::Damaged(path));
         }
-        let target = format!("files/{inside}");
+        let target = format!("{GAME_FILES}{inside}");
         manifest.assets.push(Asset::copy(target, source));
     }
     if manifest.assets.is_empty() {

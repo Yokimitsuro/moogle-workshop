@@ -1,4 +1,5 @@
 import type { InstallationCandidate, ProductSlot, ProfileSummary } from "../../types";
+import { KH_RECODED_GAME_ID } from "../khmelonmix/khMelonMixGames";
 
 const sameFolder = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
@@ -25,9 +26,14 @@ export function profileInstallation(
   return checkedInstallations(product).find((installation) => sameFolder(installation.root, chosen)) ?? null;
 }
 
-/** The mods of Melody of Memory bring their own installer; the catalog links to their page. */
+/** The mods of Melody of Memory bring their own installer. The ones of Re:coded cannot be used yet. */
 export function canInstallMods(gameId: string): boolean {
-  return gameId !== "kh-melody-of-memory";
+  return gameId !== "kh-melody-of-memory" && gameId !== KH_RECODED_GAME_ID;
+}
+
+/** Re:coded has profiles too, for when its mods can be used. */
+export function hasProfiles(gameId: string): boolean {
+  return canInstallMods(gameId) || gameId === KH_RECODED_GAME_ID;
 }
 
 /** Only the games that can have profiles. */

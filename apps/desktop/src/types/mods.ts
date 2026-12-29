@@ -13,8 +13,10 @@ export interface ModOptionSummary {
 }
 
 export interface ModSummary {
-  /** Import-only convenience result; never means game files were patched. */
-  autoProfileId?: string;
+  /** Only just after importing it: the profiles that have it. The games are not changed yet. */
+  autoProfileIds?: string[];
+  /** Only just after importing it: the player has to choose its profile. */
+  needsProfile?: boolean;
   id: string;
   version: string;
   name: string;

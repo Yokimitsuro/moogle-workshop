@@ -328,17 +328,14 @@ export const german: Record<string, string> = {
   "Tus ROMs": "Deine ROMs",
   "Aún no has seleccionado una carpeta de ROMs.": "Du hast noch keinen ROM-Ordner ausgewählt.",
   "Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Richte ihn ein, um deine Nintendo-DS-Titel anzuzeigen und zu spielen.",
-  "No encontrada: {file}": "Nicht gefunden: {file}",
   "Seleccionar ROM": "ROM auswählen",
   "Creando copia de recuperación…": "Wiederherstellungssicherung wird erstellt…",
   "Restaurando archivos originales…": "Originaldateien werden wiederhergestellt…",
   "Desinstalar": "Deinstallieren"
   ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Lade den offiziellen Ordner herunter; Moogle Workshop findet die ZIP-Datei oder den Ordner unter Downloads."
   ,"Reinstalar assets descargados": "Heruntergeladene Assets neu installieren"
-  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "Mod-Unterstützung für diese Spiele wird später hinzugefügt."
   ,"Mods próximamente": "Mods folgen später"
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "Du kannst jetzt Profile erstellen und auswählen; die Mod-Installation folgt in einer zukünftigen Version."
-  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "Du kannst für jedes ROM ein anderes Profil verwenden. Mod-Unterstützung folgt später."
   ,"Este juego no se puede iniciar con KHMelonMix": "Dieses Spiel kann nicht mit KHMelonMix gestartet werden"
   ,"Abrir descarga en Drive": "Download in Drive öffnen"
   ,"Instalar automáticamente": "Automatisch installieren"
@@ -518,9 +515,16 @@ export const german: Record<string, string> = {
   "Este mod incluye programas. No se instalan.": "Diese Mod enthält Programme. Sie werden nicht installiert.",
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "Diese Mod enthält eine Spielstanddatei. Sie wird nicht installiert, damit deiner erhalten bleibt.",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "Diese Mod wurde mit einer anderen Version des Spiels erstellt. Manches funktioniert vielleicht nicht.",
-  "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Einige Änderungen dieser Mod sind nur für die Konsole. Sie werden nicht übernommen.",
+  "Este mod también cambia el programa del juego. Esos cambios no se incluyen.": "Diese Mod ändert auch das Programm des Spiels. Diese Änderungen werden nicht übernommen.",
   "En la carpeta del juego": "Im Spielordner",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "Du hast sie dort abgelegt. Hier wählst du, welche dieses Profil nutzt; ihre Dateien ändern sich nicht.",
   "Ver en perfiles": "In Profilen ansehen",
   "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "Du hast ihn in den Spielordner gelegt. In jedem Profil wählst du, ob er benutzt wird.",
+  "Los mods de este juego llegarán más adelante.": "Die Mods dieses Spiels kommen später.",
+  "Preparando el juego con tus mods…": "Das Spiel wird mit deinen Mods vorbereitet…",
+  "Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.": "Mit Mods hat dieses Profil seinen eigenen Spielstand. Beim ersten Mal ist er eine Kopie von deinem.",
+  "La partida de este perfil no se borra, pero dejará de usarse.": "Der Spielstand dieses Profils wird nicht gelöscht, aber nicht mehr verwendet.",
+  "Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.": "Eine der Mods ändert die Datei {file}, die in deinem ROM fehlt. Wahrscheinlich ist sie für eine andere Version des Spiels.",
+  "Los mods de este perfil ocupan demasiado y no caben en el juego. Desactiva alguno.": "Die Mods dieses Profils sind zu groß und passen nicht in das Spiel. Schalte eine aus.",
+  "Uno de los mods es para otra versión del juego.": "Eine der Mods ist für eine andere Version des Spiels.",
 };

@@ -3,9 +3,9 @@
 ## Scope
 
 Moogle Workshop can install and launch the official Windows x86-64 KHMelonMix
-release for 358/2 Days and Re:coded. The integration is optional and remains
-independent from profile composition. It never downloads, copies, uploads, or
-modifies user-owned Nintendo DS ROMs.
+release for 358/2 Days and Re:coded. The integration is optional. It never
+downloads, uploads, or modifies user-owned Nintendo DS ROMs. The only copies are
+the local ones that a profile with mods needs, described below.
 
 The implementation follows the installation layouts documented by the public
 release without using source code from another mod manager:
@@ -80,6 +80,39 @@ went missing with it.
 Before every launch, the installation, executable, configured directory, and
 selected ROM are validated again. The executable is started directly with an
 absolute path; no shell command is involved.
+
+## Mods for 358/2 Days
+
+A profile of 358/2 Days with mods never touches the ROM of the player. The
+`adapter-ds` crate copies it, puts the files of the mods in the copy, and
+KHMelonMix opens that one. Without mods, or without a profile, it opens the
+original.
+
+- The mods are `.days` files. The import makes one package with two variants: one
+  for the ROM and one for the PC port, so the same mod is added once and works in
+  both.
+- A new file goes in the place of the original when it fits. Otherwise it goes
+  after the last one, and the table of files points there. The game can grow up to
+  512 MiB, the biggest cartridge.
+- When two mods change the same file, the priority of the profile decides.
+- A mod that changes a file that the ROM does not have stops the preparation, and
+  the error names the file.
+- Changes to the program of the game (`arm9`, overlays) are left out, and the
+  import says so.
+
+The copies are in `khmelonmix-profiles`, inside the folder that the player chose
+for the mods, or in the application data folder. They are about 256 MB each. A copy
+is only made again when the mods, the original ROM, or the copy itself change, so
+playing again takes no time. It is written with a temporary name and renamed when
+it is complete.
+
+The emulator keeps the saved game with the name of the ROM, so each profile with
+mods has its own. The first time it is a copy of the one of the player, which never
+changes. If `melonDS.toml` has a folder for the saved games, it is used too. The
+saved games follow the mods when their folder changes, and they stay when a profile
+is deleted. The copy of the ROM does not.
+
+Re:coded has profiles, but not mods yet.
 
 ## Optional assets
 

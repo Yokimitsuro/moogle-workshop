@@ -21,7 +21,7 @@ use super::release::{GithubAsset, GithubRelease, RELEASE_ASSET_NAME, validate_re
 use super::status::executable_issue;
 use super::{InstallMode, Result};
 
-fn job(cancelled: bool) -> Job {
+pub(super) fn job(cancelled: bool) -> Job {
     Job {
         cancel: AtomicBool::new(cancelled),
         must_finish: AtomicBool::new(false),

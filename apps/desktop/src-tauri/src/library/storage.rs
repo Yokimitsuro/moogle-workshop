@@ -8,6 +8,7 @@ use tauri::Manager as _;
 
 const SETTINGS: &str = "mods-folder.json";
 const PREPARED: &str = "pc-hd-profile-cache";
+const DS_GAMES: &str = "khmelonmix-profiles";
 
 /// The saved choice.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,7 +44,7 @@ impl Storage {
     }
 
     /// A choice that cannot be read is like none: the library knows where each mod is.
-    pub(super) fn open(data: PathBuf, cache: PathBuf) -> Self {
+    pub(crate) fn open(data: PathBuf, cache: PathBuf) -> Self {
         let mut choice = fs::read(data.join(SETTINGS))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Choice>(&bytes).ok())
@@ -68,6 +69,11 @@ impl Storage {
     /// The mods are read and checked here before they are added.
     pub(crate) fn import_staging(&self) -> PathBuf {
         self.chosen().unwrap_or(&self.data).join("import-staging")
+    }
+
+    /// The Nintendo DS games with mods, and the saved game of each profile.
+    pub(crate) fn ds_games(&self) -> PathBuf {
+        self.chosen().unwrap_or(&self.data).join(DS_GAMES)
     }
 
     pub(crate) fn prepared(&self) -> PreparedFolders {
@@ -134,6 +140,7 @@ mod tests {
         assert_eq!(moved.packages(), chosen.join("packages"));
         assert_eq!(moved.import_staging(), chosen.join("import-staging"));
         assert_eq!(moved.prepared().current, chosen.join(PREPARED));
+        assert_eq!(moved.ds_games(), chosen.join(DS_GAMES));
         assert_eq!(moved.prepared().old, [cache.join(PREPARED)]);
         assert!(moved.require_folder().unwrap_err().contains("mods"));
         fs::create_dir_all(&chosen).unwrap();

@@ -89,6 +89,7 @@ export function LibraryView({
           selectedProfile={(gameId) => profiles.forGame(khMelonMixProduct, gameId)}
           launchingGame={launch.pending ? "profile-preparation" : launch.launchingGame}
           onSelectProfile={profiles.remember}
+          onShowMods={onShowMods}
           onPlay={launch.playDs}
           onConfigure={onConfigure}
         />

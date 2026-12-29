@@ -1,6 +1,6 @@
 //! Describes a repository before the user decides to import it.
 
-use moogle_product_catalog::is_port;
+use moogle_product_catalog::{DAYS_DS, is_port};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -33,6 +33,9 @@ pub struct RepositoryReview {
     pub previews: Vec<String>,
     pub declared_game: Option<String>,
     pub detected_game: Option<String>,
+    /// More games where the same mod works.
+    #[serde(default)]
+    pub other_games: Vec<String>,
     #[serde(default)]
     pub is_collection: bool,
     #[serde(default)]
@@ -130,6 +133,7 @@ pub(crate) fn prepare_checkout(
         );
     }
     let detected_game = detected.filter(|_| !is_collection).map(str::to_owned);
+    let other_games = manifest.is_for_ds.then(|| DAYS_DS.to_owned());
     let review = RepositoryReview {
         token: format!(
             "{:x}",
@@ -142,6 +146,7 @@ pub(crate) fn prepare_checkout(
         previews,
         declared_game: manifest.game,
         detected_game,
+        other_games: other_games.into_iter().collect(),
         is_collection,
         supported_games,
         importable_games,

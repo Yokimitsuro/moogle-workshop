@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { defaultCatalogFilters } from "../features/catalog/catalogFilters";
+import { catalogGame, defaultCatalogFilters } from "../features/catalog/catalogFilters";
 import type { LibraryCollection } from "../features/library/libraryGames";
 import { folderModKey } from "../features/profiles/folderMods";
 import { searchTargetKey, type SearchTarget } from "../features/search/localSearch";
@@ -41,7 +41,7 @@ export function useNavigation() {
 
   /** Shows the mods of one game; "all" keeps the last search. */
   function openCatalog(gameId: string) {
-    if (gameId !== "all") setCatalogFilters({ ...defaultCatalogFilters, game: gameId });
+    if (gameId !== "all") setCatalogFilters({ ...defaultCatalogFilters, game: catalogGame(gameId) });
     openView("catalog");
   }
 

@@ -6,6 +6,9 @@ mod config;
 mod install;
 mod jobs;
 mod legacy;
+mod mods;
+#[cfg(test)]
+mod mods_tests;
 mod paths;
 mod release;
 mod setup;
@@ -15,6 +18,8 @@ mod tests;
 
 pub use jobs::Jobs;
 pub(crate) use legacy::migrate_legacy_collection_transactions;
+pub(crate) use mods::{copy_saved_games, forget_profile};
+pub(crate) use status::has_days;
 
 use serde::{Deserialize, Serialize};
 

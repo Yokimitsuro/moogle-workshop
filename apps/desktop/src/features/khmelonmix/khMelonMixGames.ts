@@ -1,4 +1,4 @@
-import type { KhMelonMixStatus, ProfileProduct } from "../../types";
+import type { KhMelonMixStatus, ProfileProduct, ProfileSummary } from "../../types";
 
 export const KH_MELONMIX_PRODUCT_ID = "khmelonmix" as const;
 export const KH_MELONMIX_EDITION = "khmelonmix-ds";
@@ -20,6 +20,11 @@ export function availableKhMelonMixGames(status: KhMelonMixStatus | null): strin
 
 export function isKhMelonMixGame(gameId: string | null): boolean {
   return gameId === KH_DAYS_GAME_ID || gameId === KH_RECODED_GAME_ID;
+}
+
+/** With mods, these games have a saved game for each profile. The emulator keeps it beside the ROM. */
+export function hasOwnSavedGame(profile: ProfileSummary | null): boolean {
+  return profile?.gameId === KH_DAYS_GAME_ID && profile.mods.some((mod) => mod.enabled);
 }
 
 export function khMelonMixLaunchId(gameId: string): "days" | "recoded" | null {

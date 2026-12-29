@@ -16,6 +16,7 @@ use super::storage::Storage;
 use super::store::{LibraryWrite, app_library_store};
 use crate::host::display_path;
 use crate::imports::jobs::Job;
+use crate::khmelonmix::copy_saved_games;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -180,6 +181,7 @@ impl Copies {
                 record.path.clone_from(copy);
             }
         }
+        let games = copy_saved_games(&current.ds_games(), &next.ds_games())?;
         store.save(&library).map_err(|error| error.to_string())?;
         if let Err(error) = next.save() {
             store.save(&before).map_err(|error| error.to_string())?;
@@ -190,7 +192,11 @@ impl Copies {
         remove_unused(&current.packages(), &library, &old);
         // Somebody can have deleted a mod while it was copied.
         remove_unused(&next.packages(), &library, &created);
+        for file in games {
+            let _ = fs::remove_file(file);
+        }
         // The folders stay if they have something else.
+        let _ = fs::remove_dir(current.ds_games());
         let _ = fs::remove_dir(current.packages());
         let _ = fs::remove_dir(current.import_staging());
         let _ =
@@ -304,6 +310,23 @@ mod tests {
         assert!(!f.current.packages().exists());
         let saved = Storage::open(f.temp.path().join("data"), f.temp.path().join("cache"));
         assert_eq!(saved.chosen(), f.next.chosen());
+    }
+
+    #[test]
+    fn the_saved_games_of_the_profiles_go_too() {
+        let f = Fixture::new();
+        let (old, new) = (f.current.ds_games(), f.next.ds_games());
+        fs::create_dir_all(&old).unwrap();
+        for (name, content) in [("days-1.sav", "mine"), ("days-1.nds", "copy of the ROM")] {
+            fs::write(old.join(name), content).unwrap();
+        }
+        f.copies().use_them(&f.store, &f.current, &f.next).unwrap();
+        assert_eq!(fs::read(new.join("days-1.sav")).unwrap(), b"mine");
+        assert_eq!(files(&new), 1);
+        assert!(!old.exists());
+
+        // The same folder with another name keeps its files.
+        assert!(copy_saved_games(&new, &new.join(".")).unwrap().is_empty());
     }
 
     #[test]

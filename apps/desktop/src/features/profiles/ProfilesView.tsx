@@ -12,7 +12,7 @@ import {
   unassignModFromProfile,
 } from "../../api/profiles";
 import { GameFilter } from "../../shared/GameFilter";
-import { profileInstallation } from "../installations/products";
+import { canInstallMods, profileInstallation } from "../installations/products";
 import { isKhMelonMixGame, khMelonMixProduct } from "../khmelonmix/khMelonMixGames";
 import type { GameLaunch } from "../play/useGameLaunch";
 import type { FolderMod, ProductSlot, ProfileProduct, ProfileSummary } from "../../types";
@@ -93,9 +93,8 @@ export function ProfilesView({
               folderMods={folderModsIn(profile, folderMods[installation?.root ?? ""] ?? [])}
               active={choices.some((product) =>
                 profiles.forGame(product, profile.gameId ?? "")?.id === profile.id)}
-              modsSupported={!isKhMelonMixGame(profile.gameId)}
+              modsSupported={!profile.gameId || canInstallMods(profile.gameId)}
               onAddMods={() => {
-                if (isKhMelonMixGame(profile.gameId)) return;
                 profiles.openPicker(profile.id);
                 void profiles.change(() => activateModProfile(profile.id));
               }}

@@ -130,6 +130,7 @@ fn detached_repository(checkout: &Path, name: &str, dependencies: &[&str]) -> De
             previews: Vec::new(),
             declared_game: Some("kh2".into()),
             detected_game: Some("kh2-final-mix".into()),
+            other_games: Vec::new(),
             is_collection: false,
             supported_games: Vec::new(),
             importable_games: Vec::new(),

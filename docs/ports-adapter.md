@@ -7,7 +7,8 @@ been started with a profile from this application yet.
 These are programs for Windows that run the games without an emulator. They are found
 through the list of installed programs of Windows, or chosen by hand. Playing the same
 games with your own ROMs is another option; see
-[KHMelonMix](khmelonmix-integration.md). Re:coded, the version for the DS, has no port here.
+[KHMelonMix](khmelonmix-integration.md), and it uses the same `.days` mods. Re:coded, the
+version for the DS, has no port here.
 
 ## What can be imported
 

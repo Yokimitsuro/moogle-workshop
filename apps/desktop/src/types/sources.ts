@@ -40,6 +40,8 @@ export interface RepositoryReview {
   previews: string[];
   declaredGame: string | null;
   detectedGame: string | null;
+  /** More games where the same mod works. */
+  otherGames: string[];
   isCollection: boolean;
   supportedGames: string[];
   importableGames: string[];

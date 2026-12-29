@@ -3,6 +3,7 @@ members = [
     "apps/cli",
     "apps/desktop/src-tauri",
     "crates/adapter-api",
+    "crates/adapter-ds",
     "crates/adapter-pc",
     "crates/adapter-ports",
     "crates/adapter-unreal-pak",

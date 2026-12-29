@@ -62,9 +62,19 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("No se encuentra tu carpeta de ROMs. Pulsa Elegir carpeta de ROMs y dinos dónde está ahora.")],
   [/^invalid Nintendo DS ROM: '(.+?)'/i, (match) =>
     t("{file} está dañado o no es una ROM de Nintendo DS. Cámbialo por una copia correcta.", { file: match[1] ?? "" })],
+  [/^the ROM is damaged/i, () =>
+    t("{file} está dañado o no es una ROM de Nintendo DS. Cámbialo por una copia correcta.", { file: "days.nds" })],
+  [/^your ROM does not have the file '(.+)'/i, (match) =>
+    t("Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.", { file: match[1] ?? "" })],
+  [/^the mods of this profile do not fit/i, () =>
+    t("Los mods de este perfil ocupan demasiado y no caben en el juego. Desactiva alguno.")],
+  [/^a mod could not be read/i, () =>
+    t("El archivo de un mod ha cambiado desde que lo añadiste. Bórralo de Mis mods y vuelve a añadirlo.")],
+  [/^Mod does not match this installation/i, () =>
+    t("Uno de los mods es para otra versión del juego.")],
   [/^file is missing, modified, or failed verification: (?:\\\\\?\\)?(.+)$/i, (match) =>
     t("Otro programa ha cambiado este archivo. Por seguridad no se puede continuar: {file}", { file: match[1] ?? "" })],
-  [/^(?:KHMelonMix .*cancelled|installation operation cancelled safely)$/i, () =>
+  [/^(?:KHMelonMix .*cancelled|Nintendo DS preparation cancelled|installation operation cancelled safely)$/i, () =>
     t("Operación cancelada.")],
   [/^No downloaded KHMelonMix assets were found/i, () =>
     t("No encontramos los archivos de audio y vídeo en tu carpeta Descargas. Pulsa Abrir descarga en Drive, espera a que termine y vuelve a intentarlo.")],

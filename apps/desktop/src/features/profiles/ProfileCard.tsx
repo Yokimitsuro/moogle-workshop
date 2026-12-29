@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil, Trash2, Play, Plus, RefreshCw } from "lucide-react";
 import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
+import { hasOwnSavedGame } from "../khmelonmix/khMelonMixGames";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
 import { FolderModList } from "./FolderModList";
@@ -55,6 +56,7 @@ export function ProfileCard({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
+  const ownSavedGame = hasOwnSavedGame(profile);
   const allMods = [...profile.mods, ...folderMods];
   const enabledCount = allMods.filter((mod) => mod.enabled).length;
   const profileCard = useRef<HTMLElement>(null);
@@ -112,7 +114,7 @@ export function ProfileCard({
           </button>
           <button type="button" className="secondary-button"
             disabled={busy || !profile.gameId || !modsSupported}
-            title={modsSupported ? t("Añadir mods") : t("La compatibilidad con mods para estos juegos llegará más adelante.")}
+            title={modsSupported ? t("Añadir mods") : t("Los mods de este juego llegarán más adelante.")}
             onClick={onAddMods}><Plus size={15} />{modsSupported ? t("Añadir mods") : t("Mods próximamente")}</button>
           <span className="profile-tools">
             <button type="button" className="icon-button" disabled={busy}
@@ -136,7 +138,8 @@ export function ProfileCard({
           <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditing(false)}>{t("Cancelar")}</button>
         </form>}
         {confirmDelete && <div className="profile-delete-confirm" role="group" aria-label={t("Confirmar borrado de perfil")}>
-          <p>{t("Se borrará este perfil. Los mods importados y los archivos del juego se conservan.")}</p>
+          <p>{t("Se borrará este perfil. Los mods importados y los archivos del juego se conservan.")}
+            {ownSavedGame && " " + t("La partida de este perfil no se borra, pero dejará de usarse.")}</p>
           <button type="button" className="danger-button" disabled={busy} onClick={() => { onDelete(); setConfirmDelete(false); }}>{t("Sí, borrar perfil")}</button>
           <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>{t("Cancelar")}</button>
         </div>}
@@ -144,7 +147,7 @@ export function ProfileCard({
       {installationChoice}
       {!modsSupported ? (
         <p className="profile-empty-copy">
-          {t("Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.")}
+          {t("Los mods de este juego llegarán más adelante.")}
         </p>
       ) : profile.mods.length ? (
         <div className="profile-mod-list">
@@ -170,6 +173,9 @@ export function ProfileCard({
           {t("Todavía no tiene mods. Pulsa Añadir mods para elegirlos.")}
         </p>
       )}
+      {ownSavedGame && <p className="profile-saved-game">
+        {t("Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.")}
+      </p>}
       <FolderModList mods={folderMods} locked={busy} onToggle={onToggleFolderMod} />
       <ProfilePlanDetails profile={profile} packages={packages} busy={busy} />
     </article>

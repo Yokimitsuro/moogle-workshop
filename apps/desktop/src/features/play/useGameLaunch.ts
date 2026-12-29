@@ -76,7 +76,7 @@ export function useGameLaunch(
     }
     void start(gameId, async () => {
       await activate(khMelonMixProduct, gameId, profileId);
-      await launchKhMelonMix(launchId);
+      await launchKhMelonMix(launchId, profileId);
     });
   }
 

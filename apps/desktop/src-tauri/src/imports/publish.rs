@@ -1,4 +1,5 @@
 use moogle_library::{ModLibrary, PackageRecord};
+use moogle_product_catalog::is_ds_game;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -105,7 +106,8 @@ pub(super) fn publish_many(
         let library = app_library_store(app)?
             .load()
             .map_err(|error| error.to_string())?;
-        Some(add_to_library(library, &mut staged)?)
+        let is_playable = |game: &str| has_days(app, game);
+        Some(add_to_library(library, &mut staged, &is_playable)?)
     } else {
         None
     };
@@ -243,9 +245,19 @@ fn copy_checked(
     Ok(())
 }
 
+/// Whether the player can play 358/2 Days there.
+fn has_days(app: &tauri::AppHandle, game: &str) -> bool {
+    if is_ds_game(game) {
+        return crate::khmelonmix::has_days(app);
+    }
+    let ports = moogle_installed_ports::discover_ports();
+    ports.iter().any(|port| port.product.games.contains(&game))
+}
+
 fn add_to_library(
     mut library: ModLibrary,
     staged: &mut [StagedArtifact],
+    is_playable: &dyn Fn(&str) -> bool,
 ) -> Result<LibraryUpdate, String> {
     let mut summaries = Vec::new();
     let mut replaced = Vec::new();
@@ -267,8 +279,9 @@ fn add_to_library(
             .import_package(record.clone())
             .map_err(|error| error.to_string())?;
         let mut summary = mod_summary_from_record(record);
-        summary.auto_profile_id =
-            default_profile::prepare(&mut library, record)?.map(|id| id.to_string());
+        let prepared = default_profile::prepare(&mut library, record, is_playable)?;
+        summary.auto_profile_ids = prepared.profiles.iter().map(ToString::to_string).collect();
+        summary.needs_profile = prepared.needs_choice;
         summaries.push(summary);
     }
     Ok(LibraryUpdate {

@@ -94,6 +94,7 @@ export async function cancelKhMelonMixOperation(operationId: string): Promise<vo
   return invoke("cancel_khmelonmix_operation", { operationId });
 }
 
-export async function launchKhMelonMix(game: "days" | "recoded"): Promise<void> {
-  return invoke("launch_khmelonmix", { game });
+/** A profile with mods plays a copy of the ROM, which is made here when it is needed. */
+export async function launchKhMelonMix(game: "days" | "recoded", profileId: string | null): Promise<void> {
+  return invoke("launch_khmelonmix", { game, profileId });
 }

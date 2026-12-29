@@ -92,7 +92,7 @@ export function useSourceImport({ profiles, showSource, setError }: {
 
   async function accept(mod: ModSummary, related: ModSummary[] = []) {
     try {
-      setImportedMod({ mod, profile: await profiles.registerImport(mod, related) });
+      setImportedMod({ mod, profiles: await profiles.registerImport(mod, related) });
     } catch {
       setError(t("El mod se importó, pero no se pudieron actualizar los perfiles. Reinicia la aplicación."));
     }

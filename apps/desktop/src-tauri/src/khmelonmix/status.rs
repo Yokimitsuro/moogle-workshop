@@ -166,6 +166,15 @@ fn is_expected(executable: &Path, installation: &InstallationConfig) -> Result<b
     }
 }
 
+/// Whether 358/2 Days can be played in KHMelonMix.
+pub(crate) fn has_days(app: &tauri::AppHandle) -> bool {
+    let status = load_config(app).and_then(|config| match config.active_installation {
+        Some(installation) => status_for(app, installation, true),
+        None => Ok(empty_status()),
+    });
+    status.is_ok_and(|status| status.installed && status.days_available)
+}
+
 pub(super) fn status_for(
     app: &tauri::AppHandle,
     installation: InstallationConfig,

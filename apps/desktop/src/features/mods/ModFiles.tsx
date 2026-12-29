@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
+import { shortGameLabels } from "../../shared/gameLabels";
 import type { ModSummary } from "../../types";
 
 interface ModFile { kind: "replace" | "add" | "remove"; target: string; variant: string }
@@ -23,6 +24,11 @@ export function ModFiles({ mod }: { mod: ModSummary }) {
       }, () => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
   }, [mod.id, mod.version, mod.path, offset, retry]);
+  /** The same mod can change different files in each game. */
+  function gameOf(variantId: string) {
+    const games = mod.variants.find((variant) => variant.id === variantId)?.games ?? [];
+    return games.map((game) => shortGameLabels[game] ?? game).join(", ") || variantId;
+  }
   const kindLabels = { replace: t("Sustituye"), add: t("Añade"), remove: t("Elimina") };
   return <section className="mod-files">
     <h4>{t("Archivos que modifica")}</h4>
@@ -37,7 +43,7 @@ export function ModFiles({ mod }: { mod: ModSummary }) {
         {page?.files.map((file, index) => <li key={page.offset + index} tabIndex={0}>
           <span className={"mod-file-kind " + file.kind}>{kindLabels[file.kind]}</span>
           <code>{file.target}</code>
-          {mod.variants.length > 1 && <small>{file.variant}</small>}
+          {mod.variants.length > 1 && <small>{gameOf(file.variant)}</small>}
         </li>)}
       </ul>
     </div>

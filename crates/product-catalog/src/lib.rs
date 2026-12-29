@@ -1,9 +1,11 @@
 //! Canonical product catalog shared by store discovery and game adapters.
 
+mod ds;
 mod games;
 mod mod_ini;
 mod ports;
 mod text;
+pub use ds::{DAYS_DS, DAYS_GAMES, DS_EDITION, DS_PRODUCT, RECODED_DS, is_ds_game};
 pub use games::{KH_GAMES, KhGame, game_by_id};
 pub use mod_ini::{MAX_MOD_INI_BYTES, MOD_INI, ModIni};
 pub use ports::{

@@ -55,7 +55,8 @@
 .profile-mod-list { display: flex; flex-direction: column; gap: 8px; }
 .profile-mod-list + .profile-folder-mods { margin-top: 14px; }
 .profile-order-hint strong { color: var(--text-soft); }
-.profile-order-hint, .profile-empty-copy { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.profile-order-hint, .profile-empty-copy, .profile-saved-game { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.profile-saved-game { margin-top: 12px; }
 .profile-mod-entry { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); }
 .profile-mod-entry.off strong, .profile-mod-entry.off .mod-artwork { opacity: 0.6; }
 .profile-mod-row { display: flex; align-items: center; gap: 11px; padding: 10px; }

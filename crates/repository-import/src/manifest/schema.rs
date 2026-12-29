@@ -35,6 +35,9 @@ pub(crate) struct LegacyManifest {
     /// What the player should know before importing it.
     #[serde(skip)]
     pub notes: Vec<String>,
+    /// The mod was made for the DS game, so it also works there.
+    #[serde(skip)]
+    pub is_for_ds: bool,
 }
 
 /// Something that the user can choose, such as the color of a crown.

@@ -329,17 +329,14 @@ export const english: Record<string, string> = {
   ,"Tus ROMs": "Your ROMs"
   ,"Aún no has seleccionado una carpeta de ROMs.": "You have not selected a ROM folder yet."
   ,"Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Configure it to show and play your Nintendo DS titles."
-  ,"No encontrada: {file}": "Not found: {file}"
   ,"Seleccionar ROM": "Select ROM"
   ,"Creando copia de recuperación…": "Creating recovery backup…"
   ,"Restaurando archivos originales…": "Restoring original files…"
   ,"Desinstalar": "Uninstall"
   ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Download the official folder; Moogle Workshop will find the ZIP or folder in Downloads."
   ,"Reinstalar assets descargados": "Reinstall downloaded assets"
-  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "Mod support for these games will be added later."
   ,"Mods próximamente": "Mods coming later"
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "You can create and select profiles now; mod installation will be added in a future version."
-  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "You can use a different profile for each ROM. Mod support will be added later."
   ,"Este juego no se puede iniciar con KHMelonMix": "This game cannot be launched with KHMelonMix"
   ,"Abrir descarga en Drive": "Open download in Drive"
   ,"Instalar automáticamente": "Install automatically"
@@ -519,9 +516,16 @@ export const english: Record<string, string> = {
   "Este mod incluye programas. No se instalan.": "This mod includes programs. They are not installed.",
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "This mod includes a saved game file. It is not installed, so you do not lose yours.",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "This mod was made with another version of the game. Something may not work.",
-  "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Some changes of this mod are only for the console. They are not included.",
+  "Este mod también cambia el programa del juego. Esos cambios no se incluyen.": "This mod also changes the program of the game. Those changes are not included.",
   "En la carpeta del juego": "In the game folder",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "You put them there. Choose here which ones this profile uses; their files do not change.",
   "Ver en perfiles": "See in profiles",
   "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "You put it in the game folder. Each profile chooses whether to use it.",
+  "Los mods de este juego llegarán más adelante.": "The mods of this game will come later.",
+  "Preparando el juego con tus mods…": "Preparing the game with your mods…",
+  "Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.": "With mods, this profile has its own saved game. The first time it is a copy of yours.",
+  "La partida de este perfil no se borra, pero dejará de usarse.": "The saved game of this profile is not deleted, but it will no longer be used.",
+  "Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.": "One of the mods changes the file {file}, which is not in your ROM. It is probably for another version of the game.",
+  "Los mods de este perfil ocupan demasiado y no caben en el juego. Desactiva alguno.": "The mods of this profile are too big and do not fit in the game. Turn one off.",
+  "Uno de los mods es para otra versión del juego.": "One of the mods is for another version of the game.",
 };

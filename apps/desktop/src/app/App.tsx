@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useControllerNavigation } from "../controller/useControllerNavigation";
 import { ModCatalog } from "../features/catalog/ModCatalog";
-import { canInstallMods, moddableProducts, preferredInstallation } from "../features/installations/products";
+import { hasProfiles, moddableProducts, preferredInstallation } from "../features/installations/products";
 import { useInstallations } from "../features/installations/useInstallations";
 import { useKhMelonMix } from "../features/khmelonmix/useKhMelonMix";
 import { LibraryView } from "../features/library/LibraryView";
@@ -150,7 +150,7 @@ export default function App() {
               profiles={profiles}
               folderMods={folderMods}
               launch={launch}
-              selectedGame={canInstallMods(navigation.selectedGame) ? navigation.selectedGame : "all"}
+              selectedGame={hasProfiles(navigation.selectedGame) ? navigation.selectedGame : "all"}
               onSelectGame={navigation.setSelectedGame}
               choosingGame={navigation.choosingProfileGame}
               onChoosingGame={navigation.setChoosingProfileGame}

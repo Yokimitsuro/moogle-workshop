@@ -1,6 +1,6 @@
 use moogle_domain::ProfileId;
 use moogle_library::ModLibrary;
-use moogle_product_catalog::KH_PRODUCTS;
+use moogle_product_catalog::{DS_EDITION, DS_PRODUCT, KH_PRODUCTS};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -76,8 +76,8 @@ pub(crate) fn profile_state(library: &ModLibrary) -> ProfileState {
             .map(|profile| ProfileSummary {
                 id: profile.id.to_string(),
                 name: profile.name.clone(),
-                product_id: if profile.edition.as_str() == "khmelonmix-ds" {
-                    "khmelonmix".to_owned()
+                product_id: if profile.edition.as_str() == DS_EDITION {
+                    DS_PRODUCT.to_owned()
                 } else {
                     KH_PRODUCTS
                         .iter()

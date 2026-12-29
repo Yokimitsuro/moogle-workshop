@@ -1,6 +1,6 @@
 use moogle_domain::{EditionId, GameId, ModId, ProfileId};
 use moogle_library::MoveDirection;
-use moogle_product_catalog::{game_by_id, product_by_id};
+use moogle_product_catalog::{DS_EDITION, game_by_id, is_ds_game, product_by_id};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
 use std::path::PathBuf;
 use tauri::Manager;
@@ -22,20 +22,17 @@ pub(crate) fn create_profile(
     game_id: String,
     name: String,
 ) -> Result<ProfileState, String> {
-    let edition = match game_id.as_str() {
-        "kh-358-2-days" | "kh-recoded" => {
-            EditionId::new("khmelonmix-ds").map_err(|error| error.to_string())?
+    let edition = if is_ds_game(&game_id) {
+        DS_EDITION
+    } else {
+        let game = game_by_id(&game_id).ok_or_else(|| "Unknown game".to_owned())?;
+        if !crate::play::can_install_mods(&game_id) {
+            return Err("Installing mods for this game is not supported yet.".to_owned());
         }
-        _ => {
-            let game = game_by_id(&game_id).ok_or_else(|| "Unknown game".to_owned())?;
-            if !crate::play::can_install_mods(&game_id) {
-                return Err("Installing mods for this game is not supported yet.".to_owned());
-            }
-            let product =
-                product_by_id(game.product_id).ok_or_else(|| "Unknown product".to_owned())?;
-            EditionId::new(product.edition).map_err(|error| error.to_string())?
-        }
+        let product = product_by_id(game.product_id).ok_or_else(|| "Unknown product".to_owned())?;
+        product.edition
     };
+    let edition = EditionId::new(edition).map_err(|error| error.to_string())?;
     let library_write = app.state::<LibraryWrite>();
     let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
     let store = app_library_store(&app)?;
@@ -130,6 +127,7 @@ pub(crate) fn delete_profile(
         .delete_profile(id)
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
+    crate::khmelonmix::forget_profile(&app, id);
     Ok(profile_state(&library))
 }
 

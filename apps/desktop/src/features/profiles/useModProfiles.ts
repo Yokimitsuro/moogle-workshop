@@ -131,8 +131,8 @@ export function useModProfiles(
     void change(() => assignModToProfile(profile.id, mod.id, mod.version, variant.id));
   }
 
-  /** Shows an imported mod at once and returns the profile prepared for it, if any. */
-  async function registerImport(mod: ModSummary, related: ModSummary[]): Promise<ProfileSummary | null> {
+  /** Shows an imported mod at once and returns the profiles that already have it. */
+  async function registerImport(mod: ModSummary, related: ModSummary[]): Promise<ProfileSummary[]> {
     const imported = [...related, mod];
     setMods((current) => [
       ...current.filter((item) => !imported.some(
@@ -142,10 +142,9 @@ export function useModProfiles(
     ]);
     const loaded = await loadProfileState();
     setState(loaded);
-    const prepared = loaded.profiles.find((profile) => profile.id === mod.autoProfileId) ?? null;
-    if (prepared?.gameId) {
-      remember(prepared.gameId, prepared.id);
-    } else {
+    const prepared = loaded.profiles.filter((profile) => mod.autoProfileIds?.includes(profile.id));
+    for (const { gameId, id } of prepared) if (gameId) remember(gameId, id);
+    if (mod.needsProfile || !prepared.length) {
       setDialogError(null);
       setModAction({ kind: "assign", mod });
     }

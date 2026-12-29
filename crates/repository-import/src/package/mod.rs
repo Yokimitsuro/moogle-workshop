@@ -1,5 +1,6 @@
 //! Creates a `.khmod` package from a repository with a `mod.yml`.
 
+mod ds;
 mod format;
 mod generated;
 mod missing;
@@ -26,7 +27,7 @@ use crate::prepared::{ImportProgress, RepositoryImport};
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
-pub(crate) const RECIPE_REVISION: u32 = 52;
+pub(crate) const RECIPE_REVISION: u32 = 53;
 
 pub(crate) fn translate_checkout(
     root: &Path,
@@ -47,6 +48,7 @@ pub(crate) fn translate_checkout(
         return Err(ImportError::MissingFiles);
     }
     let id = scoped_repository_id(url, game);
+    let ds_targets = manifest.is_for_ds.then(|| ds::targets(&assets));
     ports::place(game, &manifest.title, &id, &mut assets)?;
     let dependencies = translate_dependencies(
         manifest.dependencies.as_deref().unwrap_or_default(),
@@ -56,6 +58,16 @@ pub(crate) fn translate_checkout(
     let generated = generated::compile(&root, &mut assets)?;
     let sources = Sources::collect(&root, &assets, generated, progress)?;
     let (operations, optional_groups) = operations::operations(&assets, &sources);
+    let mut variants = vec![PackageVariant {
+        id: format!("{game}-repository-recipe"),
+        games: vec![game.to_owned()],
+        editions: vec![edition.to_owned()],
+        operations,
+        optional_groups,
+    }];
+    if let Some(targets) = ds_targets {
+        variants.push(ds::variant(assets.clone(), targets, &sources));
+    }
     let short_commit = &commit[..commit.len().min(12)];
     let toml = toml::to_string(&PackageManifest {
         format_version: operations::format_version(&assets),
@@ -65,13 +77,7 @@ pub(crate) fn translate_checkout(
         authors: vec![author(&manifest)],
         description: Some(description(&manifest, url, commit, game)),
         dependencies,
-        variants: vec![PackageVariant {
-            id: format!("{game}-repository-recipe"),
-            games: vec![game.to_owned()],
-            editions: vec![edition.to_owned()],
-            operations,
-            optional_groups,
-        }],
+        variants,
     })?;
     if toml.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);

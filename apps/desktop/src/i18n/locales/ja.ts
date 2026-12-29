@@ -328,17 +328,14 @@ export const japanese: Record<string, string> = {
   "Tus ROMs": "自分の ROM",
   "Aún no has seleccionado una carpeta de ROMs.": "ROM フォルダーがまだ選択されていません。",
   "Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Nintendo DS タイトルを表示してプレイするために設定してください。",
-  "No encontrada: {file}": "見つかりません: {file}",
   "Seleccionar ROM": "ROM を選択",
   "Creando copia de recuperación…": "復元用バックアップを作成中…",
   "Restaurando archivos originales…": "元のファイルを復元中…",
   "Desinstalar": "アンインストール"
   ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "公式フォルダーをダウンロードしてください。Moogle Workshop がダウンロード内の ZIP またはフォルダーを検出します。"
   ,"Reinstalar assets descargados": "ダウンロード済み assets を再インストール"
-  ,"La compatibilidad con mods para estos juegos llegará más adelante.": "これらのゲームの Mod 対応は今後追加されます。"
   ,"Mods próximamente": "Mod 対応予定"
   ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "現在はプロファイルを作成して選択できます。Mod のインストールは今後のバージョンで追加されます。"
-  ,"Puedes usar perfiles distintos para cada ROM. La compatibilidad con mods llegará más adelante.": "ROM ごとに別のプロファイルを使用できます。Mod 対応は今後追加されます。"
   ,"Este juego no se puede iniciar con KHMelonMix": "このゲームは KHMelonMix では起動できません"
   ,"Abrir descarga en Drive": "Drive のダウンロードを開く"
   ,"Instalar automáticamente": "自動インストール"
@@ -518,9 +515,16 @@ export const japanese: Record<string, string> = {
   "Este mod incluye programas. No se instalan.": "この Mod にはプログラムが入っています。プログラムはインストールされません。",
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "この Mod にはセーブデータが入っています。自分のデータを失わないよう、インストールされません。",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "この Mod は別のバージョンのゲームで作られています。動かない部分があるかもしれません。",
-  "Algunos cambios de este mod son solo para la consola. No se incluyen.": "この Mod の一部の変更はゲーム機専用です。追加されません。",
+  "Este mod también cambia el programa del juego. Esos cambios no se incluyen.": "この Mod はゲームのプログラムも変更します。その変更は追加されません。",
   "En la carpeta del juego": "ゲームフォルダー内",
   "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "自分で入れた Mod です。このプロファイルで使うものをここで選べます。ファイルは変わりません。",
   "Ver en perfiles": "プロファイルで見る",
   "Lo pusiste tú en la carpeta del juego. En cada perfil eliges si se usa.": "自分でゲームフォルダーに入れた Mod です。使うかどうかは各プロファイルで選べます。",
+  "Los mods de este juego llegarán más adelante.": "このゲームの Mod は今後対応します。",
+  "Preparando el juego con tus mods…": "Mod を入れたゲームを準備しています…",
+  "Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.": "Mod を使うと、このプロファイル専用のセーブデータになります。最初はあなたのセーブデータのコピーです。",
+  "La partida de este perfil no se borra, pero dejará de usarse.": "このプロファイルのセーブデータは削除されませんが、使われなくなります。",
+  "Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.": "Mod の一つが変更するファイル {file} は、あなたの ROM にありません。別のバージョンのゲーム用だと思われます。",
+  "Los mods de este perfil ocupan demasiado y no caben en el juego. Desactiva alguno.": "このプロファイルの Mod は大きすぎてゲームに入りません。どれかをオフにしてください。",
+  "Uno de los mods es para otra versión del juego.": "Mod の一つは別のバージョンのゲーム用です。",
 };

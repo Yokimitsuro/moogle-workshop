@@ -31,17 +31,31 @@ impl Download {
     fn targets(&self) -> Vec<String> {
         targets(&self.review().unwrap(), self.folder.path())
     }
+
+    /// The games of the imported mod, with the paths in each one.
+    fn games(&self) -> Vec<(String, Vec<String>)> {
+        games(&self.review().unwrap(), self.folder.path())
+    }
 }
 
+/// The paths in the only game of a mod.
 fn targets(prepared: &PreparedRepository, folder: &Path) -> Vec<String> {
+    let mut games = games(prepared, folder);
+    assert_eq!(games.len(), 1);
+    games.remove(0).1
+}
+
+fn games(prepared: &PreparedRepository, folder: &Path) -> Vec<(String, Vec<String>)> {
     let imported = prepared.finish(&folder.join("packages"), None).unwrap();
     let package = open_package(&imported.package_path);
-    let operations = &package.manifest().variants[0].operations;
-    let paths = operations.iter().map(|one| match one.target() {
-        AssetTarget::Path(path) => path.to_string(),
-        other => panic!("expected a file, found {other:?}"),
+    let variants = package.manifest().variants.iter().map(|variant| {
+        let paths = variant.operations.iter().map(|one| match one.target() {
+            AssetTarget::Path(path) => path.to_string(),
+            other => panic!("expected a file, found {other:?}"),
+        });
+        (variant.games[0].to_string(), paths.collect())
     });
-    paths.collect()
+    variants.collect()
 }
 
 fn project(game: &str, path: &str, hash: &str) -> String {
@@ -70,13 +84,23 @@ fn a_project_replaces_the_files_of_the_game() {
     assert_eq!(review.title, "Playable Friend");
     assert_eq!(review.author.as_deref(), Some("Someone"));
     assert_eq!(review.detected_game.as_deref(), Some("kh-358-2-days-port"));
+    assert_eq!(review.other_games, ["kh-358-2-days"]);
     assert_eq!(review.files, ["files/UI/cm/cm.p2"]);
     assert!(review.can_import && review.icon.is_some());
     assert!(review.warnings.is_empty(), "{:?}", review.warnings);
-    let targets = download.targets();
-    assert_eq!(targets.len(), 1);
-    assert!(targets[0].starts_with("mods/Playable Friend (Moogle "));
-    assert!(targets[0].ends_with(")/files/UI/cm/cm.p2"));
+    // The same mod is for the port, in its own folder, and for the ROM of the DS game.
+    let games = download.games();
+    let [(port, in_port), (ds, in_rom)] = games.as_slice() else {
+        panic!("expected two games, found {games:?}");
+    };
+    assert_eq!(
+        (port.as_str(), ds.as_str()),
+        ("kh-358-2-days-port", "kh-358-2-days")
+    );
+    assert_eq!(in_port.len(), 1);
+    assert!(in_port[0].starts_with("mods/Playable Friend (Moogle "));
+    assert!(in_port[0].ends_with(")/files/UI/cm/cm.p2"));
+    assert_eq!(in_rom, &["UI/cm/cm.p2"]);
 }
 
 #[test]

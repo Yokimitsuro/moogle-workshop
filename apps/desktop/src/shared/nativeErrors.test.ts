@@ -40,6 +40,16 @@ describe("native errors", () => {
       expect(explainError(message)).toBe("Todavía no se puede jugar desde macOS.");
     }
   });
+  it("explains why a Nintendo DS game cannot be played with mods", () => {
+    setLocalePreference("es");
+    expect(explainError("your ROM does not have the file 'UI/ttl/ttl.p2' that a mod changes"))
+      .toBe("Uno de los mods cambia el archivo UI/ttl/ttl.p2, que no está en tu ROM. Seguramente es para otra versión del juego.");
+    expect(explainError("the mods of this profile do not fit in the game")).toContain("no caben en el juego");
+    expect(explainError("the ROM is damaged: a table ends too soon")).toContain("days.nds está dañado");
+    expect(explainError("Nintendo DS preparation cancelled")).toBe("Operación cancelada.");
+    expect(explainError("Mod does not match this installation fingerprint.")).toContain("otra versión del juego");
+  });
+
   it("explains what happens with the mods of the PC ports", () => {
     setLocalePreference("es");
     expect(explainError("You changed the folder 'mods/Cloud (Moogle 00C1)' of the game. Move your changes to a folder of your own, delete that one and play again."))

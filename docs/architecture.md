@@ -18,7 +18,7 @@ Dependencies point inward. The domain and planner do not depend on a game adapte
 
 A game adapter reads an installation without extracting the whole game. The planner produces a `PatchPlan`, and the adapter turns it into new containers in a temporary folder and validates them. The transaction layer is the only one that can replace installed files.
 
-There are three adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. `adapter-ports` covers the PC ports of 358/2 Days and coded, whose mods are loose files. All of them receive the files of the mods through `ContentProvider`, from `adapter-api`.
+There are four adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. `adapter-ports` covers the PC ports of 358/2 Days and coded, whose mods are loose files. `adapter-ds` puts the mods in a copy of a Nintendo DS ROM and never changes the original. All of them receive the files of the mods through `ContentProvider`, from `adapter-api`.
 
 Finding the stores is separate from reading the packages, so the same code works for Steam, Epic, Proton and the tests.
 
@@ -38,6 +38,7 @@ crates/
   adapter-pc/          games with HED/PKG packages, Panacea and LuaBackend
   adapter-unreal-pak/  games with PAK files
   adapter-ports/       PC ports of 358/2 Days and coded
+  adapter-ds/          Nintendo DS ROMs, always on a copy
   formats-*/           one crate for each file format
   transaction/         installs files, and can always undo it
   store-steam/ store-epic/ installed-ports/ product-catalog/ installation-pc/

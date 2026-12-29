@@ -47,7 +47,8 @@ The URL intake recognizes:
 - a direct HTTPS `.pak` URL for Birth by Sleep 0.2 or Kingdom Hearts III;
 - `.kh1pcpatch`, `.kh2pcpatch`, `.compcpatch`, `.bbspcpatch`, and
   `.dddpcpatch` files used by KHPCPatchManager;
-- `.days` projects for the [PC port of 358/2 Days](ports-adapter.md).
+- `.days` projects for 358/2 Days, both the [PC port](ports-adapter.md) and the
+  [ROM](khmelonmix-integration.md).
 
 Recognizing a source does not make it installable. A source becomes installable
 only after its package translator can emit bounded declarative operations and

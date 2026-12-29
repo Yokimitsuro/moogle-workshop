@@ -48,8 +48,13 @@ export interface ModDetails {
   description: string;
 }
 
+/** `folder` is where the folder of the mod is made, with its `mod.yml`. */
+export type ModDestination = { kind: "library" } | { kind: "file" | "folder"; path: string };
+
 export interface CreatedMod {
   review: ModFolderReview;
+  /** The file or the folder of the mod. */
+  path: string | null;
   /** Only when it was added to the library. */
   importedMod: ModSummary | null;
 }

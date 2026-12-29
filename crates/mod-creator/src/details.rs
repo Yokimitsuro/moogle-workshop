@@ -29,7 +29,6 @@ pub(crate) struct About {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) author: String,
-    pub(crate) version: Version,
     pub(crate) description: Option<String>,
 }
 
@@ -49,7 +48,6 @@ impl ModDetails {
             id: mod_id(name, author, game),
             name: name.to_owned(),
             author: author.to_owned(),
-            version: version(&self.version).ok_or(Error::Version)?,
             description: (!description.is_empty()).then(|| description.to_owned()),
         })
     }
@@ -79,7 +77,7 @@ fn mod_id(name: &str, author: &str, game: &str) -> String {
 }
 
 /// Accepts `v1` and `1.2`, which are not complete.
-fn version(text: &str) -> Option<Version> {
+pub(crate) fn version(text: &str) -> Option<Version> {
     let text = text.trim().trim_start_matches(['v', 'V']);
     let numbers = text.split('.').map(|number| number.parse().ok());
     match numbers.collect::<Option<Vec<u64>>>().as_deref() {

@@ -598,4 +598,9 @@ export const german: Record<string, string> = {
   "No se pudo actualizar {name}: {reason}": "{name} konnte nicht aktualisiert werden: {reason}",
   "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "Die Seite des Mods ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.",
   "En su página hay ahora otro mod distinto.": "Auf seiner Seite ist jetzt ein anderer Mod.",
+  "Elige dónde crear la carpeta del mod": "Wähle, wo der Ordner des Mods erstellt wird",
+  "El .khmod es un solo archivo para compartir. La carpeta con mod.yml sirve para subir el mod a GitHub o cambiarlo a mano, y no guarda la versión.": "Die .khmod ist eine einzelne Datei zum Teilen. Der Ordner mit mod.yml ist dafür da, den Mod auf GitHub hochzuladen oder von Hand zu ändern; die Version wird darin nicht gespeichert.",
+  "Crear carpeta con mod.yml": "Ordner mit mod.yml erstellen",
+  "Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.": "Dort gibt es schon einen Ordner mit dem Namen dieses Mods. Wähle einen anderen Ort oder ändere den Namen des Mods.",
+  "Elige un sitio que esté fuera de la carpeta con tus archivos.": "Wähle einen Ort außerhalb des Ordners mit deinen Dateien.",
 };

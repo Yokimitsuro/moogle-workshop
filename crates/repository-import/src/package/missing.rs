@@ -33,6 +33,7 @@ impl Files<'_> {
     fn keep(&mut self, action: &mut NativeAction) -> bool {
         match action {
             NativeAction::Copy(source)
+            | NativeAction::AddPak(source)
             | NativeAction::BdScript(source)
             | NativeAction::SpawnPoint { source } => self.has(source),
             NativeAction::ListPatch { sources, .. }

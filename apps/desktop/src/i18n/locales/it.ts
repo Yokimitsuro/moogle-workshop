@@ -598,4 +598,9 @@ export const italian: Record<string, string> = {
   "No se pudo actualizar {name}: {reason}": "Impossibile aggiornare {name}: {reason}",
   "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "Impossibile raggiungere la pagina della mod. Controlla la connessione a internet e riprova.",
   "En su página hay ahora otro mod distinto.": "Nella sua pagina ora c'è un'altra mod.",
+  "Elige dónde crear la carpeta del mod": "Scegli dove creare la cartella della mod",
+  "El .khmod es un solo archivo para compartir. La carpeta con mod.yml sirve para subir el mod a GitHub o cambiarlo a mano, y no guarda la versión.": "Il .khmod è un solo file da condividere. La cartella con mod.yml serve per caricare la mod su GitHub o modificarla a mano, e non salva la versione.",
+  "Crear carpeta con mod.yml": "Crea cartella con mod.yml",
+  "Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.": "Lì c’è già una cartella con il nome di questa mod. Scegli un altro posto o cambia il nome della mod.",
+  "Elige un sitio que esté fuera de la carpeta con tus archivos.": "Scegli un posto fuori dalla cartella con i tuoi file.",
 };

@@ -598,4 +598,9 @@ export const japanese: Record<string, string> = {
   "No se pudo actualizar {name}: {reason}": "{name}を更新できませんでした：{reason}",
   "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "MODのページに接続できません。インターネット接続を確認して、もう一度お試しください。",
   "En su página hay ahora otro mod distinto.": "そのページには現在、別のMODがあります。",
+  "Elige dónde crear la carpeta del mod": "MODのフォルダーを作る場所を選択",
+  "El .khmod es un solo archivo para compartir. La carpeta con mod.yml sirve para subir el mod a GitHub o cambiarlo a mano, y no guarda la versión.": ".khmodは共有用の1つのファイルです。mod.yml付きのフォルダーは、GitHubにアップロードしたり手作業で変更したりするためのもので、バージョンは保存されません。",
+  "Crear carpeta con mod.yml": "mod.yml付きのフォルダーを作成",
+  "Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.": "そこには、このMODと同じ名前のフォルダーがすでにあります。別の場所を選ぶか、MODの名前を変えてください。",
+  "Elige un sitio que esté fuera de la carpeta con tus archivos.": "ファイルが入っているフォルダーの外の場所を選んでください。",
 };

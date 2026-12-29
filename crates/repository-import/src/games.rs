@@ -32,6 +32,22 @@ pub(crate) fn map_game(game: &str) -> Result<(&'static str, &'static str), Impor
     }
 }
 
+/// The name that the authors write for a game in a `mod.yml`.
+pub(crate) fn recipe_name(game: &str) -> Option<&'static str> {
+    Some(match game {
+        "kh1-final-mix" => "kh1",
+        "kh2-final-mix" => "kh2",
+        "kh-re-chain-of-memories" => "Recom",
+        "kh-birth-by-sleep-final-mix" => "bbs",
+        "kh-dream-drop-distance-hd" => "kh3d",
+        "kh-0.2-birth-by-sleep" => "kh0.2",
+        "kh3-remind" => "kh3",
+        DAYS_PORT => "khdays",
+        CODED_PORT => "khcoded",
+        _ => return None,
+    })
+}
+
 pub(crate) fn validate_collection_scope(
     manifest: &LegacyManifest,
 ) -> Result<Option<Vec<String>>, ImportError> {

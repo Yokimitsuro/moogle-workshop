@@ -1,7 +1,8 @@
 # Making a mod
 
-**Create mods** turns the files that you change into a `.khmod` file. It is optional,
-and it does not edit models or textures: use other programs for that.
+**Create mods** turns the files that you change into a mod, which can be a `.khmod` file
+or a folder with a `mod.yml`. It is optional, and it does not edit models or textures:
+use other programs for that.
 
 1. Choose the game.
 2. Press **Extract game** and choose where to save its files. If you already have
@@ -9,7 +10,8 @@ and it does not edit models or textures: use other programs for that.
 3. Change the files that you want, in that folder. Leave the others as they are.
 4. Press **Find my changes**. Only the files that you changed go into the mod.
 5. Write the name, the author and the version, and choose an icon if you want.
-6. Save the `.khmod`, or add the mod to your library to try it in a profile.
+6. Save the `.khmod`, create the folder with `mod.yml`, or add the mod to your library to
+   try it in a profile.
 
 The game is only read. The application remembers the folder of each game.
 
@@ -64,6 +66,21 @@ also be inside one such as `kh2_first`. A loose `.lua` file goes to `scripts`.
 
 An `icon.png`, `icon.jpg` or `icon.webp` next to the files is used as the icon.
 
+## A file or a folder
+
+A `.khmod` is one file, ready to share and to install.
+
+The folder is for authors who publish their mods in a repository, or who want to change
+the recipe by hand. It has the files of the mod, with the same paths as in the game, the
+icon and a `mod.yml` that copies each file. To share it:
+
+- upload its contents to a public repository, and install the mod with the address of the
+  repository; or
+- compress it as a `.zip`, which can be installed too.
+
+It is a new folder with the name of the mod, and it never replaces one that is already
+there. A `mod.yml` does not have a version: each change in the repository is a new one.
+
 ## What is checked
 
 - Notes, projects of other programs, empty files and names that the game cannot have
@@ -78,7 +95,7 @@ An `icon.png`, `icon.jpg` or `icon.webp` next to the files is used as the icon.
 
 ## New versions
 
-The identifier of the mod comes from its name, its author and its game. Keep the three
+The identifier of a `.khmod` comes from its name, its author and its game. Keep the three
 and raise the version, and the profiles will know that it is the same mod.
 
 ## Limits

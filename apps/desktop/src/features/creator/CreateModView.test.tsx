@@ -18,7 +18,7 @@ function view(draft: Partial<ModDraft>, more: Partial<ModCreator> = {}) {
     draft: { ...emptyDraft, ...draft }, extraction: null, extracted: null, working: false, error: null, result: null,
     ready: true, chooseGame: nothing, chooseFolder: nothing, leaveFolder: nothing, openFolder: nothing,
     findChanges: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing,
-    saveFile: nothing, addToLibrary: nothing, ...more,
+    saveFile: nothing, saveFolder: nothing, addToLibrary: nothing, ...more,
   };
   return renderToStaticMarkup(<CreateModView creator={creator} products={[]} onShowMods={nothing} />);
 }
@@ -84,6 +84,7 @@ describe("the page to create a mod", () => {
     expect(html).toContain("Files of the mod: 2 · 2.5 MB.");
     expect(html).toContain("They all fit the game.");
     expect(html).toContain("Save .khmod");
+    expect(html).toContain("Create folder with mod.yml");
   });
 
   it("warns about what does not fit", () => {
@@ -109,7 +110,14 @@ describe("the page to create a mod", () => {
   });
 
   it("shows where the mod is, and explains the errors", () => {
-    expect(view({}, { result: { path: "D:\\Ventus 1.0.0.khmod" } })).toContain("D:\\Ventus 1.0.0.khmod");
+    const file = view({}, { result: { kind: "file", path: "D:\\Ventus 1.0.0.khmod" } });
+    expect(file).toContain("D:\\Ventus 1.0.0.khmod");
+    expect(file).not.toContain("Open folder");
+    const folder = view({}, { result: { kind: "folder", path: "D:\\Ventus" } });
+    expect(folder).toContain("D:\\Ventus");
+    expect(folder).toContain("Open folder");
+    expect(view({}, { error: "there is already a folder with the name of the mod" })).toContain("There is already a folder");
+    expect(view({}, { error: "the new folder would be inside the files of the mod" })).toContain("outside the folder with your files");
     expect(view({}, { error: "the folder has several mods" })).toContain("Choose the folder of only one.");
     expect(view({}, { error: "'b.pak' is the same PAK as another one" })).toContain("b.pak is the same as another .pak");
   });

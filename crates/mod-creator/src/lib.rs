@@ -2,11 +2,13 @@
 //!
 //! The mods made here replace whole files of one game.
 
+mod contents;
 mod details;
 mod error;
 mod folder;
 mod game;
 mod icon;
+mod mod_folder;
 mod package;
 mod place;
 mod review;
@@ -17,6 +19,7 @@ pub use details::ModDetails;
 pub use error::Error;
 pub use game::GameFiles;
 pub use icon::{ModIcon, read_icon};
+pub use mod_folder::create_folder;
 pub use package::create;
 pub use review::{FolderReview, review};
 

@@ -87,7 +87,7 @@ function ChosenFolder({ creator, folder }: { creator: ModCreator; folder: string
         <FolderSearch size={16} />
         {extraction ? t("Buscar mis cambios") : t("Leer la carpeta")}
       </button>
-      <button className="secondary-button" type="button" disabled={working} onClick={creator.openFolder}>
+      <button className="secondary-button" type="button" disabled={working} onClick={() => creator.openFolder(folder)}>
         <FolderOpen size={16} />
         {t("Abrir carpeta")}
       </button>

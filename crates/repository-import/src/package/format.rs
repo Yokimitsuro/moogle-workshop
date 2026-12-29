@@ -54,6 +54,7 @@ pub(super) struct PackageOperation {
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum PackageAction {
+    Add(PackageContent),
     Replace(PackageContent),
     CopyOriginal {
         source: PackageTarget,

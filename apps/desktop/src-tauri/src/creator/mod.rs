@@ -3,16 +3,23 @@
 pub(crate) mod extraction;
 mod installed;
 
-use moogle_mod_creator::{Error, FolderReview, ModDetails, ModIcon};
+use moogle_mod_creator::{
+    Error, FolderReview, GameFiles, ModDetails, ModIcon, Progress, create, create_folder, review,
+};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::host::display_path;
 use crate::imports::jobs::{CANCELLED, Job};
 use crate::imports::{publish_created, session};
+use crate::library::mods_folder::check_folder;
 use crate::library::summary::ModSummary;
 use installed::{Compared, Installed};
+
+const NO_SPACE: &str = "not enough free space";
 
 /// The files of the player, and the game that they are for.
 #[derive(Debug, Deserialize)]
@@ -32,11 +39,23 @@ pub(crate) struct Review {
     compared: Compared,
 }
 
+/// Where the new mod goes.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "path")]
+pub(crate) enum Destination {
+    Library,
+    /// A `.khmod` file.
+    File(PathBuf),
+    /// A new folder inside this one, with a `mod.yml`.
+    Folder(String),
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CreatedMod {
     review: Review,
-    /// Only when it was added to the library.
+    /// The file or the folder of the mod. Nothing when it was added to the library.
+    path: Option<String>,
     imported_mod: Option<ModSummary>,
 }
 
@@ -48,17 +67,10 @@ pub(crate) async fn review_mod_folder(
 ) -> Result<Review, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let job = Job::start(&app, operation_id)?;
-        let progress = progress_of(&job);
-        let installed = Installed::open(&source.game, source.root.as_deref(), &progress);
-        job.check()?;
-        installed.with_files(|files| {
-            moogle_mod_creator::review(&source.folder, &source.game, files, &progress)
-                .map(|folder| Review {
-                    folder,
-                    compared: installed.compared(),
-                })
-                .map_err(|error| text_of(&error))
-        })
+        let (review, ()) = make(&job, &source, |files, progress| {
+            review(&source.folder, &source.game, files, progress).map(|review| (review, ()))
+        })?;
+        Ok(review)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -69,56 +81,89 @@ pub(crate) fn read_mod_icon(path: PathBuf) -> Result<ModIcon, String> {
     moogle_mod_creator::read_icon(&path).map_err(|error| error.to_string())
 }
 
-/// Saves the mod in `destination`, or adds it to the library when there is none.
 #[tauri::command]
 pub(crate) async fn create_mod(
     app: tauri::AppHandle,
     source: Source,
     details: ModDetails,
-    destination: Option<PathBuf>,
+    destination: Destination,
     operation_id: String,
 ) -> Result<CreatedMod, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let job = Job::start(&app, operation_id)?;
-        if let Some(destination) = destination {
-            let review = make(&job, &source, &details, &with_extension(destination))?;
-            return Ok(CreatedMod {
-                review,
-                imported_mod: None,
-            });
-        }
-        let directory = session(&app)?;
-        let output = directory.path().join("created.khmod");
-        let review = make(&job, &source, &details, &output)?;
-        let imported_mod = publish_created(&app, &job, directory.path(), &output)?;
+        let (review, path) = match destination {
+            Destination::File(path) => {
+                let path = with_extension(path);
+                (make_package(&job, &source, &details, &path)?, path)
+            }
+            Destination::Folder(folder) => {
+                let folder = check_folder(&folder)?;
+                make(&job, &source, |files, progress| {
+                    let Source {
+                        folder: root, game, ..
+                    } = &source;
+                    create_folder(root, game, files, &details, &folder, progress)
+                })?
+            }
+            Destination::Library => {
+                let directory = session(&app)?;
+                let output = directory.path().join("created.khmod");
+                let review = make_package(&job, &source, &details, &output)?;
+                let imported_mod = publish_created(&app, &job, directory.path(), &output)?;
+                return Ok(CreatedMod {
+                    review,
+                    path: None,
+                    imported_mod: Some(imported_mod),
+                });
+            }
+        };
         Ok(CreatedMod {
             review,
-            imported_mod: Some(imported_mod),
+            path: Some(display_path(&path)),
+            imported_mod: None,
         })
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-fn make(job: &Job, source: &Source, details: &ModDetails, output: &Path) -> Result<Review, String> {
-    let progress = progress_of(job);
-    // The folder can have changed since the player saw what it has.
-    let installed = Installed::open(&source.game, source.root.as_deref(), &progress);
-    job.check()?;
-    let folder = installed.with_files(|files| {
-        moogle_mod_creator::create(
+fn make_package(
+    job: &Job,
+    source: &Source,
+    details: &ModDetails,
+    output: &Path,
+) -> Result<Review, String> {
+    let (review, ()) = make(job, source, |files, progress| {
+        create(
             &source.folder,
             &source.game,
             files,
             details,
             output,
-            &progress,
+            progress,
         )
-    });
-    Ok(Review {
-        folder: folder.map_err(|error| text_of(&error))?,
+        .map(|review| (review, ()))
+    })?;
+    Ok(review)
+}
+
+/// Runs `work` with the files of the game. The folder can have changed since the player saw what
+/// it has, so it is read again.
+fn make<T>(
+    job: &Job,
+    source: &Source,
+    work: impl FnOnce(Option<&dyn GameFiles>, Progress<'_>) -> Result<(FolderReview, T), Error>,
+) -> Result<(Review, T), String> {
+    let progress = progress_of(job);
+    let installed = Installed::open(&source.game, source.root.as_deref(), &progress);
+    job.check()?;
+    let made = installed.with_files(|files| work(files, &progress));
+    let (folder, made) = made.map_err(|error| text_of(&error))?;
+    let review = Review {
+        folder,
         compared: installed.compared(),
-    })
+    };
+    Ok((review, made))
 }
 
 /// The window of the system lets the player write a name without extension.
@@ -137,6 +182,7 @@ fn with_extension(path: PathBuf) -> PathBuf {
 fn text_of(error: &Error) -> String {
     match error {
         Error::Cancelled => CANCELLED.into(),
+        Error::Io(error) if error.kind() == ErrorKind::StorageFull => NO_SPACE.into(),
         error => error.to_string(),
     }
 }

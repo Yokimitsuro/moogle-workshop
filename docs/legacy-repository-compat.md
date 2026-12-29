@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 52.
+Status: independent compatibility subset, recipe revision 54.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from an HTTPS Git repository, a
@@ -47,6 +47,8 @@ Supported fields:
 - several changes to the same file. They are joined in the order of the recipe: a later whole
   file replaces what came before, patches of the same table or texts are applied one after
   another, and a change of an archive that the mod also copies is made to the copy of the mod;
+- in Kingdom Hearts III and 0.2, only `copy` of `.pak` files. They are added next to the ones of
+  the game;
 - PC import accepts an absent or empty `platform`, `platform: both`, and
   `platform: pc`. Assets marked `platform: ps2` are ignored consistently during
   review, script inspection, target listing, and package translation. Unknown

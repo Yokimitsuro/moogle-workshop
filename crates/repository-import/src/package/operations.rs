@@ -6,6 +6,7 @@ use super::format::{
     PackageAction, PackageEntry, PackageEntryAction, PackageOperation, PackageOptionalGroup,
     PackageRecipe, PackageSelector, PackageTarget,
 };
+use super::paks;
 use super::sources::Sources;
 use crate::manifest::{
     ArchiveTree, LegacyMotionsetType, NativeAction, NativeAsset, NativeSelector,
@@ -52,12 +53,16 @@ pub(super) fn format_version(assets: &[NativeAsset]) -> u32 {
         3
     } else if assets
         .iter()
-        .any(|asset| asset.package.is_some() || !matches!(asset.action, NativeAction::Copy(_)))
+        .any(|asset| asset.package.is_some() || !is_whole_file(&asset.action))
     {
         2
     } else {
         1
     }
+}
+
+fn is_whole_file(action: &NativeAction) -> bool {
+    matches!(action, NativeAction::Copy(_) | NativeAction::AddPak(_))
 }
 
 /// Whether any change is like this, also inside the archives.
@@ -83,6 +88,7 @@ fn has_several_patches(action: &NativeAction) -> bool {
 fn operation(asset: &NativeAsset, sources: &Sources) -> PackageOperation {
     let action = match &asset.action {
         NativeAction::Copy(source) => PackageAction::Replace(sources.content(source)),
+        NativeAction::AddPak(source) => PackageAction::Add(sources.content(source)),
         NativeAction::CopyOriginal(path) => PackageAction::CopyOriginal {
             source: original(path),
         },
@@ -108,10 +114,14 @@ fn operation(asset: &NativeAsset, sources: &Sources) -> PackageOperation {
             recipe: recipe(action, sources).expect("only archives are left at this level"),
         },
     };
+    let path = match &asset.action {
+        NativeAction::AddPak(source) => paks::target(source, sources),
+        _ => asset.target.clone(),
+    };
     PackageOperation {
         action,
         target: PackageTarget {
-            path: asset.target.clone(),
+            path,
             partition: asset.package.clone(),
         },
         if_target_exists: asset.target_is_optional,

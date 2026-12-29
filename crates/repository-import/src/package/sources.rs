@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::format::PackageContent;
+use super::paks::is_pak;
 use crate::error::ImportError;
 use crate::files::{hash_file, repository_path, safe_virtual_path};
 use crate::limits::{MAX_SOURCE_BYTES, MAX_TOTAL_BYTES};
@@ -83,9 +84,11 @@ impl Sources {
             .checked_add(size)
             .filter(|total| *total <= MAX_TOTAL_BYTES)
             .ok_or(ImportError::TooLarge)?;
+        // The games that load PAK files need the extension.
+        let extension = if is_pak(&name) { "pak" } else { "bin" };
         let file = SourceFile {
             data,
-            package_path: format!("content/source/{:08}.bin", self.files.len()),
+            package_path: format!("content/source/{:08}.{extension}", self.files.len()),
             size,
             sha256,
         };
@@ -132,6 +135,7 @@ fn repository_file(root: &Path, name: &str) -> Result<(PathBuf, u64), ImportErro
 fn add_source_names(action: &NativeAction, output: &mut BTreeSet<String>) {
     match action {
         NativeAction::Copy(source)
+        | NativeAction::AddPak(source)
         | NativeAction::BdScript(source)
         | NativeAction::SpawnPoint { source } => {
             output.insert(source.clone());

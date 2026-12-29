@@ -17,6 +17,8 @@ pub(crate) struct NativeAsset {
 #[derive(Debug, Clone)]
 pub(crate) enum NativeAction {
     Copy(String),
+    /// A PAK file, for the games that load the ones of the mods.
+    AddPak(String),
     CopyOriginal(String),
     /// An archive of the mod, with other files of the mod inside.
     ChangedCopy {

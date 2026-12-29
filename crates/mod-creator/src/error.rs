@@ -21,6 +21,10 @@ pub enum Error {
     SeveralMods,
     #[error("'{0}' is the same PAK as another one")]
     SamePak(String),
+    #[error("there is already a folder with the name of the mod")]
+    FolderExists,
+    #[error("the new folder would be inside the files of the mod")]
+    InsideFiles,
     #[error("the mod needs a name and an author")]
     MissingText,
     #[error("the version is not a number")]

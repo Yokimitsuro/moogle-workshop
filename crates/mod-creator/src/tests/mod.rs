@@ -1,3 +1,5 @@
+mod folders;
+
 use moogle_adapter_pc::extraction_date;
 use moogle_domain::{AssetTarget, PatchAction};
 use moogle_mod_package::{ModManifest, ModPackage, PackageLimits};
@@ -7,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
+use crate::game::Kind;
 use crate::{Error, FolderReview, GameFiles, ModDetails, Progress, create, review};
 
 const KH2: &str = "kh2-final-mix";

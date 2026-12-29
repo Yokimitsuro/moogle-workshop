@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import {
-  chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModIcon, createMod, extractGame,
-  extractionSize, openFilesFolder, reviewModFolder, type ModFolderSource,
+  chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModFolderDestination, chooseModIcon, createMod,
+  extractGame, extractionSize, openFilesFolder, reviewModFolder, type ModFolderSource,
 } from "../../api/creator";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
-import type { ExtractedGame, ExtractionSize, ModDetails, ProductSlot } from "../../types";
+import type { ExtractedGame, ExtractionSize, ModDestination, ModDetails, ProductSlot } from "../../types";
 import { preferredInstallation } from "../installations/products";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ImportedMod } from "../sources/ImportedProfile";
@@ -13,8 +13,8 @@ import { isImportCancelled, type ImportOperationRunner } from "../sources/import
 import { loadMemory, rememberAuthor, rememberFolder } from "./creatorMemory";
 import { canCreate, emptyDraft, modFileName, withReview, type ModDraft } from "./modDraft";
 
-/** Where the new mod is: a file of the player or the library. */
-export type ModResult = { path: string } | { imported: ImportedMod };
+/** Where the new mod is: a file or a folder of the player, or the library. */
+export type ModResult = { kind: "file" | "folder"; path: string } | { kind: "library"; imported: ImportedMod };
 
 /** Makes a mod from the files of a folder. The page can be left and opened again. */
 export function useModCreator({ products, profiles, run }: {
@@ -101,6 +101,11 @@ export function useModCreator({ products, profiles, run }: {
     });
   }
 
+  /** It does not hide what the page says, such as where the new mod is. */
+  function openFolder(folder: string) {
+    openFilesFolder(folder).catch((reason: unknown) => setError(errorText(reason)));
+  }
+
   /** Goes back to choosing between extracting the game and using another folder. */
   function leaveFolder() {
     rememberFolder(draft.game, null);
@@ -122,7 +127,7 @@ export function useModCreator({ products, profiles, run }: {
     setDraft((current) => ({ ...current, ...details }));
   }
 
-  async function create(destination: string | null) {
+  async function create(destination: ModDestination) {
     const { folder, game, name, author, version, description, icon } = draft;
     if (!folder || !canCreate(draft)) return null;
     const details = { name, author, version, description, icon: icon?.path ?? null };
@@ -133,22 +138,33 @@ export function useModCreator({ products, profiles, run }: {
     rememberAuthor(author);
     // The folder can have new files since it was chosen.
     setDraft((current) => ({ ...current, review: created.review }));
-    return created.importedMod;
+    return created;
   }
 
   function saveFile() {
     void attempt(async () => {
       const path = await chooseModDestination(modFileName(draft));
       if (!path) return;
-      await create(path);
-      setResult({ path });
+      await save({ kind: "file", path });
     });
+  }
+
+  function saveFolder() {
+    void attempt(async () => {
+      const path = await chooseModFolderDestination();
+      if (path) await save({ kind: "folder", path });
+    });
+  }
+
+  async function save(destination: Exclude<ModDestination, { kind: "library" }>) {
+    const created = await create(destination);
+    if (created?.path) setResult({ kind: destination.kind, path: created.path });
   }
 
   function addToLibrary() {
     void attempt(async () => {
-      const mod = await create(null);
-      if (mod) setResult({ imported: { mod, profiles: await profiles.registerImport(mod) } });
+      const mod = (await create({ kind: "library" }))?.importedMod;
+      if (mod) setResult({ kind: "library", imported: { mod, profiles: await profiles.registerImport(mod) } });
     });
   }
 
@@ -163,12 +179,13 @@ export function useModCreator({ products, profiles, run }: {
     chooseGame,
     chooseFolder,
     leaveFolder,
-    openFolder: () => void attempt(async () => { if (draft.folder) await openFilesFolder(draft.folder); }),
+    openFolder,
     findChanges: () => void attempt(async () => { if (draft.folder) await look(draft.folder, draft.game); }),
     chooseIcon,
     removeIcon: () => setDraft((current) => ({ ...current, icon: null })),
     write,
     saveFile,
+    saveFolder,
     addToLibrary,
   };
 }

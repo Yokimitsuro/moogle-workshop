@@ -1,4 +1,4 @@
-import { ImagePlus, PackageCheck, Save } from "lucide-react";
+import { FolderDown, ImagePlus, PackageCheck, Save } from "lucide-react";
 import { t } from "../../i18n";
 import { DefaultModIcon } from "../../shared/DefaultModIcon";
 import type { ModCreator } from "./useModCreator";
@@ -46,10 +46,15 @@ export function ModForm({ creator }: { creator: ModCreator }) {
         </div>
       </div>
       <p>{t("Si publicas otra versión, usa el mismo nombre y el mismo autor, y sube el número.")}</p>
+      <p>{t("El .khmod es un solo archivo para compartir. La carpeta con mod.yml sirve para subir el mod a GitHub o cambiarlo a mano, y no guarda la versión.")}</p>
       <div className="creator-actions">
         <button className="primary-button" type="submit" disabled={!creator.ready}>
           <Save size={16} />
           {t("Guardar .khmod")}
+        </button>
+        <button className="secondary-button" type="button" disabled={!creator.ready} onClick={creator.saveFolder}>
+          <FolderDown size={16} />
+          {t("Crear carpeta con mod.yml")}
         </button>
         <button className="secondary-button" type="button" disabled={!creator.ready} onClick={creator.addToLibrary}>
           <PackageCheck size={16} />

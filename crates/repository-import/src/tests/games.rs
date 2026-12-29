@@ -1,12 +1,13 @@
 //! The game of a mod and the collections for several games.
 
-use moogle_domain::AssetTarget;
+use moogle_domain::{AssetTarget, PatchAction};
+use moogle_product_catalog::KH_GAMES;
 use std::collections::BTreeSet;
 
 use super::fixture::{Repository, open_package};
 use crate::error::ImportError;
 use crate::games::{
-    map_game, resolve_game, resolve_manifest_game, select_collection_game,
+    map_game, recipe_name, resolve_game, resolve_manifest_game, select_collection_game,
     validate_collection_scope,
 };
 use crate::manifest;
@@ -169,4 +170,36 @@ fn collection_only_fields_are_rejected_without_collection_semantics() {
         let manifest = manifest::parse(yaml.as_bytes()).unwrap();
         assert!(validate_collection_scope(&manifest).is_err());
     }
+}
+
+#[test]
+fn a_new_recipe_says_a_game_that_can_be_read() {
+    for game in KH_GAMES {
+        let name = recipe_name(game.id);
+        let found = name.map(|name| map_game(name).unwrap().0);
+        assert_eq!(found, name.map(|_| game.id));
+    }
+    assert_eq!(recipe_name("kh-recoded"), None);
+}
+
+#[test]
+fn the_unreal_games_add_the_paks_of_a_recipe() {
+    let recipe = |file: &str| {
+        let recipe = format!(
+            "title: Voices\ngame: kh3\nassets:\n- name: {file}\n  method: copy\n  source:\n  - name: {file}\n"
+        );
+        Repository::new(&recipe).file(file, "a pak")
+    };
+    let package = recipe("Voices_P.PAK").package(None);
+    let operation = &package.manifest().variants[0].operations[0];
+    let PatchAction::Add(content) = operation.action(&package.manifest().id) else {
+        panic!("a PAK is a new file");
+    };
+    let expected = format!("unreal-pak/{}.pak", content.digest.to_hex());
+    assert!(matches!(operation.target(), AssetTarget::Path(path) if path.as_str() == expected));
+    assert!(content.path.as_str().ends_with(".pak"));
+    assert_eq!(package.manifest().format_version, 1);
+    // These games do not read any other file.
+    let result = recipe("voices.bin").import(None);
+    assert!(matches!(result, Err(ImportError::NotForThisGame(file)) if file == "voices.bin"));
 }

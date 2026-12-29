@@ -5,6 +5,7 @@ mod format;
 mod generated;
 mod missing;
 mod operations;
+mod paks;
 mod sources;
 mod write;
 
@@ -21,13 +22,13 @@ use crate::files::hash_file;
 use crate::games::{map_game, resolve_manifest_game, select_collection_game};
 use crate::identity::{scoped_repository_id, translate_dependencies};
 use crate::limits::MAX_MANIFEST_BYTES;
-pub(super) use crate::manifest::{LegacyManifest, read_manifest};
+pub(super) use crate::manifest::{LegacyManifest, NativeAsset, read_manifest};
 use crate::ports;
 use crate::prepared::{ImportProgress, RepositoryImport};
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
-pub(crate) const RECIPE_REVISION: u32 = 53;
+pub(crate) const RECIPE_REVISION: u32 = 54;
 
 pub(crate) fn translate_checkout(
     root: &Path,
@@ -49,7 +50,7 @@ pub(crate) fn translate_checkout(
     }
     let id = scoped_repository_id(url, game);
     let ds_targets = manifest.is_for_ds.then(|| ds::targets(&assets));
-    ports::place(game, &manifest.title, &id, &mut assets)?;
+    place(game, &manifest.title, &id, &mut assets)?;
     let dependencies = translate_dependencies(
         manifest.dependencies.as_deref().unwrap_or_default(),
         game,
@@ -96,6 +97,17 @@ pub(crate) fn translate_checkout(
         package_path: output,
         reused,
     })
+}
+
+/// Changes the targets of the games that do not read the mods from their packages.
+pub(crate) fn place(
+    game: &str,
+    title: &str,
+    id: &str,
+    assets: &mut [NativeAsset],
+) -> Result<(), ImportError> {
+    ports::place(game, title, id, assets)?;
+    paks::place(game, assets)
 }
 
 fn author(manifest: &LegacyManifest) -> String {

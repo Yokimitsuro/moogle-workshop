@@ -1,4 +1,4 @@
-import { Boxes, PackageCheck } from "lucide-react";
+import { Boxes, FolderOpen, PackageCheck } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
@@ -39,7 +39,7 @@ export function CreateModView({ creator, products, onShowMods }: {
 
       {!!draft.review?.files.length && <ModForm creator={creator} />}
       {error && <InView><p className="source-error" role="alert">{explainError(error)}</p></InView>}
-      {result && <InView><Result result={result} onShowMods={onShowMods} /></InView>}
+      {result && <InView><Result result={result} onOpenFolder={creator.openFolder} onShowMods={onShowMods} /></InView>}
     </section>
   );
 }
@@ -51,16 +51,25 @@ function InView({ children }: { children: ReactNode }) {
   return <div className="creator-outcome" ref={box}>{children}</div>;
 }
 
-function Result({ result, onShowMods }: { result: ModResult; onShowMods: () => void }) {
+function Result({ result, onOpenFolder, onShowMods }: {
+  result: ModResult;
+  onOpenFolder: (folder: string) => void;
+  onShowMods: () => void;
+}) {
   return (
     <div className="quarantine-result" role="status">
       <PackageCheck size={18} />
-      {"path" in result ? (
+      {result.kind !== "library" ? <>
         <div>
           <strong>{t("Mod guardado")}</strong>
           <span>{result.path}</span>
         </div>
-      ) : <>
+        {result.kind === "folder" && <button type="button" className="secondary-button"
+          onClick={() => onOpenFolder(result.path)}>
+          <FolderOpen size={16} />
+          {t("Abrir carpeta")}
+        </button>}
+      </> : <>
         <div>
           <strong>{t("Mod añadido a tu biblioteca")}</strong>
           <span>{result.imported.mod.name}</span>

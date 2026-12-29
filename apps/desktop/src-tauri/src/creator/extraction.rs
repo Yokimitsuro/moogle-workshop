@@ -9,12 +9,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tauri_plugin_opener::OpenerExt as _;
 
-use super::progress_of;
+use super::{NO_SPACE, progress_of};
 use crate::host::display_path;
 use crate::imports::jobs::{CANCELLED, Job};
 use crate::library::mods_folder::check_folder;
-
-const NO_SPACE: &str = "not enough free space";
 
 /// What the game takes once it is extracted, in bytes.
 #[derive(Debug, Serialize)]

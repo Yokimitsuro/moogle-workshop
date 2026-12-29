@@ -2885,6 +2885,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "git2",
+ "moogle-adapter-unreal-pak",
  "moogle-domain",
  "moogle-formats-bar",
  "moogle-formats-bbs-arc",

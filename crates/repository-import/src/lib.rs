@@ -16,6 +16,7 @@ mod package;
 mod ports;
 mod prepared;
 mod presentation;
+mod recipe;
 mod review;
 mod script_review;
 #[cfg(test)]
@@ -29,6 +30,7 @@ pub use git::{import_repository, inspect_repository, inspect_repository_with_pro
 pub use identity::package_id_prefix;
 pub use ports::{Layout as PortMod, find as find_port_mod, install_path as port_install_path};
 pub use prepared::{DetachedRepository, ImportProgress, PreparedRepository, RepositoryImport};
+pub use recipe::{NewRecipe, write_recipe};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;
 pub use update::inspect_new_version;

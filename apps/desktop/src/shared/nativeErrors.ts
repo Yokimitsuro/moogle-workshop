@@ -44,6 +44,10 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^the folder has too many files/i, () => t("Esa carpeta tiene demasiados archivos. Elige solo la del mod.")],
   [/^the folder has several mods/i, () => t("En esa carpeta hay varios mods. Elige la de uno solo.")],
   [/^the folder cannot be read/i, () => t("No se puede leer esa carpeta. Elige otra.")],
+  [/^there is already a folder with the name of the mod/i, () =>
+    t("Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.")],
+  [/^the new folder would be inside the files of the mod/i, () =>
+    t("Elige un sitio que esté fuera de la carpeta con tus archivos.")],
   [/^the version is not a number/i, () => t("Escribe la versión con números, por ejemplo 1.0.0.")],
   [/^the picture cannot be used as an icon/i, () =>
     t("Esa imagen no sirve como icono. Usa una PNG, JPG o WebP de menos de 2 MB, por ejemplo de 512 × 512.")],

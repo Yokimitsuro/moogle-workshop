@@ -11,8 +11,7 @@ use url::Url;
 use crate::error::ImportError;
 use crate::games::{known_game, select_collection_game, validate_collection_scope};
 use crate::manifest::{Asset, LegacyDependency, LegacyManifest, read_manifest};
-use crate::package::leave_out;
-use crate::ports;
+use crate::package::{leave_out, place};
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
 use crate::script_review::{self, ScriptReview};
@@ -209,18 +208,23 @@ impl Reviewer<'_> {
     }
 
     fn check_assets(&mut self, manifest: &LegacyManifest) -> Result<(), ImportError> {
-        let mut assets = manifest.native_assets()?;
-        if let Some(game) = manifest.game.as_deref().and_then(known_game) {
-            // Only to know whether that game accepts them.
-            ports::place(game, "", "", &mut assets.clone())?;
-        }
-        let has_missing_files = leave_out(self.root, &mut assets);
-        if assets.is_empty() {
-            return Err(ImportError::MissingFiles);
-        }
-        self.has_missing_files |= has_missing_files;
+        self.has_missing_files |= check_assets(self.root, manifest)?;
         Ok(())
     }
+}
+
+/// Checks that the changes of a recipe can be made. Returns whether any of its files is missing.
+pub(crate) fn check_assets(root: &Path, manifest: &LegacyManifest) -> Result<bool, ImportError> {
+    let mut assets = manifest.native_assets()?;
+    if let Some(game) = manifest.game.as_deref().and_then(known_game) {
+        // Only to know whether that game accepts them.
+        place(game, "", "", &mut assets.clone())?;
+    }
+    let has_missing_files = leave_out(root, &mut assets);
+    if assets.is_empty() {
+        return Err(ImportError::MissingFiles);
+    }
+    Ok(has_missing_files)
 }
 
 fn shorten(text: &str, limit: usize) -> String {

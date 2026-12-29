@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
 import { t } from "../i18n";
-import type { CreatedMod, ExtractedGame, ExtractionSize, ModDetails, ModFolderReview, ModIcon } from "../types";
+import type {
+  CreatedMod, ExtractedGame, ExtractionSize, ModDestination, ModDetails, ModFolderReview, ModIcon,
+} from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 /** The files of the player and their game. `root` is where the game is, if it is installed. */
@@ -53,6 +55,13 @@ export async function chooseModIcon(): Promise<ModIcon | null> {
   return typeof path === "string" ? invoke<ModIcon>("read_mod_icon", { path }) : null;
 }
 
+/** The new folder of the mod goes inside the chosen one. */
+export async function chooseModFolderDestination(): Promise<string | null> {
+  if (!isDesktopRuntime()) return null;
+  const selected = await open({ directory: true, multiple: false, title: t("Elige dónde crear la carpeta del mod") });
+  return typeof selected === "string" ? selected : null;
+}
+
 export async function chooseModDestination(fileName: string): Promise<string | null> {
   if (!isDesktopRuntime()) return null;
   return save({
@@ -66,11 +75,10 @@ export async function reviewModFolder(source: ModFolderSource, operation: Import
   return invokeImport<ModFolderReview>("review_mod_folder", { source }, operation);
 }
 
-/** Without a destination, the mod is added to the library. */
 export async function createMod(
   source: ModFolderSource,
   details: ModDetails & { icon: string | null },
-  destination: string | null,
+  destination: ModDestination,
   operation: ImportOperation,
 ): Promise<CreatedMod> {
   return invokeImport<CreatedMod>("create_mod", { source, details, destination }, operation);

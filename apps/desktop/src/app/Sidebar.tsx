@@ -13,11 +13,13 @@ import { t } from "../i18n";
 import { PRODUCT_NAME } from "../shared/branding";
 import type { ActiveView } from "./navigation";
 
-function NavItem({ view, icon: Icon, label, count, active, onOpen }: {
+function NavItem({ view, icon: Icon, label, count, notice, active, onOpen }: {
   view: ActiveView;
   icon: LucideIcon;
   label: string;
   count?: number;
+  /** Something new is waiting there. */
+  notice?: string | undefined;
   active: boolean;
   onOpen: (view: ActiveView) => void;
 }) {
@@ -31,14 +33,16 @@ function NavItem({ view, icon: Icon, label, count, active, onOpen }: {
     >
       <Icon size={18} />
       {label}
+      {notice && <span className="nav-notice" title={notice}><span className="sr-only">{notice}</span></span>}
       {count !== undefined && <span className="nav-count">{count}</span>}
     </button>
   );
 }
 
-export function Sidebar({ activeView, modCount, profileCount, onOpen }: {
+export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, onOpen }: {
   activeView: ActiveView;
   modCount: number;
+  hasModUpdates: boolean;
   profileCount: number;
   onOpen: (view: ActiveView) => void;
 }) {
@@ -55,7 +59,8 @@ export function Sidebar({ activeView, modCount, profileCount, onOpen }: {
 
       <nav className="primary-nav" aria-label={t("Navegación principal")}>
         <NavItem {...item("library")} icon={LibraryBig} label={t("Biblioteca")} />
-        <NavItem {...item("mods")} icon={Boxes} label={t("Mis mods")} count={modCount} />
+        <NavItem {...item("mods")} icon={Boxes} label={t("Mis mods")} count={modCount}
+          notice={hasModUpdates ? t("Hay mods con una versión nueva") : undefined} />
         <NavItem {...item("profiles")} icon={SlidersHorizontal} label={t("Perfiles")} count={profileCount} />
         <NavItem {...item("catalog")} icon={Compass} label={t("Catálogo")} />
         <NavItem {...item("source")} icon={PackagePlus} label={t("Añadir mods")} />

@@ -6,9 +6,12 @@ use tempfile::TempDir;
 use super::commands::ExternalDownloadResponse;
 use super::jobs::{Job, Pending, PendingReview};
 use super::messages::{LuaCheck, Output, Request};
-use super::publish::{publish, publish_many};
+use super::publish::{Purpose, publish, publish_many};
 use super::staging::session;
 use super::worker::worker;
+use crate::library::LibraryState;
+use crate::library::origin::origin_of;
+use crate::library::store::{app_library_store, package_key};
 use crate::library::summary::ModSummary;
 
 fn retain_review(
@@ -203,7 +206,7 @@ pub fn import(
     else {
         return Err("Unexpected worker result".into());
     };
-    let result = publish_many(&app, &job, directory.path(), artifacts)?;
+    let result = publish_many(&app, &job, directory.path(), artifacts, Purpose::Add)?;
     let old = app
         .state::<Pending>()
         .lock()
@@ -211,6 +214,42 @@ pub fn import(
         .take();
     drop(old);
     Ok(result)
+}
+
+/// Brings the last version of a mod, and of the ones that it needs, to the profiles that have it.
+pub fn update(
+    app: tauri::AppHandle,
+    id: String,
+    mod_id: String,
+    version: String,
+) -> Result<LibraryState, String> {
+    let key = package_key(mod_id, version)?;
+    let job = Job::start(&app, id)?;
+    let store = app_library_store(&app)?;
+    let library = store.load().map_err(|error| error.to_string())?;
+    let record = library.packages.iter().find(|record| record.key == key);
+    let origin = record
+        .and_then(origin_of)
+        .ok_or("This mod did not come from a repository")?;
+    let directory = session(&app)?;
+    let Output::Artifacts(artifacts) = worker(
+        &job,
+        Request::Update {
+            url: origin.url,
+            directory: directory.path().to_owned(),
+            game: origin.game,
+        },
+    )?
+    else {
+        return Err("Unexpected worker result".into());
+    };
+    let latest = artifacts.last().and_then(|item| item.record.as_ref());
+    if latest.is_none_or(|latest| latest.key.mod_id != key.mod_id) {
+        return Err("The repository has another mod now".into());
+    }
+    publish_many(&app, &job, directory.path(), artifacts, Purpose::Update)?;
+    let library = store.load().map_err(|error| error.to_string())?;
+    Ok(LibraryState::new(&library))
 }
 
 pub fn download(

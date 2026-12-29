@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react";
+import { Download, Plus, RefreshCw, X } from "lucide-react";
 import { t } from "../../i18n";
 import { searchTargetKey } from "../search/localSearch";
 import { gamesOfMod } from "./gameScope";
@@ -13,6 +13,7 @@ export function ModRow({
   selected,
   onSelect,
   busy,
+  update,
   onAssign,
   onRemove,
 }: {
@@ -20,6 +21,8 @@ export function ModRow({
   selected: boolean;
   onSelect: () => void;
   busy: boolean;
+  /** Only when there is a newer version. */
+  update?: { running: boolean; disabled: boolean; start: () => void } | undefined;
   onAssign: () => void;
   onRemove: () => void;
 }) {
@@ -40,19 +43,26 @@ export function ModRow({
         </div>
       </div>
       </button>
+      <div className="mod-actions">
+      {update && <button className="primary-button" type="button" disabled={busy || update.disabled}
+        aria-busy={update.running} onClick={update.start} title={t("Hay una versión nueva")}>
+        {update.running ? <RefreshCw className="spinning" size={15} /> : <Download size={15} />}
+        {update.running ? t("Actualizando…") : t("Actualizar")}
+      </button>}
       <button
         className="secondary-button"
         type="button"
         onClick={onAssign}
-        disabled={busy}
+        disabled={busy || update?.running}
       >
         <Plus size={15} />
         {t("Añadir a perfiles")}
       </button>
+      </div>
       <button
         className="remove-mod"
         type="button"
-        disabled={busy}
+        disabled={busy || update?.running}
         onClick={onRemove}
         aria-label={t("Quitar ") + mod.name}
         title={t("Quitar de la biblioteca")}

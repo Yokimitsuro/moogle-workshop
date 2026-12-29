@@ -148,7 +148,7 @@ export function useModCreator({ products, profiles, run }: {
   function addToLibrary() {
     void attempt(async () => {
       const mod = await create(null);
-      if (mod) setResult({ imported: { mod, profiles: await profiles.registerImport(mod, []) } });
+      if (mod) setResult({ imported: { mod, profiles: await profiles.registerImport(mod) } });
     });
   }
 

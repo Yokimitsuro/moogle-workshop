@@ -591,4 +591,12 @@ export const english: Record<string, string> = {
   "Este juego tiene mods puestos en sus archivos. Restaura los originales en Ajustes y vuelve a intentarlo.": "This game has mods in its files. Restore the original ones in Settings and try again.",
   "Preparando…": "Preparing…",
   "El juego no se modifica.": "The game is not changed.",
+  "Actualizando…": "Updating…",
+  "Actualizar todos ({count})": "Update all ({count})",
+  "Hay una versión nueva": "There is a new version",
+  "Hay mods con una versión nueva": "Some mods have a new version",
+  "Actualización cancelada.": "Update cancelled.",
+  "No se pudo actualizar {name}: {reason}": "{name} could not be updated: {reason}",
+  "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "The page of the mod cannot be reached. Check your internet connection and try again.",
+  "En su página hay ahora otro mod distinto.": "Its page has a different mod now.",
 };

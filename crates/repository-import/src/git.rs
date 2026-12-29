@@ -1,7 +1,10 @@
 //! Downloads public repositories.
 
 use git2::build::{CloneLocal, RepoBuilder};
-use git2::{AutotagOption, FetchOptions, ProxyOptions, RemoteCallbacks, RemoteRedirect};
+use git2::{
+    AutotagOption, FetchOptions, ProxyOptions, RemoteCallbacks, RemoteRedirect, Repository,
+};
+use moogle_source_download::new_address;
 use std::cell::Cell;
 use std::fs;
 use std::path::Path;
@@ -42,6 +45,31 @@ pub fn inspect_repository_with_progress(
         .prefix("repository-")
         .tempdir_in(staging_dir)?;
 
+    let mut cloned = clone(url.as_str(), checkout.path(), progress);
+    if let Err(ImportError::Git(error)) = &cloned
+        && is_redirect_error(error)
+        && let Some(address) = new_address(url.as_str())
+    {
+        // The mod keeps the identifier of the address that the player used.
+        cloned = clone(&address, checkout.path(), progress);
+    }
+    let commit = cloned?.head()?.peel_to_commit()?.id().to_string();
+    if checkout.path().join(".gitmodules").exists() {
+        return Err(ImportError::Submodules);
+    }
+    prepare_checkout(checkout, url, commit, progress)
+}
+
+/// On Windows, Git does not follow the servers that send to another place without their name.
+pub(crate) fn is_redirect_error(error: &git2::Error) -> bool {
+    error.class() == git2::ErrorClass::Http && error.message().contains("redirect")
+}
+
+fn clone(
+    url: &str,
+    folder: &Path,
+    progress: ImportProgress<'_>,
+) -> Result<Repository, ImportError> {
     let limit_exceeded = Cell::new(false);
     let mut callbacks = RemoteCallbacks::new();
     callbacks.transfer_progress(|stats| {
@@ -73,16 +101,11 @@ pub fn inspect_repository_with_progress(
         .with_checkout(checkout_progress)
         .clone_local(CloneLocal::None)
         .fetch_options(fetch)
-        .clone(url.as_str(), checkout.path());
+        .clone(url, folder);
     if limit_exceeded.get() {
         return Err(ImportError::TooLarge);
     }
-    let repository = cloned.map_err(friendly_git_error)?;
-    let commit = repository.head()?.peel_to_commit()?.id().to_string();
-    if checkout.path().join(".gitmodules").exists() {
-        return Err(ImportError::Submodules);
-    }
-    prepare_checkout(checkout, url, commit, progress)
+    cloned.map_err(friendly_git_error)
 }
 
 /// Git says how many objects are coming, but not their size. The total of the

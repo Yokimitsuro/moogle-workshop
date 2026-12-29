@@ -1,6 +1,8 @@
 //! The mods that have been added.
 
 pub(crate) mod mods_folder;
+pub(crate) mod new_versions;
+pub(crate) mod origin;
 pub(crate) mod package_copies;
 pub(crate) mod presentation;
 pub(crate) mod storage;
@@ -8,7 +10,7 @@ pub(crate) mod store;
 pub(crate) mod summary;
 
 use moogle_domain::ModId;
-use moogle_library::PackageKey;
+use moogle_library::{ModLibrary, PackageKey};
 use semver::Version;
 use serde::Serialize;
 use tauri::Manager;
@@ -29,11 +31,25 @@ pub(crate) fn load_mod_library(app: tauri::AppHandle) -> Result<Vec<ModSummary>,
         .collect())
 }
 
+/// What the interface shows of the library.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct RemoveModResponse {
+pub(crate) struct LibraryState {
     mods: Vec<ModSummary>,
     profiles: ProfileState,
+}
+
+impl LibraryState {
+    pub(crate) fn new(library: &ModLibrary) -> Self {
+        Self {
+            mods: library
+                .packages
+                .iter()
+                .map(mod_summary_from_record)
+                .collect(),
+            profiles: profile_state(library),
+        }
+    }
 }
 
 #[tauri::command(async)]
@@ -42,7 +58,7 @@ pub(crate) fn remove_mod_package(
     mod_id: String,
     version: String,
     confirmed_profile_ids: Vec<String>,
-) -> Result<RemoveModResponse, String> {
+) -> Result<LibraryState, String> {
     let key = PackageKey {
         mod_id: ModId::new(mod_id).map_err(|error| error.to_string())?,
         version: Version::parse(&version).map_err(|error| error.to_string())?,
@@ -79,12 +95,5 @@ pub(crate) fn remove_mod_package(
     if let Ok(storage) = storage::Storage::read(&app) {
         package_copies::remove_unused(&storage.packages(), &library, &[removed.path]);
     }
-    Ok(RemoveModResponse {
-        mods: library
-            .packages
-            .iter()
-            .map(mod_summary_from_record)
-            .collect(),
-        profiles: profile_state(&library),
-    })
+    Ok(LibraryState::new(&library))
 }

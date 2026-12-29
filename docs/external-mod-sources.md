@@ -8,7 +8,9 @@ adapters are implemented as described below.
 
 A mod is downloaded only after the user provides or chooses a source and
 explicitly requests its download. The catalog described below lists public GitHub
-repositories; it is loaded when the user opens it. Local `.khmod` inspection and profile planning never require the
+repositories; it is loaded when the user opens it. The repositories of the mods in the
+library are only asked for [their last version](library-profiles.md#new-versions-of-the-mods);
+downloading it needs a click. Local `.khmod` inspection and profile planning never require the
 network.
 
 ## Catalog

@@ -28,6 +28,8 @@
   cursor: pointer;
 }
 
+.mod-actions { display: flex; flex-direction: column; gap: 8px; }
+
 .mod-artwork {
   display: flex;
   width: 56px;

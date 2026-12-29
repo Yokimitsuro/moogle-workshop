@@ -13,6 +13,7 @@ moogle-formats-kh2-bdscript = { path = "../formats-kh2-bdscript" }
 moogle-formats-kh2-image = { path = "../formats-kh2-image" }
 moogle-mod-package = { path = "../mod-package" }
 moogle-product-catalog = { path = "../product-catalog" }
+moogle-source-download = { path = "../source-download" }
 base64 = "0.22"
 git2.workspace = true
 serde.workspace = true

@@ -4,7 +4,7 @@ import { assignModToProfile, createModProfile, loadProfileState } from "../../ap
 import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
 import { errorText } from "../../shared/nativeErrors";
-import type { ModSummary, ProfileProduct, ProfileState, ProfileSummary } from "../../types";
+import type { LibraryState, ModSummary, ProfileProduct, ProfileState, ProfileSummary } from "../../types";
 import { compatibleVariant, profilesUsingRelease } from "../mods/gameScope";
 import {
   chosenGameProfile,
@@ -57,6 +57,11 @@ export function useModProfiles(
     catch { /* The choice still works for this session if storage is unavailable. */ }
   }, [choices]);
 
+  function showLibrary(library: LibraryState) {
+    setMods(library.mods);
+    setState(library.profiles);
+  }
+
   /** One change at a time, and none while a game is starting. */
   async function save(action: () => Promise<void>, onFailure: (message: string) => void | Promise<void>) {
     if (launchLock.current || saving.current) return;
@@ -90,10 +95,8 @@ export function useModProfiles(
 
   function removeMod(mod: ModSummary) {
     return save(async () => {
-      const result = await removeModPackage(mod.id, mod.version,
-        profilesUsingRelease(state.profiles, mod).map((profile) => profile.id));
-      setMods(result.mods);
-      setState(result.profiles);
+      showLibrary(await removeModPackage(mod.id, mod.version,
+        profilesUsingRelease(state.profiles, mod).map((profile) => profile.id)));
       setModAction(null);
     }, async (message) => {
       setDialogError(message);
@@ -132,16 +135,9 @@ export function useModProfiles(
   }
 
   /** Shows an imported mod at once and returns the profiles that already have it. */
-  async function registerImport(mod: ModSummary, related: ModSummary[]): Promise<ProfileSummary[]> {
-    const imported = [...related, mod];
-    setMods((current) => [
-      ...current.filter((item) => !imported.some(
-        (candidate) => candidate.id === item.id && candidate.version === item.version,
-      )),
-      ...imported,
-    ]);
-    const loaded = await loadProfileState();
-    setState(loaded);
+  async function registerImport(mod: ModSummary): Promise<ProfileSummary[]> {
+    const [mods, loaded] = await Promise.all([loadModLibrary(), loadProfileState()]);
+    showLibrary({ mods, profiles: loaded });
     const prepared = loaded.profiles.filter((profile) => mod.autoProfileIds?.includes(profile.id));
     for (const { gameId, id } of prepared) if (gameId) remember(gameId, id);
     if (mod.needsProfile || !prepared.length) {
@@ -183,6 +179,7 @@ export function useModProfiles(
     dialogError,
     setState,
     reloadMods,
+    showLibrary,
     change,
     create,
     addMod,

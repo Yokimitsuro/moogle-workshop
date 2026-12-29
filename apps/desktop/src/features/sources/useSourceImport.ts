@@ -90,9 +90,9 @@ export function useSourceImport({ profiles, showSource, setError }: {
     showSource();
   }
 
-  async function accept(mod: ModSummary, related: ModSummary[] = []) {
+  async function accept(mod: ModSummary) {
     try {
-      setImportedMod({ mod, profiles: await profiles.registerImport(mod, related) });
+      setImportedMod({ mod, profiles: await profiles.registerImport(mod) });
     } catch {
       setError(t("El mod se importó, pero no se pudieron actualizar los perfiles. Reinicia la aplicación."));
     }
@@ -116,7 +116,7 @@ export function useSourceImport({ profiles, showSource, setError }: {
       }
       const download = await operation.run((run) => bring(review, found, chosenGame, run));
       update({ download });
-      if (download.importedMod) await accept(download.importedMod, download.importedDependencies);
+      if (download.importedMod) await accept(download.importedMod);
     } catch (reason) {
       if (!isImportCancelled(reason)) update({ error: errorText(reason) });
     } finally {

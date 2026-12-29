@@ -7,6 +7,7 @@ mod mod_changes;
 mod package;
 mod profile;
 mod profile_changes;
+mod releases;
 #[cfg(test)]
 mod tests;
 mod validate;
@@ -18,3 +19,4 @@ pub use package::{
     PackageConflict, PackageDependency, PackageKey, PackageOption, PackageRecord, PackageVariant,
 };
 pub use profile::{ModProfile, MoveDirection, ProfileMod};
+pub use releases::ReplacedReleases;

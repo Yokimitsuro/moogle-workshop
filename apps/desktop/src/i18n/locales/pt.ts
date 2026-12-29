@@ -590,4 +590,12 @@ export const portuguese: Record<string, string> = {
   "Este juego tiene mods puestos en sus archivos. Restaura los originales en Ajustes y vuelve a intentarlo.": "Este jogo tem mods nos seus ficheiros. Restaura os originais nas Definições e tenta novamente.",
   "Preparando…": "A preparar…",
   "El juego no se modifica.": "O jogo não é alterado.",
+  "Actualizando…": "A atualizar…",
+  "Actualizar todos ({count})": "Atualizar todos ({count})",
+  "Hay una versión nueva": "Há uma versão nova",
+  "Hay mods con una versión nueva": "Há mods com uma versão nova",
+  "Actualización cancelada.": "Atualização cancelada.",
+  "No se pudo actualizar {name}: {reason}": "Não foi possível atualizar {name}: {reason}",
+  "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "Não é possível aceder à página do mod. Verifica a tua ligação à internet e tenta novamente.",
+  "En su página hay ahora otro mod distinto.": "Na sua página há agora outro mod diferente.",
 };

@@ -1,4 +1,4 @@
-import { Compass, FileArchive, PackagePlus } from "lucide-react";
+import { Compass, Download, FileArchive, PackagePlus } from "lucide-react";
 import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
 import { canInstallMods } from "../installations/products";
@@ -11,14 +11,17 @@ import { FolderModRow } from "./FolderModRow";
 import { modsForGame } from "./gameScope";
 import { ModDetailPanel } from "./ModDetailPanel";
 import { ModRow } from "./ModRow";
+import { isSameVersion } from "./modVersions";
+import type { ModUpdates } from "./useModUpdates";
 
 export function ModsView({
-  products, melonMixGames, profiles, folderMods, locked, selectedGame, onSelectGame, focusedMod, onFocusMod,
+  products, melonMixGames, profiles, updates, folderMods, locked, selectedGame, onSelectGame, focusedMod, onFocusMod,
   onAddMods, onOpenCatalog, onShowProfiles,
 }: {
   products: ProductSlot[];
   melonMixGames: string[];
   profiles: ModProfiles;
+  updates: ModUpdates;
   /** The ones that the player put in the folder of a game. */
   folderMods: FolderMod[];
   locked: boolean;
@@ -37,7 +40,9 @@ export function ModsView({
   const folderMod = visibleFolderMods.find((mod) => focusedMod === folderModKey(mod.folder))
     ?? (visibleMods.length ? undefined : visibleFolderMods[0]);
   const detailMod = folderMod ? undefined
-    : visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version) ?? visibleMods[0];
+    : visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version)
+      // The version changes when the mod is updated.
+      ?? visibleMods.find((mod) => focusedMod?.startsWith(mod.id + "@")) ?? visibleMods[0];
   return (
     <section id="mods">
       <div className="section-heading">
@@ -45,10 +50,17 @@ export function ModsView({
           <h1>{t("Mis mods")}</h1>
           <p>{t("Añade un mod a un perfil para usarlo al jugar.")}</p>
         </div>
-        <button className="primary-button" type="button" onClick={onAddMods}>
-          <PackagePlus size={16} />
-          {t("Añadir mods")}
-        </button>
+        <div className="heading-actions">
+          {updates.outdated.length > 1 && <button className="secondary-button" type="button"
+            disabled={locked || updates.busy} onClick={() => void updates.update(updates.outdated)}>
+            <Download size={16} />
+            {t("Actualizar todos ({count})", { count: updates.outdated.length })}
+          </button>}
+          <button className="primary-button" type="button" onClick={onAddMods}>
+            <PackagePlus size={16} />
+            {t("Añadir mods")}
+          </button>
+        </div>
       </div>
 
       <GameFilter products={products} extraGames={melonMixGames}
@@ -63,6 +75,11 @@ export function ModsView({
               selected={mod === detailMod}
               onSelect={() => onFocusMod(mod.id + "@" + mod.version)}
               busy={locked}
+              update={updates.outdated.includes(mod) ? {
+                running: !!updates.updating && isSameVersion(updates.updating, mod),
+                disabled: updates.busy,
+                start: () => void updates.update([mod]),
+              } : undefined}
               onAssign={() => void profiles.openModAction("assign", mod)}
               onRemove={() => void profiles.openModAction("remove", mod)}
             />

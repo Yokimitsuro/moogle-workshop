@@ -35,6 +35,12 @@ pub(super) enum Request {
         game: Option<String>,
         kind: String,
     },
+    /// The last version of a repository that is already a mod.
+    Update {
+        url: String,
+        directory: PathBuf,
+        game: String,
+    },
     Download {
         url: String,
         directory: PathBuf,

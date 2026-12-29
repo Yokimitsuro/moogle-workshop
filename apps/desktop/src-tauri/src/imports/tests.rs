@@ -1,4 +1,4 @@
-use moogle_library::PackageRecord;
+use moogle_library::{ModLibrary, PackageDependency, PackageRecord};
 use moogle_profile_planner::package_record;
 use moogle_repository_import::{DetachedRepository, RepositoryDependencyReview, RepositoryReview};
 use sha2::{Digest, Sha256};
@@ -10,13 +10,14 @@ use std::time::{Duration, SystemTime};
 
 use super::dependencies::import_repository_graph_with;
 use super::jobs::{CANCELLED, begin_commit, request_cancellation};
-use super::publish::stage_local_package;
+use super::publish::{Purpose, add_to_library, stage_local_package};
 use super::staging::{
     STALE_STAGING_AGE, cleanup_stale_staging_root, is_owned_install_staging_name,
     is_owned_staging_name,
 };
 use crate::host::display_path;
 use crate::library::store::open_local_package;
+use crate::profiles::fixture;
 
 #[test]
 fn stale_staging_cleanup_is_scoped_to_owned_old_directories() {
@@ -292,4 +293,99 @@ fn dependency_cycle_fails_before_any_artifact_can_be_published() {
         Ok(_) => panic!("cyclic dependency graph was accepted"),
     };
     assert!(error.contains("dependency cycle"));
+}
+
+/// A version of a mod of a repository.
+fn from_repository(name: &str, commit: &str, needs: &[&str]) -> PackageRecord {
+    let mut record = fixture::record(name);
+    record.key.version = format!("0.0.0+git.{commit}").parse().unwrap();
+    record.path.set_file_name(format!("{name}-{commit}.khmod"));
+    record.dependencies = needs
+        .iter()
+        .map(|needed| PackageDependency {
+            mod_id: fixture::record(needed).key.mod_id,
+            requirement: "*".parse().unwrap(),
+            optional: false,
+        })
+        .collect();
+    record
+}
+
+/// The mods of the first profile: name, commit and whether they are on.
+fn mods_of_profile(library: &ModLibrary) -> Vec<(&str, &str, bool)> {
+    let mods = library.profiles[0].mods.iter();
+    mods.map(|selection| {
+        let commit = selection.package.version.build.as_str();
+        let id = selection.package.mod_id.as_str();
+        (id, commit.trim_start_matches("git."), selection.enabled)
+    })
+    .collect()
+}
+
+#[test]
+fn an_update_changes_the_mod_in_its_profiles_and_brings_what_it_needs() {
+    let publish =
+        |library, records, purpose| add_to_library(library, records, purpose, &|_| false).unwrap();
+    let library = ModLibrary::default();
+    let old = vec![from_repository("mod", "aaa", &[]), fixture::record("own")];
+    let old_copies = [old[0].path.clone()];
+    let library = publish(library, old, Purpose::Add).library;
+    assert_eq!(
+        mods_of_profile(&library),
+        [("mod", "aaa", true), ("own", "", true)]
+    );
+
+    let new = || {
+        vec![
+            from_repository("needed", "bbb", &[]),
+            from_repository("mod", "ccc", &["needed"]),
+        ]
+    };
+    for purpose in [Purpose::Update, Purpose::Add] {
+        let update = publish(library.clone(), new(), purpose);
+        let mut mods = mods_of_profile(&update.library);
+        mods.sort_unstable();
+        assert_eq!(
+            mods,
+            [
+                ("mod", "ccc", true),
+                ("needed", "bbb", true),
+                ("own", "", true),
+            ]
+        );
+        assert_eq!(update.replaced, old_copies);
+        assert_eq!(update.library.packages.len(), 3);
+        assert_eq!(update.library.profiles.len(), 1);
+    }
+}
+
+#[test]
+fn an_update_does_not_put_a_mod_in_a_profile() {
+    let mut library = ModLibrary::default();
+    library
+        .import_package(from_repository("mod", "aaa", &[]))
+        .unwrap();
+    let new = vec![from_repository("mod", "bbb", &[])];
+    let update = add_to_library(library.clone(), new.clone(), Purpose::Update, &|_| false).unwrap();
+    assert!(update.library.profiles.is_empty());
+    assert_eq!(update.library.packages, new);
+
+    // Adding it again does, like the first time.
+    let added = add_to_library(library, new, Purpose::Add, &|_| false).unwrap();
+    assert_eq!(mods_of_profile(&added.library), [("mod", "bbb", true)]);
+}
+
+#[test]
+fn a_file_with_another_version_does_not_replace_the_mod() {
+    let old = fixture::record("mod");
+    let mut new = old.clone();
+    new.key.version = "2.0.0".parse().unwrap();
+    let mut library = ModLibrary::default();
+    for record in [old, new] {
+        library = add_to_library(library, vec![record], Purpose::Add, &|_| false)
+            .unwrap()
+            .library;
+    }
+    assert_eq!(library.packages.len(), 2);
+    assert_eq!(library.profiles[0].mods[0].package.version.major, 1);
 }

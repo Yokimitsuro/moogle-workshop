@@ -123,6 +123,23 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
         } => Ok(Output::Artifacts(import_repository_graph(
             repository, &directory, game, progress, &verify, &kind,
         )?)),
+        Request::Update {
+            url,
+            directory,
+            game,
+        } => {
+            let repository = inspect_repository_with_progress(&url, &directory, progress)
+                .map_err(|error| error.to_string())?
+                .detach();
+            Ok(Output::Artifacts(import_repository_graph(
+                repository,
+                &directory,
+                Some(game),
+                progress,
+                &verify,
+                "git-repository",
+            )?))
+        }
         Request::Download {
             url,
             directory,

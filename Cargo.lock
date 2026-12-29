@@ -2892,6 +2892,7 @@ dependencies = [
  "moogle-formats-kh2-image",
  "moogle-mod-package",
  "moogle-product-catalog",
+ "moogle-source-download",
  "png 0.18.1",
  "serde",
  "serde_yaml_ng",

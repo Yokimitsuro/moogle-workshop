@@ -3,7 +3,7 @@
 use url::Url;
 
 use crate::error::ImportError;
-use crate::git::{friendly_git_error, transfer_step};
+use crate::git::{friendly_git_error, is_redirect_error, transfer_step};
 use crate::identity::repository_id;
 use crate::review::privileged_target;
 
@@ -38,6 +38,24 @@ fn scripts_are_identified_and_http_auth_errors_are_actionable() {
             "request failed with status code: 401"
         )),
         ImportError::RepositoryUnavailable
+    ));
+}
+
+#[test]
+fn only_the_redirects_need_the_new_address() {
+    let error = |class, message| {
+        is_redirect_error(&git2::Error::new(
+            git2::ErrorCode::GenericError,
+            class,
+            message,
+        ))
+    };
+    let http = git2::ErrorClass::Http;
+    assert!(error(http, "too many redirects or authentication replays"));
+    assert!(!error(http, "request failed with status code: 500"));
+    assert!(!error(
+        git2::ErrorClass::Net,
+        "cannot redirect from 'a' to 'b'"
     ));
 }
 

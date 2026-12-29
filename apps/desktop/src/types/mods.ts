@@ -24,3 +24,6 @@ export interface ModSummary {
   path: string;
   variants: ModVariantSummary[];
 }
+
+/** A mod of the library that has a newer version. */
+export type OutdatedMod = Pick<ModSummary, "id" | "version">;

@@ -1,5 +1,5 @@
 import type { ProfileProductId } from "./installations";
-import type { ModOptionSummary } from "./mods";
+import type { ModOptionSummary, ModSummary } from "./mods";
 
 export interface ProfileModSummary {
   id: string;
@@ -40,4 +40,10 @@ export interface FolderMod {
 export interface ProfileState {
   activeProfile: string | null;
   profiles: ProfileSummary[];
+}
+
+/** The mods and the profiles after changing both. */
+export interface LibraryState {
+  mods: ModSummary[];
+  profiles: ProfileState;
 }

@@ -390,7 +390,8 @@ local-set, item-table, shop-table, libretto-table, synthesis-table, KH1 ARD reso
 dependency,
 explicit package-routing, BBS ARC, or motion-set BAR creation recipes. Mod ID,
 version and profile membership are
-unchanged; old archives are retained. Gallery previews are never substituted
+unchanged. A newer commit takes the place of the old one, as described in
+[library and profiles](library-profiles.md#new-versions-of-the-mods). Gallery previews are never substituted
 for missing icons.
 
 Declared logos and optional conventional artwork are treated as bounded

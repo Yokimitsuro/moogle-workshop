@@ -100,6 +100,9 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("No se puede conectar con GitHub. Comprueba tu conexión a internet y vuelve a intentarlo.")],
   [/^(?:GitHub answered with an error|Unexpected GitHub answer)/i, () =>
     t("GitHub no responde bien ahora mismo. Vuelve a intentarlo dentro de un rato.")],
+  [/^No se pudo resolver el servidor Git|class=(?:Net|Http|Ssl)\b/, () =>
+    t("No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.")],
+  [/^The repository has another mod now/i, () => t("En su página hay ahora otro mod distinto.")],
   [/^A different file already exists at the KHMelonMix/i, () =>
     t("En la carpeta de KHMelonMix hay otro MelonMix.exe distinto del oficial.")],
 ];

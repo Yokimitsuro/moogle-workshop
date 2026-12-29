@@ -1,3 +1,4 @@
+use moogle_domain::ProfileId;
 use moogle_library::{ModLibrary, PackageRecord};
 use moogle_product_catalog::is_ds_game;
 use moogle_profile_planner::package_record;
@@ -14,11 +15,13 @@ use super::jobs::Job;
 use super::messages::Artifact;
 use super::unreal_pak::hash_file;
 use crate::host::display_path;
+use crate::library::origin::is_from_repository;
 use crate::library::package_copies::remove_unused;
 use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store, open_local_package};
 use crate::library::summary::{ModSummary, mod_summary_from_record};
-use crate::profiles::default_profile;
+use crate::profiles::assign::add_missing_dependencies;
+use crate::profiles::default_profile::{self, Prepared};
 
 /// Copies and checks a mod of this computer, so the original can be moved or deleted.
 pub(super) fn stage_local_package(
@@ -86,7 +89,16 @@ pub(super) fn publish(
     staging: &Path,
     artifact: Artifact,
 ) -> Result<ExternalDownloadResponse, String> {
-    publish_many(app, job, staging, vec![artifact])
+    publish_many(app, job, staging, vec![artifact], Purpose::Add)
+}
+
+/// Why the mods come to the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Purpose {
+    /// They go to the profile of their game.
+    Add,
+    /// Only the profiles that already had the mod get its new version.
+    Update,
 }
 
 /// A copy in its final folder, but still with a temporary name.
@@ -96,12 +108,23 @@ struct StagedArtifact {
     artifact: Artifact,
 }
 
+impl StagedArtifact {
+    /// What the library will know about the mod.
+    fn record(&self) -> PackageRecord {
+        let record = self.artifact.record.as_ref();
+        PackageRecord {
+            path: self.target.clone(),
+            ..record.expect("verified artifact has a record").clone()
+        }
+    }
+}
+
 /// The library with the new mods. It is not saved yet.
-struct LibraryUpdate {
-    library: ModLibrary,
-    summaries: Vec<ModSummary>,
-    /// Copies of the same versions, which will not be used any more.
-    replaced: Vec<PathBuf>,
+pub(super) struct LibraryUpdate {
+    pub(super) library: ModLibrary,
+    pub(super) summaries: Vec<ModSummary>,
+    /// Copies of the same or older versions, which will not be used any more.
+    pub(super) replaced: Vec<PathBuf>,
 }
 
 /// Adds the files to the application. The mods go to the library, all of them or none.
@@ -110,6 +133,7 @@ pub(super) fn publish_many(
     job: &Job,
     staging: &Path,
     artifacts: Vec<Artifact>,
+    purpose: Purpose,
 ) -> Result<ExternalDownloadResponse, String> {
     let verified = are_verified(&artifacts)?;
     let destination = if verified {
@@ -121,7 +145,7 @@ pub(super) fn publish_many(
         data.map_err(|error| error.to_string())?.join("quarantine")
     };
     fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
-    let mut staged = stage(job, staging, &destination, artifacts)?;
+    let staged = stage(job, staging, &destination, artifacts)?;
 
     let lock = app.state::<LibraryWrite>();
     let _guard = lock.lock().map_err(|error| error.to_string())?;
@@ -130,7 +154,8 @@ pub(super) fn publish_many(
             .load()
             .map_err(|error| error.to_string())?;
         let is_playable = |game: &str| has_days(app, game);
-        Some(add_to_library(library, &mut staged, &is_playable)?)
+        let records = staged.iter().map(StagedArtifact::record).collect();
+        Some(add_to_library(library, records, purpose, &is_playable)?)
     } else {
         None
     };
@@ -277,20 +302,15 @@ fn has_days(app: &tauri::AppHandle, game: &str) -> bool {
     ports.iter().any(|port| port.product.games.contains(&game))
 }
 
-fn add_to_library(
+pub(super) fn add_to_library(
     mut library: ModLibrary,
-    staged: &mut [StagedArtifact],
+    records: Vec<PackageRecord>,
+    purpose: Purpose,
     is_playable: &dyn Fn(&str) -> bool,
 ) -> Result<LibraryUpdate, String> {
     let mut summaries = Vec::new();
     let mut replaced = Vec::new();
-    for item in staged {
-        let record = item
-            .artifact
-            .record
-            .as_mut()
-            .expect("verified artifact has a record");
-        record.path = item.target.clone();
+    for record in records {
         replaced.extend(
             library
                 .packages
@@ -301,8 +321,20 @@ fn add_to_library(
         library
             .import_package(record.clone())
             .map_err(|error| error.to_string())?;
-        let mut summary = mod_summary_from_record(record);
-        let prepared = default_profile::prepare(&mut library, record, is_playable)?;
+        let updated = if is_from_repository(&record) {
+            update_profiles(&mut library, &record, &mut replaced)?
+        } else {
+            Vec::new()
+        };
+        let prepared = if purpose == Purpose::Update || !updated.is_empty() {
+            Prepared {
+                profiles: updated,
+                needs_choice: false,
+            }
+        } else {
+            default_profile::prepare(&mut library, &record, is_playable)?
+        };
+        let mut summary = mod_summary_from_record(&record);
         summary.auto_profile_ids = prepared.profiles.iter().map(ToString::to_string).collect();
         summary.needs_profile = prepared.needs_choice;
         summaries.push(summary);
@@ -312,6 +344,22 @@ fn add_to_library(
         summaries,
         replaced,
     })
+}
+
+/// The mod takes the place of its older versions. Returns the profiles that had one.
+fn update_profiles(
+    library: &mut ModLibrary,
+    record: &PackageRecord,
+    replaced: &mut Vec<PathBuf>,
+) -> Result<Vec<ProfileId>, String> {
+    let older = library
+        .replace_other_releases(&record.key)
+        .map_err(|error| error.to_string())?;
+    for profile in &older.profiles {
+        add_missing_dependencies(library, *profile, &record.key.mod_id)?;
+    }
+    replaced.extend(older.packages.into_iter().map(|package| package.path));
+    Ok(older.profiles)
 }
 
 /// Gives the files their final names. If one fails, it removes the others.

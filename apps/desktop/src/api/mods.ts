@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
 import { t } from "../i18n";
-import type { ModSummary, ProfileState } from "../types";
+import type { LibraryState, ModSummary, OutdatedMod } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 export async function chooseModPackage(): Promise<string | null> {
@@ -48,6 +48,14 @@ export async function removeModPackage(
   modId: string,
   version: string,
   confirmedProfileIds: string[],
-): Promise<{ mods: ModSummary[]; profiles: ProfileState }> {
+): Promise<LibraryState> {
   return invoke("remove_mod_package", { modId, version, confirmedProfileIds });
+}
+
+export async function loadOutdatedMods(): Promise<OutdatedMod[]> {
+  return isDesktopRuntime() ? invoke<OutdatedMod[]>("outdated_mods") : [];
+}
+
+export async function updateMod(mod: OutdatedMod, operation: ImportOperation): Promise<LibraryState> {
+  return invokeImport<LibraryState>("update_mod", { modId: mod.id, version: mod.version }, operation);
 }

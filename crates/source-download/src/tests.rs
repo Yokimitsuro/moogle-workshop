@@ -1,6 +1,7 @@
 use super::*;
 use crate::address::is_public_ip;
 use crate::quarantine::store;
+use crate::repository::{read_head, repository_of};
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
@@ -108,4 +109,71 @@ fn public_address_filter_blocks_reserved_ranges() {
     assert!(is_public_ip(
         "2606:4700:4700::1111".parse().expect("valid IP")
     ));
+}
+
+fn line(text: &str) -> String {
+    format!("{:04x}{text}", text.len() + 4)
+}
+
+#[test]
+fn the_last_commit_is_in_the_first_lines_of_the_answer() {
+    let commit = "b1b3f9723831141a31a1a7252a213e216ea76e56";
+    let service = line("# service=git-upload-pack\n");
+    let head = line(&format!("{commit} HEAD\0symref=HEAD:refs/heads/main\n"));
+    let branch = line(&format!("{} refs/heads/main\n", "a".repeat(40)));
+    let read = |answer: String| read_head(answer.as_bytes());
+
+    // The rest of the answer can be very long, and it is not needed.
+    assert_eq!(
+        read(format!("{service}0000{head}{branch}cut")).as_deref(),
+        Some(commit)
+    );
+    let long = "c".repeat(64);
+    let head_of_64 = line(&format!("{long} HEAD\0object-format=sha256\n"));
+    assert_eq!(
+        read(format!("{service}0000{head_of_64}")).as_deref(),
+        Some(long.as_str())
+    );
+
+    let empty = line(&format!(
+        "{} capabilities^{{}}\0agent=git\n",
+        "0".repeat(40)
+    ));
+    for answer in [
+        String::new(),
+        "<!DOCTYPE html><html></html>".to_owned(),
+        format!("{service}0000{empty}"),
+        format!("{service}0000{branch}"),
+        format!("{service}0000{}", &head[..30]),
+        format!("{service}{head}"),
+        format!("0000{head}"),
+        format!("{service}00000001{head}"),
+    ] {
+        assert_eq!(read(answer.clone()), None, "{answer}");
+    }
+}
+
+#[test]
+fn repositories_that_cannot_be_asked_have_no_last_commit() {
+    let repositories = [
+        "http://github.com/author/mod",
+        "https://127.0.0.1/author/mod",
+        "https://localhost/author/mod",
+        "not a url",
+    ];
+    assert_eq!(
+        latest_commits(&repositories.map(str::to_owned)),
+        vec![None; 4]
+    );
+    assert!(latest_commits(&[]).is_empty());
+}
+
+#[test]
+fn the_new_address_of_a_repository_comes_from_its_answer() {
+    let repository = |answer: &str| repository_of(&answer.parse().unwrap()).map(String::from);
+    assert_eq!(
+        repository("https://example.org/Team/New-Name/info/refs?service=git-upload-pack"),
+        Some("https://example.org/Team/New-Name".to_owned())
+    );
+    assert_eq!(repository("https://example.org/login"), None);
 }

@@ -590,4 +590,12 @@ export const italian: Record<string, string> = {
   "Este juego tiene mods puestos en sus archivos. Restaura los originales en Ajustes y vuelve a intentarlo.": "Questo gioco ha delle mod nei suoi file. Ripristina gli originali nelle Impostazioni e riprova.",
   "Preparando…": "Preparazione…",
   "El juego no se modifica.": "Il gioco non viene modificato.",
+  "Actualizando…": "Aggiornamento…",
+  "Actualizar todos ({count})": "Aggiorna tutti ({count})",
+  "Hay una versión nueva": "C'è una nuova versione",
+  "Hay mods con una versión nueva": "Alcune mod hanno una nuova versione",
+  "Actualización cancelada.": "Aggiornamento annullato.",
+  "No se pudo actualizar {name}: {reason}": "Impossibile aggiornare {name}: {reason}",
+  "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "Impossibile raggiungere la pagina della mod. Controlla la connessione a internet e riprova.",
+  "En su página hay ahora otro mod distinto.": "Nella sua pagina ora c'è un'altra mod.",
 };

@@ -1,6 +1,7 @@
 use moogle_repository_import::RepositoryReview;
 use serde::Serialize;
 
+use crate::library::LibraryState;
 use crate::library::summary::ModSummary;
 
 #[derive(Debug, Clone, Serialize)]
@@ -120,6 +121,20 @@ pub(crate) async fn import_reviewed_repository(
     }
     tauri::async_runtime::spawn_blocking(move || {
         crate::imports::import(app, operation_id, token, selected_game)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn update_mod(
+    app: tauri::AppHandle,
+    mod_id: String,
+    version: String,
+    operation_id: String,
+) -> Result<LibraryState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::imports::update(app, operation_id, mod_id, version)
     })
     .await
     .map_err(|error| error.to_string())?

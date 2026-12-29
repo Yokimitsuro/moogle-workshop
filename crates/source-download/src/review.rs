@@ -13,8 +13,18 @@ pub struct ReviewedSource {
     pub kind: SourceKind,
 }
 
-/// Checks a URL without connecting to it.
+/// Checks the URL of a file without connecting to it.
 pub fn review_source_url(input: &str) -> Result<ReviewedSource, DownloadError> {
+    let url = review_server(input)?;
+    let kind = SourceKind::from_path(url.path()).ok_or(DownloadError::UnsupportedFormat)?;
+    Ok(ReviewedSource {
+        normalized_url: url.to_string(),
+        kind,
+    })
+}
+
+/// Checks that a URL is of a server on the internet, without connecting to it.
+pub(crate) fn review_server(input: &str) -> Result<Url, DownloadError> {
     let mut url =
         Url::parse(input).map_err(|error| DownloadError::InvalidUrl(error.to_string()))?;
     if url.scheme() != "https" {
@@ -39,10 +49,6 @@ pub fn review_source_url(input: &str) -> Result<ReviewedSource, DownloadError> {
         return Err(DownloadError::LocalDestination);
     }
 
-    let kind = SourceKind::from_path(url.path()).ok_or(DownloadError::UnsupportedFormat)?;
     url.set_fragment(None);
-    Ok(ReviewedSource {
-        normalized_url: url.to_string(),
-        kind,
-    })
+    Ok(url)
 }

@@ -10,6 +10,7 @@ import { LibraryView } from "../features/library/LibraryView";
 import { ModProfileActions } from "../features/mods/ModProfileActions";
 import { ModsView } from "../features/mods/ModsView";
 import { ProfileModPicker } from "../features/mods/ProfileModPicker";
+import { useModUpdates } from "../features/mods/useModUpdates";
 import { ProfileInstallation } from "../features/play/ProfileInstallation";
 import { ProfilePlay } from "../features/play/ProfilePlay";
 import { useGameLaunch } from "../features/play/useGameLaunch";
@@ -49,6 +50,10 @@ export default function App() {
   const update = useClientUpdate();
 
   const { products } = installations;
+  const modUpdates = useModUpdates({
+    profiles, run: source.operation.run, busy: !!source.operation.progress,
+    modsOpen: navigation.activeView === "mods", setError,
+  });
   const creator = useModCreator({ products, profiles, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
   const listedFolderMods = useMemo(() => allFolderMods(folderMods), [folderMods]);
@@ -74,6 +79,7 @@ export default function App() {
       <Sidebar
         activeView={activeView}
         modCount={profiles.mods.length + listedFolderMods.length}
+        hasModUpdates={modUpdates.outdated.length > 0}
         profileCount={profiles.all.length}
         onOpen={(view) => view === "library" ? navigation.openLibrary() : openView(view)}
       />
@@ -142,6 +148,7 @@ export default function App() {
               products={products}
               melonMixGames={melonMix.games}
               profiles={profiles}
+              updates={modUpdates}
               folderMods={listedFolderMods}
               locked={launch.locked}
               selectedGame={navigation.selectedGame}

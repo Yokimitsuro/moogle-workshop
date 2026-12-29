@@ -1,6 +1,6 @@
 //! Which mods each game uses, in which order, and what they change.
 
-mod assign;
+pub(crate) mod assign;
 pub(crate) mod commands;
 pub(crate) mod default_profile;
 #[cfg(test)]

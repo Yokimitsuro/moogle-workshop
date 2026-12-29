@@ -6,6 +6,7 @@ use crate::error::LibraryError;
 use crate::library::ModLibrary;
 use crate::package::{PackageKey, PackageOption, PackageRecord, PackageVariant};
 use crate::profile::MoveDirection;
+use crate::releases::ReplacedReleases;
 
 fn package_path(name: &str) -> PathBuf {
     if cfg!(windows) {
@@ -626,4 +627,118 @@ fn a_profile_remembers_which_mods_of_the_folder_it_uses() {
     let choices = choices.iter().map(|(name, on)| (name.as_str(), *on));
     assert!(choices.eq([("Cloud", true), ("HD PACK", false)]));
     library.validate().unwrap();
+}
+
+/// A library with the version 1 of a mod in two profiles, and a version 2 that no profile has.
+fn library_with_an_update(
+    change: impl FnOnce(&mut PackageRecord),
+) -> (ModLibrary, [ProfileId; 2], PackageKey) {
+    let option = |id: &str, name: &str| PackageOption {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        operation_count: 1,
+    };
+    let mut old = package("author.mod", Version::new(1, 0, 0), "kh.collection");
+    old.variants[0].options = vec![
+        option("option-1", "Spanish voices"),
+        option("option-2", "HD textures"),
+        option("option-3", "Old music"),
+    ];
+    let mut new = old.clone();
+    new.key.version = Version::new(2, 0, 0);
+    // The new version adds an option at the start, so the others have another number.
+    new.variants[0].options = vec![
+        option("option-1", "French voices"),
+        option("option-2", "Spanish voices"),
+        option("option-3", "HD textures"),
+    ];
+    change(&mut new);
+
+    let mut library = ModLibrary::default();
+    let others = ["a.first", "z.last"].map(|name| {
+        let other = package(name, Version::new(1, 0, 0), "kh.collection");
+        library.import_package(other.clone()).unwrap();
+        other.key
+    });
+    library.import_package(old.clone()).unwrap();
+    library.import_package(new.clone()).unwrap();
+    let profiles = ["On", "Off"].map(|name| {
+        let profile = library
+            .create_profile(name, edition("kh.collection"))
+            .unwrap();
+        for key in [&others[0], &old.key, &others[1]] {
+            library.append_mod(profile, key.clone(), "default").unwrap();
+        }
+        profile
+    });
+    let mod_id = &old.key.mod_id;
+    library.set_mod_enabled(profiles[0], mod_id, true).unwrap();
+    for option in ["option-1", "option-3"] {
+        library
+            .set_mod_option_enabled(profiles[0], mod_id, option, true)
+            .unwrap();
+    }
+    (library, profiles, new.key)
+}
+
+#[test]
+fn a_new_version_keeps_the_place_and_the_choices_of_the_old_one() {
+    let (mut library, profiles, new) = library_with_an_update(|_| {});
+    let before = library.clone();
+
+    let replaced = library.replace_other_releases(&new).unwrap();
+
+    assert_eq!(replaced.profiles, profiles);
+    assert_eq!(replaced.packages.len(), 1);
+    assert_eq!(replaced.packages[0].key.version, Version::new(1, 0, 0));
+    assert_eq!(library.packages.len(), 3);
+    for (profile, enabled) in [(0, true), (1, false)] {
+        let mods = &library.profiles[profile].mods;
+        assert_eq!(mods[1].package, new);
+        assert_eq!(mods[1].enabled, enabled);
+        assert_eq!(mods[0], before.profiles[profile].mods[0]);
+        assert_eq!(mods[2], before.profiles[profile].mods[2]);
+        assert_eq!(mods[1].priority, before.profiles[profile].mods[1].priority);
+    }
+    // "Spanish voices" has another number now, and "Old music" does not exist any more.
+    let options = &library.profiles[0].mods[1].enabled_options;
+    assert_eq!(options.iter().collect::<Vec<_>>(), ["option-2"]);
+    assert!(library.profiles[1].mods[1].enabled_options.is_empty());
+    library.validate().unwrap();
+
+    let again = library.replace_other_releases(&new).unwrap();
+    assert_eq!(again, ReplacedReleases::default());
+}
+
+#[test]
+fn a_new_version_can_rename_its_only_variant() {
+    let (mut library, profiles, new) =
+        library_with_an_update(|package| package.variants[0].id = "recipe".to_owned());
+    let replaced = library.replace_other_releases(&new).unwrap();
+    assert_eq!(replaced.profiles, profiles);
+    assert_eq!(library.profiles[0].mods[1].variant_id, "recipe");
+    assert_eq!(library.profiles[0].mods[1].enabled_options.len(), 1);
+}
+
+#[test]
+fn a_profile_keeps_the_old_version_when_the_new_one_does_not_work_there() {
+    let (mut library, _, new) = library_with_an_update(|package| {
+        package.variants[0].editions = vec![edition("another.collection")];
+    });
+    let before = library.clone();
+    let replaced = library.replace_other_releases(&new).unwrap();
+    assert_eq!(replaced, ReplacedReleases::default());
+    assert_eq!(library, before);
+}
+
+#[test]
+fn options_with_the_same_name_are_not_mixed_up() {
+    let (mut library, _, new) = library_with_an_update(|package| {
+        for option in &mut package.variants[0].options {
+            option.name = "Spanish voices".to_owned();
+        }
+        package.variants[0].options.remove(0);
+    });
+    library.replace_other_releases(&new).unwrap();
+    assert!(library.profiles[0].mods[1].enabled_options.is_empty());
 }

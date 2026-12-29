@@ -590,4 +590,12 @@ export const japanese: Record<string, string> = {
   "Este juego tiene mods puestos en sus archivos. Restaura los originales en Ajustes y vuelve a intentarlo.": "このゲームのファイルにはMODが入っています。設定で元のファイルに戻してから、もう一度お試しください。",
   "Preparando…": "準備中…",
   "El juego no se modifica.": "ゲームは変更されません。",
+  "Actualizando…": "更新中…",
+  "Actualizar todos ({count})": "すべて更新（{count}）",
+  "Hay una versión nueva": "新しいバージョンがあります",
+  "Hay mods con una versión nueva": "新しいバージョンのあるMODがあります",
+  "Actualización cancelada.": "更新をキャンセルしました。",
+  "No se pudo actualizar {name}: {reason}": "{name}を更新できませんでした：{reason}",
+  "No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.": "MODのページに接続できません。インターネット接続を確認して、もう一度お試しください。",
+  "En su página hay ahora otro mod distinto.": "そのページには現在、別のMODがあります。",
 };

@@ -56,6 +56,29 @@ When a required dependency has several matching releases, assignment uses the
 highest semantic version. Build metadata carries no order, and every Git import is
 `0.0.0+git.<commit>`, so equal versions are decided by the most recent import.
 
+## New versions of the mods
+
+The application looks for new versions when it opens, and again when *My mods* is opened
+ten minutes later or more. Mods that came as a file are not checked.
+
+- A mod of a repository keeps the address and the commit that was downloaded. The server
+  is asked for its last commit with the first request that `git` makes, and only the start
+  of the answer is read. Nothing is downloaded and nothing about the user is sent.
+- Each repository is asked once. A server that does not answer is ignored until the next
+  time. If the repository changed its name, the redirection is followed inside the same
+  server, also to download it. The mod keeps its identifier.
+- **Update** imports the last version like any other mod, together with the mods that it
+  needs. Then the library changes in one step: every profile that had the mod gets the new
+  version, and the old copy is deleted. An error or a cancellation changes nothing.
+- In each profile the mod keeps its place and whether it is on. Its options are found again
+  by name, because their number can change between versions. The ones that do not exist any
+  more are lost, and new ones are off.
+- If the new version needs another mod, the profile gets it too, on only if the mod is on.
+- A profile where the new version does not work keeps the old one.
+- Adding again the link of a mod that is already in the library also updates it.
+- The game changes the next time that it is played. New Lua or DLL files need the
+  approval of the user, as always.
+
 Game-specific compatibility remains declarative. Profiles and library records
 use stable game and edition identifiers, while adapters retain responsibility
 for interpreting builds, stores, assets, and installation formats.

@@ -19,6 +19,7 @@ or Disney.
 - Finds your games in Steam and Epic, or in a folder that you choose.
 - Adds mods from the catalog, a GitHub link, a `.khmod`, `.zip` or `.pak` file, or
   a KHPCPatchManager patch.
+- Tells you when a mod has a new version, and updates it in all its profiles.
 - Reads mods with a `mod.yml`. No other mod manager has to be installed.
 - Extracts the files of a game and makes a `.khmod` with the ones that you change. See
   [Making a mod](docs/mod-creator.md).

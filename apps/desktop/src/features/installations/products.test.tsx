@@ -25,7 +25,8 @@ function gameCard(product: ProductSlot) {
 
 function mods(gameId: string) {
   return renderToStaticMarkup(<ModsView products={[kh3, melody]} melonMixGames={[]}
-    profiles={{ mods: [] } as unknown as ModProfiles} locked={false} selectedGame={gameId}
+    profiles={{ mods: [] } as unknown as ModProfiles} locked={false}
+    updates={{ outdated: [], updating: null, busy: false, update: () => Promise.resolve() }} selectedGame={gameId}
     folderMods={[]} onSelectGame={nothing} focusedMod={null} onFocusMod={nothing} onAddMods={nothing}
     onOpenCatalog={nothing} onShowProfiles={nothing} />);
 }

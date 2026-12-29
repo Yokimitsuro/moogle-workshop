@@ -36,6 +36,40 @@ pub fn assign_with_dependencies(
     Ok(())
 }
 
+/// Adds to a profile what a mod of it needs and is not there yet, for example because a new
+/// version needs more. It is on only if the mod is on, and nothing else of the profile changes.
+pub fn add_missing_dependencies(
+    library: &mut ModLibrary,
+    profile_id: ProfileId,
+    mod_id: &ModId,
+) -> Result<(), String> {
+    let selections = |library: &ModLibrary| {
+        let profile = library.profiles.iter().find(|item| item.id == profile_id);
+        profile.map_or_else(Vec::new, |profile| profile.mods.clone())
+    };
+    let before = selections(library);
+    let selection = before
+        .iter()
+        .find(|selection| selection.package.mod_id == *mod_id)
+        .ok_or("The mod is not in the profile.")?;
+    let mut candidate = library.clone();
+    assign_with_dependencies(
+        &mut candidate,
+        profile_id,
+        selection.package.clone(),
+        &selection.variant_id,
+    )?;
+    for assigned in selections(&candidate) {
+        let id = &assigned.package.mod_id;
+        let old = before.iter().find(|old| old.package.mod_id == *id);
+        candidate
+            .set_mod_enabled(profile_id, id, old.unwrap_or(selection).enabled)
+            .map_err(|error| error.to_string())?;
+    }
+    *library = candidate;
+    Ok(())
+}
+
 struct Assignment {
     library: ModLibrary,
     profile: ProfileId,
@@ -271,5 +305,54 @@ mod tests {
         assert!(error.contains("not imported"));
         assert!(library.profiles[0].mods.is_empty());
         library.validate().unwrap();
+    }
+    #[test]
+    fn a_new_version_brings_what_it_needs_without_turning_anything_on() {
+        for enabled in [true, false] {
+            let mut library = ModLibrary::default();
+            let [present, new] = ["author.present", "author.new"].map(record);
+            let mut requested = record("author.requested");
+            for package in [&present, &new, &requested] {
+                library.import_package(package.clone()).unwrap();
+            }
+            let profile = library
+                .create_game_profile(
+                    "KH1",
+                    EditionId::new("pc-hd-1.5-2.5").unwrap(),
+                    GameId::new("kh1-final-mix").unwrap(),
+                )
+                .unwrap();
+            for package in [&present, &requested] {
+                library
+                    .append_mod(profile, package.key.clone(), "default")
+                    .unwrap();
+            }
+            library
+                .set_mod_enabled(profile, &requested.key.mod_id, enabled)
+                .unwrap();
+            for needed in [&present, &new] {
+                requested.dependencies.push(PackageDependency {
+                    mod_id: needed.key.mod_id.clone(),
+                    requirement: VersionReq::STAR,
+                    optional: false,
+                });
+            }
+            library.import_package(requested.clone()).unwrap();
+
+            add_missing_dependencies(&mut library, profile, &requested.key.mod_id).unwrap();
+
+            let mods = library.profiles[0].mods.iter();
+            let mods: Vec<_> = mods
+                .map(|selection| (selection.package.mod_id.as_str(), selection.enabled))
+                .collect();
+            assert_eq!(
+                mods,
+                [
+                    ("author.present", false),
+                    ("author.requested", enabled),
+                    ("author.new", enabled),
+                ]
+            );
+        }
     }
 }

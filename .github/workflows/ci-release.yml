@@ -143,11 +143,9 @@ jobs:
     runs-on: ${{ matrix.platform }}
     env:
       RELEASE_VERSION: 0.1.${{ github.run_number }}
-      MOOGLE_WORKSHOP_DOWNLOADS: ${{ vars.MOOGLE_WORKSHOP_DOWNLOADS }}
       MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY: ${{ vars.MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      HAS_DOWNLOADS_TOKEN: ${{ secrets.MOOGLE_WORKSHOP_DOWNLOADS_TOKEN != '' }}
       APPLE_SIGNING_IDENTITY: '-'
     steps:
       - uses: actions/checkout@v7
@@ -212,9 +210,7 @@ jobs:
       contents: write
     env:
       RELEASE_VERSION: 0.1.${{ github.run_number }}
-      # Without a public repository the version stays in this one, and nothing updates.
-      DOWNLOADS: ${{ vars.MOOGLE_WORKSHOP_DOWNLOADS || github.repository }}
-      UPDATES: ${{ vars.MOOGLE_WORKSHOP_DOWNLOADS != '' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 
@@ -229,18 +225,8 @@ jobs:
       - name: Gather the files
         run: node .github/scripts/collect-release.mjs built release
 
-      - name: Mark the code of this version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="tags/v$RELEASE_VERSION"
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/$tag" --silent 2>/dev/null ||
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent -f ref="refs/$tag" -f sha="$GITHUB_SHA"
-
       # It is hidden until all of its files are there, and a failure removes it.
       - name: Publish the files
-        env:
-          GH_TOKEN: ${{ secrets.MOOGLE_WORKSHOP_DOWNLOADS_TOKEN || github.token }}
         run: |
-          gh release create "v$RELEASE_VERSION" release/* --repo "$DOWNLOADS" --latest \
+          gh release create "v$RELEASE_VERSION" release/* --target "$GITHUB_SHA" --latest \
             --title "Moogle Workshop $RELEASE_VERSION" --notes-file .github/release-notes.md

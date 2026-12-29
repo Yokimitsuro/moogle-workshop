@@ -8,7 +8,7 @@ import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** `update` is the file that an installed application downloads. An `extra` one is only for that. */
+/** `update` is the file that an installed application downloads. */
 const systems = [
   {
     folder: "windows-x64",
@@ -32,7 +32,7 @@ const systems = [
     platform,
     files: [
       { end: ".dmg", name: (v) => `Moogle-Workshop-${v}-${folder}.dmg` },
-      { end: ".app.tar.gz", name: (v) => `Moogle-Workshop-${v}-${folder}.app.tar.gz`, update: true, extra: true },
+      { end: ".app.tar.gz", name: (v) => `Moogle-Workshop-${v}-${folder}.app.tar.gz`, update: true },
     ],
   })),
 ];
@@ -45,37 +45,33 @@ async function only(files, end, folder) {
   return found[0];
 }
 
-export async function collectRelease({ source, result, version, address, updates }) {
+export async function collectRelease({ source, result, version, address }) {
   await mkdir(result, { recursive: true });
   const platforms = {};
   for (const system of systems) {
     const entries = await readdir(join(source, system.folder), { recursive: true, withFileTypes: true });
     const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
-    for (const { end, name, update, extra } of system.files) {
-      if (extra && !updates) continue;
+    for (const { end, name, update } of system.files) {
       const file = await only(files, end, system.folder);
       await copyFile(file, join(result, name(version)));
-      if (update && updates) {
+      if (update) {
         const signature = await readFile(await only(files, `${basename(file)}.sig`, system.folder), "utf8");
         platforms[system.platform] = { signature: signature.trim(), url: `${address}/${name(version)}` };
       }
     }
   }
-  if (updates) {
-    const latest = { version, pub_date: new Date().toISOString(), platforms };
-    await writeFile(join(result, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`, "utf8");
-  }
+  const latest = { version, pub_date: new Date().toISOString(), platforms };
+  await writeFile(join(result, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`, "utf8");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [source, result] = process.argv.slice(2);
-  const { RELEASE_VERSION: version, DOWNLOADS: downloads, UPDATES: updates } = process.env;
+  const { RELEASE_VERSION: version, GITHUB_REPOSITORY: repository } = process.env;
   await collectRelease({
     source,
     result,
     version,
-    address: `https://github.com/${downloads}/releases/download/v${version}`,
-    updates: updates === "true",
+    address: `https://github.com/${repository}/releases/download/v${version}`,
   });
   console.log((await readdir(result)).sort().join("\n"));
 }

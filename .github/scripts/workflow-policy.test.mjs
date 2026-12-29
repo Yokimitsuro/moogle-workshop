@@ -39,7 +39,8 @@ test("only the last job publishes, with every file ready", () => {
   assert.equal(workflow.split("contents: write").length - 1, 1);
   assert.match(publish, /contents: write/);
   assert.equal(workflow.split("gh release").length - 1, 1);
-  assert.match(publish, /gh release create "v\$RELEASE_VERSION" release\/\*/);
+  assert.match(publish, /gh release create "v\$RELEASE_VERSION" release\/\* --target "\$GITHUB_SHA"/);
+  assert.doesNotMatch(publish, /secrets\./);
 });
 
 test("the frontend exists before Tauri compile-time checks", () => {

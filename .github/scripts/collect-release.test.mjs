@@ -24,8 +24,8 @@ async function withRelease(run) {
         await writeFile(join(source, system, `${file}.sig`), `signature of ${system}\n`);
       }
     }
-    const collect = (updates) =>
-      collectRelease({ source, result, version: "0.1.9", address: "https://example.com/v0.1.9", updates });
+    const collect = () =>
+      collectRelease({ source, result, version: "0.1.9", address: "https://example.com/v0.1.9" });
     await run({ source, result, collect });
   } finally {
     await rm(folder, { recursive: true, force: true });
@@ -34,7 +34,7 @@ async function withRelease(run) {
 
 test("every system is told about its own file", () =>
   withRelease(async ({ result, collect }) => {
-    await collect(true);
+    await collect();
     const latest = JSON.parse(await readFile(join(result, "latest.json"), "utf8"));
     assert.equal(latest.version, "0.1.9");
     assert.deepEqual(latest.platforms["windows-x86_64"], {
@@ -53,20 +53,10 @@ test("every system is told about its own file", () =>
     assert.ok(files.includes("moogle-workshop-desktop.exe"));
   }));
 
-test("without updates there is nothing to announce", () =>
-  withRelease(async ({ source, result, collect }) => {
-    await rm(join(source, "macos-arm64", "macos"), { recursive: true });
-    await rm(join(source, "macos-x64", "macos"), { recursive: true });
-    await collect(false);
-    const files = await readdir(result);
-    assert.equal(files.length, 5);
-    assert.ok(!files.includes("latest.json"));
-  }));
-
 test("a version with a missing package or signature stops", () =>
   withRelease(async ({ source, collect }) => {
     await rm(join(source, "linux-x64", "Moogle Workshop_0.1.9_amd64.AppImage.sig"));
-    await assert.rejects(collect(true), /linux-x64/);
+    await assert.rejects(collect(), /linux-x64/);
     await rm(join(source, "windows-x64", "bundle"), { recursive: true });
-    await assert.rejects(collect(false), /setup\.exe in windows-x64/);
+    await assert.rejects(collect(), /setup\.exe in windows-x64/);
   }));

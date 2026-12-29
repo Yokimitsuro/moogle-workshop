@@ -14,9 +14,9 @@ After the tests they build one AppImage to try, which stays for 14 days as a fil
 that run.
 
 Only the last job, `publish`, can write to GitHub. It starts when every package is
-built, gathers them with `collect-release.mjs`, marks the code with the tag
-`v<version>`, and creates the release. The release stays hidden until all of its files
-are uploaded, and a missing package, signature, or upload stops it.
+built, gathers them with `collect-release.mjs`, and creates the release with the tag
+`v<version>`. The release stays hidden until all of its files are uploaded, and a
+missing package, signature, or upload stops it.
 
 | File | For |
 |---|---|
@@ -32,27 +32,23 @@ password of the administrator, or in the same folder.
 
 ## Where the downloads are
 
-The source repository is private, so nobody else can download its releases, and an
-application must never carry a token of its owner. The downloads therefore go to a
-second, public repository that has only the packages.
+The releases are in this same repository, and the application looks for its updates
+there. An application must never carry a token of its owner, so other people can only
+download it, and see its updates, when the repository is public. Until then the
+installed applications simply see no new version. Making the repository public later is
+enough: the versions that people already have start to find the updates, without a new
+download.
 
-These settings of the source repository turn it on:
+These settings of the repository are needed to publish:
 
 | Setting | Kind | Value |
 |---|---|---|
-| `MOOGLE_WORKSHOP_DOWNLOADS` | variable | `owner/name` of the public repository |
 | `MOOGLE_WORKSHOP_UPDATER_PUBLIC_KEY` | variable | the public key |
 | `TAURI_SIGNING_PRIVATE_KEY` | secret | the private key |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret | only when the key has a password |
-| `MOOGLE_WORKSHOP_DOWNLOADS_TOKEN` | secret | a token that can write the contents of the public repository, and nothing else |
 
-The public repository needs at least one commit, because the tag of each version points
-to it. With the first setting and without the others, the version is not built: a copy
-without the key could never be updated. Without the first setting, the release stays in
-the source repository and has no updates.
-
-The token has an end date. When it ends, the `publish` job fails and the installed
-applications simply see no new version, until the secret is replaced.
+Without the keys the version is not built, because a copy without them could never be
+updated.
 
 Keep a copy of the private key outside the computer and never commit it. The installed
 applications accept only updates signed with it, so losing it means that everybody has
@@ -73,8 +69,8 @@ update, and opens again. An update waits while a game is being prepared.
   name. Its folder must be writable.
 - **macOS:** the application is replaced by the new one.
 
-Copies made before the settings existed have no address and no key. They show no notice
-and need one download by hand. The same is true for copies built from the source code.
+Copies made before the first release have no address and no key. They show no notice and
+need one download by hand. The same is true for copies built from the source code.
 
 ## Optional tool updates
 

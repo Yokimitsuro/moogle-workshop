@@ -1,5 +1,6 @@
 use moogle_domain::InstallationId;
 use moogle_transaction::{FileInstaller, InstallControl};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -82,6 +83,31 @@ fn the_original_files_come_back() {
     // Also the names, with their capital letters.
     assert_eq!(game.files(), before);
     assert!(!game.root.join("lang").exists());
+}
+
+#[test]
+fn mods_use_the_names_of_the_game() {
+    let game = Game::new();
+    let prepared = game
+        .prepare(&[
+            ("mod.one", "HD/sora.PNG", b"one"),
+            ("mod.one", "HD/New.png", b"new"),
+            ("mod.one", "lang/es/one.txt", b"one"),
+            ("mod.two", "LANG/ES/two.txt", b"two"),
+        ])
+        .unwrap();
+    let changes = prepared.build().changes.iter();
+    let names = changes.map(|change| change.destination.as_path().to_owned());
+    let expected = [
+        "hd/New.png",
+        "hd/Sora.png",
+        "lang/es/one.txt",
+        "lang/es/two.txt",
+    ];
+    assert_eq!(
+        names.collect::<BTreeSet<_>>(),
+        expected.map(PathBuf::from).into()
+    );
 }
 
 #[test]

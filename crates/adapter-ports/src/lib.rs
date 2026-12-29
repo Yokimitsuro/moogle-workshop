@@ -8,6 +8,7 @@ mod days;
 mod error;
 mod files;
 mod game;
+mod names;
 #[cfg(test)]
 mod tests;
 

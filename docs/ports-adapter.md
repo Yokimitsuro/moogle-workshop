@@ -69,6 +69,8 @@ when the profile changes, when playing without mods, or from Settings.
 
 - When two mods change the same file, the one with more priority wins. The files are not
   mixed, and that includes the index `sd/A0000001.TXT`.
+- Capital letters do not matter, also in Linux: `hd/SORA.PNG` replaces `hd/Sora.png`, and the
+  file keeps the name of the game.
 - Files that are equal to the ones of the game are left alone.
 - Files that the player changed by hand count as the originals. They cannot be listed as mods,
   because nothing says which mod they came from.

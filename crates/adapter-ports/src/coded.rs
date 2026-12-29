@@ -15,6 +15,7 @@ use crate::files::{
     check_space, hash, in_parallel, install_path, installed_file, is_missing, node, write_new,
 };
 use crate::game::fingerprint;
+use crate::names::GameNames;
 
 /// An update of the game writes these files again. The new ones stay when the mods are removed.
 #[must_use]
@@ -119,7 +120,11 @@ impl CodedAdapter {
         plan: &'a PatchPlan,
         observer: &mut Observer<'_>,
     ) -> Result<Vec<Change<'a>>> {
-        let files = files_of(plan)?;
+        let mut files = files_of(plan)?;
+        let mut names = GameNames::new(&self.root);
+        for (path, _) in &mut files {
+            *path = names.find(path)?;
+        }
         let changes = in_parallel(&files, "checking", observer, |(path, content), observer| {
             let file = self.root.join(path.as_path());
             match node(&file, false) {

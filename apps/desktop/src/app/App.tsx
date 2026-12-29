@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useControllerNavigation } from "../controller/useControllerNavigation";
 import { ModCatalog } from "../features/catalog/ModCatalog";
+import { CreateModView } from "../features/creator/CreateModView";
+import { useModCreator } from "../features/creator/useModCreator";
 import { hasProfiles, moddableProducts, preferredInstallation } from "../features/installations/products";
 import { useInstallations } from "../features/installations/useInstallations";
 import { useKhMelonMix } from "../features/khmelonmix/useKhMelonMix";
@@ -47,6 +49,7 @@ export default function App() {
   const update = useClientUpdate();
 
   const { products } = installations;
+  const creator = useModCreator({ products, profiles, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
   const listedFolderMods = useMemo(() => allFolderMods(folderMods), [folderMods]);
   const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
@@ -128,6 +131,13 @@ export default function App() {
             {activeView === "source" && <SourceView
               source={source}
               products={moddableProducts(products)}
+              onShowMods={() => openView("mods")}
+              onCreate={() => openView("create")}
+            />}
+            {activeView === "create" && <CreateModView
+              creator={creator}
+              products={moddableProducts(products)}
+              onBack={() => openView("source")}
               onShowMods={() => openView("mods")}
             />}
             {activeView === "mods" && <ModsView

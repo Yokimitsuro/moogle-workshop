@@ -9,6 +9,7 @@ mod error;
 mod games;
 mod installed;
 mod io;
+mod known_files;
 mod languages;
 #[cfg(windows)]
 pub mod lua;
@@ -30,6 +31,7 @@ pub use games::{
     BBS_GAME, DDD_GAME, KH1_GAME, KH2_GAME, RECOM_GAME, edition_for_game, is_package_path,
 };
 pub use installed::{InstalledFiles, has_changed_packages, inspect_installed, open_installer};
+pub use known_files::KnownFiles;
 pub use moogle_adapter_api::{BuildEvent, Observer};
 pub use pair::{DecodedAssetSummary, PairSummary};
 pub use parts::PlanParts;

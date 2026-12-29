@@ -26,6 +26,7 @@ pub use error::ImportError;
 pub use games::known_game;
 pub use git::{import_repository, inspect_repository, inspect_repository_with_progress};
 pub use identity::package_id_prefix;
+pub use ports::{Layout as PortMod, find as find_port_mod, install_path as port_install_path};
 pub use prepared::{DetachedRepository, ImportProgress, PreparedRepository, RepositoryImport};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;

@@ -1,0 +1,296 @@
+use moogle_domain::{AssetTarget, PatchAction};
+use moogle_mod_package::{ModManifest, ModPackage, PackageLimits};
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use std::cell::Cell;
+use std::fs;
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+
+use crate::{Error, FolderReview, GameFiles, ModDetails, create, review};
+
+const KH2: &str = "kh2-final-mix";
+const KH3: &str = "kh3-remind";
+
+/// A game that has these files.
+struct Installed(&'static [&'static str]);
+
+impl GameFiles for Installed {
+    fn find(&self, path: &str) -> Option<String> {
+        let found = self.0.iter().find(|name| name.eq_ignore_ascii_case(path));
+        found.map(ToString::to_string)
+    }
+}
+
+const GAME: Installed = Installed(&[
+    "obj/P_EX100.mdlx",
+    "msg/us/sys.bar",
+    "00battle.bin",
+    "remastered/obj/P_EX100.mdlx/-0.dds",
+]);
+
+fn folder(files: &[&str]) -> TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    for file in files {
+        let path = folder.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Two PAK files with the same contents are the same one.
+        fs::write(path, format!("contents of {file}")).unwrap();
+    }
+    folder
+}
+
+fn look(folder: &TempDir, game: &str, installed: Option<&dyn GameFiles>) -> FolderReview {
+    review(folder.path(), game, installed, &|_, _, _| true).unwrap()
+}
+
+fn details() -> ModDetails {
+    ModDetails {
+        name: " My mod ".into(),
+        author: "Ana".into(),
+        version: "1.2".into(),
+        description: "Two\nlines".into(),
+        icon: None,
+    }
+}
+
+fn png() -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    bytes.extend(16_u32.to_be_bytes());
+    bytes.extend(16_u32.to_be_bytes());
+    bytes.resize(64, 0);
+    bytes
+}
+
+/// The mod, and what its list says.
+fn made(folder: &TempDir, game: &str, details: &ModDetails) -> (ModPackage, ModManifest) {
+    let output = folder.path().join("made.khmod");
+    create(folder.path(), game, None, details, &output, &|_, _, _| true).unwrap();
+    let package = ModPackage::open(output, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let manifest = package.manifest().clone();
+    (package, manifest)
+}
+
+fn changed_paths(manifest: &ModManifest) -> Vec<String> {
+    let operations = manifest.variants[0].operations.iter();
+    operations
+        .map(|operation| match operation.target() {
+            AssetTarget::Path(path) => path.to_string(),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn files_go_where_the_game_has_them() {
+    let expected = ["obj/P_EX100.mdlx", "remastered/obj/P_EX100.mdlx/-0.dds"];
+    for files in [
+        ["obj/P_EX100.mdlx", "remastered/obj/P_EX100.mdlx/-0.dds"],
+        ["OBJ/p_ex100.mdlx", "Remastered/obj/p_ex100.mdlx/-0.DDS"],
+        [
+            "kh2_first/original/obj/P_EX100.mdlx",
+            "kh2_first/remastered/obj/P_EX100.mdlx/-0.dds",
+        ],
+        [
+            "My mod/files/obj/P_EX100.mdlx",
+            "remastered/obj/P_EX100.mdlx/-0.dds",
+        ],
+    ] {
+        let mut found = look(&folder(&files), KH2, Some(&GAME));
+        found.files.sort();
+        assert_eq!(found.files, expected, "{files:?}");
+        assert!(found.unknown.is_empty() && found.left_out.is_empty());
+    }
+}
+
+#[test]
+fn what_the_game_does_not_use_stays_out() {
+    let folder = folder(&[
+        "00battle.bin",
+        "camera.lua",
+        "icon.png",
+        "mod.yml",
+        "obj/new.mdlx",
+        "obj/player.psd",
+        "obj/niño.mdlx",
+        "scripts/readme.txt",
+        "Thumbs.db",
+        ".git/config",
+    ]);
+    fs::write(folder.path().join("obj/empty.mdlx"), b"").unwrap();
+    let found = look(&folder, KH2, Some(&GAME));
+    assert_eq!(
+        found.files,
+        ["00battle.bin", "scripts/camera.lua", "obj/new.mdlx"]
+    );
+    assert_eq!(found.unknown, ["obj/new.mdlx"]);
+    assert!(found.runs_code);
+    let mut left_out = found.left_out;
+    left_out.sort();
+    assert_eq!(
+        left_out,
+        [
+            "icon.png",
+            "mod.yml",
+            "obj/empty.mdlx",
+            "obj/niño.mdlx",
+            "obj/player.psd",
+            "scripts/readme.txt",
+        ]
+    );
+    // Without the game, nothing is said about the files that it does not have.
+    assert!(look(&folder, KH2, None).unknown.is_empty());
+}
+
+#[test]
+fn an_old_copy_next_to_the_mod_is_not_the_mod() {
+    let folder = folder(&["msg/us/sys.bar", "old/obj/P_EX100.mdlx", "old/00battle.bin"]);
+    let found = look(&folder, KH2, Some(&GAME));
+    assert_eq!(found.files[0], "msg/us/sys.bar");
+    assert_eq!(found.unknown, ["old/00battle.bin", "old/obj/P_EX100.mdlx"]);
+}
+
+#[test]
+fn two_files_for_the_same_place_are_told() {
+    let folder = folder(&["kh2_first/original/a.bin", "kh2_second/original/A.bin"]);
+    let found = look(&folder, KH2, None);
+    assert_eq!(found.files, ["a.bin"]);
+    assert_eq!(found.repeated, ["kh2_second/original/A.bin"]);
+}
+
+#[test]
+fn the_mod_has_the_files_and_the_text_of_the_author() {
+    let folder = folder(&["obj/P_EX100.mdlx"]);
+    let icon = folder.path().join("Icon.png");
+    fs::write(&icon, png()).unwrap();
+    let found = look(&folder, KH2, None);
+    assert!(found.icon.is_some() && found.left_out.is_empty());
+    let details = ModDetails {
+        icon: Some(icon),
+        ..details()
+    };
+    let (package, manifest) = made(&folder, KH2, &details);
+    assert_eq!(manifest.name, "My mod");
+    assert_eq!(manifest.authors, ["Ana"]);
+    assert_eq!(manifest.version.to_string(), "1.2.0");
+    assert_eq!(manifest.description.as_deref(), Some("Two\nlines"));
+    assert_eq!(changed_paths(&manifest), ["obj/P_EX100.mdlx"]);
+    let PatchAction::Replace(content) = manifest.variants[0].operations[0].action(&manifest.id)
+    else {
+        panic!("a whole file replaces the one of the game");
+    };
+    let mut written = Vec::new();
+    package.copy_content_to(&content, &mut written).unwrap();
+    assert_eq!(written, b"contents of obj/P_EX100.mdlx");
+    assert_eq!(
+        package.presentation(false).unwrap().icon.unwrap().bytes,
+        png()
+    );
+    drop(package);
+    // The mod that was made before does not go inside the next one.
+    let (_, again) = made(&folder, KH2, &details);
+    assert_eq!(again.variants, manifest.variants);
+    assert_eq!(again.id, manifest.id);
+}
+
+#[test]
+fn the_pak_files_keep_their_order() {
+    let folder = folder(&["b.pak", "a.pak", "extra/c.PAK", "notes.txt"]);
+    let found = look(&folder, KH3, None);
+    assert_eq!(found.files, ["a.pak", "b.pak", "extra/c.PAK"]);
+    assert_eq!(found.left_out, ["notes.txt"]);
+    let (_, manifest) = made(&folder, KH3, &details());
+    assert_eq!(manifest.variants[0].editions[0].as_str(), "pc-kh3-remind");
+    let operations = &manifest.variants[0].operations;
+    for (operation, path) in operations.iter().zip(changed_paths(&manifest)) {
+        let PatchAction::Add(content) = operation.action(&manifest.id) else {
+            panic!("a PAK is a new file");
+        };
+        assert_eq!(path, format!("unreal-pak/{}.pak", content.digest.to_hex()));
+    }
+    fs::copy(folder.path().join("a.pak"), folder.path().join("z.pak")).unwrap();
+    let output = folder.path().join("made.khmod");
+    let error = create(folder.path(), KH3, None, &details(), &output, &|_, _, _| {
+        true
+    });
+    assert!(matches!(error, Err(Error::SamePak(name)) if name == "z.pak"));
+}
+
+#[test]
+fn mods_of_the_ports_use_their_own_folders() {
+    let days = folder(&["mods/Cloud/characters/cloud/a.bin", "mods/Cloud/setup.exe"]);
+    let ini = "name = Cloud Strife\nauthor = Eva\n";
+    fs::write(days.path().join("mods/Cloud/mod.ini"), ini).unwrap();
+    let found = look(&days, DAYS_PORT, None);
+    assert_eq!(found.name, "Cloud Strife");
+    assert_eq!(found.author.as_deref(), Some("Eva"));
+    assert_eq!(found.files, ["characters/cloud/a.bin", "mod.ini"]);
+    assert_eq!(found.left_out, ["mods/Cloud/setup.exe"]);
+    let (_, manifest) = made(&days, DAYS_PORT, &details());
+    let paths = changed_paths(&manifest);
+    assert!(paths[0].starts_with("mods/My mod (Moogle "), "{paths:?}");
+    assert!(paths[0].ends_with(")/characters/cloud/a.bin"), "{paths:?}");
+
+    let coded = folder(&["Ventus/SD/A1.TXT", "Ventus/sd/NEW.TXT", "Ventus/leeme.txt"]);
+    let found = look(&coded, CODED_PORT, None);
+    assert_eq!(found.files, ["sd/A1.TXT", "sd/NEW.TXT"]);
+    assert_eq!(found.left_out, ["Ventus/leeme.txt"]);
+
+    let several = folder(&["mods/Cloud/mod.ini", "mods/Sephiroth/mod.ini"]);
+    let result = review(several.path(), DAYS_PORT, None, &|_, _, _| true);
+    assert!(matches!(result, Err(Error::SeveralMods)));
+}
+
+fn try_to_make(folder: &Path, game: &str, details: &ModDetails, output: &Path) -> Error {
+    create(folder, game, None, details, output, &|_, _, _| true).unwrap_err()
+}
+
+#[test]
+fn a_mod_that_cannot_be_made_leaves_nothing() {
+    let empty = folder(&["readme.md"]);
+    let good = folder(&["obj/a.bin"]);
+    let place = tempfile::tempdir().unwrap();
+    let output = place.path().join("made.khmod");
+    let error = try_to_make(empty.path(), KH2, &details(), &output);
+    assert!(matches!(error, Error::NoFiles));
+    let missing = PathBuf::from("missing");
+    let error = try_to_make(&missing, KH2, &details(), &output);
+    assert!(matches!(error, Error::NoFolder));
+    let error = try_to_make(good.path(), "kh-recoded", &details(), &output);
+    assert!(matches!(error, Error::UnknownGame));
+    let without_name = ModDetails {
+        name: "  ".into(),
+        ..details()
+    };
+    let error = try_to_make(good.path(), KH2, &without_name, &output);
+    assert!(matches!(error, Error::MissingText));
+    let with_text = ModDetails {
+        version: "new".into(),
+        ..details()
+    };
+    let error = try_to_make(good.path(), KH2, &with_text, &output);
+    assert!(matches!(error, Error::Version));
+    let with_other_file = ModDetails {
+        icon: Some(good.path().join("obj/a.bin")),
+        ..details()
+    };
+    let error = try_to_make(good.path(), KH2, &with_other_file, &output);
+    assert!(matches!(error, Error::Icon));
+
+    let steps = Cell::new(0);
+    let cancel_when_packing = |stage: &str, _, _| {
+        steps.set(steps.get() + 1);
+        stage != "packing"
+    };
+    let result = create(
+        good.path(),
+        KH2,
+        None,
+        &details(),
+        &output,
+        &cancel_when_packing,
+    );
+    assert!(matches!(result, Err(Error::Cancelled)));
+    assert!(steps.get() > 1);
+    assert_eq!(fs::read_dir(place.path()).unwrap().count(), 0);
+}

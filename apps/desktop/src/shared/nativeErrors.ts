@@ -38,6 +38,18 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este mod es para {game} de DS, y esos mods todavía no se pueden usar.", { game: match[1] ?? "" })],
   [/^El archivo '(.+)' del mod está dañado/, (match) =>
     t("El archivo {file} del mod está dañado. Vuelve a descargar el mod.", { file: match[1] ?? "" })],
+  [/^the folder has no files for this game/i, () => t("En esa carpeta no hay archivos para este juego.")],
+  [/^the folder has too many files/i, () => t("Esa carpeta tiene demasiados archivos. Elige solo la del mod.")],
+  [/^the folder has several mods/i, () => t("En esa carpeta hay varios mods. Elige la de uno solo.")],
+  [/^the folder cannot be read/i, () => t("No se puede leer esa carpeta. Elige otra.")],
+  [/^the version is not a number/i, () => t("Escribe la versión con números, por ejemplo 1.0.0.")],
+  [/^the picture cannot be used as an icon/i, () =>
+    t("Esa imagen no sirve como icono. Usa una PNG, JPG o WebP de menos de 2 MB, por ejemplo de 512 × 512.")],
+  [/^the mod is too large/i, () => t("El mod ocupa demasiado. El máximo son 16 GB.")],
+  [/^'(.+)' is the same PAK as another one/i, (match) =>
+    t("{file} es igual que otro .pak de la carpeta. Quita uno de los dos.", { file: match[1] ?? "" })],
+  [/^cannot read '(.+?)': /i, (match) =>
+    t("No se puede leer {file}. Ciérralo en los otros programas y vuelve a intentarlo.", { file: match[1] ?? "" })],
   [/^package .+ changed since it was imported/i, () =>
     t("El archivo de un mod ha cambiado desde que lo añadiste. Bórralo de Mis mods y vuelve a añadirlo.")],
   [/^Resolve profile compatibility problems/i, () =>

@@ -7,5 +7,6 @@ mod review;
 mod tests;
 mod wrap;
 
+pub(super) use hash::hash_file;
 pub use review::{PakSourceReview, inspect_source};
 pub use wrap::{wrap, wrap_local};

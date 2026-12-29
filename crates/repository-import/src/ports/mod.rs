@@ -13,7 +13,8 @@ use crate::error::ImportError;
 use crate::files::{read_repository_file, safe_virtual_path};
 use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
 use crate::manifest::{Asset, LegacyManifest};
-pub(crate) use layout::find;
+pub use layout::{Layout, find};
+pub use place::install_path;
 pub(crate) use place::place;
 pub(crate) use project::GAME_FILES;
 

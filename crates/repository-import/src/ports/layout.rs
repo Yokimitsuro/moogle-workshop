@@ -38,11 +38,13 @@ const DAYS_GAME_FOLDERS: [&str; 16] = [
     "ba", "db", "ev", "gameover", "mi", "mo", "mrslt", "ms", "mv", "op", "pause", "snd", "text",
     "ttl", "ui", "_unnamed",
 ];
+
+/// Where a mod is among some files, and which port it is for.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Layout {
-    pub(crate) game: &'static str,
+pub struct Layout {
+    pub game: &'static str,
     /// It ends with a slash. Empty when the mod is not inside any folder.
-    pub(crate) folder: String,
+    pub folder: String,
 }
 
 impl Layout {
@@ -54,7 +56,7 @@ impl Layout {
 }
 
 /// `None` when the files are not a mod of the ports.
-pub(crate) fn find(files: &[impl AsRef<str>]) -> Result<Option<Layout>, ImportError> {
+pub fn find(files: &[impl AsRef<str>]) -> Result<Option<Layout>, ImportError> {
     for level in 0..=MAX_WRAPPERS {
         let mut folders = BTreeMap::<&str, Vec<&str>>::new();
         for file in files {

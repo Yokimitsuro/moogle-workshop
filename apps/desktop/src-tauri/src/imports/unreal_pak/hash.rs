@@ -38,7 +38,7 @@ pub(super) fn hash_reader<R: Read>(
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-pub(super) fn hash_file(path: &Path) -> Result<String, String> {
+pub(in crate::imports) fn hash_file(path: &Path) -> Result<String, String> {
     let size = fs::metadata(path).map_err(|error| error.to_string())?.len();
     hash_reader(
         File::open(path).map_err(|error| error.to_string())?,

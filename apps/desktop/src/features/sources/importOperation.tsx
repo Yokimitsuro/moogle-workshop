@@ -109,6 +109,7 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     "inspecting-pak": t("Leyendo archivo…"),
     extracting: t("Extrayendo archivo…"),
     reviewing: t("Leyendo el mod…"),
+    "reading-game": t("Leyendo el juego…"),
     hashing: t("Comprobando archivos…"),
     packing: t("Creando paquete…"),
     "wrapping-pak": t("Creando paquete…"),

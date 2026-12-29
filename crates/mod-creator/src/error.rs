@@ -1,0 +1,46 @@
+//! Everything that can go wrong when a mod is made.
+
+use moogle_mod_package::PackageError;
+use moogle_repository_import::ImportError;
+use std::io;
+use thiserror::Error;
+
+pub(crate) type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("mods of this game cannot be made here")]
+    UnknownGame,
+    #[error("the folder cannot be read")]
+    NoFolder,
+    #[error("the folder has no files for this game")]
+    NoFiles,
+    #[error("the folder has too many files")]
+    TooManyFiles,
+    #[error("the folder has several mods")]
+    SeveralMods,
+    #[error("'{0}' is the same PAK as another one")]
+    SamePak(String),
+    #[error("the mod needs a name and an author")]
+    MissingText,
+    #[error("the version is not a number")]
+    Version,
+    #[error("the picture cannot be used as an icon")]
+    Icon,
+    #[error("the mod is too large")]
+    TooLarge,
+    #[error("cancelled")]
+    Cancelled,
+    #[error("cannot read '{0}': {1}")]
+    Unreadable(String, io::Error),
+    #[error(transparent)]
+    Place(#[from] ImportError),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Zip(#[from] zip::result::ZipError),
+    #[error(transparent)]
+    Toml(#[from] toml::ser::Error),
+    #[error(transparent)]
+    Package(#[from] PackageError),
+}

@@ -2786,6 +2786,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-mod-creator"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "moogle-adapter-pc",
+ "moogle-adapter-ports",
+ "moogle-adapter-unreal-pak",
+ "moogle-domain",
+ "moogle-mod-package",
+ "moogle-product-catalog",
+ "moogle-repository-import",
+ "semver",
+ "serde",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.20",
+ "toml 0.9.12+spec-1.1.0",
+ "zip",
+]
+
+[[package]]
 name = "moogle-mod-package"
 version = "0.1.0"
 dependencies = [
@@ -2972,6 +2993,7 @@ dependencies = [
  "moogle-library",
  "moogle-library-store",
  "moogle-lua-runtime",
+ "moogle-mod-creator",
  "moogle-mod-package",
  "moogle-process-memory",
  "moogle-product-catalog",

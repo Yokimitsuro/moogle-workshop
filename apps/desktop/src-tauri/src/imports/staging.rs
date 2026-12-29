@@ -9,7 +9,8 @@ use crate::library::storage::Storage;
 
 pub(super) const STALE_STAGING_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
-pub(super) fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
+/// A folder for the files of one job. It is deleted when this is dropped.
+pub(crate) fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
     let storage = Storage::read(app)?;
     storage.require_folder()?;
     let root = storage.import_staging();

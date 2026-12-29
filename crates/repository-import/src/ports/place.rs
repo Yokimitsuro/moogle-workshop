@@ -20,25 +20,31 @@ pub(crate) fn place(
     if !is_port(game) {
         return Ok(());
     }
-    let folder = mod_folder(title, id);
     for asset in assets {
-        let target = &asset.target;
         let is_file = matches!(asset.action, NativeAction::Copy(_)) && asset.package.is_none();
-        if !is_file || port_file(game, target) != PortFile::Install {
-            return Err(ImportError::NotForThisGame(target.clone()));
+        if !is_file {
+            return Err(ImportError::NotForThisGame(asset.target.clone()));
         }
-        // The installer only accepts these letters, which are safe in every system.
-        if !target.is_ascii() || target.contains(['<', '>', '"', '|', '?', '*']) {
-            return Err(ImportError::UnsafePath(target.clone()));
-        }
-        asset.target = if game == DAYS_PORT {
-            format!("{DAYS_MODS}/{folder}/{target}")
-        } else {
-            let (first, rest) = target.split_once('/').unwrap_or(("", target));
-            format!("{}/{rest}", first.to_ascii_lowercase())
-        };
+        asset.target = install_path(game, title, id, &asset.target)?;
     }
     Ok(())
+}
+
+/// Where the game reads a file of a mod. `file` is its path inside the mod.
+pub fn install_path(game: &str, title: &str, id: &str, file: &str) -> Result<String, ImportError> {
+    if port_file(game, file) != PortFile::Install {
+        return Err(ImportError::NotForThisGame(file.to_owned()));
+    }
+    // The installer only accepts these letters, which are safe in every system.
+    if !file.is_ascii() || file.contains(['<', '>', '"', '|', '?', '*']) {
+        return Err(ImportError::UnsafePath(file.to_owned()));
+    }
+    Ok(if game == DAYS_PORT {
+        format!("{DAYS_MODS}/{}/{file}", mod_folder(title, id))
+    } else {
+        let (first, rest) = file.split_once('/').unwrap_or(("", file));
+        format!("{}/{rest}", first.to_ascii_lowercase())
+    })
 }
 
 /// The folder of a mod of 358/2 Days. The game shows this name, and the end says that it is ours.

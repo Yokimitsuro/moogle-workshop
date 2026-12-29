@@ -1,5 +1,6 @@
 use moogle_library::{ModLibrary, PackageRecord};
 use moogle_product_catalog::is_ds_game;
+use moogle_profile_planner::package_record;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -11,6 +12,7 @@ use tempfile::NamedTempFile;
 use super::commands::ExternalDownloadResponse;
 use super::jobs::Job;
 use super::messages::Artifact;
+use super::unreal_pak::hash_file;
 use crate::host::display_path;
 use crate::library::package_copies::remove_unused;
 use crate::library::storage::Storage;
@@ -55,6 +57,27 @@ pub(super) fn stage_local_package(
         size,
         record: Some(record),
     })
+}
+
+/// Adds a mod that has just been made in this computer.
+pub(crate) fn publish_created(
+    app: &tauri::AppHandle,
+    job: &Job,
+    staging: &Path,
+    path: &Path,
+) -> Result<ModSummary, String> {
+    let (_, package) = open_local_package(display_path(path))?;
+    let artifact = Artifact {
+        path: path.to_owned(),
+        kind: "khmod".into(),
+        sha256: hash_file(path)?,
+        size: fs::metadata(path).map_err(|error| error.to_string())?.len(),
+        record: Some(package_record(&package)),
+    };
+    drop(package);
+    publish(app, job, staging, artifact)?
+        .imported_mod
+        .ok_or_else(|| "The new mod was not added to the library".into())
 }
 
 pub(super) fn publish(

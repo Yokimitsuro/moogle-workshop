@@ -27,6 +27,7 @@ Finding the stores is separate from reading the packages, so the same code works
 ```text
 crates/
   domain/              names, paths, digests and patch plans
+  mod-creator/         makes a .khmod from a folder of the player
   mod-package/         reads and writes .khmod files
   planner/             puts the mods of a profile in order
   profile-resolver/    dependencies and conflicts of a profile

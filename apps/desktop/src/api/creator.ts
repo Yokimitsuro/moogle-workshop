@@ -1,0 +1,54 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
+import { t } from "../i18n";
+import type { CreatedMod, ModDetails, ModFolderReview, ModIcon } from "../types";
+import { isDesktopRuntime } from "./runtime";
+
+/** The files of the player and their game. `root` is where the game is, if it is installed. */
+export interface ModFolderSource {
+  folder: string;
+  game: string;
+  root: string | null;
+}
+
+export async function chooseModFolder(): Promise<string | null> {
+  if (!isDesktopRuntime()) return null;
+  const selected = await open({ directory: true, multiple: false, title: t("Elige la carpeta con tus archivos") });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Null when no picture was chosen. */
+export async function chooseModIcon(): Promise<ModIcon | null> {
+  if (!isDesktopRuntime()) return null;
+  const path = await open({
+    directory: false,
+    multiple: false,
+    title: t("Elige el icono del mod"),
+    filters: [{ name: "PNG, JPG, WebP", extensions: ["png", "jpg", "jpeg", "webp"] }],
+  });
+  return typeof path === "string" ? invoke<ModIcon>("read_mod_icon", { path }) : null;
+}
+
+export async function chooseModDestination(fileName: string): Promise<string | null> {
+  if (!isDesktopRuntime()) return null;
+  return save({
+    title: t("Guardar el mod"),
+    defaultPath: fileName,
+    filters: [{ name: "Moogle Workshop", extensions: ["khmod"] }],
+  });
+}
+
+export async function reviewModFolder(source: ModFolderSource, operation: ImportOperation): Promise<ModFolderReview> {
+  return invokeImport<ModFolderReview>("review_mod_folder", { source }, operation);
+}
+
+/** Without a destination, the mod is added to the library. */
+export async function createMod(
+  source: ModFolderSource,
+  details: ModDetails & { icon: string | null },
+  destination: string | null,
+  operation: ImportOperation,
+): Promise<CreatedMod> {
+  return invokeImport<CreatedMod>("create_mod", { source, details, destination }, operation);
+}

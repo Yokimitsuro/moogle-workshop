@@ -6,6 +6,7 @@ mod games;
 mod imgz;
 mod install;
 mod kh1_ard;
+mod known_files;
 mod lua_loader;
 mod lua_modules;
 mod messages;

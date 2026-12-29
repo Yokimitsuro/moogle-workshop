@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager as _};
 use tempfile::TempDir;
 
-pub(super) const CANCELLED: &str = "operation_cancelled";
+pub(crate) const CANCELLED: &str = "operation_cancelled";
 
 pub(super) fn request_cancellation(state: &AtomicU8) -> bool {
     state

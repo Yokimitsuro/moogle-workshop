@@ -1,6 +1,7 @@
 //! Native side of the desktop. Each module offers the commands of one area of the interface.
 
 mod catalog;
+mod creator;
 mod downloads;
 mod host;
 mod imports;
@@ -93,6 +94,9 @@ pub fn run() {
             imports::commands::inspect_local_pak_source,
             imports::commands::import_local_pak_source,
             imports::commands::import_reviewed_repository,
+            creator::review_mod_folder,
+            creator::read_mod_icon,
+            creator::create_mod,
             library::remove_mod_package,
             profiles::commands::load_profile_state,
             profiles::commands::create_profile,

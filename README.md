@@ -20,6 +20,7 @@ or Disney.
 - Adds mods from the catalog, a GitHub link, a `.khmod`, `.zip` or `.pak` file, or
   a KHPCPatchManager patch.
 - Reads mods with a `mod.yml`. No other mod manager has to be installed.
+- Makes a `.khmod` from a folder with your own files. See [Making a mod](docs/mod-creator.md).
 - Keeps several profiles for each game, with the order and the options of each mod.
 - Prepares the game when you press Play, and only changes what is needed.
 - Makes a copy of every file before changing it. If something fails, it goes back.

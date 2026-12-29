@@ -20,4 +20,6 @@ pub use operations::{
     download, import, import_local, import_pak, inspect, inspect_archive, inspect_archive_url,
     inspect_pak,
 };
+pub(crate) use publish::publish_created;
 pub use staging::cleanup_stale_staging;
+pub(crate) use staging::session;

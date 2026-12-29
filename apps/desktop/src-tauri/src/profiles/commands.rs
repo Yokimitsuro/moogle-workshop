@@ -92,6 +92,28 @@ pub(crate) fn set_profile_installation(
     Ok(profile_state(&library))
 }
 
+/// Turns on or off, for a profile, a mod that the player put in the folder of the game.
+#[tauri::command(async)]
+pub(crate) fn set_profile_folder_mod_enabled(
+    app: tauri::AppHandle,
+    profile_id: String,
+    folder: String,
+    enabled: bool,
+) -> Result<ProfileState, String> {
+    let id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .set_folder_mod_enabled(id, folder, enabled)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
 #[tauri::command(async)]
 pub(crate) fn delete_profile(
     app: tauri::AppHandle,

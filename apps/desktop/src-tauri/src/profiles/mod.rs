@@ -5,6 +5,7 @@ pub(crate) mod commands;
 pub(crate) mod default_profile;
 #[cfg(test)]
 pub(crate) mod fixture;
+pub(crate) mod folder_mods;
 pub(crate) mod plan;
 pub(crate) mod preview_cache;
 pub(crate) mod state;

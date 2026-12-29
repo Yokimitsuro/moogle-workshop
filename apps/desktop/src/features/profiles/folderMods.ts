@@ -1,0 +1,16 @@
+import type { FolderMod, ProfileProduct, ProfileSummary } from "../../types";
+
+/** The only game with a folder where the player can put mods. */
+export const folderModsProduct: ProfileProduct = { id: "kh-days-port", games: ["kh-358-2-days-port"] };
+export const folderModsGame = folderModsProduct.games[0];
+
+/** Whether each mod is on in a profile. Without a choice, it is as the player left it. */
+export function folderModsIn(profile: ProfileSummary, found: FolderMod[]): FolderMod[] {
+  if (profile.gameId !== folderModsGame) return [];
+  return found.map((mod) => ({ ...mod, enabled: profile.folderMods?.[mod.folder] ?? mod.enabled }));
+}
+
+/** The player already had mods, but no profile shows them. A deleted profile does not come back. */
+export function needsFirstProfile(found: FolderMod[], profiles: ProfileSummary[], hasChosen: boolean): boolean {
+  return found.length > 0 && !hasChosen && !profiles.some((profile) => profile.gameId === folderModsGame);
+}

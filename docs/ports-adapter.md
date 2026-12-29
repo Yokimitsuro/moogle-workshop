@@ -38,13 +38,27 @@ The game reads each folder of `mods`. A mod of the profile becomes one of them, 
   profile only moves folders, and takes less than a second.
 - The order of the profile is written in `saves/mods/order.ini`. The mods of the profile go
   first. The lines of the other mods stay as they were.
-- The mods that the player copied to `mods` by hand are not touched, and still work next to
-  the profile.
+- The files of the mods that the player copied to `mods` by hand are never changed.
 - Every Play checks the files of the profile. If one is missing, the mod is made again. If
   somebody changed or added one inside a folder of ours, Play stops with a message and does
   not delete that work. To change a mod, copy its folder with another name.
 - A mod of the profile that was turned off in the game's own page is turned on again by the
   next Play. Turn it off in the profile instead.
+
+### The mods that the player already had
+
+The mods that were already in `mods` are listed in the profiles of the game, with the name
+of their `mod.ini` or of their folder. If there is no profile yet, the application makes one
+the first time, so they can be seen. If the player deletes it, it does not come back.
+
+- They are on or off as the player left them. Each profile can say something else, and only
+  `saves/mods/order.ini` changes for that, on the next Play.
+- How each one was before is kept in `.moogle-workshop-mods/before.ini`. It comes back with a
+  profile that does not say anything about it, when playing without a profile and when
+  restoring the game.
+- A later change in the game's own page counts more than what was written down.
+- Folders that start with a dot, or that have a `.ignore` file, are not listed. The game does
+  not read them either.
 
 ## coded
 
@@ -55,6 +69,8 @@ when the profile changes, when playing without mods, or from Settings.
 - When two mods change the same file, the one with more priority wins. The files are not
   mixed, and that includes the index `sd/A0000001.TXT`.
 - Files that are equal to the ones of the game are left alone.
+- Files that the player changed by hand count as the originals. They cannot be listed as mods,
+  because nothing says which mod they came from.
 - If an update of the game writes a new version of a file, that version stays.
 
 ## Speed

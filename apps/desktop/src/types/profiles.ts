@@ -24,6 +24,16 @@ export interface ProfileSummary {
   /** Folder of the game chosen for this profile. Without it, the usual one is used. */
   installation?: string | null;
   mods: ProfileModSummary[];
+  /** Mods of the folder of the game that this profile turns on or off. */
+  folderMods?: Record<string, boolean>;
+}
+
+/** A mod that the player put in the folder of the game. */
+export interface FolderMod {
+  folder: string;
+  name: string;
+  author: string | null;
+  enabled: boolean;
 }
 
 export interface ProfileState {

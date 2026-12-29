@@ -5,6 +5,7 @@ mod pc;
 mod ports;
 mod unreal;
 
+use moogle_adapter_ports::Choices;
 use moogle_domain::{InstallationId, PatchPlan, ProfileId};
 use moogle_library::ModLibrary;
 use moogle_mod_package::PackageLimits;
@@ -65,6 +66,8 @@ struct Target<'a> {
     game: &'a str,
     edition: &'a str,
     profile: ProfileId,
+    /// Which mods of the player are on, for the games that have a folder for them.
+    folder_mods: &'a Choices,
     installation: InstallationId,
 }
 
@@ -96,13 +99,14 @@ impl Request<'_> {
         }
         if !profile.mods.iter().any(|entry| entry.enabled) {
             before_write()?;
-            take_mods_out(self.root, self.job)?;
+            take_mods_out(self.root, &profile.folder_mods, self.job)?;
             return Ok(Preparation::Ready);
         }
         let target = Target {
             game,
             edition,
             profile: profile.id,
+            folder_mods: &profile.folder_mods,
             installation: install::installation_id(self.root)?,
         };
         if unreal.is_some() {

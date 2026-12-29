@@ -8,7 +8,7 @@ use moogle_product_catalog::{
 };
 use std::path::Path;
 
-use crate::days::WORKSPACE;
+use crate::days::{ORDER, WORKSPACE};
 use crate::error::{Error, Result};
 use crate::files::hash;
 
@@ -50,12 +50,12 @@ pub fn fingerprint(id: &str, root: &Path, observer: &mut Observer<'_>) -> Result
     Ok(format!("port:{}:{}", game.id, hash(&program, observer)?))
 }
 
-/// A file or a folder that this adapter can put in a game. The ones of the player are not.
+/// A file or a folder that this adapter can change in a game.
 #[must_use]
 pub fn is_managed_install_path(path: &str) -> bool {
     let path = path.replace('\\', "/");
     if let Some((DAYS_MODS | WORKSPACE, folder)) = path.split_once('/') {
         return is_days_mod_folder(folder);
     }
-    port_file(CODED_PORT, &path) == PortFile::Install
+    path == ORDER || port_file(CODED_PORT, &path) == PortFile::Install
 }

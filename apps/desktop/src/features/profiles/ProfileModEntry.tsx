@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Trash2 } from "lucide-rea
 import { t } from "../../i18n";
 import { ModArtwork } from "../mods/ModArtwork";
 import type { ModMoveDirection } from "./modOrder";
+import { ModSwitch } from "./ModSwitch";
 import type { ModSummary, ProfileModSummary } from "../../types";
 
 const moves = [
@@ -54,18 +55,7 @@ export function ProfileModEntry({
         <strong title={mod.name}>{mod.name}</strong>
         {!isGitVersion(mod.version) && <span>{t("Versión")} {mod.version}</span>}
       </div>
-      <button
-        className={"power-button " + (mod.enabled ? "enabled" : "")}
-        type="button"
-        disabled={locked}
-        onClick={onToggle}
-        aria-label={
-          (mod.enabled ? t("Desactivar ") : t("Activar ")) + mod.name
-        }
-      >
-        <i aria-hidden="true" />
-        {mod.enabled ? t("Activo") : t("Inactivo")}
-      </button>
+      <ModSwitch name={mod.name} enabled={mod.enabled} disabled={locked} onToggle={onToggle} />
       <button type="button" className="profile-remove-mod" disabled={busy}
         title={t("Quitar del perfil")} aria-label={t("Quitar del perfil") + ": " + mod.name}
         onClick={onRemove}><Trash2 size={15} /></button>

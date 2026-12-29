@@ -4,14 +4,16 @@ import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
+import { FolderModList } from "./FolderModList";
 import type { ModMoveDirection } from "./modOrder";
 import { ProfileModEntry } from "./ProfileModEntry";
 import { ProfilePlanDetails } from "./ProfilePlanDetails";
-import type { ModSummary, ProfileSummary } from "../../types";
+import type { FolderMod, ModSummary, ProfileSummary } from "../../types";
 
 export function ProfileCard({
   profile,
   packages,
+  folderMods,
   active,
   modsSupported,
   onAddMods,
@@ -23,6 +25,7 @@ export function ProfileCard({
   onActivate,
   onToggle,
   onToggleOption,
+  onToggleFolderMod,
   onMove,
   onRename,
   onDelete,
@@ -30,6 +33,8 @@ export function ProfileCard({
 }: {
   profile: ProfileSummary;
   packages: ModSummary[];
+  /** The ones that the player put in the folder of the game. */
+  folderMods: FolderMod[];
   active: boolean;
   modsSupported: boolean;
   onAddMods: () => void;
@@ -41,6 +46,7 @@ export function ProfileCard({
   onActivate: () => void;
   onToggle: (modId: string, enabled: boolean) => void;
   onToggleOption: (modId: string, optionId: string, enabled: boolean) => void;
+  onToggleFolderMod: (folder: string, enabled: boolean) => void;
   onMove: (modId: string, direction: ModMoveDirection) => void;
   onRename: (name: string) => void;
   onDelete: () => void;
@@ -49,7 +55,8 @@ export function ProfileCard({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
-  const enabledCount = profile.mods.filter((mod) => mod.enabled).length;
+  const allMods = [...profile.mods, ...folderMods];
+  const enabledCount = allMods.filter((mod) => mod.enabled).length;
   const profileCard = useRef<HTMLElement>(null);
   const removingMod = useRef<string | null>(null);
   useEffect(() => {
@@ -95,7 +102,7 @@ export function ProfileCard({
           {active ? t("En uso") : t("Usar perfil")}
         </button>
       </div>
-      {profile.mods.length > 0 && <p className="profile-summary">{t("{enabled} de {total} mods activados", { enabled: enabledCount, total: profile.mods.length })}</p>}
+      {allMods.length > 0 && <p className="profile-summary">{t("{enabled} de {total} mods activados", { enabled: enabledCount, total: allMods.length })}</p>}
       <div className="profile-management">
         {!editing && !confirmDelete && <>
           <button type="button" className="play-button" disabled={busy || !canPlay} onClick={onPlay}
@@ -158,11 +165,12 @@ export function ProfileCard({
             />
           ))}
         </div>
-      ) : (
+      ) : !folderMods.length && (
         <p className="profile-empty-copy">
           {t("Todavía no tiene mods. Pulsa Añadir mods para elegirlos.")}
         </p>
       )}
+      <FolderModList mods={folderMods} locked={busy} onToggle={onToggleFolderMod} />
       <ProfilePlanDetails profile={profile} packages={packages} busy={busy} />
     </article>
   );

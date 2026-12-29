@@ -28,6 +28,7 @@ export function useModProfiles(
   const [mods, setMods] = useState<ModSummary[]>([]);
   const [state, setState] = useState<ProfileState>({ activeProfile: null, profiles: [] });
   const [choices, setChoices] = useState(savedChoices);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [modAction, setModAction] = useState<{ kind: "assign" | "remove"; mod: ModSummary } | null>(null);
@@ -46,6 +47,7 @@ export function useModProfiles(
       .then((loaded) => {
         setState(loaded);
         setChoices((current) => seedGameProfileChoices(current, loaded.profiles, loaded.activeProfile));
+        setLoaded(true);
       })
       .catch((reason: unknown) => setError(errorText(reason)));
   }, [setError]);
@@ -101,6 +103,11 @@ export function useModProfiles(
 
   function remember(gameId: string, profileId: string | null) {
     setChoices((current) => ({ ...current, [gameId]: profileId }));
+  }
+
+  /** Whether the player already chose what to play this game with, even if it was no profile. */
+  function hasChosen(gameId: string) {
+    return Object.hasOwn(choices, gameId);
   }
 
   function forGame(product: ProfileProduct, gameId: string) {
@@ -169,6 +176,8 @@ export function useModProfiles(
   return {
     mods,
     all: state.profiles,
+    /** The saved profiles are already in the list. */
+    loaded,
     busy,
     modAction,
     picker: state.profiles.find((profile) => profile.id === pickerProfileId),
@@ -180,6 +189,7 @@ export function useModProfiles(
     addMod,
     removeMod,
     remember,
+    hasChosen,
     forGame,
     registerImport,
     openModAction,

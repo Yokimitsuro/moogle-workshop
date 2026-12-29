@@ -1,12 +1,10 @@
 //! Mods of the PC ports. They have no recipe: their folders say what they change.
 
 mod layout;
-mod mod_ini;
 mod place;
 mod project;
-mod text;
 
-use moogle_product_catalog::{PortFile, port_file};
+use moogle_product_catalog::{MAX_MOD_INI_BYTES, MOD_INI, ModIni, PortFile, port_file};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -64,9 +62,12 @@ pub(crate) fn read_manifest(root: &Path) -> Result<Option<LegacyManifest>, Impor
             }
             PortFile::Unused => (),
         }
-        if target.eq_ignore_ascii_case("mod.ini") {
-            let bytes = read_repository_file(root, file, mod_ini::MAX_BYTES)?;
-            mod_ini::describe(&mut manifest, &bytes);
+        if target.eq_ignore_ascii_case(MOD_INI) {
+            let bytes = read_repository_file(root, file, MAX_MOD_INI_BYTES)?;
+            let about = ModIni::read(&bytes);
+            manifest.title = about.name.unwrap_or(manifest.title);
+            manifest.original_author = about.author;
+            manifest.description = about.description;
         }
         if is_icon(target) {
             manifest.logo = Some(file.clone());

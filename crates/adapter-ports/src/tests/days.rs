@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::{Content, File, plan, read, snapshot, write};
-use crate::{DaysMods, Error, read_plan};
+use crate::{Choices, DaysMods, Error, OwnMod, read_plan};
 
 const CLOUD: &str = "mods/Cloud (Moogle 00C1)";
 const PACK: &str = "mods/Pack (Moogle 00B2)";
@@ -33,13 +33,23 @@ impl Game {
 
     /// Installs a profile. Returns how many files had to be written.
     fn play(&self, files: &[(&str, String, &[u8])]) -> Result<usize, Error> {
-        let content = self.prepare_and_install(files, &|_| true)?;
+        self.play_with(files, &[])
+    }
+
+    /// The same, with choices for the mods of the player.
+    fn play_with(
+        &self,
+        files: &[(&str, String, &[u8])],
+        choices: &[(&str, bool)],
+    ) -> Result<usize, Error> {
+        let content = self.prepare_and_install(files, &chosen(choices), &|_| true)?;
         Ok(content.reads())
     }
 
     fn prepare_and_install(
         &self,
         files: &[(&str, String, &[u8])],
+        choices: &Choices,
         is_in_library: &dyn Fn(&str) -> bool,
     ) -> Result<Content, Error> {
         let files = files
@@ -49,13 +59,20 @@ impl Game {
         let (plan, content) = plan(InstallationId::new(), &files);
         let mods = self.mods();
         let prepared = mods.prepare(read_plan(&plan)?, &content, &mut |_| true)?;
-        mods.install(&prepared, is_in_library)?;
+        mods.install(&prepared, choices, is_in_library)?;
         Ok(content)
     }
 
     fn exists(&self, path: &str) -> bool {
         self.root.join(path).exists()
     }
+}
+
+fn chosen(choices: &[(&str, bool)]) -> Choices {
+    let choices = choices.iter();
+    choices
+        .map(|(name, is_on)| ((*name).to_owned(), *is_on))
+        .collect()
 }
 
 fn cloud() -> [(&'static str, String, &'static [u8]); 2] {
@@ -107,7 +124,7 @@ fn changing_the_profile_only_moves_folders() {
         "Pack (Moogle 00B2) = on\nMine = on\nOther = off\n"
     );
 
-    game.mods().set_aside().unwrap();
+    game.mods().set_aside(&Choices::new()).unwrap();
     assert!(!game.exists(CLOUD) && !game.exists(PACK));
     assert_eq!(read(&game.root, ORDER), "Mine = on\nOther = off\n");
     assert_eq!(game.mods().installed().unwrap().len(), 2);
@@ -171,7 +188,8 @@ fn the_work_of_the_player_is_never_deleted() {
         assert_eq!(after, before);
 
         // Without its profile it waits with those changes, also if the mod is deleted.
-        game.prepare_and_install(&pack(), &|_| false).unwrap();
+        game.prepare_and_install(&pack(), &Choices::new(), &|_| false)
+            .unwrap();
         let waiting = CLOUD.replace("mods", WAITING);
         assert_eq!(read(&game.root, &format!("{waiting}/{file}")), bytes);
         let error = game.play(&cloud()).unwrap_err();
@@ -215,7 +233,7 @@ fn the_folders_of_deleted_and_renamed_mods_go_away() {
         "mods/Pack 2 (Moogle 00B2)/textures/b.png".to_owned(),
         &b"pack"[..],
     )];
-    game.prepare_and_install(&renamed, &|id| id == "mod.pack")
+    game.prepare_and_install(&renamed, &Choices::new(), &|id| id == "mod.pack")
         .unwrap();
     assert_eq!(
         game.mods().installed().unwrap(),
@@ -279,4 +297,102 @@ fn a_cancellation_does_not_change_the_game() {
     assert!(matches!(result.err(), Some(Error::Cancelled)));
     game.mods().remove(&mut |_| true).unwrap();
     assert_eq!(snapshot(&game.root), before);
+}
+
+#[test]
+fn the_mods_of_the_player_are_listed_like_in_the_game() {
+    let game = Game::new();
+    write(
+        &game.root,
+        "mods/Cloud/mod.ini",
+        b"name = Cloud (KH1)\nauthor = Me",
+    );
+    write(&game.root, "mods/Playable.days", b"project");
+    write(&game.root, "mods/.hidden/a.bin", b"");
+    write(&game.root, "mods/.days/Playable.days/a.bin", b"");
+    write(&game.root, "mods/Ignored/.ignore", b"");
+    write(&game.root, "mods/notes.txt", b"");
+    write(&game.root, "mods/Other/a.bin", b"");
+    game.play(&cloud()).unwrap();
+    let own = |folder: &str, name: &str, author: Option<&str>, enabled| OwnMod {
+        folder: folder.into(),
+        name: name.into(),
+        author: author.map(str::to_owned),
+        enabled,
+    };
+    assert_eq!(
+        game.mods().own_mods().unwrap(),
+        [
+            own("Cloud", "Cloud (KH1)", Some("Me"), true),
+            own("Mine", "Mine", None, true),
+            own("Other", "Other", None, false),
+            own("Playable.days", "Playable", None, true),
+        ]
+    );
+}
+
+#[test]
+fn a_profile_can_turn_off_the_mods_of_the_player() {
+    let game = Game::new();
+    write(&game.root, "mods/Other/a.bin", b"other");
+    write(&game.root, "mods/New/a.bin", b"new");
+    let before = snapshot(&game.root);
+
+    let choices = [("Mine", false), ("Other", true), ("New", false)];
+    game.play_with(&cloud(), &choices).unwrap();
+    let list = "Cloud (Moogle 00C1) = on\nMine = off\nOther = on\nNew = off\n";
+    assert_eq!(read(&game.root, ORDER), list);
+    // The choices are of the profile, not of the player.
+    let enabled = |game: &Game| {
+        let own = game.mods().own_mods().unwrap().into_iter();
+        own.map(|one| one.enabled).collect::<Vec<_>>()
+    };
+    assert_eq!(enabled(&game), [true, true, false]);
+    game.play_with(&cloud(), &choices).unwrap();
+    assert_eq!(read(&game.root, ORDER), list);
+
+    // Another profile, without our mods.
+    game.mods().set_aside(&chosen(&[("Mine", false)])).unwrap();
+    assert_eq!(
+        read(&game.root, ORDER),
+        "Mine = off\nOther = off\nNew = on\n"
+    );
+    assert_eq!(enabled(&game), [true, true, false]);
+    assert!(game.mods().installed().unwrap().contains(&ORDER.to_owned()));
+
+    // Without a profile, everything is as the player had it. The files never changed.
+    game.mods().set_aside(&Choices::new()).unwrap();
+    assert_eq!(
+        read(&game.root, ORDER),
+        "Mine = on\nOther = off\nNew = on\n"
+    );
+    game.mods().remove(&mut |_| true).unwrap();
+    let mut after = snapshot(&game.root);
+    after.insert(ORDER.into(), before[ORDER].clone());
+    assert_eq!(after, before);
+    assert!(!game.exists(WAITING));
+}
+
+#[test]
+fn restoring_turns_the_mods_of_the_player_on_again() {
+    let game = Game::new();
+    game.play_with(&cloud(), &[("Mine", false)]).unwrap();
+    // The player moved the folder away for a while.
+    fs::rename(game.root.join("mods/Mine"), game.root.join("Mine")).unwrap();
+    game.play_with(&cloud(), &[("Mine", false)]).unwrap();
+    game.mods().remove(&mut |_| true).unwrap();
+    assert_eq!(read(&game.root, ORDER), "Mine = on\nOther = off\n");
+}
+
+#[test]
+fn what_the_player_changes_in_the_game_counts() {
+    let game = Game::new();
+    game.play_with(&[], &[("Mine", false)]).unwrap();
+    write(&game.root, ORDER, b"Mine = on\nOther = off\n");
+    game.mods().set_aside(&Choices::new()).unwrap();
+    assert_eq!(read(&game.root, ORDER), "Mine = on\nOther = off\n");
+
+    write(&game.root, ORDER, b"Mine = off\nOther = off\n");
+    game.mods().set_aside(&Choices::new()).unwrap();
+    assert_eq!(read(&game.root, ORDER), "Mine = off\nOther = off\n");
 }

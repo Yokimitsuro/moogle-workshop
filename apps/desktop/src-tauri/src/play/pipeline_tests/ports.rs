@@ -255,3 +255,35 @@ fn a_bad_mod_does_not_take_out_the_current_profile() {
     assert_eq!(port.installed(), ["hd/new.png"]);
     assert_eq!(port.read("sd/OFFLINE0.TXT"), "munny");
 }
+
+#[test]
+fn a_profile_says_which_mods_of_the_player_are_on() {
+    let mut port = Port::new(DAYS_PORT);
+    port.write("mods/Mine/files/ui/a.bin", b"mine");
+    port.write("mods/Pack/a.bin", b"pack");
+    let choose = |port: &mut Port, enabled| {
+        port.library
+            .set_folder_mod_enabled(port.profile, "Pack".into(), enabled)
+            .unwrap();
+        port.play(Some(port.profile));
+    };
+    choose(&mut port, false);
+    assert_eq!(port.read(ORDER), "Mine = on\nPack = off\n");
+    assert_eq!(port.installed(), [ORDER]);
+
+    let file = format!("{CLOUD}/files/ui/a.bin");
+    port.add("mod.cloud", &[(&file, b"cloud")]);
+    port.play(Some(port.profile));
+    let list = "Cloud (Moogle 00C1) = on\nMine = on\nPack = off\n";
+    assert_eq!(port.read(ORDER), list);
+    choose(&mut port, true);
+    assert_eq!(port.read(ORDER), list.replace("off", "on"));
+
+    choose(&mut port, false);
+    port.play(None);
+    assert_eq!(port.read(ORDER), "Mine = on\nPack = on\n");
+    choose(&mut port, false);
+    restore_originals_for_job(&port.root, &port.job).unwrap();
+    assert_eq!(port.read(ORDER), "Mine = on\nPack = on\n");
+    assert!(port.installed().is_empty());
+}

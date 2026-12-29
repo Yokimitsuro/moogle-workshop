@@ -2,7 +2,7 @@
 
 use moogle_domain::{EditionId, GameId, ProfileId};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::package::PackageKey;
@@ -56,6 +56,10 @@ pub struct ModProfile {
     pub installation: Option<PathBuf>,
     /// Selected mods in user-managed order.
     pub mods: Vec<ProfileMod>,
+    /// Mods that the player put in the folder of the game, by the name of their folder, and
+    /// whether this profile uses them. The ones that are not here stay as they are.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folder_mods: BTreeMap<String, bool>,
 }
 
 pub(crate) fn sort_profile_mods(profile: &mut ModProfile) {

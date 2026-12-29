@@ -1,12 +1,16 @@
 //! Canonical product catalog shared by store discovery and game adapters.
 
 mod games;
+mod mod_ini;
 mod ports;
+mod text;
 pub use games::{KH_GAMES, KhGame, game_by_id};
+pub use mod_ini::{MAX_MOD_INI_BYTES, MOD_INI, ModIni};
 pub use ports::{
     CODED_FOLDERS, CODED_PORT, DAYS_MODS, DAYS_PORT, PortFile, days_mod_folder, is_days_mod_folder,
     is_port, port_file,
 };
+pub use text::{clean_text, decode_text};
 
 /// One installable Kingdom Hearts PC product and its playable games.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

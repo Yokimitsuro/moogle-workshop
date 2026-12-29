@@ -1,10 +1,11 @@
 //! Mods of 358/2 Days: a folder for each one, in the `mods` folder of the game.
 //!
 //! The folders of the profiles that are not in use wait next to `mods`, so changing the profile
-//! only moves folders. The folders of the player are never touched.
+//! only moves folders. The folders of the player are never touched, only turned on or off.
 
 mod folder;
 mod order;
+mod own;
 mod plan;
 mod record;
 mod switch;
@@ -17,6 +18,9 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use self::folder::{State, build, discardable, inspect, our_folders};
+pub(crate) use self::order::ORDER;
+use self::order::Wanted;
+pub use self::own::{Choices, OwnMod};
 pub use self::plan::{ModFolder, read_plan};
 use self::record::Record;
 use self::switch::Moves;
@@ -48,7 +52,7 @@ impl DaysMods {
         Ok(Self { root, mods })
     }
 
-    /// The folders of our mods, from the folder of the game. Also the ones that are waiting.
+    /// What this application changed, from the folder of the game. Also the mods that wait.
     pub fn installed(&self) -> Result<Vec<String>> {
         let named = |folder: &'static str, path: &Path| -> Result<Vec<String>> {
             let names = our_folders(path)?.into_iter();
@@ -56,6 +60,9 @@ impl DaysMods {
         };
         let mut found = named(DAYS_MODS, &self.mods)?;
         found.extend(named(WORKSPACE, &self.root.join(WORKSPACE))?);
+        if self.has_choices()? {
+            found.push(ORDER.to_owned());
+        }
         Ok(found)
     }
 
@@ -105,10 +112,12 @@ impl DaysMods {
 
     /// Leaves in the game only the mods of a profile. If something fails, it goes back.
     ///
-    /// `is_in_library` says which mods are still in use. The folders of the others are deleted.
+    /// `choices` turns the mods of the player on or off. `is_in_library` says which of ours are
+    /// still in use. The folders of the others are deleted.
     pub fn install(
         &self,
         prepared: &PreparedMods,
+        choices: &Choices,
         is_in_library: &dyn Fn(&str) -> bool,
     ) -> Result<()> {
         let workspace = &prepared.workspace;
@@ -116,7 +125,7 @@ impl DaysMods {
         let mut moves = Moves::new(replaced.path());
         let result = self
             .switch(prepared, &mut moves)
-            .and_then(|()| order::update(&self.root, &names(&prepared.mods)));
+            .and_then(|()| self.set_order(workspace, &names(&prepared.mods), choices));
         if let Err(error) = result {
             moves.undo();
             return Err(error);
@@ -152,22 +161,32 @@ impl DaysMods {
     }
 
     /// Leaves the game without our mods. They wait next to it for the next time.
-    pub fn set_aside(&self) -> Result<()> {
-        if !our_folders(&self.mods)?.is_empty() {
-            let prepared = PreparedMods {
-                mods: Vec::new(),
-                built: BTreeMap::new(),
-                _temporary: None,
-                workspace: Workspace::open(&self.root)?,
-            };
-            return self.install(&prepared, &|_| true);
+    pub fn set_aside(&self, choices: &Choices) -> Result<()> {
+        if self.installed()?.is_empty() && choices.is_empty() {
+            return self.forget_order();
         }
-        order::update(&self.root, &[])
+        let prepared = PreparedMods {
+            mods: Vec::new(),
+            built: BTreeMap::new(),
+            _temporary: None,
+            workspace: Workspace::open(&self.root)?,
+        };
+        self.install(&prepared, choices, &|_| true)
+    }
+
+    /// Takes our mods out of the list of the game.
+    fn forget_order(&self) -> Result<()> {
+        let nothing = Wanted {
+            ours: &[],
+            own: &[],
+        };
+        order::update(&self.root, &nothing)
     }
 
     /// Deletes everything that this application has in the game.
     pub fn remove(&self, observer: &mut Observer<'_>) -> Result<()> {
-        let installed = self.installed()?;
+        let mut installed = self.installed()?;
+        installed.retain(|path| path != ORDER);
         for folder in &installed {
             // Fails before the first change if the player has work in one of them.
             inspect(&self.root.join(folder), None, observer)?;
@@ -183,9 +202,10 @@ impl DaysMods {
                 }
             }
             deleted.close()?;
+            self.set_order(&workspace, &[], &Choices::new())?;
             workspace.delete()?;
         }
-        order::update(&self.root, &[])
+        self.forget_order()
     }
 }
 

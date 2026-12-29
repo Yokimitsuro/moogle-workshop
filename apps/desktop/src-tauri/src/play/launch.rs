@@ -1,6 +1,7 @@
 //! The Play button: installs the profile and starts the game only if that worked.
 
 use moogle_adapter_pc::lua_backend;
+use moogle_adapter_ports::Choices;
 use moogle_domain::{ProfileId, TransactionId};
 use moogle_library::ModProfile;
 use std::path::{Path, PathBuf};
@@ -171,7 +172,7 @@ pub(super) fn prepare_for_play(
         request.apply(before_write)?
     } else {
         before_write()?;
-        take_mods_out(request.root, request.job)?;
+        take_mods_out(request.root, &Choices::new(), request.job)?;
         Preparation::Ready
     };
     if matches!(prepared, Preparation::Ready) {

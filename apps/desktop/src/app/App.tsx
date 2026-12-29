@@ -12,6 +12,7 @@ import { ProfileInstallation } from "../features/play/ProfileInstallation";
 import { ProfilePlay } from "../features/play/ProfilePlay";
 import { useGameLaunch } from "../features/play/useGameLaunch";
 import { ProfilesView } from "../features/profiles/ProfilesView";
+import { useFolderMods } from "../features/profiles/useFolderMods";
 import { useModProfiles } from "../features/profiles/useModProfiles";
 import { GlobalSearch } from "../features/search/GlobalSearch";
 import { SettingsView } from "../features/settings/SettingsView";
@@ -45,6 +46,7 @@ export default function App() {
   const update = useClientUpdate();
 
   const { products } = installations;
+  const folderMods = useFolderMods(products, profiles, launch);
   const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
   const melonMix = useKhMelonMix(
     mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null, setError);
@@ -141,6 +143,7 @@ export default function App() {
               products={moddableProducts(products)}
               melonMixGames={melonMix.games}
               profiles={profiles}
+              folderMods={folderMods}
               launch={launch}
               selectedGame={canInstallMods(navigation.selectedGame) ? navigation.selectedGame : "all"}
               onSelectGame={navigation.setSelectedGame}

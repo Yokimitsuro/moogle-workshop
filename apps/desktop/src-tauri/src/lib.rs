@@ -98,6 +98,8 @@ pub fn run() {
             profiles::commands::create_profile,
             profiles::commands::rename_profile,
             profiles::commands::set_profile_installation,
+            profiles::commands::set_profile_folder_mod_enabled,
+            profiles::folder_mods::game_folder_mods,
             profiles::commands::delete_profile,
             profiles::commands::activate_profile,
             profiles::commands::assign_profile_mod,

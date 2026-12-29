@@ -1,13 +1,13 @@
 //! Checks that a library makes sense.
 
 use moogle_domain::{EditionId, GameId};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::error::LibraryError;
 use crate::limits::{
-    MAX_AUTHORS, MAX_DISPLAY_TEXT_BYTES, MAX_PATH_BYTES, MAX_RELATIONS_PER_PACKAGE,
-    MAX_VARIANTS_PER_PACKAGE,
+    MAX_AUTHORS, MAX_DISPLAY_TEXT_BYTES, MAX_MODS_PER_PROFILE, MAX_PATH_BYTES,
+    MAX_RELATIONS_PER_PACKAGE, MAX_VARIANTS_PER_PACKAGE,
 };
 use crate::package::{PackageDependency, PackageKey, PackageRecord, PackageVariant};
 use crate::profile::{ModProfile, ProfileMod};
@@ -184,6 +184,20 @@ pub(crate) fn validate_installation(folder: Option<&Path>) -> Result<(), Library
         }
         _ => Ok(()),
     }
+}
+
+/// They are written in the list of the game, one for each line.
+pub(crate) fn validate_folder_mods(choices: &BTreeMap<String, bool>) -> Result<(), LibraryError> {
+    check_count("folder mods", choices.len(), MAX_MODS_PER_PROFILE)?;
+    for folder in choices.keys() {
+        let is_name = !folder.trim().is_empty() && !folder.contains(['/', '\\']);
+        if !is_name || folder.len() > MAX_PATH_BYTES || folder.contains(char::is_control) {
+            return Err(LibraryError::InvalidDisplayText {
+                field: "folder mod",
+            });
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn validate_text(field: &'static str, text: &str) -> Result<(), LibraryError> {

@@ -519,4 +519,6 @@ export const german: Record<string, string> = {
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "Diese Mod enthält eine Spielstanddatei. Sie wird nicht installiert, damit deiner erhalten bleibt.",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "Diese Mod wurde mit einer anderen Version des Spiels erstellt. Manches funktioniert vielleicht nicht.",
   "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Einige Änderungen dieser Mod sind nur für die Konsole. Sie werden nicht übernommen.",
+  "En la carpeta del juego": "Im Spielordner",
+  "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "Du hast sie dort abgelegt. Hier wählst du, welche dieses Profil nutzt; ihre Dateien ändern sich nicht.",
 };

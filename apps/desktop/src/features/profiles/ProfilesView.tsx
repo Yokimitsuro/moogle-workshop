@@ -5,6 +5,7 @@ import {
   deleteModProfile,
   moveProfileMod,
   renameModProfile,
+  setProfileFolderModEnabled,
   setProfileInstallation,
   setProfileModEnabled,
   setProfileModOptionEnabled,
@@ -14,18 +15,21 @@ import { GameFilter } from "../../shared/GameFilter";
 import { profileInstallation } from "../installations/products";
 import { isKhMelonMixGame, khMelonMixProduct } from "../khmelonmix/khMelonMixGames";
 import type { GameLaunch } from "../play/useGameLaunch";
-import type { ProductSlot, ProfileProduct, ProfileSummary } from "../../types";
+import type { FolderMod, ProductSlot, ProfileProduct, ProfileSummary } from "../../types";
+import { folderModsIn } from "./folderMods";
 import { profilesForGame } from "./gameProfiles";
 import { InstallationChoice } from "./InstallationChoice";
 import { ProfileCard } from "./ProfileCard";
 import type { ModProfiles } from "./useModProfiles";
 
 export function ProfilesView({
-  products, melonMixGames, profiles, launch, selectedGame, onSelectGame, choosingGame, onChoosingGame,
+  products, melonMixGames, profiles, folderMods, launch, selectedGame, onSelectGame, choosingGame, onChoosingGame,
 }: {
   products: ProductSlot[];
   melonMixGames: string[];
   profiles: ModProfiles;
+  /** The mods that the player put in each game folder. */
+  folderMods: Record<string, FolderMod[]>;
   launch: GameLaunch;
   selectedGame: string;
   onSelectGame: (gameId: string) => void;
@@ -81,10 +85,12 @@ export function ProfilesView({
         <div className="profile-grid">
           {visibleProfiles.map((profile) => {
             const product = productOf(profile);
+            const installation = product && profileInstallation(product, profile);
             return <ProfileCard
               key={profile.id}
               profile={profile}
               packages={profiles.mods}
+              folderMods={folderModsIn(profile, folderMods[installation?.root ?? ""] ?? [])}
               active={choices.some((product) =>
                 profiles.forGame(product, profile.gameId ?? "")?.id === profile.id)}
               modsSupported={!isKhMelonMixGame(profile.gameId)}
@@ -97,7 +103,7 @@ export function ProfilesView({
               launching={launch.launchingGame === profile.gameId}
               canPlay={isKhMelonMixGame(profile.gameId)
                 ? melonMixGames.includes(profile.gameId ?? "")
-                : !!product && !!profileInstallation(product, profile)}
+                : !!installation}
               installationChoice={product && <InstallationChoice product={product} profile={profile}
                 disabled={launch.locked}
                 onChoose={(root) => void profiles.change(() => setProfileInstallation(profile.id, root))} />}
@@ -126,6 +132,11 @@ export function ProfilesView({
               onToggleOption={(modId, optionId, enabled) =>
                 void profiles.change(() =>
                   setProfileModOptionEnabled(profile.id, modId, optionId, enabled),
+                )
+              }
+              onToggleFolderMod={(folder, enabled) =>
+                void profiles.change(() =>
+                  setProfileFolderModEnabled(profile.id, folder, enabled),
                 )
               }
               onMove={(modId, direction) =>

@@ -1,4 +1,4 @@
-use moogle_adapter_ports::{DaysMods, game_at};
+use moogle_adapter_ports::{Choices, DaysMods, game_at};
 use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
 use moogle_transaction::{
     FileInstaller, InstallControl, InstallEvent, StagedBuild, TransactionState,
@@ -19,11 +19,15 @@ fn open_installer(root: &Path) -> Result<Option<FileInstaller>> {
     Ok(installer)
 }
 
-/// Leaves the game without mods, to play it as it came.
-pub(super) fn take_mods_out(root: &Path, job: &Job) -> Result<()> {
+/// Leaves the game without the mods of a profile. `folder_mods` are the choices for the mods that
+/// the player put there.
+pub(super) fn take_mods_out(root: &Path, folder_mods: &Choices, job: &Job) -> Result<()> {
     if game_at(root) == Some(DAYS_PORT) {
         // They wait next to the game, so the next change of profile is quick.
-        return DaysMods::at(root).explain()?.set_aside().explain();
+        return DaysMods::at(root)
+            .explain()?
+            .set_aside(folder_mods)
+            .explain();
     }
     restore_originals_for_job(root, job)
 }

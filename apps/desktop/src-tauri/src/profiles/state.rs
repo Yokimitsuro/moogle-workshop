@@ -2,6 +2,7 @@ use moogle_domain::ProfileId;
 use moogle_library::ModLibrary;
 use moogle_product_catalog::KH_PRODUCTS;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 use crate::host::display_path;
 
@@ -23,6 +24,8 @@ struct ProfileSummary {
     /// The folder of the game that was chosen for this profile.
     installation: Option<String>,
     mods: Vec<ProfileModSummary>,
+    /// The mods of the folder of the game that this profile turns on or off.
+    folder_mods: BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,6 +126,7 @@ pub(crate) fn profile_state(library: &ModLibrary) -> ProfileState {
                         }
                     })
                     .collect(),
+                folder_mods: profile.folder_mods.clone(),
             })
             .collect(),
     }

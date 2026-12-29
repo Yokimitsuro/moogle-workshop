@@ -606,3 +606,24 @@ fn a_profile_can_choose_its_game_folder() {
         .expect("usual folder");
     assert_eq!(library.profiles[0].installation, None);
 }
+
+#[test]
+fn a_profile_remembers_which_mods_of_the_folder_it_uses() {
+    let mut library = ModLibrary::default();
+    let profile = library
+        .create_profile("Days", EditionId::new("pc-days-port").unwrap())
+        .unwrap();
+    for (folder, enabled) in [("HD PACK", false), ("Cloud", false), ("Cloud", true)] {
+        library
+            .set_folder_mod_enabled(profile, folder.into(), enabled)
+            .unwrap();
+    }
+    for bad in ["", "a\nb", "a/b", "..\\b"] {
+        let result = library.set_folder_mod_enabled(profile, bad.into(), true);
+        assert!(result.is_err(), "{bad}");
+    }
+    let choices = &library.profiles[0].folder_mods;
+    let choices = choices.iter().map(|(name, on)| (name.as_str(), *on));
+    assert!(choices.eq([("Cloud", true), ("HD PACK", false)]));
+    library.validate().unwrap();
+}

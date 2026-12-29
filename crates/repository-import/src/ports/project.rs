@@ -1,11 +1,10 @@
 //! The mods of Kingdom Hearts DS Project Editor (`.days`). They replace files of the DS game,
 //! which the PC port reads from the `files` folder of a mod.
 
-use moogle_product_catalog::DAYS_PORT;
+use moogle_product_catalog::{DAYS_PORT, clean_text, decode_text};
 use serde::Deserialize;
 use std::path::Path;
 
-use super::text::{clean, decode};
 use crate::error::ImportError;
 use crate::files::{hash_file, name_on_disk, repository_path, safe_virtual_path};
 use crate::limits::MAX_ASSETS;
@@ -43,7 +42,7 @@ struct ProjectFile {
 
 /// `None` when this `mod.yml` is a normal recipe.
 pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, ImportError> {
-    let text = decode(bytes);
+    let text = decode_text(bytes);
     let Some(code) = game_code(&text) else {
         return Ok(None);
     };
@@ -54,7 +53,7 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
         let name = project
             .game_name
             .as_deref()
-            .and_then(|name| clean(name, 64));
+            .and_then(|name| clean_text(name, 64));
         return Err(ImportError::OtherDsGame(name.unwrap_or(code)));
     }
     if project.assets.len() > MAX_ASSETS {
@@ -63,10 +62,10 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
     let mut manifest = LegacyManifest {
         title: project
             .title
-            .and_then(|text| clean(&text, 64))
+            .and_then(|text| clean_text(&text, 64))
             .unwrap_or_default(),
-        original_author: project.author.and_then(|text| clean(&text, 256)),
-        description: project.description.and_then(|text| clean(&text, 4096)),
+        original_author: project.author.and_then(|text| clean_text(&text, 256)),
+        description: project.description.and_then(|text| clean_text(&text, 4096)),
         logo: project.icon.filter(|icon| safe_virtual_path(icon).is_ok()),
         game: Some(DAYS_PORT.to_owned()),
         ..LegacyManifest::default()

@@ -12,7 +12,7 @@ mod game;
 mod tests;
 
 pub use coded::{CodedAdapter, PreparedFiles, shared_file};
-pub use days::{DaysMods, ModFolder, PreparedMods, read_plan};
+pub use days::{Choices, DaysMods, ModFolder, OwnMod, PreparedMods, read_plan};
 pub use error::Error;
 pub use game::{edition_for_game, fingerprint, game_at, is_managed_install_path, program_of};
 pub use moogle_adapter_api::{BuildEvent, Observer};

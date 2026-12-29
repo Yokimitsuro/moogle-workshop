@@ -519,4 +519,6 @@ export const japanese: Record<string, string> = {
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "この Mod にはセーブデータが入っています。自分のデータを失わないよう、インストールされません。",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "この Mod は別のバージョンのゲームで作られています。動かない部分があるかもしれません。",
   "Algunos cambios de este mod son solo para la consola. No se incluyen.": "この Mod の一部の変更はゲーム機専用です。追加されません。",
+  "En la carpeta del juego": "ゲームフォルダー内",
+  "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "自分で入れた Mod です。このプロファイルで使うものをここで選べます。ファイルは変わりません。",
 };

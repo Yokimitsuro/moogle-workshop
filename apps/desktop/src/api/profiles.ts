@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { reorderProfileMods, type ModMoveDirection } from "../features/profiles/modOrder";
 import { t } from "../i18n";
-import type { ProfileProductId, ProfileState, ResolutionReport } from "../types";
+import type { FolderMod, ProfileProductId, ProfileState, ResolutionReport } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 let browserProfiles: ProfileState = {
@@ -73,6 +73,19 @@ export async function setProfileInstallation(profileId: string, root: string | n
     return browserProfiles;
   }
   return invoke<ProfileState>("set_profile_installation", { profileId, root });
+}
+
+/** The mods that the player put in the folder of a game. */
+export async function loadFolderMods(root: string): Promise<FolderMod[]> {
+  return isDesktopRuntime() ? invoke<FolderMod[]>("game_folder_mods", { root }) : [];
+}
+
+export async function setProfileFolderModEnabled(
+  profileId: string,
+  folder: string,
+  enabled: boolean,
+): Promise<ProfileState> {
+  return invoke<ProfileState>("set_profile_folder_mod_enabled", { profileId, folder, enabled });
 }
 
 export async function deleteModProfile(profileId: string): Promise<ProfileState> {

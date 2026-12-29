@@ -45,7 +45,7 @@ fn apply_days(
         return Err("Installation cancelled; the game will not start.".into());
     }
     let library = &request.library.packages;
-    game.install(&prepared, &|id| {
+    game.install(&prepared, target.folder_mods, &|id| {
         library
             .iter()
             .any(|package| package.key.mod_id.as_str() == id)

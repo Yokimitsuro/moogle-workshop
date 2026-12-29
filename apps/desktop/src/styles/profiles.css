@@ -27,7 +27,7 @@
   cursor: default;
 }
 
-.profile-card-header .secondary-button { flex-shrink: 0; }
+.profile-card-header button { flex-shrink: 0; }
 .profile-summary { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .profile-management, .profile-edit, .profile-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .profile-management { margin: 16px 0; }
@@ -53,6 +53,8 @@
 
 .profile-delete-confirm p { margin: 0 0 4px; flex-basis: 100%; }
 .profile-mod-list { display: flex; flex-direction: column; gap: 8px; }
+.profile-mod-list + .profile-folder-mods { margin-top: 14px; }
+.profile-order-hint strong { color: var(--text-soft); }
 .profile-order-hint, .profile-empty-copy { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
 .profile-mod-entry { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); }
 .profile-mod-entry.off strong, .profile-mod-entry.off .mod-artwork { opacity: 0.6; }

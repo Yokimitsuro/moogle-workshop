@@ -1,13 +1,14 @@
 //! Adding, renaming and removing profiles.
 
 use moogle_domain::{EditionId, GameId, ProfileId};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::error::LibraryError;
 use crate::library::ModLibrary;
 use crate::limits::MAX_PROFILES;
 use crate::profile::ModProfile;
-use crate::validate::{check_count, validate_installation, validate_text};
+use crate::validate::{check_count, validate_folder_mods, validate_installation, validate_text};
 
 impl ModLibrary {
     /// Creates and activates an empty profile.
@@ -27,6 +28,7 @@ impl ModLibrary {
             game: None,
             installation: None,
             mods: Vec::new(),
+            folder_mods: BTreeMap::new(),
         });
         self.active_profile = Some(id);
         Ok(id)
@@ -64,6 +66,20 @@ impl ModLibrary {
     ) -> Result<(), LibraryError> {
         validate_installation(installation.as_deref())?;
         self.profile_mut(id)?.installation = installation;
+        Ok(())
+    }
+
+    /// Turns on or off a mod that the player put in the folder of the game.
+    pub fn set_folder_mod_enabled(
+        &mut self,
+        id: ProfileId,
+        folder: String,
+        enabled: bool,
+    ) -> Result<(), LibraryError> {
+        let mut choices = self.profile(id)?.folder_mods.clone();
+        choices.insert(folder, enabled);
+        validate_folder_mods(&choices)?;
+        self.profile_mut(id)?.folder_mods = choices;
         Ok(())
     }
 

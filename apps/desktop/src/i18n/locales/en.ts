@@ -520,4 +520,6 @@ export const english: Record<string, string> = {
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.": "This mod includes a saved game file. It is not installed, so you do not lose yours.",
   "Este mod se hizo con otra versión del juego. Puede que algo no funcione.": "This mod was made with another version of the game. Something may not work.",
   "Algunos cambios de este mod son solo para la consola. No se incluyen.": "Some changes of this mod are only for the console. They are not included.",
+  "En la carpeta del juego": "In the game folder",
+  "Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.": "You put them there. Choose here which ones this profile uses; their files do not change.",
 };

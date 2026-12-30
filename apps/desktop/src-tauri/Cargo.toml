@@ -35,6 +35,7 @@ moogle-library-store = { path = "../../../crates/library-store" }
 moogle-lua-runtime = { path = "../../../crates/lua-runtime" }
 moogle-mod-creator = { path = "../../../crates/mod-creator" }
 moogle-mod-package = { path = "../../../crates/mod-package" }
+moogle-process-memory = { path = "../../../crates/process-memory" }
 moogle-product-catalog = { path = "../../../crates/product-catalog" }
 moogle-profile-planner = { path = "../../../crates/profile-planner" }
 moogle-profile-resolver = { path = "../../../crates/profile-resolver" }
@@ -55,9 +56,6 @@ tauri-plugin-process = "=2.3.1"
 tauri-plugin-updater = "=2.10.1"
 toml.workspace = true
 zip.workspace = true
-
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-moogle-process-memory = { path = "../../../crates/process-memory" }
 
 [lints]
 workspace = true

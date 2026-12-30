@@ -5,12 +5,16 @@ mod command_line;
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
 
 #[cfg(target_os = "linux")]
 pub use linux::{end_program, programs, runs_from};
+#[cfg(target_os = "macos")]
+pub use macos::programs;
 #[cfg(windows)]
 pub use windows::{end_program, programs, runs_from, wait_for_exit};
 
@@ -42,6 +46,7 @@ mod tests {
         assert!(names.len() > 5);
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_program_is_not_ended_when_its_path_is_another() {
         let own = std::process::id();

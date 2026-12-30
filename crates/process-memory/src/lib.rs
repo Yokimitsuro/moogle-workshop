@@ -12,7 +12,7 @@ mod policy;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod process;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod programs;
 #[cfg(test)]
 mod tests;
@@ -22,5 +22,7 @@ pub use memory::ProcessMemory;
 pub use policy::{MAX_TRANSFER, MemoryPolicy, MemoryRange};
 #[cfg(windows)]
 pub use programs::wait_for_exit;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use programs::{Program, programs, running_programs};
 #[cfg(any(windows, target_os = "linux"))]
-pub use programs::{Program, end_program, programs, running_programs, runs_from};
+pub use programs::{end_program, runs_from};

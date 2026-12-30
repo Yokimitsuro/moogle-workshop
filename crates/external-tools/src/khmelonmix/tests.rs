@@ -38,6 +38,14 @@ fn synthetic_app_image() -> Vec<u8> {
     bytes
 }
 
+fn synthetic_mac_program() -> Vec<u8> {
+    let mut bytes = vec![0_u8; 64];
+    bytes[..8].copy_from_slice(&[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2]);
+    bytes[8..12].copy_from_slice(&[1, 0, 0, 7]);
+    bytes[28..32].copy_from_slice(&[1, 0, 0, 0x0c]);
+    bytes
+}
+
 fn release_fixture(program: &str, bytes: &[u8]) -> Vec<u8> {
     let mut cursor = Cursor::new(Vec::new());
     {
@@ -52,6 +60,9 @@ fn release_fixture(program: &str, bytes: &[u8]) -> Vec<u8> {
         writer.write_all(b"launcher").unwrap();
         writer
             .start_file("assets/DELETE_ME", SimpleFileOptions::default())
+            .unwrap();
+        writer
+            .add_directory("roms", SimpleFileOptions::default())
             .unwrap();
         writer.finish().unwrap();
     }
@@ -110,7 +121,11 @@ fn archive_decoder_rejects_unexpected_entries_before_extraction() {
 
 #[test]
 fn verified_release_decoder_retains_bounded_official_files() {
-    for (build, program) in [(&WINDOWS, synthetic_pe()), (&LINUX, synthetic_app_image())] {
+    for (build, program) in [
+        (&WINDOWS, synthetic_pe()),
+        (&LINUX, synthetic_app_image()),
+        (&MACOS, synthetic_mac_program()),
+    ] {
         let archive = release_fixture(build.program, &program);
         let digest = sha256(&archive);
         let payload = decode(build, &archive, archive.len(), &digest).unwrap();
@@ -125,7 +140,14 @@ fn verified_release_decoder_retains_bounded_official_files() {
 
 #[test]
 fn the_program_has_to_be_for_that_system() {
-    for (build, program) in [(&WINDOWS, synthetic_app_image()), (&LINUX, synthetic_pe())] {
+    let mut only_intel = synthetic_mac_program();
+    only_intel[7] = 1;
+    for (build, program) in [
+        (&WINDOWS, synthetic_app_image()),
+        (&LINUX, synthetic_pe()),
+        (&MACOS, synthetic_app_image()),
+        (&MACOS, only_intel),
+    ] {
         let archive = release_fixture(build.program, &program);
         assert!(matches!(
             decode(build, &archive, archive.len(), &sha256(&archive)),

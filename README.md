@@ -74,7 +74,8 @@ program and open it. This part is new and has not been tried on a real Steam Dec
   Steam, keep Steam open.
 - KHMelonMix works in a folder of its own. The PC ports only exist for Windows.
 
-On macOS it cannot install mods or start games yet.
+**macOS.** Only the DS versions of 358/2 Days, with mods, and Re:coded can be played, with
+KHMelonMix.
 
 Your mods are kept in the folder of your user. **Settings › Mods folder** moves them to
 another disk. If a game is installed twice, each profile can choose its installation.

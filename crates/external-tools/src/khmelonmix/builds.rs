@@ -20,6 +20,7 @@ pub struct Build {
 pub(super) enum Format {
     WindowsProgram,
     AppImage,
+    MacProgram,
 }
 
 pub const COLLECTION_LAUNCHER_NAME: &str = "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe";
@@ -63,20 +64,38 @@ pub static LINUX: Build = Build {
     ],
 };
 
+/// For Intel and Apple processors.
+pub static MACOS: Build = Build {
+    archive_name: "MelonMix-macOS-universal.zip",
+    archive_size: 27_546_244,
+    archive_sha256: "cd924b65f9e2ae5b2e58927a58abbfbdc7ab07faf199d366f200ab15a11b1f19",
+    program: "MelonMix.app/Contents/MacOS/melonDS",
+    program_size: 67_301_328,
+    program_sha256: "27e420f51a8a43200b85a11bc09f60f29ab333520694f735838435f063da399b",
+    format: Format::MacProgram,
+    others: &[
+        ("MelonMix.app/Contents/Info.plist", 3_483),
+        ("MelonMix.app/Contents/Resources/melon.icns", 1_097_288),
+        ("MelonMix.app/Contents/_CodeSignature/CodeResources", 2_442),
+    ],
+};
+
 /// The version for this computer.
 #[must_use]
 pub fn this_system() -> &'static Build {
     if cfg!(target_os = "linux") {
         &LINUX
+    } else if cfg!(target_os = "macos") {
+        &MACOS
     } else {
         &WINDOWS
     }
 }
 
 /// Whether KHMelonMix can be installed on this computer.
-pub const IS_SUPPORTED: bool = cfg!(all(
-    any(windows, target_os = "linux"),
-    target_arch = "x86_64"
+pub const IS_SUPPORTED: bool = cfg!(any(
+    target_os = "macos",
+    all(any(windows, target_os = "linux"), target_arch = "x86_64")
 ));
 /// Whether it can also be installed inside the collection.
 pub const IN_COLLECTION: bool = cfg!(windows);

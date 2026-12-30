@@ -17,7 +17,7 @@ use super::jobs::{Jobs, Progress, Running, start_job};
 use super::legacy::{migrate_legacy_transactions, restore_legacy};
 use super::mods::{Played, rom_of_profile};
 use super::paths::{image_root, installation_root, tool_executable};
-use super::program::start;
+use super::program::{folder_of, start};
 use super::release::{latest_release, pinned_executable_sha256, pinned_executable_size};
 use super::setup::install;
 use super::status::{Status, empty_status, status_for};
@@ -190,7 +190,7 @@ pub async fn install_khmelonmix_assets(
             .active_installation
             .ok_or("Install KHMelonMix before adding optional assets")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
-        crate::play::require_stopped_clients(&root)?;
+        crate::play::require_closed_emulator(&root)?;
         recover_incomplete(&root, &job)?;
         migrate_legacy_transactions(&root, installation.mode)?;
         let staging = tempfile::TempDir::new_in(
@@ -231,7 +231,7 @@ pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> R
             .clone()
             .ok_or("KHMelonMix is not configured")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
-        crate::play::require_stopped_clients(&root)?;
+        crate::play::require_closed_emulator(&root)?;
         recover_incomplete(&root, &job)?;
         migrate_legacy_transactions(&root, installation.mode)?;
         for scope in [
@@ -288,9 +288,6 @@ pub async fn launch_khmelonmix(
         let rom = rom.ok_or("The selected ROM is not available")?;
         let root = installation_root(installation.mode, Path::new(&installation.root))?;
         let executable = tool_executable(installation.mode, &root)?;
-        let working_directory = executable
-            .parent()
-            .ok_or("Invalid KHMelonMix executable path")?;
         let rom = match profile_id {
             Some(profile) => rom_of_profile(
                 &app,
@@ -299,7 +296,7 @@ pub async fn launch_khmelonmix(
                     profile: &profile,
                     game,
                     original: &rom.path,
-                    emulator: working_directory,
+                    emulator: folder_of(&executable)?,
                 },
             )?,
             None => rom.path,

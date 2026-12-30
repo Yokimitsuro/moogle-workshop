@@ -3,7 +3,7 @@
 ## Scope
 
 Moogle Workshop can install and launch the official KHMelonMix release for 358/2 Days and
-Re:coded, on 64-bit Windows and Linux. The integration is optional. It never
+Re:coded, on 64-bit Windows and Linux and on macOS. The integration is optional. It never
 downloads, uploads, or modifies user-owned Nintendo DS ROMs. The only copies are
 the local ones that a profile with mods needs, described below.
 
@@ -14,8 +14,8 @@ release without using source code from another mod manager:
   installs the release launcher at the collection root, and installs
   `MelonMix.exe` under `Image/melon`.
 - **Without the collection** installs every regular file from the official ZIP
-  into a user-selected empty directory. On Linux this is the only way, and the program is
-  `MelonMix.AppImage`.
+  into a user-selected empty directory. On Linux and macOS this is the only way. The program
+  is `MelonMix.AppImage` on Linux and `MelonMix.app` on macOS.
 
 Reference: <https://github.com/vitor251093/KHMelonMix/releases/tag/v0.9.3>
 
@@ -31,7 +31,7 @@ official repository layout.
 All archives have entry-count, expanded-size, per-file size, enclosed-path, and
 duplicate-path limits. `MelonMix.exe` must be a Windows AMD64 PE32+ program and
 the collection launcher must exist. On Linux the program must be a type 2 AppImage for
-x86-64. A failed check stops before installation.
+x86-64. On macOS it must be for Intel and Apple processors. A failed check stops before installation.
 
 The desktop checks for updates independently from the signed Moogle Workshop
 updater. An available KHMelonMix version is shown in Settings and is installed
@@ -111,8 +111,9 @@ it is complete.
 The emulator keeps the saved game with the name of the ROM, so each profile with
 mods has its own. The first time it is a copy of the one of the player, which never
 changes. If `melonDS.toml` has a folder for the saved games, it is used too. On Linux
-that file is in `~/.config/khDaysMM`. The saved games follow the mods when their folder
-changes, and they stay when a profile is deleted. The copy of the ROM does not.
+that file is in `~/.config/khDaysMM`, and on macOS in `~/Library/Preferences/khDaysMM`. The
+saved games follow the mods when their folder changes, and they stay when a profile is
+deleted. The copy of the ROM does not.
 
 Re:coded has profiles, but not mods yet.
 
@@ -128,11 +129,11 @@ does not ask the user to choose an installation destination.
 
 Selected assets reject symbolic links, special files, escaping paths, excessive
 file counts, and excessive total size. They are then staged, hashed, installed
-beside `MelonMix.exe`, and included in the same recovery model as release files.
+beside the program, and included in the same recovery model as release files.
 
 ## Platform status
 
-Automatic installation is limited to Windows x86-64. Other platforms report
-the limitation without downloading or modifying files. This integration stays
-experimental until both layouts, launches, updates, and rollback have been
+Automatic installation works on Windows and Linux for x86-64, and on macOS. Other
+systems report the limitation without downloading or modifying files. This integration
+stays experimental until both layouts, launches, updates, and rollback have been
 validated on user-owned installations and hardware.

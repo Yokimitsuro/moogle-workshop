@@ -29,6 +29,24 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
     }
 }
 
+/// The same for a folder of KHMelonMix. On a Mac it is the only program with mods.
+pub(crate) fn require_closed_emulator(root: &Path) -> Result<()> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        require_stopped_clients(root)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = root;
+        let programs = moogle_process_memory::running_programs()
+            .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
+        if programs.iter().any(|name| name == "melonDS") {
+            return Err(close_first("KHMelonMix"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn require_closed_port(programs: &[String], game: &str) -> Result<()> {
     if programs.is_empty() {
@@ -44,7 +62,6 @@ pub(super) fn require_closed_port(programs: &[String], game: &str) -> Result<()>
     Ok(())
 }
 
-#[cfg(any(windows, target_os = "linux", test))]
 fn close_first(program: &str) -> String {
     format!(
         "Close {program} before preparing mods. Keep the game closed until preparation finishes. Steam can remain open."

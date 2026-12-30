@@ -52,7 +52,7 @@ pub(super) fn install(
     let staging = tempfile::TempDir::new_in(&cache).map_err(|error| error.to_string())?;
 
     // The download can take a while, so it looks again.
-    crate::play::require_stopped_clients(&root)?;
+    crate::play::require_closed_emulator(&root)?;
     if steam.is_some() && moogle_store_steam::ensure_installation_idle(&root).ok() != steam {
         return Err("Steam changed the installation metadata; no files were changed".into());
     }
@@ -82,7 +82,7 @@ fn check_folder(mode: InstallMode, root: &Path, is_update: bool) -> Result<()> {
     match mode {
         InstallMode::Collection => {
             image_root(root)?;
-            crate::play::require_stopped_clients(root)
+            crate::play::require_closed_emulator(root)
         }
         InstallMode::Standalone if is_update => Ok(()),
         InstallMode::Standalone => {

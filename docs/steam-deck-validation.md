@@ -63,6 +63,11 @@ paths, where `Z:` is the root of the disk.
 - Every push to `develop` builds an AppImage and opens it in a virtual screen. It fails
   if the interface does not appear. The AppImage does not contain `libwayland`: old
   copies of it do not work with the graphics drivers of newer systems such as SteamOS.
+- The commands of Steam and Heroic, from a package and from Flatpak, were tried on Ubuntu with
+  a real Proton. A small program took the place of the game: it loaded the same
+  DLL files as the loaders and read a file of the application cache.
+- KHMelonMix opens on Ubuntu, directly and after extracting it, and the application notices
+  that it is open.
 - The running programs are read from `/proc`, including the games inside Wine, so files
   do not change while a game is open.
 - Steam discovery checks the native `~/.local/share/Steam`, legacy

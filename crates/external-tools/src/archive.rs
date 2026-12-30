@@ -58,7 +58,7 @@ pub(crate) fn read_files(
         let name = path.to_string_lossy().replace('\\', "/");
         let size = entry.size();
         let expected = match selection {
-            Selection::All if entry.is_dir() => continue,
+            _ if entry.is_dir() => continue,
             Selection::All => size,
             Selection::Some(sizes) => match sizes.get(name.as_str()) {
                 Some(size) => *size,
@@ -69,7 +69,7 @@ pub(crate) fn read_files(
                 None => return invalid(format!("unexpected entry '{name}'")),
             },
         };
-        if name.is_empty() || entry.is_dir() || size != expected || size > limits.file_bytes {
+        if name.is_empty() || size != expected || size > limits.file_bytes {
             return invalid(format!("invalid entry '{name}'"));
         }
         total = total.saturating_add(size);
@@ -121,6 +121,21 @@ pub(crate) fn check_linux_app_image(bytes: &[u8]) -> Result<(), String> {
         && bytes.get(8..11) == Some(APP_IMAGE)
         && bytes.get(18..20) == Some(X86_64);
     is_expected
+        .then_some(())
+        .ok_or_else(|| "unexpected executable architecture".into())
+}
+
+/// Checks that a program is for the two processors that a Mac can have.
+pub(crate) fn check_mac_program(bytes: &[u8]) -> Result<(), String> {
+    const SEVERAL_PROCESSORS: &[u8] = &[0xca, 0xfe, 0xba, 0xbe];
+    const X86_64: &[u8] = &[1, 0, 0, 7];
+    const ARM_64: &[u8] = &[1, 0, 0, 0x0c];
+    /// How many bytes describe each processor.
+    const ENTRY: usize = 20;
+    let count = bytes.get(4..8).map_or(0, |count| usize::from(count[3]));
+    let entries = bytes.get(8..8 + count * ENTRY).unwrap_or_default();
+    let has = |processor: &[u8]| entries.chunks(ENTRY).any(|one| one.starts_with(processor));
+    (bytes.starts_with(SEVERAL_PROCESSORS) && has(X86_64) && has(ARM_64))
         .then_some(())
         .ok_or_else(|| "unexpected executable architecture".into())
 }

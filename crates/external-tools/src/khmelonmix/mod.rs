@@ -11,7 +11,8 @@ use thiserror::Error;
 use crate::archive::ArchiveError;
 use crate::{Access, CONTRACT_VERSION, Capability, IntegrationDescriptor, IntegrationKind};
 pub use builds::{
-    Build, COLLECTION_LAUNCHER_NAME, IN_COLLECTION, IS_SUPPORTED, LINUX, WINDOWS, this_system,
+    Build, COLLECTION_LAUNCHER_NAME, IN_COLLECTION, IS_SUPPORTED, LINUX, MACOS, WINDOWS,
+    this_system,
 };
 pub use release::{Payload, decode};
 pub use roms::{RomDirectory, RomFile, inspect_rom_directory};

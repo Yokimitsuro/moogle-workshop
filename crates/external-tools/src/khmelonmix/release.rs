@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use super::Error;
 use super::builds::{Build, COLLECTION_LAUNCHER_NAME, Format};
 use crate::archive::{
-    Files, Limits, Selection, check_linux_app_image, check_windows_x86_64, read_files, sha256,
+    Files, Limits, Selection, check_linux_app_image, check_mac_program, check_windows_x86_64,
+    read_files, sha256,
 };
 
 pub(super) const LIMITS: Limits = Limits {
@@ -74,9 +75,11 @@ fn payload(build: &'static Build, files: Files) -> Result<Payload, Error> {
     match build.format {
         Format::WindowsProgram => check_windows_x86_64(program, |header| header.is_program()),
         Format::AppImage => check_linux_app_image(program),
+        Format::MacProgram => check_mac_program(program),
     }
     .map_err(Error::InvalidExecutable)?;
-    if !files.contains_key(COLLECTION_LAUNCHER_NAME) {
+    let has_launcher = files.contains_key(COLLECTION_LAUNCHER_NAME);
+    if !has_launcher && build.format != Format::MacProgram {
         return Err(Error::InvalidArchive("missing collection launcher".into()));
     }
     Ok(Payload {

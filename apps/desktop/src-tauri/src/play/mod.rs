@@ -18,7 +18,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use clients::require_stopped_clients;
+pub(crate) use clients::require_closed_emulator;
 pub use jobs::Jobs;
 
 type Result<T> = std::result::Result<T, String>;

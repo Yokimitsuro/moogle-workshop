@@ -16,7 +16,7 @@ use crate::library::storage::Storage;
 use crate::library::store::app_library_store;
 
 const SETTINGS: &str = "melonDS.toml";
-/// Where the settings are on Linux, unless they are beside the program.
+/// Where the settings are on Linux and macOS, unless they are beside the program.
 const SETTINGS_FOLDER: &str = "khDaysMM";
 const MAX_SETTINGS_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -118,10 +118,10 @@ fn saves_folder(emulator: &Path) -> Option<PathBuf> {
 
 fn settings_file(emulator: &Path) -> Option<PathBuf> {
     let beside = emulator.join(SETTINGS);
-    if beside.is_file() || !cfg!(target_os = "linux") {
+    if beside.is_file() || cfg!(windows) {
         return Some(beside);
     }
-    Some(dirs::config_dir()?.join(SETTINGS_FOLDER).join(SETTINGS))
+    Some(dirs::preference_dir()?.join(SETTINGS_FOLDER).join(SETTINGS))
 }
 
 /// Deletes the copy of the ROM of a deleted profile. Its saved game stays in the folder.

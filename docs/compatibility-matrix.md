@@ -5,20 +5,20 @@ games have been tried by playing.
 
 | Game | Windows | Linux and Steam Deck | Tried in the real game |
 |---|---|---|---|
-| Kingdom Hearts Final Mix | Steam, Epic | Steam | Started with mods, Steam on Windows |
-| Re:Chain of Memories | Steam, Epic | Steam | Not yet |
-| Kingdom Hearts II Final Mix | Steam, Epic | Steam | Not yet |
-| Birth by Sleep Final Mix | Steam, Epic | Steam | Started with mods, Steam on Windows |
-| Dream Drop Distance HD | Steam, Epic | Steam | Not yet |
-| 0.2 Birth by Sleep | Steam, Epic | Steam | Not yet |
-| Kingdom Hearts III + Re Mind | Steam, Epic | Steam | Not yet |
+| Kingdom Hearts Final Mix | Steam, Epic | Steam, Epic with Heroic | Started with mods, Steam on Windows |
+| Re:Chain of Memories | Steam, Epic | Steam, Epic with Heroic | Not yet |
+| Kingdom Hearts II Final Mix | Steam, Epic | Steam, Epic with Heroic | Not yet |
+| Birth by Sleep Final Mix | Steam, Epic | Steam, Epic with Heroic | Started with mods, Steam on Windows |
+| Dream Drop Distance HD | Steam, Epic | Steam, Epic with Heroic | Not yet |
+| 0.2 Birth by Sleep | Steam, Epic | Steam, Epic with Heroic | Not yet |
+| Kingdom Hearts III + Re Mind | Steam, Epic | Steam, Epic with Heroic | Not yet |
 | Melody of Memory | Epic, without mods | No | Not yet |
 | 358/2 Days, PC port | Its own installer | No | Mods installed and removed on a copy |
 | coded, PC port | Its own installer | No | Mods installed and removed on a copy |
-| 358/2 Days, DS | With KHMelonMix | No | Started with a mod, up to the title screen |
-| Re:coded, DS | With KHMelonMix, without mods | No | Not yet |
+| 358/2 Days, DS | With KHMelonMix | With KHMelonMix | Started with a mod, up to the title screen |
+| Re:coded, DS | With KHMelonMix, without mods | With KHMelonMix, without mods | Not yet |
 
-On macOS the application opens, but it cannot install mods or start games.
+On macOS only the DS versions work, with KHMelonMix.
 
 The PS2, PSP and 3DS versions are not supported. The collections of videos and the closed
 online and mobile games are not either.

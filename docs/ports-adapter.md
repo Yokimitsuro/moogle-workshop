@@ -1,18 +1,21 @@
-# PC ports of 358/2 Days and coded
+# Games with loose files: the PC ports and Melody of Memory
 
 Status: experimental. Importing, installing, changing profile and restoring have been
-tried with a published mod of each game, on copies of their folders. The games have not
-been started with a profile from this application yet.
+tried with a published mod of each port, on copies of their folders, and with invented files
+in Melody of Memory. The games have not been started with a profile from this application yet.
 
-These are programs for Windows that run the games without an emulator. They are found
+The ports of 358/2 Days and coded are programs for Windows that run the games without an
+emulator. They are found
 through the list of installed programs of Windows, or chosen by hand. Playing the same
 games with your own ROMs is another option; see
 [KHMelonMix](khmelonmix-integration.md), and it uses the same `.days` mods. Re:coded, the
 version for the DS, has no port here.
 
+Melody of Memory is made with Unity, and its files are loose in the folder of the game.
+
 ## What can be imported
 
-The mods of the ports have no `mod.yml`: they are folders with files. The importer accepts
+The mods of these games do not need a `mod.yml`: they are folders with files. The importer accepts
 them inside a `.zip`, a `.days` file or a Git repository. A folder on the disk has to be
 compressed first.
 
@@ -20,6 +23,7 @@ compressed first.
 |---|---|---|
 | 358/2 Days | A `mod.ini`, a `.days` project, or folders of the game's mods such as `files/` | Only its own folder |
 | coded | One of the folders `hd`, `lang`, `sd`, `data` or `fonts` | Files in those folders |
+| Melody of Memory | One of the folders `AssetBundles` or `Sead` | Files in `AssetBundles`, `Data`, `Japan`, `Sead` and `World` |
 
 Programs (`.exe`, `.bat` and others) are never installed. The mods of 358/2 Days can have
 libraries in `native/`: the application asks before the first time, like with any other
@@ -77,6 +81,16 @@ when the profile changes, when playing without mods, or from Settings.
 - Files that the player changed by hand count as the originals. They cannot be listed as mods,
   because nothing says which mod they came from.
 - If an update of the game writes a new version of a file, that version stays.
+
+## Melody of Memory
+
+It works like coded: the files of a mod replace the ones in
+`KINGDOM HEARTS Melody of Memory_Data/StreamingAssets`, and the originals come back. The
+game and the Epic launcher must be closed.
+
+Most of the files of `AssetBundles` are [encrypted](formats/mom-bundle.md). The game expects each
+one as it was, so a mod must have it encrypted too. **Create mods** does it with the key that the
+player writes. Installing a mod never needs the key.
 
 ## Speed
 

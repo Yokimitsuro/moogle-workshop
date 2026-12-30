@@ -18,8 +18,8 @@ The game is only read. The application remembers the folder of each game.
 
 ## Extracting a game
 
-Only the games of the HD collections need it, because their files are inside packages.
-These are the sizes, more or less:
+In the HD collections, Kingdom Hearts III and Melody of Memory, the files are inside packages
+or encrypted. These are the sizes, more or less:
 
 | Game | Original files | With HD pictures and sounds |
 |---|---:|---:|
@@ -28,15 +28,33 @@ These are the sizes, more or less:
 | KH II Final Mix | 9 GB | 46 GB |
 | Birth by Sleep Final Mix | 3 GB | 20 GB |
 | Dream Drop Distance HD | 3 GB | 54 GB |
+| Melody of Memory | 8 GB | |
 
-All the files of these games are extracted, except the 77 that are empty in the game.
+All the files of these games are extracted, except the 77 that are empty in the game. The size
+of 0.2 and Kingdom Hearts III is only known after opening their PAK files.
 
 The files go to a new folder with the name of the game, as they must be in a mod. If
 you stop, extract to the same place again and it goes on from there. A file that is
 already in the folder is never replaced, so your changes are safe. To get an original
 file back, delete yours and extract again.
 
-The packages do not have the names of the files, only a digest of each name. The names
+### Encrypted games
+
+The files of 0.2, Kingdom Hearts III and Melody of Memory are encrypted. The application does not
+have their keys and does not say where to find them: the player writes the key, and only to
+extract the game. It is never saved.
+
+- 0.2 and Kingdom Hearts III use an AES key of 32 bytes. It can be written in hexadecimal, with or
+  without `0x`, or in Base64. It is the same in Steam and in Epic.
+- Melody of Memory uses a text. It can be written as it is, or as the hexadecimal digits of its
+  UTF-8 bytes. It is also needed to save a mod with files that are open, because the game only
+  reads them encrypted.
+
+Without the key, a mod can still be made from the files that the player already has.
+
+### Names of the files
+
+The packages of the HD collections do not have the names of the files, only a digest of each name. The names
 are in `crates/adapter-pc/names`. If an update of a game adds a file whose name is not
 there, it cannot be extracted, and the page says how many there are.
 
@@ -58,9 +76,10 @@ file do not count as a change, nor do the files that are empty in the game.
 | Game | Folder |
 |---|---|
 | HD collections | Each file in the same folder as in the game, such as `obj/P_EX100.mdlx`. The HD parts go in `remastered/<file>/`. |
-| Kingdom Hearts III and 0.2 | The `.pak` files. They load in the order of their paths. |
+| Kingdom Hearts III and 0.2 | The `.pak` files, which load in the order of their paths. Or loose files in the same folders as in the game, such as `KINGDOM HEARTS III/Content/`: they go in a new `.pak`. |
 | 358/2 Days, PC port | The folder that you would put in `mods`. The name and the author come from its `mod.ini`. |
 | coded, PC port | The folder with `data`, `fonts`, `hd`, `lang` or `sd` inside. |
+| Melody of Memory | The folder with `AssetBundles`, `Data`, `Japan`, `Sead` or `World` inside. |
 
 Other folders around these ones do not matter, and `original` and `remastered` can
 also be inside one such as `kh2_first`. A loose `.lua` file goes to `scripts`.
@@ -111,11 +130,14 @@ there. A `mod.yml` does not have a version: each change in the repository is a n
 
 - Notes, projects of other programs, empty files and names that the game cannot have
   stay out of the mod.
-- In the HD collections, the files are compared with the installed game. The capital
+- In the HD collections and Melody of Memory, the files are compared with the installed game. The capital
   letters are corrected, and the page lists the files that the game does not have:
   they can be new, or have a wrong name. The ones that are the same as in the game stay
-  out of the mod. New files need Panacea, and the application
-  asks the player before installing it.
+  out of the mod. In the HD collections, new files need Panacea, and the application asks the
+  player before installing it.
+- In Kingdom Hearts III and 0.2, the files that were extracted here and did not change stay out.
+  Unreal keeps each thing in several files (`.uasset`, `.uexp`, `.ubulk`…), and if one changes, all
+  of them go.
 - If two files go to the same place, only the first one is used.
 - Scripts and DLL files are allowed, but the player has to accept them before playing.
 

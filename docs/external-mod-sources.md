@@ -15,14 +15,15 @@ The catalog lists GitHub repositories that carry the topic `moogle-workshop` and
 topic. Both are required. Who builds the application can add one more topic with the
 `MOOGLE_WORKSHOP_EXTRA_TOPIC` variable; published versions have none. The game topic is
 any name the importer accepts in `mod.yml`: `kh1`, `kh2`, `recom`, `bbs`, `kh3d`,
-`kh02`, `kh3`, and `khdays` and `khcoded` for the PC ports. Games whose mods cannot be
-added yet have `khmom` (Melody of Memory), `khrecoded` and `khml` (Missing-Link).
+`kh02`, `kh3`, `khmom` (Melody of Memory), `khrecoded` for the DS game, and `khdays` and `khcoded`
+for the PC ports. Missing-Link has `khml`, but its mods cannot be added yet.
 Repositories that already have `com`, `ddd` or `missing-link` are listed too.
 
 A repository without `mod.yml` in its root cannot be added, for example a mod
 with its own installer. It is still listed, but its only action opens its GitHub
 page, as for every mod of the games that cannot be added yet. The mods of the PC ports
-are folders without a recipe, so they are not checked for `mod.yml`.
+are folders without a recipe, so they are not checked for `mod.yml`. The ones of Melody of Memory
+are, because most of them have an installer; one that is only folders can be added with its link.
 
 GitHub answers ten searches a minute without an account. One load therefore asks
 for every repository with the mod topic, 100 per page and ten pages at most,
@@ -57,7 +58,8 @@ The URL intake recognizes:
 - `.kh1pcpatch`, `.kh2pcpatch`, `.compcpatch`, `.bbspcpatch`, and
   `.dddpcpatch` files used by KHPCPatchManager;
 - `.days` projects for 358/2 Days, both the [PC port](ports-adapter.md) and the
-  [ROM](khmelonmix-integration.md).
+  [ROM](khmelonmix-integration.md);
+- `.recoded` projects for the ROM of Re:coded.
 
 Recognizing a source does not make it installable. A source becomes installable
 only after its package translator can emit bounded declarative operations and
@@ -91,8 +93,8 @@ inspected as bounded legacy ZIP containers, and shown in the same `mod.yml`
 review used by repositories before conversion. They are published only after
 translation and complete native verification.
 
-The local picker accepts the same five archive extensions and `.days`. A `.zip` can have a
-mod with `mod.yml` or the folders of a mod of the [PC ports](ports-adapter.md). It also accepts a
+The local picker accepts the same five archive extensions, `.days` and `.recoded`. A `.zip` can have
+a mod with `mod.yml` or the folders of a mod of the [PC ports or Melody of Memory](ports-adapter.md). It also accepts a
 single `.pak` or a `.zip` containing one or more PAK files. A PAK ZIP containing
 `mod.yml` is always treated as a legacy archive instead of being silently
 reinterpreted. All PAK entries in a plain bundle are hashed and wrapped together

@@ -25,7 +25,7 @@ appear.
 | `khmom` | Melody of Memory |
 | `khdays` | 358/2 Days, PC port and DS |
 | `khcoded` | coded, PC port |
-| `khrecoded` | Re:coded |
+| `khrecoded` | Re:coded, DS |
 | `khml` | Missing-Link |
 
 ## Mods

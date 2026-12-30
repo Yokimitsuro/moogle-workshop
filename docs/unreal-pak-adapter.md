@@ -48,3 +48,15 @@ snapshot exactly.
 
 User-created PAKs and names outside the `Moogle_*_P.pak` contract are never
 claimed, replaced, or removed by this adapter.
+
+## Reading the PAK files of the game
+
+**Create mods** can [extract](mod-creator.md#encrypted-games) the files of the game, with the key that
+the player writes, and put the changed ones in a new PAK. See the [format](formats/unreal-pak.md).
+
+- Only the PAK files of the game are read, the ones with `-WindowsNoEditor` in the name. The mods
+  that the player has are left out. When an update has the same file, the newest one is used.
+- The whole list of files is checked before anything is written.
+- The new PAK is not encrypted. The game also reads those.
+- It has been tried with a real PAK that is not encrypted, and with invented ones that are. The
+  encrypted files of a real game have not been tried yet.

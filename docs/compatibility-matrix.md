@@ -12,11 +12,11 @@ games have been tried by playing.
 | Dream Drop Distance HD | Steam, Epic | Steam, Epic with Heroic | Not yet |
 | 0.2 Birth by Sleep | Steam, Epic | Steam, Epic with Heroic | Not yet |
 | Kingdom Hearts III + Re Mind | Steam, Epic | Steam, Epic with Heroic | Not yet |
-| Melody of Memory | Epic, without mods | No | Not yet |
+| Melody of Memory | Epic | Epic with Heroic | Its files were extracted, and mods were made with invented ones |
 | 358/2 Days, PC port | Its own installer | No | Mods installed and removed on a copy |
 | coded, PC port | Its own installer | No | Mods installed and removed on a copy |
 | 358/2 Days, DS | With KHMelonMix | With KHMelonMix | Started with a mod, up to the title screen |
-| Re:coded, DS | With KHMelonMix, without mods | With KHMelonMix, without mods | Not yet |
+| Re:coded, DS | With KHMelonMix | With KHMelonMix | A mod put in a copy of the ROM, not played |
 
 On macOS only the DS versions work, with KHMelonMix.
 
@@ -47,15 +47,17 @@ change the same value, the mod higher up in the profile wins.
 
 **0.2 and Kingdom Hearts III.** [PAK files](unreal-pak-adapter.md).
 
-**The PC ports and the DS version.** [Mod folders and `.days` files](ports-adapter.md), and
-[mods in a copy of the ROM](khmelonmix-integration.md).
+**Melody of Memory.** [Whole files](ports-adapter.md#melody-of-memory).
+
+**The PC ports and the DS games.** [Mod folders](ports-adapter.md), and `.days` and `.recoded`
+files, which go [in a copy of the ROM](khmelonmix-integration.md).
 
 ## What does not work yet
 
 - Randomizers that play over the internet, and Archipelago.
 - Changes that no format page describes. The application says so when the mod is added, or
   before playing, and never leaves a change out in silence.
-- Melody of Memory mods: they have their own installer, and the catalog links to their page.
+- Mods that only come with their own installer. The catalog links to their page.
 - On Linux: the PC ports, which only exist for Windows, and KHMelonMix inside the collection.
   Nothing has been tried on a real Steam Deck; see
   [Linux and Steam Deck](steam-deck-validation.md).

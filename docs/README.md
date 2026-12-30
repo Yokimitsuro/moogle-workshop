@@ -39,7 +39,7 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
   [checking their folder](installation-validation.md)
 - [Games with HED/PKG packages](pc-adapter.md)
 - [Games with PAK files](unreal-pak-adapter.md)
-- [PC ports of 358/2 Days and coded](ports-adapter.md)
+- [PC ports of 358/2 Days and coded, and Melody of Memory](ports-adapter.md)
 - [Nintendo DS games with KHMelonMix](khmelonmix-integration.md)
 - [Formats](formats), one page for each
 

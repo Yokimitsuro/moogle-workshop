@@ -353,7 +353,7 @@ game-specific structured recipes without an independent DDD contract remain
 blocked before restoration.
 
 Known game values include `kh1`, `kh2`, `recom`/`com`, `bbs`, `ddd`/`kh3d`,
-`kh02`/`kh0.2`, `kh3`, and the equivalent canonical game IDs. Metadata mapping
+`kh02`/`kh0.2`, `kh3`, `khdays`, `khcoded`, `khmom`, `khrecoded`, and the equivalent canonical game IDs. Metadata mapping
 does not imply a supported retail-build claim; adapter status is recorded in the
 compatibility matrix.
 

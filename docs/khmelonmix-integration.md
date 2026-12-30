@@ -83,16 +83,19 @@ Before every launch, the installation, executable, configured directory, and
 selected ROM are validated again. The executable is started directly with an
 absolute path; no shell command is involved.
 
-## Mods for 358/2 Days
+## Mods
 
-A profile of 358/2 Days with mods never touches the ROM of the player. The
+A profile with mods never touches the ROM of the player. The
 `adapter-ds` crate copies it, puts the files of the mods in the copy, and
 KHMelonMix opens that one. Without mods, or without a profile, it opens the
 original.
 
-- The mods are `.days` files. The import makes one package with two variants: one
-  for the ROM and one for the PC port, so the same mod is added once and works in
-  both. The player chooses whose profiles get it.
+- The mods of 358/2 Days are `.days` files. The import makes one package with two
+  variants: one for the ROM and one for the PC port, so the same mod is added once and
+  works in both. The player chooses whose profiles get it.
+- The mods of Re:coded are `.recoded` files, with the same format. They are only for the
+  ROM. The ones made with the American game also work in the European one, because their
+  files have the same names.
 - A new file goes in the place of the original when it fits. Otherwise it goes
   after the last one, and the table of files points there. The game can grow up to
   512 MiB, the biggest cartridge.
@@ -114,8 +117,6 @@ changes. If `melonDS.toml` has a folder for the saved games, it is used too. On 
 that file is in `~/.config/khDaysMM`, and on macOS in `~/Library/Preferences/khDaysMM`. The
 saved games follow the mods when their folder changes, and they stay when a profile is
 deleted. The copy of the ROM does not.
-
-Re:coded has profiles, but not mods yet.
 
 ## Optional assets
 

@@ -68,9 +68,8 @@ A partir daí, a própria aplicação avisa quando sai uma versão nova e atuali
 | **HD 2.8:** Dream Drop Distance e 0.2 | Sim |
 | **Kingdom Hearts III** e Re Mind | Sim |
 | **358/2 Days** e **coded**, os ports para PC | Sim, no Windows |
-| **358/2 Days** de DS | Sim, com o KHMelonMix e a sua própria ROM |
-| **Re:coded** de DS | Ainda não. Abre o jogo com o KHMelonMix e a sua própria ROM |
-| **Melody of Memory** | Daqui não, porque os mods dele trazem um instalador próprio. Abre o jogo |
+| **358/2 Days** e **Re:coded**, os jogos de DS | Sim, com o KHMelonMix e a sua própria ROM |
+| **Melody of Memory** | Sim |
 
 O KHMelonMix é um emulador, e pode instalá-lo a partir da aplicação. Nunca se transferem ROMs.
 
@@ -100,6 +99,9 @@ Veja primeiro [o que funciona em cada jogo](../compatibility-matrix.md). Se devi
 Em **Criar mods**, extraia os ficheiros de um jogo, altere o que quiser com os programas do costume e
 prima **Procurar as minhas alterações**. A aplicação junta tudo o que mudou e prepara-lhe o mod, pronto
 a partilhar.
+
+Os ficheiros de KH III, 0.2 e Melody of Memory estão cifrados. Para os extrair precisa da chave do
+jogo, que a aplicação não inclui. Se já tem os seus ficheiros, pode usá-los diretamente.
 
 Em **Ferramentas** há visualizadores, editores e outros programas feitos pela comunidade. Alguns
 instalam-se e atualizam-se logo ali, e os outros levam-no à página deles.

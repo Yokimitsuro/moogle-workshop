@@ -23,7 +23,7 @@ A game adapter reads an installation without extracting the whole game. The plan
 - `adapter-api` has `ContentProvider`, which gives an adapter the files of the mods, and the events that report the progress and can cancel the work.
 - `transaction` writes each step to disk before doing it, so an interrupted installation can always be undone.
 
-There are four adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. `adapter-ports` covers the PC ports of 358/2 Days and coded, whose mods are loose files. `adapter-ds` puts the mods in a copy of a Nintendo DS ROM and never changes the original. All of them receive the files of the mods through `ContentProvider`, from `adapter-api`.
+There are four adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. `adapter-ports` covers the games whose mods are loose files: the PC ports of 358/2 Days and coded, and Melody of Memory. `adapter-ds` puts the mods in a copy of a Nintendo DS ROM and never changes the original. All of them receive the files of the mods through `ContentProvider`, from `adapter-api`.
 
 Finding the stores is separate from reading the packages, so the same code works for Steam, Epic, Proton and the tests.
 
@@ -44,9 +44,10 @@ crates/
   adapter-api/         what every game adapter needs
   adapter-pc/          games with HED/PKG packages, Panacea and LuaBackend
   adapter-unreal-pak/  games with PAK files
-  adapter-ports/       PC ports of 358/2 Days and coded
+  adapter-ports/       PC ports of 358/2 Days and coded, and Melody of Memory
   adapter-ds/          Nintendo DS ROMs, always on a copy
   formats-*/           one crate for each file format
+  extraction/          saves the extracted files, and knows which ones did not change
   transaction/         installs files, and can always undo it
   store-steam/ store-epic/ installed-ports/ product-catalog/ installation-pc/
   lua-runtime/ process-memory/ external-tools/ parallel/

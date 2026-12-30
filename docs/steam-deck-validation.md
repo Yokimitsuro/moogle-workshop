@@ -35,9 +35,10 @@ Heroic installs the games of Epic on Linux. The application reads, from its fold
 - `GamesConfig/<game>.json` and `config.json`: the prefix of the game, and the Wine or Proton
   that the player chose for it.
 
-Proton starts with umu (the one of the system, or the one that Heroic downloads), or directly when the player turned umu
-off. Heroic can be closed. Without a prefix, the player is asked to open the collection once
-from Heroic. Melody of Memory has no mods here, so Heroic starts it.
+Proton starts with umu (the one of the system, or the one that Heroic downloads), or
+directly when the player turned umu off. Heroic can be closed. Without a prefix, the player
+is asked to open the collection once from Heroic. Melody of Memory has no mods here, so
+Heroic starts it.
 
 ### Common to all of them
 

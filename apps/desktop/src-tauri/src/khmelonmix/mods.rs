@@ -17,7 +17,7 @@ use crate::library::store::app_library_store;
 
 const SETTINGS: &str = "melonDS.toml";
 /// Where the settings are on Linux, unless they are beside the program.
-const SETTINGS_FOLDER: &str = "melonDS";
+const SETTINGS_FOLDER: &str = "khDaysMM";
 const MAX_SETTINGS_BYTES: u64 = 4 * 1024 * 1024;
 
 /// What the player wants to play.

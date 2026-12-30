@@ -110,9 +110,9 @@ it is complete.
 
 The emulator keeps the saved game with the name of the ROM, so each profile with
 mods has its own. The first time it is a copy of the one of the player, which never
-changes. If `melonDS.toml` has a folder for the saved games, it is used too. The
-saved games follow the mods when their folder changes, and they stay when a profile
-is deleted. The copy of the ROM does not.
+changes. If `melonDS.toml` has a folder for the saved games, it is used too. On Linux
+that file is in `~/.config/khDaysMM`. The saved games follow the mods when their folder
+changes, and they stay when a profile is deleted. The copy of the ROM does not.
 
 Re:coded has profiles, but not mods yet.
 

@@ -7,16 +7,18 @@ complete Rust workspace test suite, frontend unit tests, and release-policy
 tests. Building the frontend before Rust compilation also supplies the embedded
 assets required by Tauri's compile-time configuration on every platform.
 
-After all three platform test jobs pass, a push to `main` builds the packages of
-Windows x64, Linux x64, macOS arm64, and macOS x64 and publishes version
-`0.1.<workflow run number>`. Pushes to `develop` never create a tag or a release.
-After the tests they build one AppImage to try, which stays for 14 days as a file of
-that run.
+A push to `main` also builds the packages of Windows x64, Linux x64, macOS arm64, and
+macOS x64. When the three platform test jobs and the four packages are ready, it
+publishes version `0.1.<workflow run number>`. A commit with `[skip ci]` in its message,
+such as a change of the README, publishes nothing. Pushes to `develop` never create a tag
+or a release. After the tests they build one AppImage to try, which stays for 14 days as a
+file of that run.
 
-Only the last job, `publish`, can write to GitHub. It starts when every package is
-built, gathers them with `collect-release.mjs`, and creates the release with the tag
-`v<version>`. The release stays hidden until all of its files are uploaded, and a
-missing package, signature, or upload stops it.
+Only the last job, `publish`, can write to GitHub. It starts when every test passes and
+every package is built, gathers them with `collect-release.mjs`, and creates the release
+with the tag `v<version>`. The release stays hidden until all of its files are uploaded,
+and a missing package, signature, or upload stops it. A Mac package that needs a library
+that a Mac does not have stops it too.
 
 | File | For |
 |---|---|

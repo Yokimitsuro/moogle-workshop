@@ -35,12 +35,19 @@ test("the Linux package to try is not published", () => {
 
 test("only the last job publishes, with every file ready", () => {
   const publish = workflow.slice(workflow.indexOf("  publish:"));
-  assert.match(publish, /needs: release/);
+  assert.match(publish, /needs: \[test, release\]/);
   assert.equal(workflow.split("contents: write").length - 1, 1);
   assert.match(publish, /contents: write/);
   assert.equal(workflow.split("gh release").length - 1, 1);
   assert.match(publish, /gh release create "v\$RELEASE_VERSION" release\/\* --target "\$GITHUB_SHA"/);
   assert.doesNotMatch(publish, /secrets\./);
+});
+
+test("a Mac package is checked before it is kept", () => {
+  const release = workflow.slice(workflow.indexOf("  release:"), workflow.indexOf("  publish:"));
+  const check = release.indexOf("check-mac-app.sh");
+  assert.ok(check > release.indexOf("- name: Build the packages"));
+  assert.ok(check < release.indexOf("actions/upload-artifact"));
 });
 
 test("the frontend exists before Tauri compile-time checks", () => {

@@ -27,6 +27,10 @@ toml.workspace = true
 url.workspace = true
 zip.workspace = true
 
+# Inside the application: a Mac does not come with this library.
+[target.'cfg(target_os = "macos")'.dependencies]
+git2 = { workspace = true, features = ["vendored-openssl"] }
+
 [lints]
 workspace = true
 

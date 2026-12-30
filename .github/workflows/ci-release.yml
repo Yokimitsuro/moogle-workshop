@@ -123,7 +123,6 @@ jobs:
   release:
     name: Build (${{ matrix.label }})
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -189,6 +188,10 @@ jobs:
       - name: Build the packages
         run: pnpm --dir apps/desktop tauri build --config ../../.github/tauri.release.conf.json ${{ matrix.args }}
 
+      - name: Check the libraries of the Mac application
+        if: startsWith(matrix.label, 'macos-')
+        run: .github/scripts/check-mac-app.sh target/*/release/moogle-workshop-desktop
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.label }}
@@ -204,7 +207,7 @@ jobs:
   publish:
     name: Publish the version
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: release
+    needs: [test, release]
     runs-on: ubuntu-22.04
     permissions:
       contents: write

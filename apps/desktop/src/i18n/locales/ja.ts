@@ -611,4 +611,8 @@ export const japanese: Record<string, string> = {
   "Para crear mods de este juego tienes que tenerlo instalado, y debe aparecer en tu Biblioteca.": "このゲームの Mod を作るには、ゲームがインストールされ、ライブラリに表示されている必要があります。",
   "Tu ROM está dañada o no es de Nintendo DS. Cámbiala por una copia correcta.": "ROM が壊れているか、ニンテンドー DS の ROM ではありません。正しいものに差し替えてください。",
   "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC), coded (PC) o Melody of Memory.": "この Mod を認識できません。mod.yml が 1 つだけあるか、358/2 Days（PC）、coded（PC）、Melody of Memory の Mod のフォルダー構成になっている必要があります。",
+  "Ir a la descarga": "ダウンロードページへ",
+  "Sigue los pasos del instalador. Cuando termine, el juego aparecerá aquí.": "インストーラーの手順に従ってください。完了すると、ゲームがここに表示されます。",
+  "Si ya lo tienes, elige su carpeta. Si no, consíguelo aquí. Necesitas tu propia copia del juego de Nintendo DS.": "すでにお持ちの場合は、フォルダーを選んでください。お持ちでない場合は、ここから入手できます。ニンテンドーDS版のゲームをご自身で用意する必要があります。",
+  "El instalador ya está abierto.": "インストーラーはすでに開いています。",
 };

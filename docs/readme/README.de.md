@@ -75,8 +75,8 @@ mit einem Klick.
 | **358/2 Days** und **Re:coded**, die DS-Spiele | Ja, mit KHMelonMix und deiner eigenen ROM |
 | **Melody of Memory** | Ja |
 
-KHMelonMix ist ein Emulator, den du aus der Anwendung heraus installieren kannst. ROMs werden nie
-heruntergeladen.
+KHMelonMix ist ein Emulator. Du kannst ihn in den **Einstellungen** installieren, genau wie den Port
+von 358/2 Days. ROMs werden nie heruntergeladen.
 
 ## Häufige Fragen
 

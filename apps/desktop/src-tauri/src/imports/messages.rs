@@ -64,6 +64,11 @@ pub(crate) enum Request {
         repository: String,
         directory: PathBuf,
     },
+    /// The last installer of a game that is not in the stores.
+    PortSetup {
+        product_id: String,
+        directory: PathBuf,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -74,6 +79,8 @@ pub(crate) enum Output {
     Artifacts(Vec<Artifact>),
     Lua(Vec<LuaCheck>),
     Tool(PreparedTool),
+    /// The name of the file.
+    PortSetup(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

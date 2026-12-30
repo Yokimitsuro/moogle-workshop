@@ -1,16 +1,16 @@
-//! Opens an installed tool from its own folder, where many of them look for their files.
+//! Opens a program from its own folder, where many of them look for their files.
 
 use std::path::Path;
 
 use super::Result;
 
 #[cfg(windows)]
-pub(super) fn open(program: &Path, folder: &Path) -> Result<()> {
+pub(crate) fn open(program: &Path, folder: &Path) -> Result<()> {
     moogle_process_memory::open_program(program, folder)
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn open(program: &Path, folder: &Path) -> Result<()> {
+pub(crate) fn open(program: &Path, folder: &Path) -> Result<()> {
     use crate::programs::{allow_to_run, start_apart, start_app_image};
 
     allow_to_run(program)?;
@@ -31,6 +31,6 @@ pub(super) fn open(program: &Path, folder: &Path) -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn open(_program: &Path, _folder: &Path) -> Result<()> {
+pub(crate) fn open(_program: &Path, _folder: &Path) -> Result<()> {
     Err("This tool has no version for this system".into())
 }

@@ -1,7 +1,7 @@
-//! Downloads a file of the last release of a tool.
+//! Downloads a file of the last release of a repository.
 
-use moogle_modding_tools::ReleaseFile;
-use reqwest::Url;
+use moogle_modding_tools::{Release, ReleaseFile};
+use reqwest::{StatusCode, Url};
 use sha2::{Digest as _, Sha256};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -9,9 +9,23 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::client::{client, is_github};
+use crate::github::{body, get};
 
 /// Enough for the largest tools with a slow connection.
 const TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
+const MAX_RELEASE_BYTES: u64 = 4 * 1024 * 1024;
+
+pub(crate) fn last_release(repository: &str) -> Result<Release, String> {
+    let url = format!("https://api.github.com/repos/{repository}/releases/latest");
+    let answer = get(&url)?;
+    match answer.status() {
+        StatusCode::NOT_FOUND => Err("This tool has no published version yet".into()),
+        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {
+            Err("GitHub download limit reached".into())
+        }
+        _ => Release::read(&body(answer, MAX_RELEASE_BYTES)?).map_err(|error| error.to_string()),
+    }
+}
 
 /// `progress` gets the bytes so far and the total.
 pub(crate) fn download(
@@ -79,6 +93,20 @@ fn damaged() -> String {
     "The download of the tool is damaged".into()
 }
 
+/// The browsers do the same, so Windows checks the program the first time that it opens. Some
+/// disks cannot save the mark.
+pub(crate) fn mark_as_downloaded(program: &Path, url: &str) {
+    #[cfg(windows)]
+    {
+        let mut mark = program.as_os_str().to_owned();
+        mark.push(":Zone.Identifier");
+        let text = format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n");
+        let _ = std::fs::write(mark, text);
+    }
+    #[cfg(not(windows))]
+    let _ = (program, url);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +145,19 @@ mod tests {
         ] {
             assert!(address("Aqua/Editor", bad).is_err(), "{bad}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_sees_that_a_program_was_downloaded() {
+        let temp = tempfile::tempdir().unwrap();
+        let program = temp.path().join("Tool.exe");
+        std::fs::write(&program, "program").unwrap();
+        super::mark_as_downloaded(&program, "https://github.com/a/b");
+        let mark = temp.path().join("Tool.exe:Zone.Identifier");
+        let mark = std::fs::read_to_string(mark).unwrap();
+        assert!(mark.contains("ZoneId=3\r\n"));
+        assert_eq!(std::fs::read(&program).unwrap(), b"program");
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
     }
 }

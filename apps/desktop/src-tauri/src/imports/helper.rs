@@ -159,6 +159,10 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
             repository,
             directory,
         } => crate::tools::prepare(&repository, &directory, progress).map(Output::Tool),
+        Request::PortSetup {
+            product_id,
+            directory,
+        } => crate::port_setup::fetch(&product_id, &directory, progress).map(Output::PortSetup),
     }
 }
 

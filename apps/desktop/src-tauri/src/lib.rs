@@ -12,6 +12,7 @@ mod installations;
 mod khmelonmix;
 mod library;
 mod play;
+mod port_setup;
 mod profiles;
 mod programs;
 mod tools;
@@ -63,6 +64,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             installations::discover_installations,
             installations::validate_manual_installation,
+            port_setup::install_port,
+            port_setup::open_port_page,
             play::commands::profile_install_status,
             play::commands::profile_install_progress,
             play::commands::cancel_profile_install,

@@ -2,6 +2,7 @@ import { CircleAlert, RefreshCw } from "lucide-react";
 import { t } from "../../i18n";
 import { ProductCard } from "../installations/ProductCard";
 import type { Installations } from "../installations/useInstallations";
+import type { PortSetup } from "../installations/usePortSetup";
 import { KhMelonMixPanel } from "../khmelonmix/KhMelonMixPanel";
 import type { KhMelonMix } from "../khmelonmix/useKhMelonMix";
 import type { ImportOperationRunner } from "../sources/importOperation";
@@ -11,8 +12,9 @@ import { LanguagePanel } from "./LanguagePanel";
 import { StorageFolderPanel } from "./StorageFolderPanel";
 import { ThemePanel } from "./ThemePanel";
 
-export function SettingsView({ installations, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
+export function SettingsView({ installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
   installations: Installations;
+  portSetup: PortSetup;
   melonMix: KhMelonMix;
   /** A mod or a tool is changing, or a game is starting. */
   working: boolean;
@@ -64,6 +66,12 @@ export function SettingsView({ installations, melonMix, working, runOperation, o
                 key={product.id}
                 product={product}
                 busy={installations.busyProduct === product.id}
+                setup={{
+                  opened: portSetup.opened === product.id,
+                  working: portSetup.working === product.id,
+                  disabled: working || portSetup.working !== null,
+                  onGet: () => void portSetup.get(product),
+                }}
                 onSelect={() => void installations.chooseFolder(product)}
                 onForget={() => installations.forgetFolder(product)}
                 onRestore={onRestore}

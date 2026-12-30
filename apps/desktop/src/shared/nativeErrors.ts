@@ -134,6 +134,7 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^the ZIP of this tool/i, () => t("El ZIP de esta herramienta no es válido. Mira en su página.")],
   [/^the download of this tool is too large/i, () => t("Esta herramienta ocupa demasiado. Descárgala desde su página.")],
   [/^The download of the tool is damaged/i, () => t("La descarga ha llegado dañada. Vuelve a intentarlo.")],
+  [/^The installer is already open/i, () => t("El instalador ya está abierto.")],
   [/^This tool has no published version yet/i, () => t("Su autor todavía no ha publicado ninguna versión.")],
   [/^GitHub download limit reached/i, () =>
     t("GitHub solo permite unas pocas descargas por hora. Vuelve a intentarlo dentro de un rato.")],

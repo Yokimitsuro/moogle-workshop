@@ -24,6 +24,8 @@ export interface ProductSlot extends ProfileProduct {
   id: PcProductId;
   displayName: string;
   games: string[];
+  /** How to get it, when it is not in the stores. */
+  download?: "setup" | "page" | null;
   installations: InstallationCandidate[];
 }
 

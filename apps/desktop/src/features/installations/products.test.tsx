@@ -54,6 +54,30 @@ describe("every game", () => {
   });
 });
 
+describe("a game that is not in the stores", () => {
+  const port = (download: ProductSlot["download"], installations: ProductSlot["installations"] = []): ProductSlot => ({
+    id: "kh-days-port", displayName: "KINGDOM HEARTS 358/2 Days (PC)", games: ["kh-358-2-days-port"], download, installations });
+  const card = (product: ProductSlot, opened = false) => renderToStaticMarkup(<ProductCard product={product} busy={false}
+    setup={{ opened, working: false, disabled: false, onGet: nothing }}
+    onSelect={nothing} onForget={nothing} onRestore={nothing} onManage={nothing} />);
+
+  beforeEach(() => setLocalePreference("en"));
+
+  it("can be installed from its card, or found in its page", () => {
+    expect(card(port("setup"))).toContain("Install</button>");
+    expect(card(port("setup"))).toContain("your own copy");
+    expect(card(port("setup"), true)).toContain("Follow the steps of the installer");
+    expect(card(port("page"))).toContain("Go to the download");
+    expect(card(port("page"), true)).not.toContain("installer");
+  });
+
+  it("does not offer it when there is nothing to get", () => {
+    expect(card(port("setup", [installation]))).not.toContain("Install</button>");
+    expect(card(kh3)).not.toContain("Install</button>");
+    expect(card(port(null))).toContain("If it is installed, choose its folder.");
+  });
+});
+
 describe("a game that is installed twice", () => {
   const steam = { ...installation, store: "Steam", root: "C:\\Steam\\KH" };
   const epic = { ...installation, root: "D:\\Games\\KH" };

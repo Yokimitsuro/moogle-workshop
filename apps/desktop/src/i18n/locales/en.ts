@@ -612,4 +612,8 @@ export const english: Record<string, string> = {
   "Para crear mods de este juego tienes que tenerlo instalado, y debe aparecer en tu Biblioteca.": "To make mods for this game it must be installed, and it must appear in your Library.",
   "Tu ROM está dañada o no es de Nintendo DS. Cámbiala por una copia correcta.": "Your ROM is damaged or is not a Nintendo DS ROM. Replace it with a correct copy.",
   "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC), coded (PC) o Melody of Memory.": "This mod is not recognized. It must have only one mod.yml, or the folders of a mod for 358/2 Days (PC), coded (PC) or Melody of Memory.",
+  "Ir a la descarga": "Go to the download",
+  "Sigue los pasos del instalador. Cuando termine, el juego aparecerá aquí.": "Follow the steps of the installer. When it finishes, the game will appear here.",
+  "Si ya lo tienes, elige su carpeta. Si no, consíguelo aquí. Necesitas tu propia copia del juego de Nintendo DS.": "If you already have it, choose its folder. If not, get it here. You need your own copy of the Nintendo DS game.",
+  "El instalador ya está abierto.": "The installer is already open.",
 };

@@ -8,6 +8,7 @@ pub(crate) mod storage;
 mod versions;
 
 use moogle_modding_tools::Relocation;
+pub(crate) use open::open as open_program;
 pub(crate) use prepare::{PreparedTool, prepare};
 
 type Result<T> = std::result::Result<T, String>;

@@ -72,7 +72,8 @@ From then on, the application tells you when there is a new version, and updates
 | **358/2 Days** and **Re:coded**, the DS games | Yes, with KHMelonMix and your own ROM |
 | **Melody of Memory** | Yes |
 
-KHMelonMix is an emulator, and you can install it from the application. ROMs are never downloaded.
+KHMelonMix is an emulator. You can install it from **Settings**, and the 358/2 Days port too. ROMs
+are never downloaded.
 
 ## Questions
 

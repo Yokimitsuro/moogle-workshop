@@ -611,4 +611,8 @@ export const german: Record<string, string> = {
   "Para crear mods de este juego tienes que tenerlo instalado, y debe aparecer en tu Biblioteca.": "Um Mods für dieses Spiel zu erstellen, muss es installiert sein und in deiner Bibliothek erscheinen.",
   "Tu ROM está dañada o no es de Nintendo DS. Cámbiala por una copia correcta.": "Deine ROM ist beschädigt oder keine Nintendo-DS-ROM. Ersetze sie durch eine korrekte Kopie.",
   "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC), coded (PC) o Melody of Memory.": "Dieser Mod wird nicht erkannt. Er muss genau eine mod.yml haben oder die Ordner eines Mods für 358/2 Days (PC), coded (PC) oder Melody of Memory.",
+  "Ir a la descarga": "Zum Download",
+  "Sigue los pasos del instalador. Cuando termine, el juego aparecerá aquí.": "Folge den Schritten des Installationsprogramms. Wenn es fertig ist, erscheint das Spiel hier.",
+  "Si ya lo tienes, elige su carpeta. Si no, consíguelo aquí. Necesitas tu propia copia del juego de Nintendo DS.": "Wenn du es schon hast, wähle seinen Ordner. Wenn nicht, bekommst du es hier. Du brauchst deine eigene Kopie des Nintendo-DS-Spiels.",
+  "El instalador ya está abierto.": "Das Installationsprogramm ist bereits geöffnet.",
 };

@@ -1,16 +1,14 @@
 //! Reads the `tool.yml` of a repository, and downloads its last version.
 
-use moogle_modding_tools::{MAX_RECIPE_BYTES, Recipe, Release, System, ToolFolder, unpack};
+use moogle_modding_tools::{MAX_RECIPE_BYTES, Recipe, System, ToolFolder, unpack};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::Result;
-use crate::downloads::release_file::download;
+use crate::downloads::release_file::{download, last_release, mark_as_downloaded};
 use crate::github::{body, file_url, get, picture};
-
-const MAX_RELEASE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// A tool whose files are ready in a temporary folder.
 #[derive(Serialize, Deserialize)]
@@ -31,18 +29,6 @@ pub(super) fn recipe(
         return Ok(None);
     }
     Ok(Some(Recipe::read(&body(answer, MAX_RECIPE_BYTES)?)))
-}
-
-fn last_release(repository: &str) -> Result<Release> {
-    let url = format!("https://api.github.com/repos/{repository}/releases/latest");
-    let answer = get(&url)?;
-    match answer.status() {
-        StatusCode::NOT_FOUND => Err("This tool has no published version yet".into()),
-        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {
-            Err("GitHub download limit reached".into())
-        }
-        _ => Release::read(&body(answer, MAX_RELEASE_BYTES)?).map_err(text),
-    }
 }
 
 /// It runs in the helper process: the download can come from anyone.
@@ -103,34 +89,4 @@ fn last_version(
         program: unpacked.program,
         files: unpacked.files,
     })
-}
-
-/// The browsers do the same, so Windows checks the program the first time that it opens. Some
-/// disks cannot save the mark.
-fn mark_as_downloaded(program: &Path, url: &str) {
-    #[cfg(windows)]
-    {
-        let mut mark = program.as_os_str().to_owned();
-        mark.push(":Zone.Identifier");
-        let text = format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n");
-        let _ = std::fs::write(mark, text);
-    }
-    #[cfg(not(windows))]
-    let _ = (program, url);
-}
-
-#[cfg(all(test, windows))]
-mod tests {
-    #[test]
-    fn windows_sees_that_a_program_was_downloaded() {
-        let temp = tempfile::tempdir().unwrap();
-        let program = temp.path().join("Tool.exe");
-        std::fs::write(&program, "program").unwrap();
-        super::mark_as_downloaded(&program, "https://github.com/a/b");
-        let mark = temp.path().join("Tool.exe:Zone.Identifier");
-        let mark = std::fs::read_to_string(mark).unwrap();
-        assert!(mark.contains("ZoneId=3\r\n"));
-        assert_eq!(std::fs::read(&program).unwrap(), b"program");
-        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
-    }
 }

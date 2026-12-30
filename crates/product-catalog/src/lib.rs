@@ -33,6 +33,17 @@ pub struct KhProduct {
     pub epic_store_slug: Option<&'static str>,
     /// Where Windows lists the installed program, when it has its own installer.
     pub uninstall_key: Option<&'static str>,
+    /// The installer that its author publishes on GitHub.
+    pub setup: Option<PublishedSetup>,
+}
+
+/// An installer in the releases of a repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublishedSetup {
+    /// The owner and the name of the repository.
+    pub repository: &'static str,
+    /// The name of the file. `*` is the version.
+    pub file: &'static str,
 }
 
 const KH_1_5_2_5_GAMES: &[&str] = &[
@@ -65,6 +76,7 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         epic_namespace_id: Some("4158b699dd70447a981fee752d970a3e"),
         epic_store_slug: Some("kingdom-hearts-hd-1-5-2-5-remix"),
         uninstall_key: None,
+        setup: None,
     },
     KhProduct {
         id: "kh-2.8",
@@ -75,6 +87,7 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         epic_namespace_id: Some("c8ff067c1c984cd7ab1998e8a9afc8b6"),
         epic_store_slug: Some("kingdom-hearts-hd-2-8-final-chapter-prologue"),
         uninstall_key: None,
+        setup: None,
     },
     KhProduct {
         id: "kh3",
@@ -85,6 +98,7 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         epic_namespace_id: Some("0712176b5e3e49bfa8866c0ee1359f2d"),
         epic_store_slug: Some("kingdom-hearts-iii"),
         uninstall_key: None,
+        setup: None,
     },
     KhProduct {
         id: "kh-mom",
@@ -95,6 +109,7 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         epic_namespace_id: Some("3671db367c594e2ab5020105dc52dc65"),
         epic_store_slug: Some("kingdom-hearts-melody-of-memory"),
         uninstall_key: None,
+        setup: None,
     },
     KhProduct {
         id: "kh-days-port",
@@ -105,6 +120,10 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         epic_namespace_id: None,
         epic_store_slug: None,
         uninstall_key: Some("{68af474f-87b5-4746-a4e2-f339c94450df}_is1"),
+        setup: Some(PublishedSetup {
+            repository: "Yokimitsuro/khdays-port",
+            file: "KH358-2-Days-Port-Setup-*.exe",
+        }),
     },
     KhProduct {
         id: "kh-coded-port",
@@ -115,6 +134,7 @@ pub const KH_PRODUCTS: &[KhProduct] = &[
         epic_namespace_id: None,
         epic_store_slug: None,
         uninstall_key: Some("{7C1E3F64-3B7A-4E0B-9C61-5D2B6A0C8E11}_is1"),
+        setup: None,
     },
 ];
 

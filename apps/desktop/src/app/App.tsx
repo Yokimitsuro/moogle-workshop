@@ -5,6 +5,7 @@ import { CreateModView } from "../features/creator/CreateModView";
 import { useModCreator } from "../features/creator/useModCreator";
 import { preferredInstallation } from "../features/installations/products";
 import { useInstallations } from "../features/installations/useInstallations";
+import { usePortSetup } from "../features/installations/usePortSetup";
 import { useKhMelonMix } from "../features/khmelonmix/useKhMelonMix";
 import { LibraryView } from "../features/library/LibraryView";
 import { ModProfileActions } from "../features/mods/ModProfileActions";
@@ -68,6 +69,9 @@ export default function App() {
   const tools = useTools({
     run: source.operation.run, busy: source.working || !!source.operation.progress,
     toolsOpen: navigation.activeView === "tools", setError,
+  });
+  const portSetup = usePortSetup({
+    products, run: source.operation.run, refresh: installations.refresh, setError,
   });
   const creator = useModCreator({ products, profiles, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
@@ -193,6 +197,7 @@ export default function App() {
             />}
             {activeView === "settings" && <SettingsView
               installations={installations}
+              portSetup={portSetup}
               melonMix={melonMix}
               working={launch.locked || tools.busy}
               runOperation={operation.run}

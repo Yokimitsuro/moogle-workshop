@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
 import { t } from "../i18n";
 import type { DiscoveryResponse, ManualValidationResponse, ProductSlot } from "../types";
 import { isDesktopRuntime } from "./runtime";
@@ -41,6 +42,7 @@ const browserPreview: DiscoveryResponse = {
       id: "kh-days-port",
       displayName: "KINGDOM HEARTS 358/2 Days (PC)",
       games: ["kh-358-2-days-port"],
+      download: "setup",
       installations: [],
     },
     {
@@ -79,4 +81,13 @@ export async function validateManualInstallation(
     productId,
     root,
   });
+}
+
+/** Downloads the installer of a game, and opens it. */
+export async function installPort(productId: ProductSlot["id"], operation: ImportOperation): Promise<void> {
+  await invokeImport<void>("install_port", { productId }, operation);
+}
+
+export async function openPortPage(productId: ProductSlot["id"]): Promise<void> {
+  await invoke("open_port_page", { productId });
 }

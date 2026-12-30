@@ -6,7 +6,9 @@ in Melody of Memory. The games have not been started with a profile from this ap
 
 The ports of 358/2 Days and coded are programs for Windows that run the games without an
 emulator. They are found
-through the list of installed programs of Windows, or chosen by hand. Playing the same
+through the list of installed programs of Windows, or chosen by hand. If the one of 358/2 Days is
+not installed, **Settings** downloads the last installer that its author has on GitHub, checks it and
+opens it; on the other systems it opens the page. Playing the same
 games with your own ROMs is another option; see
 [KHMelonMix](khmelonmix-integration.md), and it uses the same `.days` mods. Re:coded, the
 version for the DS, has no port here.

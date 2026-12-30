@@ -9,6 +9,7 @@ use serde::Serialize;
 use std::path::Path;
 
 use crate::host::{current_host, display_path};
+use crate::port_setup::{Download, way_to_get};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,7 @@ struct ProductSlot {
     id: String,
     display_name: String,
     games: Vec<String>,
+    download: Option<Download>,
     installations: Vec<InstallationCandidate>,
 }
 
@@ -120,6 +122,7 @@ pub(crate) fn build_discovery_response(
                 id: product.id.to_owned(),
                 display_name: product.display_name.to_owned(),
                 games: product.games.iter().map(ToString::to_string).collect(),
+                download: way_to_get(product.setup.as_ref()),
                 installations,
             }
         })

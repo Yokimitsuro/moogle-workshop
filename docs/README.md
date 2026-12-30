@@ -9,7 +9,8 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
 - [Languages](localization.md)
 - [Releases and updates](release-and-updates.md)
 - [Making a mod](mod-creator.md)
-- [Tools to make mods](tools.md), and how to show yours
+- [Tools to make mods](tools.md)
+- [Show your mods and tools](publishing.md) in the application
 
 ## Mods and profiles
 
@@ -44,6 +45,7 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
 
 ## For the people who write the code
 
+- [Contributing](../CONTRIBUTING.md): how to build it, check it and send a change
 - [Decisions](adr)
 - [Clean-room policy](clean-room-policy.md)
 - [Versions of the tools](version-policy.md)

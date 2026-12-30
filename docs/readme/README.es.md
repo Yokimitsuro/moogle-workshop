@@ -3,223 +3,126 @@
 [English](../../README.md) · **Español** · [Deutsch](README.de.md) · [Français](README.fr.md) ·
 [Italiano](README.it.md) · [Português](README.pt.md) · [日本語](README.ja.md)
 
-Un gestor de mods para las versiones de PC de Kingdom Hearts. Añade mods, júntalos en
-perfiles, elige uno y pulsa **Jugar**. Los archivos del juego vuelven a su sitio cuando
-juegas sin mods.
+**La forma más fácil de jugar a Kingdom Hearts con mods en PC.** Añade los mods que te gusten,
+pulsa **Jugar** y listo. ¿Quieres volver al juego original? Juega sin mods y todo queda como
+estaba.
 
-Es un proyecto de la comunidad. No está afiliado a Square Enix ni a Disney, ni cuenta con
-su aprobación.
-
-![Biblioteca con una tarjeta para cada juego](../screenshots/library.png)
+![Tu biblioteca, con todos los juegos](../screenshots/library.png)
 
 > [!WARNING]
-> El proyecto todavía es experimental. Haz una copia de tus partidas, y ten en cuenta que
-> algunos mods aún no funcionan. Si un mod necesita algo que no se admite, el juego no se
-> cambia y la aplicación dice por qué.
+> Moogle Workshop está en sus primeras versiones. Haz una copia de tus partidas guardadas y no te
+> extrañes si algún mod todavía no funciona.
 
-## Qué hace
+## Descarga
 
-- Encuentra tus juegos en Steam y Epic, o en la carpeta que elijas.
-- Abre desde el catálogo la página de cada juego en Nexus Mods.
-- Añade mods desde el catálogo, un enlace de GitHub, un archivo `.khmod`, `.zip` o `.pak`,
-  o un parche de KHPCPatchManager.
-- Te avisa cuando un mod tiene una versión nueva, y lo actualiza en todos sus perfiles. Solo
-  descarga los archivos que cambian.
-- Lee los mods con `mod.yml`. No hace falta instalar ningún otro gestor.
-- Extrae los archivos de un juego y [crea un mod](#crear-un-mod) con los que cambies.
-- Instala y actualiza las [herramientas](#herramientas-para-crear-mods) que hace la comunidad.
-- Guarda varios perfiles para cada juego, con el orden y las opciones de cada mod. Si dos
-  mods cambian el mismo archivo, gana el que está más arriba, y el perfil te lo dice.
-- Prepara el juego cuando pulsas Jugar, y solo cambia lo necesario.
-- Hace una copia de cada archivo antes de cambiarlo. Si algo falla, vuelve atrás.
-- Pregunta antes de que un mod ejecute su propio código (scripts de Lua o archivos DLL), y
-  vuelve a preguntar si ese código cambia.
-- Funciona con ratón, teclado o mando, en siete idiomas y con catorce temas. También puedes
-  usar tu propia imagen.
+Bájate la [última versión](https://github.com/Yokimitsuro/moogle-workshop/releases/latest) para tu
+sistema:
 
-![Perfiles con sus mods, y un aviso cuando dos de ellos cambian los mismos archivos](../screenshots/profiles.png)
+| Sistema | Archivo |
+|---|---|
+| Windows 10 y 11 | `windows-setup.exe`, o `moogle-workshop-desktop.exe` si prefieres no instalar nada |
+| Linux y Steam Deck | `linux.AppImage` |
+| macOS | `macos-arm64.dmg`, o `macos-x64.dmg` si tu Mac es Intel |
+
+A partir de ahí, la propia aplicación te avisa cuando sale una versión nueva y se actualiza con un
+clic.
+
+- **Windows:** si te avisa de que no reconoce la aplicación, pulsa *Más información* y luego
+  *Ejecutar de todas formas*. Si usas el `.exe` sin instalador, déjalo en una carpeta aparte y no
+  le cambies el nombre.
+- **Linux y Steam Deck:** dale permisos de ejecución al archivo y ábrelo. Funciona con tus juegos
+  de Steam y con los de Epic que tengas en [Heroic](https://heroicgameslauncher.com/). Antes de
+  usar mods, abre cada colección desde allí al menos una vez. Aún no se ha probado en una Steam
+  Deck de verdad.
+- **macOS:** de momento solo sirve para los juegos de DS.
+
+## Cómo se usa
+
+1. **Ábrelo.** Encuentra él solo tus juegos de Steam y Epic. Si falta alguno, elige su carpeta en
+   **Ajustes**.
+2. **Añade mods** desde el catálogo, con un enlace de GitHub o con un archivo que hayas descargado.
+3. **Crea un perfil** y mete en él los mods que quieras.
+4. **Pulsa Jugar.** Moogle Workshop prepara el juego y lo abre.
+
+## Qué más puedes hacer
+
+- **Tener varios perfiles por juego**, cada uno con sus mods, su orden y sus opciones.
+- **Saber si dos mods chocan.** El perfil te avisa, y manda el que esté más arriba en la lista.
+- **Llevar los mods al día.** Te enteras cuando sale una versión nueva, y solo se descarga lo que ha
+  cambiado.
+- **Descubrir mods** en el catálogo, que también te lleva a la página de cada juego en Nexus Mods.
+- **Aprovechar los mods que ya tienes.** Funcionan los que llevan un `mod.yml` y los parches de
+  KHPCPatchManager, sin instalar nada más.
+- **Dejarlo a tu gusto.** Ratón, teclado o mando, siete idiomas y catorce temas, o tu propia imagen
+  de fondo.
+
+| Perfiles | Temas |
+|---|---|
+| ![Un perfil que avisa de que dos de sus mods chocan](../screenshots/profiles.png) | ![Algunos de los temas, en Ajustes](../screenshots/settings.png) |
+| **Crear mods** | **Herramientas** |
+| ![Creando un mod con los archivos de un juego](../screenshots/create.png) | ![Herramientas hechas por la comunidad](../screenshots/tools.png) |
 
 ## Juegos
 
-| Juego | Mods |
+| Juego | ¿Se le pueden poner mods? |
 |---|---|
-| Kingdom Hearts Final Mix | Archivos del juego, recetas `mod.yml`, Lua y DLL |
-| Re:Chain of Memories | Archivos del juego, Lua y DLL |
-| Kingdom Hearts II Final Mix | Archivos del juego, recetas `mod.yml`, Lua y DLL |
-| Birth by Sleep Final Mix | Archivos del juego, archivos ARC, Lua y DLL |
-| Dream Drop Distance HD | Archivos del juego, Lua y DLL |
-| 0.2 Birth by Sleep | Archivos `.pak` |
-| Kingdom Hearts III + Re Mind | Archivos `.pak` |
-| Melody of Memory | Solo abre el juego; sus mods tienen su propio instalador |
-| 358/2 Days, port de PC | Carpetas de mods y archivos `.days` |
-| coded, port de PC | Carpetas de mods |
-| 358/2 Days | Archivos `.days`, con [KHMelonMix](../khmelonmix-integration.md) y tu propia ROM |
-| Re:coded | Solo abre el juego, con KHMelonMix y tu propia ROM |
+| **HD 1.5+2.5:** Final Mix, Re:Chain of Memories, II Final Mix y Birth by Sleep | Sí |
+| **HD 2.8:** Dream Drop Distance y 0.2 | Sí |
+| **Kingdom Hearts III** y Re Mind | Sí |
+| **358/2 Days** y **coded**, los ports de PC | Sí, en Windows |
+| **358/2 Days** de DS | Sí, con KHMelonMix y tu propia ROM |
+| **Re:coded** de DS | Todavía no. Abre el juego con KHMelonMix y tu propia ROM |
+| **Melody of Memory** | Desde aquí no, porque sus mods traen su propio instalador. Abre el juego |
 
-Mira [qué funciona en cada juego](../compatibility-matrix.md) para ver los detalles.
+KHMelonMix es un emulador, y puedes instalarlo desde la aplicación. Las ROM no se descargan nunca.
 
-## Instalar
+## Preguntas frecuentes
 
-**Windows 10 u 11 (64 bits).** La aplicación es un solo `.exe`: cópialo en una carpeta para
-él solo y ábrelo. No le cambies el nombre, porque las actualizaciones lo buscan. También hay
-un instalador. Usa Microsoft WebView2, que viene con Windows 11 y con las versiones
-actualizadas de Windows 10.
+**¿Puede estropearme el juego?**
+No debería: antes de tocar un archivo, guarda una copia del original. Para recuperarlos, juega sin
+mods o pulsa **Restaurar originales** en **Ajustes**.
 
-**Linux y Steam Deck.** La aplicación es un `.AppImage`: permite que se ejecute como un
-programa y ábrelo. Esta parte es nueva y todavía no se ha probado en una Steam Deck real.
+**¿Los mods son seguros?**
+Los publican sus autores y nadie los revisa antes, así que usa los de gente de la que te fíes. Si un
+mod trae su propio código (scripts o archivos DLL), la aplicación te pregunta antes de ejecutarlo.
 
-- Abre los juegos de Steam, también cuando Steam viene de Flatpak, y los juegos de Epic que
-  hayas instalado con [Heroic](https://heroicgameslauncher.com/). Cada juego usa la versión
-  de Proton o Wine que elegiste allí.
-- Abre una vez cada colección desde Steam o Heroic antes de usar mods. Para jugar a los
-  juegos de Steam, deja Steam abierto.
-- KHMelonMix funciona en su propia carpeta. Los ports de PC solo existen para Windows.
+**¿Dónde están mis mods? ¿Puedo moverlos?**
+En tu carpeta de usuario. Si ocupan demasiado, llévalos a otro disco en **Ajustes › Carpeta de los
+mods**. Con las herramientas es igual: **Ajustes › Carpeta de las herramientas**.
 
-**macOS.** Solo se puede jugar a las versiones de DS de 358/2 Days, con mods, y de Re:coded,
-con KHMelonMix.
+**Tengo el mismo juego en Steam y en Epic. ¿Cuál se usa?**
+El que tú quieras: cada perfil puede usar una instalación distinta.
 
-Tus mods se guardan en la carpeta de tu usuario. **Ajustes › Carpeta de los mods** los pasa a
-otro disco. Si tienes un juego instalado dos veces, cada perfil puede elegir su instalación.
+**Hay un mod que no me funciona.**
+Mira primero [qué funciona en cada juego](../compatibility-matrix.md). Si debería ir,
+[cuéntanoslo](https://github.com/Yokimitsuro/moogle-workshop/issues) y dinos qué mod es y de qué
+juego.
 
-Las versiones publicadas buscan una nueva al abrirse, y se actualizan solas cuando pulsas el
-botón del aviso.
+## Crea tus propios mods
 
-## Crear un mod
+En **Crear mods**, extrae los archivos de un juego, cambia lo que quieras con tus programas de
+siempre y pulsa **Buscar mis cambios**. La aplicación junta todo lo que has cambiado y te prepara el
+mod, listo para compartir.
 
-**Crear mods** convierte en un mod los archivos que cambies. Los modelos, las imágenes y los
-sonidos se editan con los programas que prefieras.
+En **Herramientas** hay visores, editores y otros programas hechos por la comunidad. Algunos se
+instalan y se actualizan desde ahí mismo, y los demás te llevan a su página.
 
-1. Elige el juego y pulsa **Extraer juego**. Sus archivos se guardan en la carpeta que elijas,
-   y el juego no se cambia.
-2. Cambia los archivos que quieras de esa carpeta.
-3. Pulsa **Buscar mis cambios**. Al mod solo van los archivos que has cambiado.
-4. Añade opciones si quieres, como otro color u otras voces. Cada jugador las activa o las
-   desactiva.
-5. Escribe el nombre, el autor y la versión, y elige un icono.
-6. Guárdalo como un archivo `.khmod` para compartirlo, o como una carpeta con un `mod.yml`
-   para tu repositorio. También puedes añadirlo a tu biblioteca para probarlo.
+- [Guía para crear un mod](../mod-creator.md)
+- [Cómo hacer que tu mod o tu herramienta salga en la aplicación](../publishing.md)
 
-![Crear un mod con los archivos de un juego](../screenshots/create.png)
+## Más información
 
-Cada juego de las colecciones HD ocupa de 2 a 9 GB una vez extraído, o de 14 a 54 GB con las
-imágenes y los sonidos HD. Kingdom Hearts III, 0.2 y los ports de PC no lo necesitan: elige
-la carpeta con tus archivos.
+Estas páginas y las guías están en inglés.
 
-[Crear un mod](../mod-creator.md) explica las carpetas, las opciones y los límites.
+- [Colaborar](../../CONTRIBUTING.md): ideas, fallos, traducciones y código
+- [Documentación](../README.md): cómo funciona por dentro
+- [Seguridad](../../SECURITY.md): qué hacer si encuentras un fallo de seguridad
+- [Licencia](../../LICENSE): es gratis y puedes ayudar a mejorarlo. Para publicarlo en otro sitio o
+  usar su código en otro proyecto, hay que pedir permiso
 
-## Herramientas para crear mods
+---
 
-**Herramientas** enseña los programas que la comunidad publica en GitHub: visores, editores,
-conversores… Puedes filtrarlos por juego y ver solo los que tienes instalados.
+Es un proyecto de la comunidad, sin relación con Square Enix ni Disney, que son los dueños de Kingdom
+Hearts y de las imágenes de los temas. Los mods de las capturas son de ejemplo.
 
-- Si su autor la ha preparado, una herramienta se instala, se abre, se actualiza y se
-  desinstala desde la aplicación. Si no, hay un enlace a su página.
-- Cada herramienta está en su propia carpeta. No se cambia nada en los juegos.
-  **Ajustes › Carpeta de las herramientas** las pasa a otro disco.
-- Nadie revisa estos programas, así que la aplicación pregunta antes de instalar uno. Instala
-  solo los que te den confianza.
-
-![Herramientas de la comunidad, una de ellas instalada](../screenshots/tools.png)
-
-### Enseña tu herramienta
-
-Añade a tu repositorio de GitHub la etiqueta `moogle-workshop-tool`, y la de cada juego con el
-que funciona. Son las mismas que [las de los mods](#enseña-tu-mod-en-el-catálogo).
-
-Para que se pueda instalar, añade un `tool.yml` a la carpeta principal:
-
-```yaml
-title: BBS Model Editor
-description: Opens and changes the models of Birth by Sleep.
-windows:
-  download: BbsEditor-*.zip
-  open: BbsEditor.exe
-```
-
-`download` es el nombre de un archivo de tu última versión, con `*` en la parte que cambia.
-`open` es el programa que hay dentro del ZIP. Un `icon.png` en la carpeta principal es su
-imagen. [Herramientas para crear mods](../tools.md) explica todo lo demás.
-
-## Enseña tu mod en el catálogo
-
-Añade dos etiquetas a tu repositorio de GitHub: `moogle-workshop` y la del juego. Si funciona
-en varios juegos, añade la de cada uno.
-
-| Etiqueta | Juego |
-|---|---|
-| `kh1` | Kingdom Hearts Final Mix |
-| `recom` | Re:Chain of Memories |
-| `kh2` | Kingdom Hearts II Final Mix |
-| `bbs` | Birth by Sleep Final Mix |
-| `kh3d` | Dream Drop Distance HD |
-| `kh02` | 0.2 Birth by Sleep |
-| `kh3` | Kingdom Hearts III |
-| `khmom` | Melody of Memory |
-| `khdays` | 358/2 Days, port de PC y DS |
-| `khcoded` | coded, port de PC |
-| `khrecoded` | Re:coded |
-| `khml` | Missing-Link |
-
-Con un `mod.yml` en la carpeta principal, el mod se puede añadir desde la aplicación. Sin él,
-el catálogo enlaza a tu página. Los mods de los ports de PC no lo necesitan: bastan las
-carpetas, como explica [su página](../ports-adapter.md).
-
-![Temas e idiomas en los ajustes](../screenshots/settings.png)
-
-Las capturas usan mods de ejemplo. Las imágenes de los temas vienen con la aplicación y son de
-sus dueños, Square Enix y Disney.
-
-## Compilar
-
-Necesitas Rust 1.98.0, Node.js 24.20.0 y pnpm 11.24.0.
-
-```sh
-corepack enable
-corepack prepare pnpm@11.24.0 --activate
-pnpm --dir apps/desktop install --frozen-lockfile
-pnpm --dir apps/desktop tauri build --no-bundle
-```
-
-El resultado es `target/release/moogle-workshop-desktop.exe`. Para trabajar en la interfaz y
-ver los cambios al momento, usa `pnpm --dir apps/desktop tauri:dev`.
-
-Antes de enviar un cambio:
-
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
-pnpm --dir apps/desktop build
-pnpm --dir apps/desktop test
-```
-
-GitHub hace las mismas comprobaciones en Windows, Linux y macOS. Subir a `main` un cambio que
-las pasa también publica una versión; mira
-[versiones y actualizaciones](../release-and-updates.md).
-
-## Cómo está ordenado el código
-
-| Carpeta | Contenido |
-|---|---|
-| `crates/` | La lógica, en pequeñas bibliotecas de Rust: formatos, juegos, perfiles, tiendas e instalación |
-| `apps/desktop/src/` | La interfaz, con una carpeta para cada parte de la aplicación |
-| `apps/desktop/src-tauri/` | La parte nativa de la aplicación |
-| `apps/cli/` | Una herramienta de línea de comandos para hacer comprobaciones |
-| `docs/` | Cómo funciona cada parte |
-
-Empieza por la [arquitectura](../architecture.md). El
-[índice de la documentación](../README.md) tiene todas las páginas, en inglés. Las más útiles:
-
-- [Cómo prepara Jugar un perfil](../profile-play-workflow.md)
-- [Cómo se instalan y se devuelven los archivos](../filesystem-transactions.md)
-- [De dónde pueden venir los mods](../external-mod-sources.md)
-- [Compatibilidad con `mod.yml`](../legacy-repository-compat.md)
-- [El formato `.khmod`](../khmod-format.md)
-- [Scripts de Lua y archivos DLL](../lua-backend-integration.md)
-- [Mando](../controller-navigation.md) e [idiomas](../localization.md)
-
-El código está escrito a partir de documentación pública y de cómo se comportan los archivos.
-No se copia código de otros gestores de mods; mira la
-[política de sala limpia](../clean-room-policy.md).
-
-Se han usado herramientas de programación con IA para ayudar a hacer esto posible.
+En su desarrollo se han usado herramientas de programación con IA.

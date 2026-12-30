@@ -23,7 +23,6 @@ function outline(file) {
       .map((link) => (isPage(link) ? new URL(link, file).href : link)).sort(),
     rows: all(text, /^\|/gm).length,
     points: all(text, /^(- |\d\. )/gm),
-    topics: all(text, /^\| `(kh[^`]*|recom|bbs)` \|/gm),
     code: all(text, /```[^]*?```/g),
   };
 }
@@ -37,19 +36,26 @@ test("there is a README for each language of the application", () => {
   );
 });
 
-for (const file of [main, ...translations]) {
-  const name = file.pathname.split("/").at(-1);
+const pagesIn = (path) => {
+  const place = new URL(path, import.meta.url);
+  return readdirSync(place).filter((name) => name.endsWith(".md")).map((name) => new URL(name, place));
+};
 
-  test(`${name} has no broken links`, () => {
-    const text = read(file);
-    const places = all(text, /^#+ (.+)$/gm).map(place);
-    for (const link of links(text)) {
-      if (link.startsWith("#")) assert.ok(places.includes(link.slice(1)), link);
-      else if (isPage(link)) assert.ok(existsSync(new URL(link, file)), link);
+for (const file of [...pagesIn("../../"), ...pagesIn("../../docs/"), ...translations]) {
+  test(`${file.pathname.split("/").slice(-2).join("/")} has no broken links`, () => {
+    for (const link of links(read(file))) {
+      if (!isPage(link) && !link.startsWith("#")) continue;
+      const target = new URL(link, file);
+      assert.ok(existsSync(target), link);
+      if (!target.hash) continue;
+      const places = all(read(target), /^#+ (.+)$/gm).map(place);
+      assert.ok(places.includes(decodeURIComponent(target.hash.slice(1))), link);
     }
   });
+}
 
-  test(`${name} says the same as the English one`, () => {
+for (const file of translations) {
+  test(`${file.pathname.split("/").at(-1)} says the same as the English one`, () => {
     assert.deepEqual(outline(file), outline(main));
   });
 }

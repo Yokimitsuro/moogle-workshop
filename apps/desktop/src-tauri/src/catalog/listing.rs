@@ -16,17 +16,19 @@ const LINK_ONLY_TOPICS: [(&str, &str); 3] = [
 /// The mods of these games are only folders, without a `mod.yml`.
 const FOLDER_GAMES: [&str; 2] = ["kh-358-2-days-port", "kh-coded"];
 pub(super) const MOD_TOPIC: &str = "moogle-workshop";
-pub(super) const OTHER_MODS_TOPIC: &str = "openkh-mod";
-/// The topics to look for and how many pages to ask for at once.
-/// GitHub is slow, so the pages are not requested one after another.
-pub(super) const LISTED: &[(&str, usize)] = if cfg!(feature = "wide-catalog") {
-    &[(MOD_TOPIC, 1), (OTHER_MODS_TOPIC, 4)]
-} else {
-    &[(MOD_TOPIC, 1)]
-};
 /// Without an account GitHub answers ten searches a minute. Asking for every mod
 /// and sorting them here takes fewer searches than asking for each game.
 pub(super) const MAX_SEARCHES: usize = 10;
+
+/// The topics to look for and how many pages to ask for at once.
+/// GitHub is slow, so the pages are not requested one after another.
+///
+/// Who builds the application can add one more topic. Published versions have none.
+pub(super) fn listed_topics() -> Vec<(&'static str, usize)> {
+    let mut topics = vec![(MOD_TOPIC, 1)];
+    topics.extend(option_env!("MOOGLE_WORKSHOP_EXTRA_TOPIC").map(|topic| (topic, 4)));
+    topics
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

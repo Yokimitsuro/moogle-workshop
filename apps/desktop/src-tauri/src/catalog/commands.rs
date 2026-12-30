@@ -12,7 +12,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use super::Result;
 use super::github::{body, checked_repository, client, get, search};
-use super::listing::{Catalog, LISTED, load};
+use super::listing::{Catalog, listed_topics, load};
 
 const FRESH: Duration = Duration::from_secs(15 * 60);
 
@@ -40,7 +40,7 @@ pub async fn mod_catalog(app: tauri::AppHandle, refresh: bool) -> Result<Catalog
         {
             return Ok(catalog.clone());
         }
-        let catalog = load(LISTED, &search)?;
+        let catalog = load(&listed_topics(), &search)?;
         *listing = Some((Instant::now(), catalog.clone()));
         Ok(catalog)
     })

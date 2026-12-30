@@ -12,10 +12,12 @@ network.
 ## Catalog
 
 The catalog lists GitHub repositories that carry the topic `moogle-workshop` and a game
-topic. Both are required. The game topic is any name the importer accepts in `mod.yml`: `kh1`, `kh2`,
-`recom`, `bbs`, `kh3d`, `kh02`, `kh3`, and `khdays` and `khcoded` for the PC ports. Games
-whose mods cannot be added yet have `khmom` (Melody of Memory) and `khrecoded`. Mods that
-already have `com` or `ddd` are listed too.
+topic. Both are required. Who builds the application can add one more topic with the
+`MOOGLE_WORKSHOP_EXTRA_TOPIC` variable; published versions have none. The game topic is
+any name the importer accepts in `mod.yml`: `kh1`, `kh2`, `recom`, `bbs`, `kh3d`,
+`kh02`, `kh3`, and `khdays` and `khcoded` for the PC ports. Games whose mods cannot be
+added yet have `khmom` (Melody of Memory) and `khrecoded`. Mods that already have `com`
+or `ddd` are listed too.
 
 A repository without `mod.yml` in its root cannot be added, for example a mod
 with its own installer. It is still listed, but its only action opens its GitHub

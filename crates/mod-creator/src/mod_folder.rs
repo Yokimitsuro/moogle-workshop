@@ -1,6 +1,6 @@
 //! Writes a folder with the files of the mod and its `mod.yml`, as in a repository.
 
-use moogle_repository_import::{NewRecipe, write_recipe};
+use moogle_repository_import::{NewOption, NewRecipe, write_recipe};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -8,14 +8,16 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use crate::Progress;
-use crate::contents::Contents;
+use crate::contents::{Contents, Copier};
 use crate::details::ModDetails;
 use crate::error::{Error, Result};
 use crate::game::GameFiles;
+use crate::options::OPTIONS;
+use crate::place::Placed;
 use crate::review::FolderReview;
 
 /// It must also be valid with letters that take several bytes.
-const MAX_NAME: usize = 60;
+pub(crate) const MAX_NAME: usize = 60;
 const RENAME_ATTEMPTS: u32 = 40;
 const RENAME_PAUSE: Duration = Duration::from_millis(50);
 
@@ -53,12 +55,17 @@ pub fn create_folder(
 
 fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Result<()> {
     let mut copier = contents.copier(progress);
-    for file in &contents.placed.files {
-        let path = folder.join(&file.target);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        copier.copy(file, &mut File::create_new(path)?)?;
+    write_part(folder, &contents.found.always, &mut copier)?;
+    let mut options = Vec::new();
+    for option in contents.found.used_options() {
+        let inside = format!("{OPTIONS}/{}", option.name);
+        write_part(&folder.join(&inside), &option.placed, &mut copier)?;
+        options.push(NewOption {
+            key: &option.id,
+            title: &option.name,
+            folder: inside,
+            files: targets(&option.placed),
+        });
     }
     let mut logo = None;
     if let Some(picture) = &contents.picture {
@@ -66,20 +73,36 @@ fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Resu
         fs::write(folder.join(&name), &picture.bytes)?;
         logo = Some(name);
     }
-    let files = contents.placed.files.iter();
     let recipe = NewRecipe {
         title: &contents.about.name,
         author: &contents.about.author,
         description: contents.about.description.as_deref(),
         game: contents.game.id,
         logo: logo.as_deref(),
-        files: files.map(|file| file.target.as_str()).collect(),
+        files: targets(&contents.found.always),
+        options,
     };
     Ok(write_recipe(folder, &recipe)?)
 }
 
+fn write_part(folder: &Path, placed: &Placed, copier: &mut Copier<'_>) -> Result<()> {
+    for file in &placed.files {
+        let path = folder.join(&file.target);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        copier.copy(file, &mut File::create_new(path)?)?;
+    }
+    Ok(())
+}
+
+fn targets(placed: &Placed) -> Vec<&str> {
+    let files = placed.files.iter();
+    files.map(|file| file.target.as_str()).collect()
+}
+
 /// The name of the mod, without the letters that Windows does not accept.
-fn folder_name(name: &str) -> String {
+pub(crate) fn folder_name(name: &str) -> String {
     let is_allowed = |letter: &char| !letter.is_control() && !r#"<>:"/\|?*"#.contains(*letter);
     let letters = name.chars().map(|letter| match letter {
         letter if is_allowed(&letter) => letter,

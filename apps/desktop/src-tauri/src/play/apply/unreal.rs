@@ -37,6 +37,11 @@ pub(super) fn apply(
         before_write()?;
         return Ok(Preparation::Ready);
     }
+    // All the files can be in options that are off.
+    if plan.operations().is_empty() {
+        restore_previous(request, before_write)?;
+        return Ok(Preparation::Ready);
+    }
     adapter
         .validate_plan(&plan, &mut |event| job.build_event(event))
         .explain()?;

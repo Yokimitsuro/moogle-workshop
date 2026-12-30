@@ -56,6 +56,17 @@ impl ModDetails {
 /// The same author, name and game are always the same mod, so a new version takes the place of
 /// the old one.
 fn mod_id(name: &str, author: &str, game: &str) -> String {
+    let readable = match readable(name) {
+        name if name.is_empty() => "mod".to_owned(),
+        name => name,
+    };
+    let everything = format!("{}\n{}\n{game}", author.to_lowercase(), name.to_lowercase());
+    let digest = format!("{:x}", Sha256::digest(everything.as_bytes()));
+    format!("created.{readable}.{}", &digest[..12])
+}
+
+/// The letters and numbers of a name that an identifier can have.
+pub(crate) fn readable(name: &str) -> String {
     let mut readable = String::new();
     for letter in name.to_lowercase().chars() {
         if readable.len() == MAX_ID_NAME {
@@ -67,13 +78,7 @@ fn mod_id(name: &str, author: &str, game: &str) -> String {
             readable.push('-');
         }
     }
-    let readable = match readable.trim_end_matches('-') {
-        "" => "mod",
-        readable => readable,
-    };
-    let everything = format!("{}\n{}\n{game}", author.to_lowercase(), name.to_lowercase());
-    let digest = format!("{:x}", Sha256::digest(everything.as_bytes()));
-    format!("created.{readable}.{}", &digest[..12])
+    readable.trim_end_matches('-').to_owned()
 }
 
 /// Accepts `v1` and `1.2`, which are not complete.

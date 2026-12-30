@@ -23,7 +23,8 @@ or Disney.
   downloads the files that change.
 - Reads mods with a `mod.yml`. No other mod manager has to be installed.
 - Extracts the files of a game and makes a mod with the ones that you change, as a `.khmod`
-  or as a folder with a `mod.yml`. See [Making a mod](docs/mod-creator.md).
+  or as a folder with a `mod.yml`. It can have options that each player turns on or off.
+  See [Making a mod](docs/mod-creator.md).
 - Keeps several profiles for each game, with the order and the options of each mod.
 - Prepares the game when you press Play, and only changes what is needed.
 - Makes a copy of every file before changing it. If something fails, it goes back.

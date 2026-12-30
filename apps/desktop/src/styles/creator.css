@@ -80,6 +80,7 @@
 .creator-fields label { display: grid; gap: 6px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
 .creator-description { grid-column: 1 / -1; }
 
+.creator-new-option input,
 .creator-fields input,
 .creator-fields textarea {
   width: 100%;
@@ -96,6 +97,17 @@
 }
 
 .creator-fields textarea { resize: vertical; }
-.creator-fields input:focus, .creator-fields textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
+.creator-new-option input:focus, .creator-fields input:focus, .creator-fields textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
 .creator-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .creator-outcome { max-width: 980px; }
+
+.creator-options { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.creator-options > li { padding: 14px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--sunken); }
+.creator-options .folder-report { padding: 0; border: 0; }
+.creator-option-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.creator-option-heading strong { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.creator-option-heading button { flex-shrink: 0; }
+.creator-tip { display: flex; align-items: center; gap: 8px; }
+.creator-tip svg { flex-shrink: 0; color: var(--warning); }
+.creator-new-option { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.creator-new-option label { display: grid; flex: 1 1 240px; gap: 6px; max-width: 420px; color: var(--text-soft); font-size: 13px; font-weight: 650; }

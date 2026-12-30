@@ -97,6 +97,7 @@ pub fn run() {
             imports::commands::import_reviewed_repository,
             imports::commands::update_mod,
             creator::review_mod_folder,
+            creator::add_mod_option,
             creator::read_mod_icon,
             creator::create_mod,
             creator::extraction::extraction_size,

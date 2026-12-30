@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import {
-  chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModFolderDestination, chooseModIcon, createMod,
+  addModOption, chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModFolderDestination, chooseModIcon, createMod,
   extractGame, extractionSize, openFilesFolder, reviewModFolder, type ModFolderSource,
 } from "../../api/creator";
 import { t } from "../../i18n";
@@ -11,7 +11,7 @@ import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ImportedMod } from "../sources/ImportedProfile";
 import { isImportCancelled, type ImportOperationRunner } from "../sources/importOperation";
 import { loadMemory, rememberAuthor, rememberFolder } from "./creatorMemory";
-import { canCreate, emptyDraft, modFileName, withReview, type ModDraft } from "./modDraft";
+import { canCreate, emptyDraft, modFileName, withOption, withReview, type ModDraft } from "./modDraft";
 
 /** Where the new mod is: a file or a folder of the player, or the library. */
 export type ModResult = { kind: "file" | "folder"; path: string } | { kind: "library"; imported: ImportedMod };
@@ -106,6 +106,16 @@ export function useModCreator({ products, profiles, run }: {
     openFilesFolder(folder).catch((reason: unknown) => setError(errorText(reason)));
   }
 
+  /** Makes its folder and opens it, so that the player can put the files there. */
+  function addOption(name: string) {
+    void attempt(async () => {
+      if (!draft.folder) return;
+      const option = await addModOption(draft.folder, name);
+      setDraft((current) => withOption(current, option));
+      await openFilesFolder(option.folder);
+    });
+  }
+
   /** Goes back to choosing between extracting the game and using another folder. */
   function leaveFolder() {
     rememberFolder(draft.game, null);
@@ -180,6 +190,7 @@ export function useModCreator({ products, profiles, run }: {
     chooseFolder,
     leaveFolder,
     openFolder,
+    addOption,
     findChanges: () => void attempt(async () => { if (draft.folder) await look(draft.folder, draft.game); }),
     chooseIcon,
     removeIcon: () => setDraft((current) => ({ ...current, icon: null })),

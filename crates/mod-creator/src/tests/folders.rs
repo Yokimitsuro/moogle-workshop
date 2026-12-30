@@ -10,7 +10,12 @@ use zip::write::SimpleFileOptions;
 use super::*;
 use crate::create_folder;
 
-fn save(folder: &TempDir, game: &str, details: &ModDetails, destination: &Path) -> PathBuf {
+pub(super) fn save(
+    folder: &TempDir,
+    game: &str,
+    details: &ModDetails,
+    destination: &Path,
+) -> PathBuf {
     let result = create_folder(
         folder.path(),
         game,
@@ -34,13 +39,13 @@ fn fail(folder: &TempDir, details: &ModDetails, destination: &Path) -> Error {
     .unwrap_err()
 }
 
-fn files_of(folder: &Path) -> Vec<String> {
+pub(super) fn files_of(folder: &Path) -> Vec<String> {
     let files = crate::folder::list(folder, &|_, _, _| true).unwrap();
     files.into_iter().map(|file| file.path).collect()
 }
 
 /// Compresses the folder and imports it, as a player does with a mod that was downloaded.
-fn imported(folder: &Path, place: &Path) -> (ModPackage, ModManifest) {
+pub(super) fn imported(folder: &Path, place: &Path) -> (ModPackage, ModManifest) {
     let zip = place.join("mod.zip");
     let mut archive = ZipWriter::new(File::create(&zip).unwrap());
     let name = folder.file_name().unwrap().to_str().unwrap();
@@ -129,8 +134,8 @@ fn the_folder_is_like_a_repository() {
     assert_eq!(icon.bytes, png());
     // The author can go on from this folder.
     let found = review(&saved, KH2, None, &|_, _, _| true).unwrap();
-    assert_eq!(found.files, ["OBJ/a.bin"]);
-    assert_eq!(found.left_out, ["mod.yml"]);
+    assert_eq!(found.part.files, ["OBJ/a.bin"]);
+    assert_eq!(found.part.left_out, ["mod.yml"]);
 }
 
 #[test]

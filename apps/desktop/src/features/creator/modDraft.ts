@@ -1,4 +1,4 @@
-import type { ModDetails, ModFolderReview, ModIcon } from "../../types";
+import type { ModDetails, ModFolderReview, ModIcon, ModOptionReview } from "../../types";
 
 /** The mod that the player is making. */
 export interface ModDraft extends ModDetails {
@@ -29,8 +29,27 @@ export function withReview(draft: ModDraft, review: ModFolderReview): ModDraft {
   };
 }
 
+/** Whether there is anything to put in the mod. */
+export function hasFiles(review: ModFolderReview | null): boolean {
+  return !!review && [review, ...review.options].some((part) => part.files.length > 0);
+}
+
 export function canCreate(draft: ModDraft): boolean {
-  return !!draft.folder && !!draft.review?.files.length && !!draft.name.trim() && !!draft.author.trim();
+  return !!draft.folder && hasFiles(draft.review) && !!draft.name.trim() && !!draft.author.trim();
+}
+
+/** Adds an option that does not have files yet. */
+export function withOption(draft: ModDraft, option: ModOptionReview): ModDraft {
+  const { review } = draft;
+  if (!review || review.options.some((other) => other.name.toLowerCase() === option.name.toLowerCase())) return draft;
+  const options = [...review.options, option].sort((left, right) => left.name < right.name ? -1 : 1);
+  return { ...draft, review: { ...review, options } };
+}
+
+/** Whether two options change the same file. */
+export function repeatedInOptions(options: ModOptionReview[]): boolean {
+  const files = options.flatMap((option) => option.files);
+  return new Set(files).size < files.length;
 }
 
 /** A name that Windows accepts for the file. */

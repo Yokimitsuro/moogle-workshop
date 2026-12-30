@@ -1,6 +1,6 @@
 # Legacy repository compatibility
 
-Status: independent compatibility subset, recipe revision 54.
+Status: independent compatibility subset, recipe revision 55.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from an HTTPS Git repository, a
@@ -42,8 +42,8 @@ Supported fields:
   several files, the first one is used and the review says so. On systems that tell capital
   letters apart, a file is also found when only its capital letters are different;
 - `preferences` and the `condition` of an asset. Each value of a preference becomes an option
-  of the package, such as `Crown: Royal Gold`. The changes of the initial value are always
-  applied, and the options replace them;
+  of the package, such as `Crown: Royal Gold`, or only `Crown` when the preference is just on or
+  off. The changes of the initial value are always applied, and the options replace them;
 - several changes to the same file. They are joined in the order of the recipe: a later whole
   file replaces what came before, patches of the same table or texts are applied one after
   another, and a change of an archive that the mod also copies is made to the copy of the mod;

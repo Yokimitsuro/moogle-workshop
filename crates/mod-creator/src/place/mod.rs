@@ -89,6 +89,13 @@ impl Placed {
         }
     }
 
+    /// The files are now inside this folder of the person, which ends with a slash.
+    pub(crate) fn move_to(&mut self, folder: &str) {
+        for file in &mut self.files {
+            file.source.insert_str(0, folder);
+        }
+    }
+
     fn leave_out(&mut self, file: &FolderFile) {
         self.left_out.push(file.path.clone());
     }

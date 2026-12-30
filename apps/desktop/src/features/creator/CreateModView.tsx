@@ -8,6 +8,8 @@ import { ImportedProfile } from "../sources/ImportedProfile";
 import { FilesStep } from "./FilesStep";
 import { FolderReport } from "./FolderReport";
 import { ModForm } from "./ModForm";
+import { hasFiles } from "./modDraft";
+import { OptionsStep } from "./OptionsStep";
 import type { ModCreator, ModResult } from "./useModCreator";
 
 export function CreateModView({ creator, products, onShowMods }: {
@@ -16,6 +18,9 @@ export function CreateModView({ creator, products, onShowMods }: {
   onShowMods: () => void;
 }) {
   const { draft, working, error, result } = creator;
+  const { review } = draft;
+  // In a wrong folder, the player must choose another one first.
+  const isRightFolder = !!review && (hasFiles(review) || review.unchanged > 0 || review.options.length > 0);
   return (
     <section id="create-mod">
       <div className="section-heading">
@@ -34,10 +39,11 @@ export function CreateModView({ creator, products, onShowMods }: {
       {draft.game && <div className="creator-panel">
         <h2>{t("Prepara los archivos")}</h2>
         <FilesStep creator={creator} />
-        {draft.review && <FolderReport review={draft.review} />}
+        {review && <FolderReport review={review} />}
       </div>}
 
-      {!!draft.review?.files.length && <ModForm creator={creator} />}
+      {isRightFolder && <OptionsStep creator={creator} options={review.options} />}
+      {hasFiles(review) && <ModForm creator={creator} />}
       {error && <InView><p className="source-error" role="alert">{explainError(error)}</p></InView>}
       {result && <InView><Result result={result} onOpenFolder={creator.openFolder} onShowMods={onShowMods} /></InView>}
     </section>

@@ -25,6 +25,8 @@ pub enum Error {
     FolderExists,
     #[error("the new folder would be inside the files of the mod")]
     InsideFiles,
+    #[error("the name of the option '{0}' cannot be used")]
+    OptionName(String),
     #[error("the mod needs a name and an author")]
     MissingText,
     #[error("the version is not a number")]

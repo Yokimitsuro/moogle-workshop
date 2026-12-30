@@ -3,7 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
 import { t } from "../i18n";
 import type {
-  CreatedMod, ExtractedGame, ExtractionSize, ModDestination, ModDetails, ModFolderReview, ModIcon,
+  CreatedMod, ExtractedGame, ExtractionSize, ModDestination, ModDetails, ModFolderReview, ModIcon, ModOptionReview,
 } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
@@ -73,6 +73,11 @@ export async function chooseModDestination(fileName: string): Promise<string | n
 
 export async function reviewModFolder(source: ModFolderSource, operation: ImportOperation): Promise<ModFolderReview> {
   return invokeImport<ModFolderReview>("review_mod_folder", { source }, operation);
+}
+
+/** Makes a folder for the files of the option, inside the folder of the mod. */
+export async function addModOption(folder: string, name: string): Promise<ModOptionReview> {
+  return invoke<ModOptionReview>("add_mod_option", { folder, name });
 }
 
 export async function createMod(

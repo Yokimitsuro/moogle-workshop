@@ -6,12 +6,8 @@ export interface ModIcon {
   image: string;
 }
 
-/** The files of a folder, seen as a mod of one game. */
-export interface ModFolderReview {
-  name: string;
-  author: string | null;
-  description: string | null;
-  icon: ModIcon | null;
+/** The files of a mod, or the ones of one of its options. */
+export interface ModPartReview {
   files: string[];
   size: number;
   /** How many files are the same as in the game. They are not part of the mod. */
@@ -22,6 +18,21 @@ export interface ModFolderReview {
   repeated: string[];
   /** Files that the installed game does not have. */
   unknown: string[];
+}
+
+/** A part of the mod that the player can turn on. */
+export interface ModOptionReview extends ModPartReview {
+  name: string;
+  folder: string;
+}
+
+/** The files of a folder, seen as a mod of one game. */
+export interface ModFolderReview extends ModPartReview {
+  name: string;
+  author: string | null;
+  description: string | null;
+  icon: ModIcon | null;
+  options: ModOptionReview[];
   runsCode: boolean;
   /** Whether the files were compared with the installed game. Some games do not need it. */
   compared: "yes" | "no" | "notNeeded";

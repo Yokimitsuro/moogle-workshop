@@ -344,8 +344,8 @@ export const french: Record<string, string> = {
   ,"Descargando dependencias…": "Téléchargement des dépendances…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Choisissez le jeu de la collection à importer. Seuls les fichiers de ce jeu seront inclus."
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Les ressources facultatives de la collection restent désactivées par défaut ({count})."
-  ,"Componentes opcionales": "Composants facultatifs"
-  ,"{count} cambios": "{count} modifications"
+  ,"Opciones": "Options"
+  ,"Cambios: {count}": "Modifications : {count}"
   ,"Versiones oficiales": "Versions officielles"
   ,"La revisión de archivos legacy requiere la aplicación de escritorio.": "L’examen des archives anciennes nécessite l’application de bureau."
   ,"La revisión de archivos PAK requiere la aplicación de escritorio.": "L’examen des fichiers PAK nécessite l’application de bureau."
@@ -603,4 +603,14 @@ export const french: Record<string, string> = {
   "Crear carpeta con mod.yml": "Créer un dossier avec mod.yml",
   "Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.": "Il y a déjà un dossier avec le nom de ce mod. Choisis un autre endroit ou change le nom du mod.",
   "Elige un sitio que esté fuera de la carpeta con tus archivos.": "Choisis un endroit en dehors du dossier avec tes fichiers.",
+  "Añade opciones, si quieres": "Ajoute des options, si tu veux",
+  "Una opción es una parte del mod que cada jugador activa o desactiva en su perfil, como otro color u otras voces. Si no necesitas ninguna, sigue con la ficha.": "Une option est une partie du mod que chaque joueur active ou désactive dans son profil, comme une autre couleur ou d'autres voix. Si tu n'en as pas besoin, passe à la fiche.",
+  "Varias opciones cambian el mismo archivo. Si un jugador las activa a la vez, se usa la última de la lista.": "Plusieurs options changent le même fichier. Si un joueur les active en même temps, la dernière de la liste est utilisée.",
+  "Pon en la carpeta de cada opción sus archivos, colocados igual que los del mod, y pulsa «{button}». Para cambiar su nombre o quitarla, cambia o borra su carpeta.": "Mets les fichiers de chaque option dans son dossier, rangés comme ceux du mod, et appuie sur « {button} ». Pour renommer ou retirer une option, renomme ou supprime son dossier.",
+  "Nombre de la opción": "Nom de l'option",
+  "Añadir opción": "Ajouter une option",
+  "Archivos de la opción: {count} · {size}.": "Fichiers de l'option : {count} · {size}.",
+  "Todavía no tiene archivos, así que no se incluye en el mod.": "Elle n'a pas encore de fichiers, donc elle n'est pas incluse dans le mod.",
+  "El mod solo tiene opciones, así que no cambia nada hasta que el jugador active alguna.": "Le mod n'a que des options, donc il ne change rien tant que le joueur n'en active pas une.",
+  "No se puede usar el nombre de la opción «{name}». Ponle a su carpeta uno más corto y sin símbolos raros.": "Le nom de l'option « {name} » ne peut pas être utilisé. Donne à son dossier un nom plus court et sans symboles inhabituels.",
 };

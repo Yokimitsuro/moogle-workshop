@@ -11,8 +11,8 @@ use crate::details::{About, ModDetails};
 use crate::error::{Error, Result};
 use crate::game::{self, Game, GameFiles, Kind};
 use crate::icon::{self, Picture};
-use crate::place::{ModFile, Placed};
-use crate::review::{FolderReview, describe, read};
+use crate::place::ModFile;
+use crate::review::{FolderReview, Found, describe, read};
 
 const MAX_TOTAL: u64 = 16 * 1024 * 1024 * 1024;
 
@@ -22,7 +22,7 @@ pub(crate) struct Contents<'a> {
     pub(crate) game: Game,
     pub(crate) about: About,
     pub(crate) picture: Option<Picture>,
-    pub(crate) placed: Placed,
+    pub(crate) found: Found,
     size: u64,
 }
 
@@ -37,11 +37,11 @@ impl<'a> Contents<'a> {
         let game = game::find(game)?;
         let about = details.check(game.id)?;
         let picture = details.icon.as_deref().map(icon::read).transpose()?;
-        let placed = read(root, &game, installed, progress)?;
-        if placed.files.is_empty() {
+        let found = read(root, &game, installed, progress)?;
+        if found.files().next().is_none() {
             return Err(Error::NoFiles);
         }
-        let size = placed.files.iter().map(|file| file.size).sum();
+        let size = found.files().map(|file| file.size).sum();
         if size > MAX_TOTAL {
             return Err(Error::TooLarge);
         }
@@ -50,13 +50,13 @@ impl<'a> Contents<'a> {
             game,
             about,
             picture,
-            placed,
+            found,
             size,
         })
     }
 
     pub(crate) fn review(&self) -> FolderReview {
-        describe(self.root, &self.game, &self.placed)
+        describe(self.root, &self.game, &self.found)
     }
 
     pub(crate) fn copier<'b>(&'b self, progress: Progress<'b>) -> Copier<'b> {

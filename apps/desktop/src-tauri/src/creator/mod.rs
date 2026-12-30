@@ -4,7 +4,8 @@ pub(crate) mod extraction;
 mod installed;
 
 use moogle_mod_creator::{
-    Error, FolderReview, GameFiles, ModDetails, ModIcon, Progress, create, create_folder, review,
+    Error, FolderReview, GameFiles, ModDetails, ModIcon, OptionReview, Progress, add_option,
+    create, create_folder, review,
 };
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -74,6 +75,12 @@ pub(crate) async fn review_mod_folder(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// Makes the folder for the files of a new option.
+#[tauri::command(async)]
+pub(crate) fn add_mod_option(folder: PathBuf, name: &str) -> Result<OptionReview, String> {
+    add_option(&folder, name).map_err(|error| text_of(&error))
 }
 
 #[tauri::command(async)]

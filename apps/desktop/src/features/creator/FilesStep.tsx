@@ -1,6 +1,7 @@
 import { CircleCheck, FolderOpen, FolderSearch, PackageOpen, Undo2 } from "lucide-react";
 import { currentLocale, t } from "../../i18n";
 import type { ExtractedGame } from "../../types";
+import { hasFiles } from "./modDraft";
 import type { ModCreator } from "./useModCreator";
 
 type Extraction = NonNullable<ModCreator["extraction"]>;
@@ -82,7 +83,7 @@ function ChosenFolder({ creator, folder }: { creator: ModCreator; folder: string
       <li>{t("Vuelve aquí y pulsa «Buscar mis cambios». El mod solo llevará lo que hayas cambiado.")}</li>
     </ol>}
     <div className="creator-actions">
-      <button className={draft.review?.files.length ? "secondary-button" : "primary-button"} type="button"
+      <button className={hasFiles(draft.review) ? "secondary-button" : "primary-button"} type="button"
         disabled={working} onClick={creator.findChanges}>
         <FolderSearch size={16} />
         {extraction ? t("Buscar mis cambios") : t("Leer la carpeta")}

@@ -10,14 +10,18 @@ const nothing = () => undefined;
 const review: ModFolderReview = {
   name: "Ventus", author: "Ana", description: null, icon: null, files: ["sd/A1.TXT", "sd/B1.TXT"], size: 2_500_000,
   unchanged: 0,
-  leftOut: [], repeated: [], unknown: [], runsCode: false, compared: "yes",
+  leftOut: [], repeated: [], unknown: [], runsCode: false, compared: "yes", options: [],
+};
+const option = {
+  name: "Blue", folder: "C:\\Ventus\\options\\Blue", files: ["sd/A1.TXT"], size: 1_000_000,
+  unchanged: 0, leftOut: [], repeated: [], unknown: [],
 };
 
 function view(draft: Partial<ModDraft>, more: Partial<ModCreator> = {}) {
   const creator: ModCreator = {
     draft: { ...emptyDraft, ...draft }, extraction: null, extracted: null, working: false, error: null, result: null,
     ready: true, chooseGame: nothing, chooseFolder: nothing, leaveFolder: nothing, openFolder: nothing,
-    findChanges: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing,
+    addOption: nothing,    findChanges: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing,
     saveFile: nothing, saveFolder: nothing, addToLibrary: nothing, ...more,
   };
   return renderToStaticMarkup(<CreateModView creator={creator} products={[]} onShowMods={nothing} />);
@@ -109,6 +113,30 @@ describe("the page to create a mod", () => {
     expect(html).not.toContain("Save .khmod");
   });
 
+  it("shows the options and what they have", () => {
+    expect(reviewed({})).toContain("Add option");
+    expect(reviewed({})).not.toContain("in its folder");
+    const html = reviewed({ options: [option, { ...option, name: "Green", files: [], size: 0 }] });
+    expect(html).toContain("Files of the option: 1 · 1.0 MB.");
+    expect(html).toContain("It has no files yet");
+    expect(html).toContain("press “Read the folder”");
+    expect(html).not.toContain("Several options change the same file");
+    const twice = reviewed({ options: [option, { ...option, name: "Green", unknown: ["sd/A1.TXT"] }] });
+    expect(twice).toContain("Several options change the same file");
+    expect(twice).toContain("The game does not have any of these files.");
+  });
+
+  it("accepts a mod that only has options", () => {
+    const html = reviewed({ files: [], size: 0, options: [option] });
+    expect(html).toContain("The mod only has options");
+    expect(html).toContain("Save .khmod");
+    const empty = reviewed({ files: [], unchanged: 900, options: [{ ...option, files: [], size: 0 }] });
+    expect(empty).toContain("You have not changed any file yet.");
+    expect(empty).toContain("Add option");
+    expect(empty).not.toContain("Save .khmod");
+    expect(reviewed({ files: [], leftOut: ["notes.md"] })).not.toContain("Add option");
+  });
+
   it("shows where the mod is, and explains the errors", () => {
     const file = view({}, { result: { kind: "file", path: "D:\\Ventus 1.0.0.khmod" } });
     expect(file).toContain("D:\\Ventus 1.0.0.khmod");
@@ -118,6 +146,7 @@ describe("the page to create a mod", () => {
     expect(folder).toContain("Open folder");
     expect(view({}, { error: "there is already a folder with the name of the mod" })).toContain("There is already a folder");
     expect(view({}, { error: "the new folder would be inside the files of the mod" })).toContain("outside the folder with your files");
+    expect(view({}, { error: "the name of the option 'a?' cannot be used" })).toContain("“a?” cannot be used");
     expect(view({}, { error: "the folder has several mods" })).toContain("Choose the folder of only one.");
     expect(view({}, { error: "'b.pak' is the same PAK as another one" })).toContain("b.pak is the same as another .pak");
   });

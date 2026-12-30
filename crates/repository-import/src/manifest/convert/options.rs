@@ -39,7 +39,8 @@ fn preference(
         .ok_or_else(|| invalid("A condition uses a preference that the mod does not have."))?;
     let text = |value: &Option<String>| value.as_deref().unwrap_or_default().trim().to_owned();
     let value = text(&condition.value);
-    if text(&preference.value).eq_ignore_ascii_case(&value) {
+    let initial = text(&preference.value);
+    if initial.eq_ignore_ascii_case(&value) {
         return Ok(None);
     }
     let title = preference.title.as_deref().unwrap_or(key).trim();
@@ -50,6 +51,19 @@ fn preference(
             _ => '-',
         })
         .collect::<String>();
-    let name = format!("{title}: {value}").chars().take(64).collect();
+    let name = if is_switch(&initial, &value) {
+        title.to_owned()
+    } else {
+        format!("{title}: {value}")
+    };
+    let name = name.chars().take(64).collect();
     Ok(Some((format!("preference-{:03}-{id}", number + 1), name)))
+}
+
+/// Whether the preference is only on or off. Its title is enough to know what it does.
+fn is_switch(initial: &str, value: &str) -> bool {
+    let is_one_of =
+        |text: &str, words: &[&str]| words.iter().any(|word| text.eq_ignore_ascii_case(word));
+    is_one_of(initial, &["", "no", "none", "off", "false", "disabled"])
+        && is_one_of(value, &["yes", "on", "true", "enabled"])
 }

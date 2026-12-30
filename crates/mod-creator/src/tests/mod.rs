@@ -1,4 +1,5 @@
 mod folders;
+mod options;
 
 use moogle_adapter_pc::extraction_date;
 use moogle_domain::{AssetTarget, PatchAction};
@@ -50,6 +51,10 @@ fn folder(files: &[&str]) -> TempDir {
     folder
 }
 
+fn look_at(folder: &Path, game: &str) -> FolderReview {
+    review(folder, game, None, &|_, _, _| true).unwrap()
+}
+
 fn look(folder: &TempDir, game: &str, installed: Option<&dyn GameFiles>) -> FolderReview {
     review(folder.path(), game, installed, &|_, _, _| true).unwrap()
 }
@@ -85,11 +90,15 @@ fn made(folder: &TempDir, game: &str, details: &ModDetails) -> (ModPackage, ModM
 fn changed_paths(manifest: &ModManifest) -> Vec<String> {
     let operations = manifest.variants[0].operations.iter();
     operations
-        .map(|operation| match operation.target() {
-            AssetTarget::Path(path) => path.to_string(),
-            other => panic!("{other:?}"),
-        })
+        .map(|operation| path_of(&operation.target()))
         .collect()
+}
+
+fn path_of(target: &AssetTarget) -> String {
+    match target {
+        AssetTarget::Path(path) => path.to_string(),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -108,9 +117,9 @@ fn files_go_where_the_game_has_them() {
         ],
     ] {
         let mut found = look(&folder(&files), KH2, Some(&GAME));
-        found.files.sort();
-        assert_eq!(found.files, expected, "{files:?}");
-        assert!(found.unknown.is_empty() && found.left_out.is_empty());
+        found.part.files.sort();
+        assert_eq!(found.part.files, expected, "{files:?}");
+        assert!(found.part.unknown.is_empty() && found.part.left_out.is_empty());
     }
 }
 
@@ -131,12 +140,12 @@ fn what_the_game_does_not_use_stays_out() {
     fs::write(folder.path().join("obj/empty.mdlx"), b"").unwrap();
     let found = look(&folder, KH2, Some(&GAME));
     assert_eq!(
-        found.files,
+        found.part.files,
         ["00battle.bin", "scripts/camera.lua", "obj/new.mdlx"]
     );
-    assert_eq!(found.unknown, ["obj/new.mdlx"]);
+    assert_eq!(found.part.unknown, ["obj/new.mdlx"]);
     assert!(found.runs_code);
-    let mut left_out = found.left_out;
+    let mut left_out = found.part.left_out;
     left_out.sort();
     assert_eq!(
         left_out,
@@ -150,23 +159,26 @@ fn what_the_game_does_not_use_stays_out() {
         ]
     );
     // Without the game, nothing is said about the files that it does not have.
-    assert!(look(&folder, KH2, None).unknown.is_empty());
+    assert!(look(&folder, KH2, None).part.unknown.is_empty());
 }
 
 #[test]
 fn an_old_copy_next_to_the_mod_is_not_the_mod() {
     let folder = folder(&["msg/us/sys.bar", "old/obj/P_EX100.mdlx", "old/00battle.bin"]);
     let found = look(&folder, KH2, Some(&GAME));
-    assert_eq!(found.files[0], "msg/us/sys.bar");
-    assert_eq!(found.unknown, ["old/00battle.bin", "old/obj/P_EX100.mdlx"]);
+    assert_eq!(found.part.files[0], "msg/us/sys.bar");
+    assert_eq!(
+        found.part.unknown,
+        ["old/00battle.bin", "old/obj/P_EX100.mdlx"]
+    );
 }
 
 #[test]
 fn two_files_for_the_same_place_are_told() {
     let folder = folder(&["kh2_first/original/a.bin", "kh2_second/original/A.bin"]);
     let found = look(&folder, KH2, None);
-    assert_eq!(found.files, ["a.bin"]);
-    assert_eq!(found.repeated, ["kh2_second/original/A.bin"]);
+    assert_eq!(found.part.files, ["a.bin"]);
+    assert_eq!(found.part.repeated, ["kh2_second/original/A.bin"]);
 }
 
 #[test]
@@ -175,7 +187,7 @@ fn the_mod_has_the_files_and_the_text_of_the_author() {
     let icon = folder.path().join("Icon.png");
     fs::write(&icon, png()).unwrap();
     let found = look(&folder, KH2, None);
-    assert!(found.icon.is_some() && found.left_out.is_empty());
+    assert!(found.icon.is_some() && found.part.left_out.is_empty());
     let details = ModDetails {
         icon: Some(icon),
         ..details()
@@ -208,8 +220,8 @@ fn the_mod_has_the_files_and_the_text_of_the_author() {
 fn the_pak_files_keep_their_order() {
     let folder = folder(&["b.pak", "a.pak", "extra/c.PAK", "notes.txt"]);
     let found = look(&folder, KH3, None);
-    assert_eq!(found.files, ["a.pak", "b.pak", "extra/c.PAK"]);
-    assert_eq!(found.left_out, ["notes.txt"]);
+    assert_eq!(found.part.files, ["a.pak", "b.pak", "extra/c.PAK"]);
+    assert_eq!(found.part.left_out, ["notes.txt"]);
     let (_, manifest) = made(&folder, KH3, &details());
     assert_eq!(manifest.variants[0].editions[0].as_str(), "pc-kh3-remind");
     let operations = &manifest.variants[0].operations;
@@ -235,8 +247,8 @@ fn mods_of_the_ports_use_their_own_folders() {
     let found = look(&days, DAYS_PORT, None);
     assert_eq!(found.name, "Cloud Strife");
     assert_eq!(found.author.as_deref(), Some("Eva"));
-    assert_eq!(found.files, ["characters/cloud/a.bin", "mod.ini"]);
-    assert_eq!(found.left_out, ["mods/Cloud/setup.exe"]);
+    assert_eq!(found.part.files, ["characters/cloud/a.bin", "mod.ini"]);
+    assert_eq!(found.part.left_out, ["mods/Cloud/setup.exe"]);
     let (_, manifest) = made(&days, DAYS_PORT, &details());
     let paths = changed_paths(&manifest);
     assert!(paths[0].starts_with("mods/My mod (Moogle "), "{paths:?}");
@@ -244,8 +256,8 @@ fn mods_of_the_ports_use_their_own_folders() {
 
     let coded = folder(&["Ventus/SD/A1.TXT", "Ventus/sd/NEW.TXT", "Ventus/leeme.txt"]);
     let found = look(&coded, CODED_PORT, None);
-    assert_eq!(found.files, ["sd/A1.TXT", "sd/NEW.TXT"]);
-    assert_eq!(found.left_out, ["Ventus/leeme.txt"]);
+    assert_eq!(found.part.files, ["sd/A1.TXT", "sd/NEW.TXT"]);
+    assert_eq!(found.part.left_out, ["Ventus/leeme.txt"]);
 
     let several = folder(&["mods/Cloud/mod.ini", "mods/Sephiroth/mod.ini"]);
     let result = review(several.path(), DAYS_PORT, None, &|_, _, _| true);
@@ -327,9 +339,9 @@ fn only_the_changed_files_are_part_of_the_mod() {
     // Saved again without changes.
     write("obj/P_EX100.mdlx", "original", None);
     let review = look(&folder, KH2, Some(&GAME));
-    assert_eq!(review.files, ["msg/us/sys.bar"]);
-    assert_eq!(review.unchanged, 2);
-    assert_eq!(review.left_out, ["notes.txt"]);
+    assert_eq!(review.part.files, ["msg/us/sys.bar"]);
+    assert_eq!(review.part.unchanged, 2);
+    assert_eq!(review.part.left_out, ["notes.txt"]);
 
     // A copy of another file of the game keeps the date of that one.
     write(
@@ -338,7 +350,7 @@ fn only_the_changed_files_are_part_of_the_mod() {
         Some("obj/P_EX110.mdlx"),
     );
     let review = look(&folder, KH2, Some(&GAME));
-    assert_eq!(review.files, ["msg/us/sys.bar", "obj/P_EX100.mdlx"]);
+    assert_eq!(review.part.files, ["msg/us/sys.bar", "obj/P_EX100.mdlx"]);
 
     let stopped = |stage: &str, _, _| stage != "comparing";
     let result = crate::review(folder.path(), KH2, Some(&GAME), &stopped);

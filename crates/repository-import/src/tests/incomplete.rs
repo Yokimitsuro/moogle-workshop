@@ -134,6 +134,19 @@ fn the_values_of_a_preference_are_options_that_replace_the_initial_one() {
         AssetTarget::Path(path) if path.as_str() == "crown.dds"
     ));
 
+    // A preference that is only on or off is named by its title.
+    let switch = recipe
+        .replace("None", "No")
+        .replace("none\n  source", "no\n  source")
+        .replace("Royal Gold", "Yes");
+    let package = Repository::new(&switch)
+        .file("gold.dds", "gold")
+        .file("none.dds", "none")
+        .package(None);
+    let option = &package.manifest().variants[0].optional_groups[0];
+    assert_eq!(option.id, "preference-001-yes");
+    assert_eq!(option.name, "Crown");
+
     let unknown = recipe.replace("key: crown\n  type", "key: wings\n  type");
     assert!(matches!(
         Repository::new(&unknown).import(None),

@@ -63,7 +63,7 @@ export function ProfileModEntry({
     {(mod.options ?? []).length > 0 && (
       <details className="profile-mod-options">
         <summary>
-          {t("Componentes opcionales")} · {(mod.options ?? []).filter((option) => option.enabled).length}/{(mod.options ?? []).length}
+          {t("Opciones")} · {(mod.options ?? []).filter((option) => option.enabled).length}/{(mod.options ?? []).length}
         </summary>
         <div className="profile-mod-option-list">
           {(mod.options ?? []).map((option) => (
@@ -76,7 +76,7 @@ export function ProfileModEntry({
               />
               <span>
                 <strong>{option.name}</strong>
-                <small>{t("{count} cambios", { count: option.operationCount })}</small>
+                <small>{t("Cambios: {count}", { count: option.operationCount })}</small>
               </span>
             </label>
           ))}

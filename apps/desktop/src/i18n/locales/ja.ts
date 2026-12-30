@@ -344,8 +344,8 @@ export const japanese: Record<string, string> = {
   ,"Descargando dependencias…": "依存関係をダウンロードしています…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "コレクションから取り込むゲームを選択してください。そのゲームのファイルだけが含まれます。"
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "コレクションのオプションリソースは既定で無効のままです（{count}）。"
-  ,"Componentes opcionales": "オプションコンポーネント"
-  ,"{count} cambios": "{count} 件の変更"
+  ,"Opciones": "オプション"
+  ,"Cambios: {count}": "変更：{count}件"
   ,"Versiones oficiales": "公式リリース"
   ,"La revisión de archivos legacy requiere la aplicación de escritorio.": "従来形式のアーカイブを確認するにはデスクトップアプリが必要です。"
   ,"La revisión de archivos PAK requiere la aplicación de escritorio.": "PAK ファイルを確認するにはデスクトップアプリが必要です。"
@@ -603,4 +603,14 @@ export const japanese: Record<string, string> = {
   "Crear carpeta con mod.yml": "mod.yml付きのフォルダーを作成",
   "Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.": "そこには、このMODと同じ名前のフォルダーがすでにあります。別の場所を選ぶか、MODの名前を変えてください。",
   "Elige un sitio que esté fuera de la carpeta con tus archivos.": "ファイルが入っているフォルダーの外の場所を選んでください。",
+  "Añade opciones, si quieres": "必要ならオプションを追加",
+  "Una opción es una parte del mod que cada jugador activa o desactiva en su perfil, como otro color u otras voces. Si no necesitas ninguna, sigue con la ficha.": "オプションとは、プレイヤーがプロフィールでオン／オフできるModの一部です（別の色や別の声など）。必要なければ、そのまま情報の入力に進んでください。",
+  "Varias opciones cambian el mismo archivo. Si un jugador las activa a la vez, se usa la última de la lista.": "複数のオプションが同じファイルを変更します。同時にオンにすると、リストの一番下のものが使われます。",
+  "Pon en la carpeta de cada opción sus archivos, colocados igual que los del mod, y pulsa «{button}». Para cambiar su nombre o quitarla, cambia o borra su carpeta.": "各オプションのファイルを、Modと同じ配置でそのフォルダーに入れて「{button}」を押してください。名前の変更や削除は、フォルダーの名前を変えるか削除してください。",
+  "Nombre de la opción": "オプションの名前",
+  "Añadir opción": "オプションを追加",
+  "Archivos de la opción: {count} · {size}.": "オプションのファイル：{count}・{size}。",
+  "Todavía no tiene archivos, así que no se incluye en el mod.": "まだファイルがないため、Modには含まれません。",
+  "El mod solo tiene opciones, así que no cambia nada hasta que el jugador active alguna.": "このModにはオプションしかないため、プレイヤーがオンにするまで何も変わりません。",
+  "No se puede usar el nombre de la opción «{name}». Ponle a su carpeta uno más corto y sin símbolos raros.": "オプション「{name}」の名前は使えません。フォルダーの名前を短くし、特殊な記号を使わないでください。",
 };

@@ -11,10 +11,12 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use crate::Progress;
-use crate::contents::Contents;
+use crate::contents::{Contents, Copier};
 use crate::details::{ModDetails, version};
 use crate::error::{Error, Result};
 use crate::game::{GameFiles, Kind};
+use crate::options::OPTIONS;
+use crate::place::Placed;
 use crate::review::FolderReview;
 
 #[derive(Serialize)]
@@ -34,6 +36,15 @@ struct Variant {
     id: &'static str,
     games: [&'static str; 1],
     editions: [&'static str; 1],
+    operations: Vec<Operation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    optional_groups: Vec<OptionalGroup>,
+}
+
+#[derive(Serialize)]
+struct OptionalGroup {
+    id: String,
+    name: String,
     operations: Vec<Operation>,
 }
 
@@ -66,7 +77,7 @@ pub fn create(
     let contents = Contents::read(root, game, installed, details, progress)?;
     let folder = output.parent().ok_or(Error::NoFolder)?;
     let mut archive = ZipWriter::new(NamedTempFile::new_in(folder)?);
-    let operations = add_files(&mut archive, &contents, progress)?;
+    let (operations, optional_groups) = add_files(&mut archive, &contents, progress)?;
     if let Some(picture) = &contents.picture {
         let name = format!("media/icon.{}", picture.extension());
         archive.start_file(name, options())?;
@@ -74,7 +85,8 @@ pub fn create(
     }
     let about = &contents.about;
     let manifest = toml::to_string(&Manifest {
-        format_version: 1,
+        // Since version 5, an option can replace a file of the mod.
+        format_version: if optional_groups.is_empty() { 1 } else { 5 },
         id: about.id.clone(),
         name: about.name.clone(),
         version: version.to_string(),
@@ -85,6 +97,7 @@ pub fn create(
             games: [contents.game.id],
             editions: [contents.game.edition],
             operations,
+            optional_groups,
         }],
     })?;
     archive.start_file(MANIFEST_NAME, options())?;
@@ -109,6 +122,28 @@ fn add_files(
     archive: &mut ZipWriter<NamedTempFile>,
     contents: &Contents<'_>,
     progress: Progress<'_>,
+) -> Result<(Vec<Operation>, Vec<OptionalGroup>)> {
+    let mut copier = contents.copier(progress);
+    let always = add_part(archive, contents, &contents.found.always, "", &mut copier)?;
+    let mut groups = Vec::new();
+    for option in contents.found.used_options() {
+        let folder = format!("{OPTIONS}/{}/", option.id);
+        groups.push(OptionalGroup {
+            id: option.id.clone(),
+            name: option.name.clone(),
+            operations: add_part(archive, contents, &option.placed, &folder, &mut copier)?,
+        });
+    }
+    Ok((always, groups))
+}
+
+/// Adds the files inside `folder`, which ends with a slash or is empty.
+fn add_part(
+    archive: &mut ZipWriter<NamedTempFile>,
+    contents: &Contents<'_>,
+    placed: &Placed,
+    folder: &str,
+    copier: &mut Copier<'_>,
 ) -> Result<Vec<Operation>> {
     let Contents { game, about, .. } = contents;
     let options = match game.kind {
@@ -118,10 +153,9 @@ fn add_files(
             .large_file(true),
         Kind::Collection | Kind::Port => options(),
     };
-    let mut copier = contents.copier(progress);
-    let mut operations = Vec::with_capacity(contents.placed.files.len());
-    for file in &contents.placed.files {
-        let source = format!("content/{}", file.target);
+    let mut operations = Vec::with_capacity(placed.files.len());
+    for file in &placed.files {
+        let source = format!("content/{folder}{}", file.target);
         archive.start_file(&source, options)?;
         let (size, sha256) = copier.copy(file, archive)?;
         let (kind, path) = match game.kind {

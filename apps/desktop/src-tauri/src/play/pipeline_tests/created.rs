@@ -44,10 +44,16 @@ fn as_folder(files: &Path, game: &str, details: &ModDetails, place: &Path) -> Pa
     let (review, folder) = made.unwrap();
     let zip = place.join("mod.zip");
     let mut archive = zip::ZipWriter::new(File::create(&zip).unwrap());
-    for file in review.files.iter().map(String::as_str).chain(["mod.yml"]) {
-        let options = SimpleFileOptions::default();
-        archive.start_file(file, options).unwrap();
-        let contents = fs::read(folder.join(file)).unwrap();
+    let options = review.options.iter().flat_map(|option| {
+        let files = option.part.files.iter();
+        files.map(|file| format!("options/{}/{file}", option.name))
+    });
+    let files = review.part.files.iter().cloned().chain(options);
+    for file in files.chain(["mod.yml".to_owned()]) {
+        let contents = fs::read(folder.join(&file)).unwrap();
+        archive
+            .start_file(file, SimpleFileOptions::default())
+            .unwrap();
         archive.write_all(&contents).unwrap();
     }
     archive.finish().unwrap();
@@ -59,17 +65,36 @@ fn as_folder(files: &Path, game: &str, details: &ModDetails, place: &Path) -> Pa
 fn play_with(game: &str, edition: &str, root: &Path, file: &str, make: Maker) -> Vec<String> {
     let prepared = prepare_with(game, edition, root, file, make);
     assert!(matches!(prepared, Preparation::Ready));
+    changed(root)
+}
+
+fn changed(root: &Path) -> Vec<String> {
     let transactions = status(root).unwrap().transactions;
     transactions.into_iter().flat_map(|one| one.files).collect()
 }
 
 /// Makes a mod with one file and presses Play.
 fn prepare_with(game: &str, edition: &str, root: &Path, file: &str, make: Maker) -> Preparation {
+    let files = [(file, "a file of the player")];
+    prepare_files(game, edition, root, &files, &[], make)
+}
+
+/// Makes a mod with several files, turns on some of its options and presses Play.
+fn prepare_files(
+    game: &str,
+    edition: &str,
+    root: &Path,
+    files: &[(&str, &str)],
+    options: &[&str],
+    make: Maker,
+) -> Preparation {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("My mod");
     let stage = temp.path().join("stage");
     fs::create_dir(&stage).unwrap();
-    write(&folder, file, b"a file of the player");
+    for (file, contents) in files {
+        write(&folder, file, contents.as_bytes());
+    }
     let details = ModDetails {
         name: "My mod".into(),
         author: "Player".into(),
@@ -81,6 +106,10 @@ fn prepare_with(game: &str, edition: &str, root: &Path, file: &str, make: Maker)
     let record = package_record(&ModPackage::open(&output, &PackageLimits::default()).unwrap());
     let key = record.key.clone();
     let variant = record.variants[0].id.clone();
+    let enabled = record.variants[0].options.iter();
+    let enabled = enabled.filter(|option| options.contains(&option.name.as_str()));
+    let enabled: Vec<_> = enabled.map(|option| option.id.clone()).collect();
+    assert_eq!(enabled.len(), options.len());
     let mut library = ModLibrary::default();
     library.import_package(record).unwrap();
     let profile = library
@@ -93,6 +122,11 @@ fn prepare_with(game: &str, edition: &str, root: &Path, file: &str, make: Maker)
     let id = key.mod_id.clone();
     library.assign_mod(profile, key, variant, 1).unwrap();
     library.set_mod_enabled(profile, &id, true).unwrap();
+    for option in enabled {
+        library
+            .set_mod_option_enabled(profile, &id, &option, true)
+            .unwrap();
+    }
     let request = Request {
         library: &library,
         profile: Some(profile),
@@ -174,5 +208,99 @@ fn a_created_mod_installs_its_paks() {
         assert_eq!(changed.len(), 1);
         let installed = fs::read(root.join(&changed[0])).unwrap();
         assert_eq!(installed, b"a file of the player");
+    }
+}
+
+/// The contents of the files that a mod with options leaves in the game.
+fn play_options(game: &str, options: &[&str], files: &[(&str, &str)], make: Maker) -> Vec<String> {
+    let game_folder = tempfile::tempdir().unwrap();
+    let root = game_folder.path();
+    let edition = match moogle_adapter_ports::edition_for_game(game) {
+        Some(edition) => {
+            write(root, moogle_adapter_ports::program_of(game).unwrap(), &pe());
+            edition
+        }
+        None => {
+            let folder = "KINGDOM HEARTS III";
+            fs::create_dir_all(root.join(folder).join("Content/Paks")).unwrap();
+            let program = format!("{folder}/Binaries/Win64/{folder}.exe");
+            write(root, &program, &pe());
+            moogle_adapter_unreal_pak::edition_for_game(game).unwrap()
+        }
+    };
+    // What the game had from the last time must not stay.
+    for options in [&["Blue"], options] {
+        let prepared = prepare_files(game, edition, root, files, options, make);
+        assert!(matches!(prepared, Preparation::Ready));
+    }
+    let mut contents = Vec::new();
+    for path in changed(root) {
+        // 358/2 Days keeps the mods that are off next to its folder.
+        if game == DAYS_PORT && !path.starts_with("mods/") {
+            continue;
+        }
+        let path = root.join(path);
+        // 358/2 Days has a folder for each mod.
+        let file = if path.is_dir() {
+            path.join("characters/roxas.bin")
+        } else {
+            path
+        };
+        contents.push(fs::read_to_string(file).unwrap());
+    }
+    contents.sort();
+    contents
+}
+
+#[test]
+fn the_player_chooses_the_options_of_a_created_mod() {
+    for make in [as_package as Maker, as_folder] {
+        for (game, file) in [
+            (CODED_PORT, "sd/A1.TXT"),
+            (DAYS_PORT, "characters/roxas.bin"),
+        ] {
+            let blue = format!("options/Blue/{file}");
+            let green = format!("options/Green/{file}");
+            let files = [(file, "red"), (&*blue, "blue"), (&*green, "green")];
+            assert_eq!(play_options(game, &[], &files, make), ["red"]);
+            assert_eq!(play_options(game, &["Blue"], &files, make), ["blue"]);
+            assert_eq!(
+                play_options(game, &["Blue", "Green"], &files, make),
+                ["green"]
+            );
+            assert_eq!(play_options(game, &["Blue"], &files[1..], make), ["blue"]);
+            assert!(play_options(game, &[], &files[1..], make).is_empty());
+        }
+        let files = [("a_P.pak", "red"), ("options/Blue/a_P.pak", "blue")];
+        assert_eq!(play_options(KH3_GAME, &[], &files, make), ["red"]);
+        assert_eq!(
+            play_options(KH3_GAME, &["Blue"], &files, make),
+            ["blue", "red"]
+        );
+        assert!(play_options(KH3_GAME, &[], &files[1..], make).is_empty());
+    }
+}
+
+#[test]
+fn the_options_change_the_packages_of_the_collections() {
+    let edition = moogle_adapter_pc::edition_for_game(KH1_GAME).unwrap();
+    for make in [as_package as Maker, as_folder] {
+        for (files, options, is_changed) in [
+            (
+                &[("room0.ard", "red"), ("options/Blue/room0.ard", "blue")][..],
+                &["Blue"][..],
+                true,
+            ),
+            (&[("options/Blue/room0.ard", "blue")], &["Blue"], true),
+            (&[("options/Blue/room0.ard", "blue")], &[], false),
+        ] {
+            let fixture = Fixture::new();
+            let root = &fixture.root;
+            let prepared = prepare_files(KH1_GAME, edition, root, files, options, make);
+            assert!(matches!(prepared, Preparation::Ready));
+            let changed = changed(root);
+            let has_package = changed.iter().any(|file| file.ends_with("kh1_first.pkg"));
+            assert_eq!(has_package, is_changed, "{changed:?}");
+        }
     }
 }

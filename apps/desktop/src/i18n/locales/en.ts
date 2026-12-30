@@ -345,8 +345,8 @@ export const english: Record<string, string> = {
   ,"Descargando dependencias…": "Downloading dependencies…"
   ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Choose which game in the collection to import. Only that game's files will be included."
   ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Optional collection assets remain disabled by default ({count})."
-  ,"Componentes opcionales": "Optional components"
-  ,"{count} cambios": "{count} changes"
+  ,"Opciones": "Options"
+  ,"Cambios: {count}": "Changes: {count}"
   ,"Versiones oficiales": "Official releases"
   ,"La revisión de archivos legacy requiere la aplicación de escritorio.": "Reviewing legacy archives requires the desktop app."
   ,"La revisión de archivos PAK requiere la aplicación de escritorio.": "Reviewing PAK files requires the desktop app."
@@ -604,4 +604,14 @@ export const english: Record<string, string> = {
   "Crear carpeta con mod.yml": "Create folder with mod.yml",
   "Ahí ya hay una carpeta con el nombre de este mod. Elige otro sitio o cambia el nombre del mod.": "There is already a folder with the name of this mod. Choose another place or change the name of the mod.",
   "Elige un sitio que esté fuera de la carpeta con tus archivos.": "Choose a place outside the folder with your files.",
+  "Añade opciones, si quieres": "Add options, if you want",
+  "Una opción es una parte del mod que cada jugador activa o desactiva en su perfil, como otro color u otras voces. Si no necesitas ninguna, sigue con la ficha.": "An option is a part of the mod that each player turns on or off in their profile, such as another colour or other voices. If you do not need any, go on with the details.",
+  "Varias opciones cambian el mismo archivo. Si un jugador las activa a la vez, se usa la última de la lista.": "Several options change the same file. If a player turns them on together, the last one in the list is used.",
+  "Pon en la carpeta de cada opción sus archivos, colocados igual que los del mod, y pulsa «{button}». Para cambiar su nombre o quitarla, cambia o borra su carpeta.": "Put the files of each option in its folder, arranged like the ones of the mod, and press “{button}”. To rename or remove an option, rename or delete its folder.",
+  "Nombre de la opción": "Name of the option",
+  "Añadir opción": "Add option",
+  "Archivos de la opción: {count} · {size}.": "Files of the option: {count} · {size}.",
+  "Todavía no tiene archivos, así que no se incluye en el mod.": "It has no files yet, so it is not part of the mod.",
+  "El mod solo tiene opciones, así que no cambia nada hasta que el jugador active alguna.": "The mod only has options, so it changes nothing until the player turns one on.",
+  "No se puede usar el nombre de la opción «{name}». Ponle a su carpeta uno más corto y sin símbolos raros.": "The name of the option “{name}” cannot be used. Give its folder a shorter one, without unusual symbols.",
 };

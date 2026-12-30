@@ -67,6 +67,7 @@ export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, too
         <NavItem {...item("profiles")} icon={SlidersHorizontal} label={t("Perfiles")} count={profileCount} />
         <NavItem {...item("catalog")} icon={Compass} label={t("Catálogo")} />
         <NavItem {...item("source")} icon={PackagePlus} label={t("Añadir mods")} />
+        <hr />
         <NavItem {...item("create")} icon={Hammer} label={t("Crear mods")} />
         <NavItem {...item("tools")} icon={Wrench} label={t("Herramientas")} count={toolCount}
           notice={hasToolUpdates ? t("Hay herramientas con una versión nueva") : undefined} />

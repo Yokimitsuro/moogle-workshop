@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocalePreference } from "../../i18n";
+import { toggleFavorite } from "../../shared/favorites";
 import type { FolderMod, ModSummary } from "../../types";
 import { folderModKey, folderModsGame } from "../profiles/folderMods";
 import type { ModProfiles } from "../profiles/useModProfiles";
@@ -92,5 +93,24 @@ describe("the mods with a newer version", () => {
   it("stay selected after the update", () => {
     const updated = { ...voices, version: "2.0.0" };
     expect(details(page("all", "voices@1.0.0", [camera, updated]))).toBe("Voices");
+  });
+});
+
+
+describe("the favorite mods", () => {
+  beforeEach(() => setLocalePreference("en"));
+  const voices: ModSummary = { ...camera, id: "voices", name: "Voices", path: "C:/voices.khmod" };
+  const favorites = ["voices", folderModKey("HD PACK")];
+  const all = () => page("all", null, [camera, voices]);
+
+  it("are above the others, also the ones of the folder of the game", () => {
+    favorites.forEach((key) => toggleFavorite("mods", key));
+    expect(rows(all())).toEqual(["Voices", "HD PACK", "Free camera", "Cloud (KH1)"]);
+    expect(details(all())).toBe("Voices");
+    expect(all().match(/aria-pressed="true"[^>]*aria-label="Favorite: /g)).toHaveLength(2);
+    // A new version is still a favorite.
+    expect(rows(page("kh1-final-mix", null, [camera, { ...voices, version: "2.0.0" }]))).toEqual(["Voices", "Free camera"]);
+    favorites.forEach((key) => toggleFavorite("mods", key));
+    expect(rows(all())).toEqual(["Free camera", "Voices", "Cloud (KH1)", "HD PACK"]);
   });
 });

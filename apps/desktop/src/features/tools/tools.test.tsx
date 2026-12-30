@@ -21,7 +21,8 @@ const names = (tools: ListedRepository[]) => tools.map((tool) => tool.repository
 
 describe("the list of tools", () => {
   const tools = mergeTools([editor, viewer], [installed("aqua/bbs-editor"), installed("Ven/Gone", { title: "Old Tool" })]);
-  const filter = (extra: object) => names(filterTools(tools, { ...defaultToolFilters, ...extra }));
+  const filter = (extra: object, favorites: string[] = []) =>
+    names(filterTools(tools, { ...defaultToolFilters, ...extra }, (key) => favorites.includes(key)));
 
   it("also has the installed ones that are not published any more", () => {
     expect(names(tools)).toEqual(["Aqua/BBS-Editor", "Terra/Viewer", "Ven/Gone"]);
@@ -33,6 +34,11 @@ describe("the list of tools", () => {
     expect(filter({ owned: "missing" })).toEqual(["Terra/Viewer"]);
     expect(ownedTools(tools, { owned: "installed" })).toHaveLength(2);
     expect(filter({ owned: "installed", game: "kh1-final-mix" })).toEqual([]);
+  });
+  it("has the favorites first, and then the installed ones", () => {
+    expect(filter({ order: "popular" })).toEqual(["Aqua/BBS-Editor", "Ven/Gone", "Terra/Viewer"]);
+    expect(filter({}, ["terra/viewer"])).toEqual(["Terra/Viewer", "Aqua/BBS-Editor", "Ven/Gone"]);
+    expect(filter({}, ["terra/viewer", "ven/gone"])).toEqual(["Ven/Gone", "Terra/Viewer", "Aqua/BBS-Editor"]);
   });
   it("finds a tool by the name of its repository or its own", () => {
     expect(filter({ query: "bbs editor" })).toEqual(["Aqua/BBS-Editor"]);
@@ -69,7 +75,7 @@ describe("the card of a tool", () => {
   });
   it("opens, updates and deletes the installed ones, also without internet", () => {
     const html = card(installed(editor.repository), null);
-    for (const text of ["Open Model Editor", "Version 1.2", "Uninstall Model Editor", "Open the folder of Model Editor"]) {
+    for (const text of ["Open Model Editor", "Installed", "Version 1.2", "Uninstall Model Editor", "Open the folder of Model Editor"]) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain("Update Model Editor");

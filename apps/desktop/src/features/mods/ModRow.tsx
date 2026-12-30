@@ -1,4 +1,5 @@
 import { Download, Plus, RefreshCw, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { t } from "../../i18n";
 import { searchTargetKey } from "../search/localSearch";
 import { gamesOfMod } from "./gameScope";
@@ -14,6 +15,7 @@ export function ModRow({
   onSelect,
   busy,
   update,
+  favorite,
   onAssign,
   onRemove,
 }: {
@@ -23,6 +25,8 @@ export function ModRow({
   busy: boolean;
   /** Only when there is a newer version. */
   update?: { running: boolean; disabled: boolean; start: () => void } | undefined;
+  /** The button to mark it. */
+  favorite: ReactNode;
   onAssign: () => void;
   onRemove: () => void;
 }) {
@@ -59,16 +63,19 @@ export function ModRow({
         {t("Añadir a perfiles")}
       </button>
       </div>
-      <button
-        className="remove-mod"
-        type="button"
-        disabled={busy || update?.running}
-        onClick={onRemove}
-        aria-label={t("Quitar ") + mod.name}
-        title={t("Quitar de la biblioteca")}
-      >
-        <X size={16} />
-      </button>
+      <div className="mod-corner">
+        <button
+          className="remove-mod"
+          type="button"
+          disabled={busy || update?.running}
+          onClick={onRemove}
+          aria-label={t("Quitar ") + mod.name}
+          title={t("Quitar de la biblioteca")}
+        >
+          <X size={16} />
+        </button>
+        {favorite}
+      </div>
     </article>
   );
 }

@@ -621,4 +621,8 @@ export const italian: Record<string, string> = {
   "Tienes la última versión.": "Hai l'ultima versione.",
   "Esta copia no se actualiza sola. La que se descarga de GitHub sí.": "Questa copia non si aggiorna da sola. Quella scaricata da GitHub sì.",
   "No se ha podido comprobar. Revisa tu conexión a internet y prueba otra vez.": "Non è stato possibile controllare. Controlla la connessione a internet e riprova.",
+  "Favorito: {name}": "Preferito: {name}",
+  "Marcar como favorito": "Aggiungi ai preferiti",
+  "Quitar de favoritos": "Rimuovi dai preferiti",
+  "Instalada": "Installato",
 };

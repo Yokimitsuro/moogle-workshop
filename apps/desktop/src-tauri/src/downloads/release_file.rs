@@ -114,6 +114,7 @@ mod tests {
     fn file(size: u64, sha256: Option<&str>) -> ReleaseFile {
         ReleaseFile {
             name: "tool.zip".into(),
+            label: None,
             size,
             sha256: sha256.map(str::to_owned),
             url: String::new(),

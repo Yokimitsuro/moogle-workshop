@@ -1,9 +1,11 @@
 import { Compass, Download, FileArchive, PackagePlus, RefreshCw } from "lucide-react";
 import { t } from "../../i18n";
+import { FavoriteButton } from "../../shared/FavoriteButton";
+import { putFirst, useFavorites } from "../../shared/favorites";
 import { GameFilter } from "../../shared/GameFilter";
 import { folderModKey, folderModsGame } from "../profiles/folderMods";
 import type { ModProfiles } from "../profiles/useModProfiles";
-import type { FolderMod, ProductSlot } from "../../types";
+import type { FolderMod, ModSummary, ProductSlot } from "../../types";
 import { FolderModDetails } from "./FolderModDetails";
 import { FolderModRow } from "./FolderModRow";
 import { modsForGame } from "./gameScope";
@@ -11,6 +13,10 @@ import { ModDetailPanel } from "./ModDetailPanel";
 import { ModRow } from "./ModRow";
 import { isSameVersion } from "./modVersions";
 import type { ModUpdates } from "./useModUpdates";
+
+/** `key` is the one of `focusedMod`. `favorite` stays the same after an update. */
+type Row = { key: string; favorite: string }
+  & ({ mod: ModSummary; folder?: undefined } | { mod?: undefined; folder: FolderMod });
 
 export function ModsView({
   products, melonMixGames, profiles, updates, folderMods, locked, selectedGame, onSelectGame, focusedMod, onFocusMod,
@@ -32,14 +38,17 @@ export function ModsView({
   onOpenCatalog: (gameId: string) => void;
   onShowProfiles: (gameId: string) => void;
 }) {
-  const visibleMods = modsForGame(profiles.mods, selectedGame);
-  const visibleFolderMods = ["all", folderModsGame].includes(selectedGame) ? folderMods : [];
-  const folderMod = visibleFolderMods.find((mod) => focusedMod === folderModKey(mod.folder))
-    ?? (visibleMods.length ? undefined : visibleFolderMods[0]);
-  const detailMod = folderMod ? undefined
-    : visibleMods.find((mod) => focusedMod === mod.id + "@" + mod.version)
-      // The version changes when the mod is updated.
-      ?? visibleMods.find((mod) => focusedMod?.startsWith(mod.id + "@")) ?? visibleMods[0];
+  const favorites = useFavorites("mods");
+  const rows: Row[] = putFirst([
+    ...modsForGame(profiles.mods, selectedGame).map((mod) => ({ key: mod.id + "@" + mod.version, favorite: mod.id, mod })),
+    ...(["all", folderModsGame].includes(selectedGame) ? folderMods : []).map((folder) => {
+      const key = folderModKey(folder.folder);
+      return { key, favorite: key, folder };
+    }),
+  ], (row) => favorites.isFavorite(row.favorite));
+  const detail = rows.find((row) => row.key === focusedMod)
+    // The version changes when the mod is updated.
+    ?? rows.find(({ mod }) => mod && focusedMod?.startsWith(mod.id + "@")) ?? rows[0];
   return (
     <section id="mods">
       <div className="section-heading">
@@ -69,15 +78,20 @@ export function ModsView({
 
       <GameFilter products={products} extraGames={melonMixGames}
         selected={selectedGame} onChange={onSelectGame} />
-      {visibleMods.length || visibleFolderMods.length ? (
+      {detail ? (
         <div className="mods-browser">
         <div className="mod-list">
-          {visibleMods.map((mod) => (
-            <ModRow
+          {rows.map((row) => {
+            const { key, favorite, mod, folder } = row;
+            const line = {
+              selected: row === detail,
+              onSelect: () => onFocusMod(key),
+              favorite: <FavoriteButton name={(mod ?? folder).name} marked={favorites.isFavorite(favorite)}
+                onToggle={() => favorites.toggle(favorite)} />,
+            };
+            return mod ? <ModRow {...line}
               key={mod.path}
               mod={mod}
-              selected={mod === detailMod}
-              onSelect={() => onFocusMod(mod.id + "@" + mod.version)}
               busy={locked}
               update={updates.outdated.includes(mod) ? {
                 running: !!updates.updating && isSameVersion(updates.updating, mod),
@@ -86,19 +100,16 @@ export function ModsView({
               } : undefined}
               onAssign={() => void profiles.openModAction("assign", mod)}
               onRemove={() => void profiles.openModAction("remove", mod)}
-            />
-          ))}
-          {visibleFolderMods.map((mod) => (
-            <FolderModRow
-              key={folderModKey(mod.folder)}
-              mod={mod}
-              selected={mod === folderMod}
-              onSelect={() => onFocusMod(folderModKey(mod.folder))}
+            /> : <FolderModRow {...line}
+              key={key}
+              mod={folder}
               onShowProfiles={() => onShowProfiles(folderModsGame)}
-            />
-          ))}
+            />;
+          })}
         </div>
-        {folderMod ? <FolderModDetails mod={folderMod} /> : <ModDetailPanel key={detailMod && JSON.stringify([detailMod.id, detailMod.version, detailMod.path])} mod={detailMod} />}
+        {detail.mod
+          ? <ModDetailPanel key={JSON.stringify([detail.key, detail.mod.path])} mod={detail.mod} />
+          : <FolderModDetails mod={detail.folder} />}
         </div>
       ) : (
         <div className="empty-state">

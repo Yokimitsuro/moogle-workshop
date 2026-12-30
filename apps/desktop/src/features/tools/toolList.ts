@@ -1,4 +1,5 @@
 import type { InstalledTool, ListedRepository } from "../../types";
+import { putFirst } from "../../shared/favorites";
 import { defaultRepositoryFilters, filterCatalog, type RepositoryFilters } from "../catalog/catalogFilters";
 
 export interface ToolFilters extends RepositoryFilters {
@@ -11,7 +12,10 @@ export interface Tool extends ListedRepository {
   installed: InstalledTool | null;
 }
 
-export const isSameRepository = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+/** On GitHub the capital letters of a name do not matter. */
+export const toolKey = (repository: string) => repository.toLowerCase();
+
+export const isSameRepository = (left: string, right: string) => toolKey(left) === toolKey(right);
 
 /** The tools of the list, and the installed ones that are not there, for example without internet. */
 export function mergeTools(listed: ListedRepository[], installed: InstalledTool[]): Tool[] {
@@ -36,6 +40,8 @@ export function ownedTools(tools: Tool[], { owned }: Pick<ToolFilters, "owned">)
   return tools.filter((tool) => isShown(tool, owned));
 }
 
-export function filterTools(tools: Tool[], filters: ToolFilters): Tool[] {
-  return filterCatalog(ownedTools(tools, filters), filters, (tool) => tool.installed?.title ?? "");
+/** The favorites are first, and then the installed ones. */
+export function filterTools(tools: Tool[], filters: ToolFilters, isFavorite: (key: string) => boolean): Tool[] {
+  const found = filterCatalog(ownedTools(tools, filters), filters, (tool) => tool.installed?.title ?? "");
+  return putFirst(putFirst(found, (tool) => tool.installed !== null), (tool) => isFavorite(toolKey(tool.repository)));
 }

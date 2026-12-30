@@ -16,6 +16,8 @@ pub struct Release {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseFile {
     pub name: String,
+    /// The name that the page shows, when it is another one.
+    pub label: Option<String>,
     pub size: u64,
     /// The old files do not have it.
     pub sha256: Option<String>,
@@ -32,6 +34,7 @@ struct Answer {
 #[derive(Deserialize)]
 struct Asset {
     name: String,
+    label: Option<String>,
     size: u64,
     digest: Option<String>,
     browser_download_url: String,
@@ -46,6 +49,7 @@ impl Release {
         }
         let files = answer.assets.into_iter().map(|asset| ReleaseFile {
             name: asset.name,
+            label: asset.label,
             size: asset.size,
             sha256: asset
                 .digest
@@ -60,10 +64,7 @@ impl Release {
 
     /// The only file with a name like `pattern`.
     pub fn file(&self, pattern: &str) -> Result<&ReleaseFile, ToolError> {
-        let mut found = self
-            .files
-            .iter()
-            .filter(|file| is_like(&file.name, pattern));
+        let mut found = self.files.iter().filter(|file| file.is_called(pattern));
         let file = found
             .next()
             .ok_or_else(|| ToolError::MissingFile(pattern.to_owned()))?;
@@ -80,9 +81,18 @@ impl Release {
     }
 }
 
-/// `*` is any text. Capital letters do not matter.
+impl ReleaseFile {
+    fn is_called(&self, pattern: &str) -> bool {
+        let mut names = [Some(&self.name), self.label.as_ref()]
+            .into_iter()
+            .flatten();
+        names.any(|name| is_like(name, pattern))
+    }
+}
+
+/// `*` is any text. Capital letters do not matter, and GitHub changes the spaces to dots.
 fn is_like(name: &str, pattern: &str) -> bool {
-    let (name, pattern) = (name.to_lowercase(), pattern.to_lowercase());
+    let [name, pattern] = [name, pattern].map(|text| text.to_lowercase().replace(' ', "."));
     let parts: Vec<_> = pattern.split('*').collect();
     let [first, middle @ .., last] = parts.as_slice() else {
         return name == pattern;
@@ -112,6 +122,8 @@ mod tests {
             ("Editor.zip", "Editor.zip"),
             ("Editor-win-1.2-x64.zip", "*win*x64.zip"),
             ("Editor-.zip", "Editor-*.zip"),
+            ("BBS.Model.Editor.exe", "BBS Model Editor.exe"),
+            ("BBS.Model.Editor.1.2.exe", "BBS Model Editor *.exe"),
         ] {
             assert!(is_like(name, pattern), "{name} {pattern}");
         }
@@ -131,6 +143,7 @@ mod tests {
             br#"{"tag_name":"v1.2","other":1,"assets":[
                 {"name":"Tool-win.zip","size":10,"digest":"sha256:AB","browser_download_url":"https://github.com/a"},
                 {"name":"Tool-linux.zip","size":10,"digest":null,"browser_download_url":"https://github.com/b"},
+                {"name":"Tool.x64.exe","label":"Tool (x64).exe","size":10,"digest":null,"browser_download_url":"https://github.com/d"},
                 {"name":"Huge.zip","size":99999999999,"digest":null,"browser_download_url":"https://github.com/c"}]}"#,
         )
         .unwrap();
@@ -140,6 +153,9 @@ mod tests {
             Some("ab")
         );
         assert!(release.file("Tool-LINUX.zip").unwrap().sha256.is_none());
+        for name in ["Tool (x64).exe", "Tool.x64.exe", "Tool*.exe"] {
+            assert_eq!(release.file(name).unwrap().name, "Tool.x64.exe", "{name}");
+        }
         let error = |pattern| release.file(pattern).unwrap_err();
         assert!(matches!(error("Tool-*.zip"), ToolError::SeveralFiles(_)));
         assert!(matches!(error("Other.zip"), ToolError::MissingFile(_)));

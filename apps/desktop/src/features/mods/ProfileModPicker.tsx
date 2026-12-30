@@ -1,6 +1,7 @@
 import { Check, Plus } from "lucide-react";
 import { compatibleVariant } from "./gameScope";
 import { t } from "../../i18n";
+import { putFirst, useFavorites } from "../../shared/favorites";
 import { explainError } from "../../shared/nativeErrors";
 import { useDialog, useFocusInDialog } from "../../shared/useDialog";
 import type { ModSummary, ProfileSummary } from "../../types";
@@ -11,7 +12,8 @@ export function ProfileModPicker({ profile, mods, busy, error, onAssign, onClose
 }) {
   const dialog = useDialog();
   useFocusInDialog(dialog, busy, profile);
-  const compatible = mods.filter((mod) => compatibleVariant(mod, profile));
+  const { isFavorite } = useFavorites("mods");
+  const compatible = putFirst(mods.filter((mod) => compatibleVariant(mod, profile)), (mod) => isFavorite(mod.id));
   return <dialog ref={dialog} className="profile-launch-dialog mod-profile-dialog" data-controller-dialog
     aria-labelledby="profile-mod-picker-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h2 id="profile-mod-picker-title">{t("Añadir mods")}</h2>

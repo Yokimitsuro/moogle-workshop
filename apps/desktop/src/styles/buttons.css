@@ -81,6 +81,10 @@
 
 .icon-button:disabled { cursor: wait; opacity: 0.6; }
 
+.favorite-button { border-color: transparent; background: transparent; }
+.favorite-button[aria-pressed="true"],
+.favorite-button[aria-pressed="true"]:hover:not(:disabled) { color: var(--accent); }
+
 .remove-mod, .forget-installation { border-color: transparent; background: transparent; }
 .forget-installation { width: 32px; height: 32px; }
 

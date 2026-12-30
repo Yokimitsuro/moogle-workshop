@@ -28,7 +28,7 @@ linux:
 | `title` | The name of the tool. Without it, the name of the repository is used. |
 | `description` | One or two sentences. Without it, the description of the repository is used. |
 | `windows`, `linux` | What to download in each system. Write only the ones that you have. |
-| `download` | The name of a file in your last release. Put `*` in the part that changes, such as the version. Only one file can match. |
+| `download` | The name of a file in your last release. Put `*` in the part that changes, such as the version. Only one file can match. GitHub changes the spaces of the names to dots: both ways work. |
 | `open` | The program inside the ZIP, for example `bin/BbsEditor.exe`. |
 
 - `download` can be a `.zip`, an `.exe` in Windows, or an `.AppImage` in Linux. An installer
@@ -65,6 +65,12 @@ folder.
 
 Nothing is opened until the player presses Open. In Windows the program is marked as
 downloaded, as a browser does, so Windows can warn about it the first time.
+
+## The list
+
+The favorites are first, then the installed ones, and then the others. The buttons at the top show
+only the installed ones or only the others. The heart of each tool marks it as a favorite, also
+before installing it.
 
 ## New versions
 

@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import { openRepository } from "../../api/github";
 import { getToolCatalog, getToolDetails } from "../../api/tools";
 import { artworkThumbnail } from "../../shared/artworkThumbnail";
+import { FavoriteButton } from "../../shared/FavoriteButton";
+import { useFavorites } from "../../shared/favorites";
 import { explainError } from "../../shared/nativeErrors";
 import { t } from "../../i18n";
 import type { ToolDetails } from "../../types";
@@ -12,7 +14,7 @@ import { ListPlaceholder, RefreshButton, RepositorySearch } from "../catalog/Rep
 import { useRepositoryList } from "../catalog/useRepositoryList";
 import { ToolCard, toolTitle } from "./ToolCard";
 import { ToolDialog, type ToolQuestion } from "./ToolDialog";
-import { filterTools, isSameRepository, mergeTools, ownedTools, type Tool, type ToolFilters } from "./toolList";
+import { filterTools, isSameRepository, mergeTools, ownedTools, toolKey, type Tool, type ToolFilters } from "./toolList";
 import type { Tools } from "./useTools";
 
 // Without an answer it can be installed: doing it explains the problem.
@@ -26,8 +28,12 @@ function VisibleCard({ tool, tools, onAsk }: {
 }) {
   const { repository } = tool;
   const { artwork, details } = useDetails(repository);
-  const ask = (kind: ToolQuestion["kind"]) => () => onAsk({ kind, repository, title: toolTitle(tool, details) });
+  const favorites = useFavorites("tools");
+  const title = toolTitle(tool, details);
+  const ask = (kind: ToolQuestion["kind"]) => () => onAsk({ kind, repository, title });
   return <ToolCard tool={tool} details={details} artwork={artwork} busy={tools.busy}
+    favorite={<FavoriteButton name={title} marked={favorites.isFavorite(toolKey(repository))}
+      onToggle={() => favorites.toggle(toolKey(repository))} />}
     outdated={tools.outdated.some((other) => isSameRepository(other, repository))}
     working={tools.working !== null && isSameRepository(tools.working, repository)}
     onInstall={ask("install")} onRemove={ask("remove")}
@@ -46,7 +52,8 @@ export function ToolsView({ tools, filters, onFilters }: {
   const { list, searching, error, load } = useRepositoryList(getToolCatalog);
   const [question, setQuestion] = useState<ToolQuestion | null>(null);
   const all = useMemo(() => mergeTools(list?.tools ?? [], tools.installed), [list, tools.installed]);
-  const shown = useMemo(() => filterTools(all, filters), [all, filters]);
+  const { isFavorite } = useFavorites("tools");
+  const shown = filterTools(all, filters, isFavorite);
   const owned = [["all", t("Todas")], ["installed", t("Instaladas")], ["missing", t("No instaladas")]] as const;
 
   return <section id="tools">

@@ -621,4 +621,8 @@ export const japanese: Record<string, string> = {
   "Tienes la última versión.": "最新バージョンです。",
   "Esta copia no se actualiza sola. La que se descarga de GitHub sí.": "このコピーは自動更新されません。GitHubからダウンロードしたものは更新されます。",
   "No se ha podido comprobar. Revisa tu conexión a internet y prueba otra vez.": "確認できませんでした。インターネット接続を確認して、もう一度お試しください。",
+  "Favorito: {name}": "お気に入り: {name}",
+  "Marcar como favorito": "お気に入りに追加",
+  "Quitar de favoritos": "お気に入りから外す",
+  "Instalada": "インストール済み",
 };

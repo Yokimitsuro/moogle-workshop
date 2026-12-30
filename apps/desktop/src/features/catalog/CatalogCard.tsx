@@ -8,12 +8,14 @@ import type { CatalogDetails, CatalogMod, ListedRepository } from "../../types";
 import { catalogOwner, catalogTitle } from "./catalogFilters";
 
 /** What every repository shows: the picture, the author, the games and its numbers. */
-export function RepositoryCard({ repository, title, description, icon, artwork, note, numbers = true, children }: {
+export function RepositoryCard({ repository, title, description, icon, artwork, corner, note, numbers = true, children }: {
   repository: ListedRepository;
   title: string;
   description: string | null;
   icon: string | null | undefined;
   artwork?: Ref<HTMLDivElement> | undefined;
+  /** Next to the title. */
+  corner?: ReactNode;
   note?: ReactNode;
   /** The stars and the date. */
   numbers?: boolean;
@@ -30,6 +32,7 @@ export function RepositoryCard({ repository, title, description, icon, artwork, 
         <strong className="mod-title">{title}</strong>
         <small>{catalogOwner(repository.repository)}</small>
       </div>
+      {corner}
     </header>
     <div className="mod-game-badges">
       {repository.games.map((game) => <span key={game} style={gameStyle(game)}>{gameLabels[game] ?? game}</span>)}

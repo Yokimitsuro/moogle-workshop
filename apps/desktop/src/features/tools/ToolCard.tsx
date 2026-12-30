@@ -1,5 +1,5 @@
-import { Download, FolderOpen, Play, RefreshCw, Trash2 } from "lucide-react";
-import type { Ref } from "react";
+import { Check, Download, FolderOpen, Play, RefreshCw, Trash2 } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 import { t } from "../../i18n";
 import type { ToolDetails } from "../../types";
 import { GitHubButton, RepositoryCard } from "../catalog/CatalogCard";
@@ -19,14 +19,16 @@ export function toolTitle(tool: Tool, details: ToolDetails | null): string {
   return tool.installed?.title ?? details?.title ?? catalogTitle(tool.repository);
 }
 
-export function ToolCard({ tool, details, artwork, outdated, working, busy, ...actions }: ToolActions & {
+export function ToolCard({ tool, details, artwork, favorite, outdated, working, busy, ...actions }: ToolActions & {
   tool: Tool; details: ToolDetails | null; artwork?: Ref<HTMLDivElement>;
+  /** The button to mark it. */
+  favorite?: ReactNode;
   outdated: boolean; working: boolean; busy: boolean;
 }) {
   const { installed } = tool;
   const title = toolTitle(tool, details);
   const card = {
-    repository: tool, title, artwork, icon: installed?.icon ?? details?.icon,
+    repository: tool, title, artwork, corner: favorite, icon: installed?.icon ?? details?.icon,
     description: installed?.description ?? details?.description ?? tool.description,
   };
   const page = (alone: boolean) => <GitHubButton title={title} alone={alone} onOpen={actions.onOpenPage} />;
@@ -38,7 +40,10 @@ export function ToolCard({ tool, details, artwork, outdated, working, busy, ...a
         aria-label={t("Actualizar {name}", { name: title })}>
         <RefreshCw className={working ? "spinning" : ""} size={15} />{t("Actualizar")}
       </button>
-    </span> : t("Versión {version}", { version: installed.version.replace(/^v(?=\d)/i, "") })}>
+    </span> : <span className="card-installed">
+      <Check size={14} aria-hidden="true" /><strong>{t("Instalada")}</strong>
+      {t("Versión {version}", { version: installed.version.replace(/^v(?=\d)/i, "") })}
+    </span>}>
     <span className="tool-tasks">
       {page(false)}
       {installed.opens && <button type="button" className="icon-button" onClick={actions.onOpenFolder}

@@ -39,6 +39,10 @@ The reusable `moogle-library` crate models:
 - the profile currently selected by the desktop UI;
 - the installation of the game that a profile uses, when the user chose one.
 
+The favorite mods are not part of the library. The interface remembers them by their
+identifier, so an update keeps them. They go first in the list of mods and when a mod is
+added to a profile, and they never change the order of the mods of a profile.
+
 A collection can be installed twice, for example from Steam and Epic, or in an older
 version that a mod needs. The profile then shows both and uses the chosen folder to play.
 Without a choice it is the one of Steam. A chosen folder that disappears is an error: the

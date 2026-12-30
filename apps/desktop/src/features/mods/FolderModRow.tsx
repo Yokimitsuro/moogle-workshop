@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
+import type { ReactNode } from "react";
 import { t } from "../../i18n";
 import type { FolderMod } from "../../types";
 import { folderModsGame } from "../profiles/folderMods";
@@ -7,9 +8,11 @@ import { ModArtwork } from "./ModArtwork";
 import { ModGameBadges } from "./ModGameBadges";
 
 /** A mod that the player put in the folder of the game. It is not ours, so it cannot be removed. */
-export function FolderModRow({ mod, selected, onSelect, onShowProfiles }: {
+export function FolderModRow({ mod, selected, favorite, onSelect, onShowProfiles }: {
   mod: FolderMod;
   selected: boolean;
+  /** The button to mark it. */
+  favorite: ReactNode;
   onSelect: () => void;
   onShowProfiles: () => void;
 }) {
@@ -30,6 +33,7 @@ export function FolderModRow({ mod, selected, onSelect, onShowProfiles }: {
         <SlidersHorizontal size={15} />
         {t("Ver en perfiles")}
       </button>
+      {favorite}
     </article>
   );
 }

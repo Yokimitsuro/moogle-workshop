@@ -34,6 +34,14 @@ Being listed is not a review. Adding a mod fills in its link in Add mods and
 follows the same acknowledgement, inspection and import as any other source. The
 interface passes only `Owner/Name` to the native side, which builds the address.
 
+### Nexus Mods
+
+The catalog can change to Nexus Mods. It shows one card for each game, and choosing one
+opens its page in the browser, with the text of the search if there is any. Nothing is
+downloaded and the list of Nexus is not read: its rules ask every public application to be
+registered first. The player downloads the file there and adds it as any other file. The
+native side builds the address from the game; `coded` has no page in Nexus.
+
 ## Accepted source references
 
 The URL intake recognizes:

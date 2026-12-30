@@ -544,4 +544,12 @@ export const japanese: Record<string, string> = {
   "Este mod no dice de qué juego es. Elígelo.": "このModには対象のゲームが書かれていません。選んでください。",
   "358/2 Days de PC": "PC版 358/2 Days",
   "358/2 Days de Nintendo DS": "ニンテンドーDS版 358/2 Days",
+  "Mods que la comunidad publica en Nexus Mods. Se abren en tu navegador.": "コミュニティがNexus Modsで公開しているModです。ブラウザで開きます。",
+  "Dónde buscar": "検索する場所",
+  "Elige un juego para ver sus mods en Nexus Mods. Cuando descargues uno, añade aquí su archivo.": "ゲームを選ぶと、Nexus ModsでそのModを見られます。ダウンロードしたら、そのファイルをここに追加してください。",
+  "Añadir un archivo": "ファイルを追加",
+  "Buscar en Nexus Mods": "Nexus Modsを検索",
+  "Escribe qué buscas y elige el juego…": "探したいものを入力して、ゲームを選んでください…",
+  "Buscar «{text}»": "「{text}」を検索",
+  "Ver sus mods": "Modを見る",
 };

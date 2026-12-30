@@ -544,4 +544,12 @@ export const german: Record<string, string> = {
   "Este mod no dice de qué juego es. Elígelo.": "Diese Mod sagt nicht, für welches Spiel sie ist. Wähle es aus.",
   "358/2 Days de PC": "358/2 Days für PC",
   "358/2 Days de Nintendo DS": "358/2 Days für Nintendo DS",
+  "Mods que la comunidad publica en Nexus Mods. Se abren en tu navegador.": "Mods, die die Community auf Nexus Mods veröffentlicht. Sie öffnen sich in deinem Browser.",
+  "Dónde buscar": "Wo gesucht wird",
+  "Elige un juego para ver sus mods en Nexus Mods. Cuando descargues uno, añade aquí su archivo.": "Wähle ein Spiel, um seine Mods auf Nexus Mods zu sehen. Wenn du eine herunterlädst, füge ihre Datei hier hinzu.",
+  "Añadir un archivo": "Datei hinzufügen",
+  "Buscar en Nexus Mods": "Nexus Mods durchsuchen",
+  "Escribe qué buscas y elige el juego…": "Schreib, was du suchst, und wähle das Spiel…",
+  "Buscar «{text}»": "„{text}“ suchen",
+  "Ver sus mods": "Mods ansehen",
 };

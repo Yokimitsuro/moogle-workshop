@@ -17,6 +17,7 @@ or Disney.
 ## What it does
 
 - Finds your games in Steam and Epic, or in a folder that you choose.
+- Opens the pages of each game in Nexus Mods from the catalog.
 - Adds mods from the catalog, a GitHub link, a `.khmod`, `.zip` or `.pak` file, or
   a KHPCPatchManager patch.
 - Tells you when a mod has a new version, and updates it in all its profiles. It only

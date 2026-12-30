@@ -1,5 +1,5 @@
 import { gameLabels } from "../../shared/gameLabels";
-import type { CatalogMod, ModSummary } from "../../types";
+import type { CatalogMod, ListedRepository, ModSummary } from "../../types";
 
 /** In the order of the series. Some only link to the page of each mod. */
 export const catalogGames = [
@@ -18,8 +18,10 @@ export const catalogGames = [
 
 export const gameTags = "kh1, kh2, recom, bbs, kh3d, kh02, kh3, khmom, khdays, khcoded, khrecoded";
 
-export interface CatalogFilters { game: string; query: string; order: "recent" | "popular" }
-export const defaultCatalogFilters: CatalogFilters = { game: "all", query: "", order: "recent" };
+export interface RepositoryFilters { game: string; query: string; order: "recent" | "popular" }
+export interface CatalogFilters extends RepositoryFilters { source: "github" | "nexus" }
+export const defaultRepositoryFilters: RepositoryFilters = { game: "all", query: "", order: "recent" };
+export const defaultCatalogFilters: CatalogFilters = { ...defaultRepositoryFilters, source: "github" };
 
 /** The mods of 358/2 Days are listed together. Some are only for its PC version. */
 export function catalogGame(gameId: string): string {
@@ -40,10 +42,12 @@ function plain(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
-export function filterCatalog(mods: CatalogMod[], { game, query, order }: CatalogFilters): CatalogMod[] {
+export function filterCatalog<Item extends ListedRepository>(
+  listed: Item[], { game, query, order }: RepositoryFilters,
+): Item[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
-  const recent = (a: CatalogMod, b: CatalogMod) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
-  return mods
+  const recent = (a: Item, b: Item) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
+  return listed
     .filter((mod) => game === "all" || mod.games.includes(game))
     .filter((mod) => {
       const text = plain([mod.repository, catalogTitle(mod.repository), mod.description ?? ""].join(" "));

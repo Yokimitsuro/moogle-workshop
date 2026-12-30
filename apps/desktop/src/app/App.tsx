@@ -139,6 +139,8 @@ export default function App() {
               filters={navigation.catalogFilters}
               onFilters={navigation.setCatalogFilters}
               onAdd={source.addFromCatalog}
+              onAddFile={() => openView("source")}
+              onError={setError}
             />}
             {activeView === "source" && <SourceView
               source={source}

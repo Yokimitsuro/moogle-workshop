@@ -86,6 +86,7 @@ pub fn run() {
             catalog::commands::mod_catalog,
             catalog::commands::mod_catalog_details,
             catalog::commands::open_catalog_mod,
+            catalog::nexus::open_nexus_mods,
             imports::commands::import_mod_package,
             imports::jobs::cancel_mod_operation,
             imports::operations::validate_repository_lua,

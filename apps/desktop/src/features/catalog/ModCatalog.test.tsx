@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CatalogCard } from "./ModCatalog";
+import { CatalogCard } from "./CatalogCard";
 import { setLocalePreference } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
 

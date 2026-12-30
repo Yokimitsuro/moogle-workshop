@@ -1,5 +1,9 @@
 # Moogle Workshop
 
+**English** · [Español](docs/readme/README.es.md) · [Deutsch](docs/readme/README.de.md) ·
+[Français](docs/readme/README.fr.md) · [Italiano](docs/readme/README.it.md) ·
+[Português](docs/readme/README.pt.md) · [日本語](docs/readme/README.ja.md)
+
 A mod manager for the PC versions of Kingdom Hearts. Add mods, group them in
 profiles, pick one and press **Play**. The game files are put back when you play
 without mods.
@@ -23,10 +27,8 @@ or Disney.
 - Tells you when a mod has a new version, and updates it in all its profiles. It only
   downloads the files that change.
 - Reads mods with a `mod.yml`. No other mod manager has to be installed.
-- Extracts the files of a game and makes a mod with the ones that you change, as a `.khmod`
-  or as a folder with a `mod.yml`. It can have options that each player turns on or off.
-  See [Making a mod](docs/mod-creator.md).
-- Has a page with the tools that the community makes, and installs and updates them.
+- Extracts the files of a game and [makes a mod](#make-a-mod) with the ones that you change.
+- Installs and updates the [tools](#tools-to-make-mods) that the community makes.
 - Keeps several profiles for each game, with the order and the options of each mod. If two
   mods change the same file, the one higher up wins, and the profile tells you.
 - Prepares the game when you press Play, and only changes what is needed.
@@ -37,8 +39,6 @@ or Disney.
   themes. You can also use your own picture.
 
 ![Profiles with their mods, and a note when two of them change the same files](docs/screenshots/profiles.png)
-
-![Making a mod with the files of a game](docs/screenshots/create.png)
 
 ## Games
 
@@ -85,10 +85,66 @@ another disk. If a game is installed twice, each profile can choose its installa
 Published versions look for a new one when they open, and update themselves when you
 press the button of the notice.
 
+## Make a mod
+
+**Create mods** turns the files that you change into a mod. The models, the pictures and the
+sounds are edited with the programs that you prefer.
+
+1. Choose the game and press **Extract game**. Its files are saved in the folder that you
+   choose, and the game is not changed.
+2. Change the files that you want in that folder.
+3. Press **Find my changes**. Only the files that you changed go into the mod.
+4. Add options if you want, such as another colour or other voices. Each player turns them
+   on or off.
+5. Write the name, the author and the version, and choose an icon.
+6. Save it as a `.khmod` file to share it, or as a folder with a `mod.yml` for your
+   repository. You can also add it to your library to try it.
+
+![Making a mod with the files of a game](docs/screenshots/create.png)
+
+Each game of the HD collections takes from 2 to 9 GB once it is extracted, or from 14 to 54 GB
+with the HD pictures and sounds. Kingdom Hearts III, 0.2 and the PC ports do not need it:
+choose the folder with your files.
+
+[Making a mod](docs/mod-creator.md) explains the folders, the options and the limits.
+
+## Tools to make mods
+
+**Tools** shows the programs that the community publishes on GitHub: viewers, editors,
+converters… You can filter them by game, and see only the ones that you have installed.
+
+- If its author prepared it, a tool is installed, opened, updated and uninstalled from the
+  application. If not, there is a link to its page.
+- Each tool stays in a folder of its own. Nothing is changed in the games.
+  **Settings › Tools folder** moves them to another disk.
+- Nobody reviews these programs, so the application asks before installing one. Install only
+  the ones that you trust.
+
+![Tools of the community, one of them installed](docs/screenshots/tools.png)
+
+### Show your tool
+
+Add the topic `moogle-workshop-tool` to your GitHub repository, and the one of each game that
+it works with. They are the same as [the ones of the mods](#show-your-mod-in-the-catalog).
+
+To let players install it, add a `tool.yml` to the main folder:
+
+```yaml
+title: BBS Model Editor
+description: Opens and changes the models of Birth by Sleep.
+windows:
+  download: BbsEditor-*.zip
+  open: BbsEditor.exe
+```
+
+`download` is the name of a file in your last release, with `*` in the part that changes.
+`open` is the program inside the ZIP. An `icon.png` in the main folder is its picture.
+[Tools to make mods](docs/tools.md) explains everything else.
+
 ## Show your mod in the catalog
 
 Add two topics to your GitHub repository: `moogle-workshop` and the one of the
-game.
+game. If it works in several games, add the topic of each one.
 
 | Topic | Game |
 |---|---|
@@ -108,9 +164,6 @@ game.
 With a `mod.yml` in the main folder, players can add the mod from the application.
 Without it, the catalog links to your page. The mods of the PC ports do not need it:
 the folders are enough, as [their page](docs/ports-adapter.md) explains.
-
-If you made a program that helps to make mods, use `moogle-workshop-tool` instead, with the
-topics of its games. See [Tools to make mods](docs/tools.md).
 
 ![Themes and languages in Settings](docs/screenshots/settings.png)
 

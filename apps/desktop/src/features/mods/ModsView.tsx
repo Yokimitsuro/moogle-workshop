@@ -1,4 +1,4 @@
-import { Compass, Download, FileArchive, PackagePlus, RefreshCw } from "lucide-react";
+import { Compass, Download, FileArchive, Heart, PackagePlus, RefreshCw } from "lucide-react";
 import { t } from "../../i18n";
 import { FavoriteButton } from "../../shared/FavoriteButton";
 import { putFirst, useFavorites } from "../../shared/favorites";
@@ -19,8 +19,8 @@ type Row = { key: string; favorite: string }
   & ({ mod: ModSummary; folder?: undefined } | { mod?: undefined; folder: FolderMod });
 
 export function ModsView({
-  products, melonMixGames, profiles, updates, folderMods, locked, selectedGame, onSelectGame, focusedMod, onFocusMod,
-  onAddMods, onOpenCatalog, onShowProfiles,
+  products, melonMixGames, profiles, updates, folderMods, locked, selectedGame, onSelectGame, onlyFavorites, onOnlyFavorites,
+  focusedMod, onFocusMod, onAddMods, onOpenCatalog, onShowProfiles,
 }: {
   products: ProductSlot[];
   melonMixGames: string[];
@@ -31,6 +31,8 @@ export function ModsView({
   locked: boolean;
   selectedGame: string;
   onSelectGame: (gameId: string) => void;
+  onlyFavorites: boolean;
+  onOnlyFavorites: (only: boolean) => void;
   /** `id@version`, or the key of its folder, of the mod whose details are shown. */
   focusedMod: string | null;
   onFocusMod: (key: string) => void;
@@ -39,13 +41,15 @@ export function ModsView({
   onShowProfiles: (gameId: string) => void;
 }) {
   const favorites = useFavorites("mods");
-  const rows: Row[] = putFirst([
+  const all: Row[] = [
     ...modsForGame(profiles.mods, selectedGame).map((mod) => ({ key: mod.id + "@" + mod.version, favorite: mod.id, mod })),
     ...(["all", folderModsGame].includes(selectedGame) ? folderMods : []).map((folder) => {
       const key = folderModKey(folder.folder);
       return { key, favorite: key, folder };
     }),
-  ], (row) => favorites.isFavorite(row.favorite));
+  ];
+  const marked = all.filter((row) => favorites.isFavorite(row.favorite));
+  const rows = onlyFavorites ? marked : putFirst(all, (row) => marked.includes(row));
   const detail = rows.find((row) => row.key === focusedMod)
     // The version changes when the mod is updated.
     ?? rows.find(({ mod }) => mod && focusedMod?.startsWith(mod.id + "@")) ?? rows[0];
@@ -77,7 +81,11 @@ export function ModsView({
       {updates.notice && <p className="operation-notice" role="status">{updates.notice}</p>}
 
       <GameFilter products={products} extraGames={melonMixGames}
-        selected={selectedGame} onChange={onSelectGame} />
+        selected={selectedGame} onChange={onSelectGame}>
+        {all.length > 0 && <button type="button" aria-pressed={onlyFavorites} onClick={() => onOnlyFavorites(!onlyFavorites)}>
+          <Heart size={14} aria-hidden="true" />{t("Favoritos")} <small>{marked.length}</small>
+        </button>}
+      </GameFilter>
       {detail ? (
         <div className="mods-browser">
         <div className="mod-list">
@@ -110,6 +118,12 @@ export function ModsView({
         {detail.mod
           ? <ModDetailPanel key={JSON.stringify([detail.key, detail.mod.path])} mod={detail.mod} />
           : <FolderModDetails mod={detail.folder} />}
+        </div>
+      ) : all.length > 0 ? (
+        <div className="empty-state">
+          <Heart size={34} aria-hidden="true" />
+          <strong>{selectedGame === "all" ? t("Aún no tienes favoritos") : t("No tienes favoritos para este juego")}</strong>
+          <p>{t("Pulsa el corazón de un mod para tenerlo siempre a mano.")}</p>
         </div>
       ) : (
         <div className="empty-state">

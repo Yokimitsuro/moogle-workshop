@@ -625,4 +625,11 @@ export const japanese: Record<string, string> = {
   "Marcar como favorito": "お気に入りに追加",
   "Quitar de favoritos": "お気に入りから外す",
   "Instalada": "インストール済み",
+  "Favoritos": "お気に入り",
+  "Favoritas": "お気に入り",
+  "Aún no tienes favoritos": "お気に入りはまだありません",
+  "No tienes favoritos para este juego": "このゲームのお気に入りはありません",
+  "Pulsa el corazón de un mod para tenerlo siempre a mano.": "MODのハートを押すと、すぐに見つけられるようになります。",
+  "Aún no tienes herramientas favoritas": "お気に入りのツールはまだありません",
+  "Pulsa el corazón de una herramienta para tenerla siempre a mano.": "ツールのハートを押すと、すぐに見つけられるようになります。",
 };

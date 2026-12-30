@@ -3,7 +3,7 @@ import { putFirst } from "../../shared/favorites";
 import { defaultRepositoryFilters, filterCatalog, type RepositoryFilters } from "../catalog/catalogFilters";
 
 export interface ToolFilters extends RepositoryFilters {
-  owned: "all" | "installed" | "missing";
+  owned: "all" | "installed" | "missing" | "favorites";
 }
 
 export const defaultToolFilters: ToolFilters = { ...defaultRepositoryFilters, owned: "all" };
@@ -31,17 +31,25 @@ export function mergeTools(listed: ListedRepository[], installed: InstalledTool[
   return [...known, ...others];
 }
 
-function isShown(tool: Tool, owned: ToolFilters["owned"]): boolean {
-  return owned === "all" || (tool.installed !== null) === (owned === "installed");
+/** Gets the `toolKey`. */
+type IsFavorite = (key: string) => boolean;
+
+function isShown(tool: Tool, owned: ToolFilters["owned"], isFavorite: IsFavorite): boolean {
+  switch (owned) {
+    case "all": return true;
+    case "installed": return tool.installed !== null;
+    case "missing": return tool.installed === null;
+    case "favorites": return isFavorite(toolKey(tool.repository));
+  }
 }
 
 /** The numbers of the games follow the other choice, so they never promise more than they show. */
-export function ownedTools(tools: Tool[], { owned }: Pick<ToolFilters, "owned">): Tool[] {
-  return tools.filter((tool) => isShown(tool, owned));
+export function ownedTools(tools: Tool[], { owned }: Pick<ToolFilters, "owned">, isFavorite: IsFavorite): Tool[] {
+  return tools.filter((tool) => isShown(tool, owned, isFavorite));
 }
 
 /** The favorites are first, and then the installed ones. */
-export function filterTools(tools: Tool[], filters: ToolFilters, isFavorite: (key: string) => boolean): Tool[] {
-  const found = filterCatalog(ownedTools(tools, filters), filters, (tool) => tool.installed?.title ?? "");
+export function filterTools(tools: Tool[], filters: ToolFilters, isFavorite: IsFavorite): Tool[] {
+  const found = filterCatalog(ownedTools(tools, filters, isFavorite), filters, (tool) => tool.installed?.title ?? "");
   return putFirst(putFirst(found, (tool) => tool.installed !== null), (tool) => isFavorite(toolKey(tool.repository)));
 }

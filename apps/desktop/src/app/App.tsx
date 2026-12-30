@@ -174,6 +174,8 @@ export default function App() {
               locked={launch.locked}
               selectedGame={navigation.selectedGame}
               onSelectGame={navigation.setSelectedGame}
+              onlyFavorites={navigation.onlyFavoriteMods}
+              onOnlyFavorites={navigation.setOnlyFavoriteMods}
               focusedMod={navigation.focusedMod}
               onFocusMod={navigation.setFocusedMod}
               onAddMods={() => openView("source")}

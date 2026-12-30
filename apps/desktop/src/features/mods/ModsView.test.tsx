@@ -17,12 +17,13 @@ const own: FolderMod[] = [
 const camera: ModSummary = { id: "camera", version: "1.0.0", name: "Free camera", authors: ["Someone"],
   path: "C:/camera.khmod", variants: [{ id: "kh1", games: ["kh1-final-mix"], editions: [], operationCount: 1 }] };
 
-function page(selectedGame: string, focusedMod: string | null = null, mods = [camera], updates: Partial<ModUpdates> = {}) {
+function page(selectedGame: string, focusedMod: string | null = null, mods = [camera], updates: Partial<ModUpdates> = {},
+  onlyFavorites = false) {
   return renderToStaticMarkup(<ModsView products={[]} melonMixGames={[]} folderMods={own}
     profiles={{ mods } as unknown as ModProfiles} locked={false}
     updates={{ outdated: [], updating: null, checking: false, notice: null, busy: false,
       check: () => Promise.resolve(), update: () => Promise.resolve(), ...updates }} selectedGame={selectedGame}
-    onSelectGame={nothing} focusedMod={focusedMod} onFocusMod={nothing} onAddMods={nothing}
+    onSelectGame={nothing} onlyFavorites={onlyFavorites} onOnlyFavorites={nothing} focusedMod={focusedMod} onFocusMod={nothing} onAddMods={nothing}
     onOpenCatalog={nothing} onShowProfiles={nothing} />);
 }
 const rows = (html: string) => [...html.matchAll(/class="mod-title">([^<]+)</g)].map((match) => match[1]);
@@ -112,5 +113,16 @@ describe("the favorite mods", () => {
     expect(rows(page("kh1-final-mix", null, [camera, { ...voices, version: "2.0.0" }]))).toEqual(["Voices", "Free camera"]);
     favorites.forEach((key) => toggleFavorite("mods", key));
     expect(rows(all())).toEqual(["Free camera", "Voices", "Cloud (KH1)", "HD PACK"]);
+  });
+
+  it("can be the only ones in the list", () => {
+    const only = (game: string, mods = [camera, voices]) => page(game, null, mods, {}, true);
+    expect(only("all")).toContain("You have no favorites yet");
+    favorites.forEach((key) => toggleFavorite("mods", key));
+    expect(rows(only("all"))).toEqual(["Voices", "HD PACK"]);
+    expect(rows(only("kh1-final-mix"))).toEqual(["Voices"]);
+    expect(only("kh1-final-mix", [camera])).toContain("You have no favorites for this game");
+    expect(only("kh2-final-mix")).toContain("You have no mods for this game");
+    favorites.forEach((key) => toggleFavorite("mods", key));
   });
 });

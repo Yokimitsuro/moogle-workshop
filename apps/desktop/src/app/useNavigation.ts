@@ -14,12 +14,15 @@ export function useNavigation() {
   const [catalogFilters, setCatalogFilters] = useState(defaultCatalogFilters);
   const [toolFilters, setToolFilters] = useState(defaultToolFilters);
   const [selectedGame, setSelectedGame] = useState("all");
+  const [onlyFavoriteMods, setOnlyFavoriteMods] = useState(false);
   const [focusedMod, setFocusedMod] = useState<string | null>(null);
   const [choosingProfileGame, setChoosingProfileGame] = useState(false);
 
   const openView = useCallback((view: ActiveView) => {
     setActiveView(view);
     setChoosingProfileGame(false);
+    // A new mod, or the one of a search, must be in the list.
+    setOnlyFavoriteMods(false);
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(".content")?.scrollTo({ top: 0 });
       document.querySelector<HTMLElement>(".page-view")?.focus({ preventScroll: true });
@@ -94,6 +97,8 @@ export function useNavigation() {
     setToolFilters,
     selectedGame,
     setSelectedGame,
+    onlyFavoriteMods,
+    setOnlyFavoriteMods,
     focusedMod,
     setFocusedMod,
     choosingProfileGame,

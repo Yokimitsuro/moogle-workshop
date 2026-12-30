@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import { t } from "../i18n";
 import { gameLabels, shortGameLabels } from "./gameLabels";
 import type { ProductSlot } from "../types";
 
 export function GameFilter({
-  products, extraGames = [], gameIds, selected, onChange, allowAll = true, disabled = false,
+  products, extraGames = [], gameIds, selected, onChange, allowAll = true, disabled = false, children,
 }: {
   products: ProductSlot[];
   extraGames?: string[];
@@ -12,9 +13,12 @@ export function GameFilter({
   onChange: (gameId: string) => void;
   allowAll?: boolean;
   disabled?: boolean;
+  /** Another filter, before the games. */
+  children?: ReactNode;
 }) {
   return (
     <div className="game-filter" role="group" aria-label={t("Filtrar por juego")}>
+      {children}
       {allowAll && <button type="button" disabled={disabled} aria-pressed={selected === "all"} onClick={() => onChange("all")}>
         {t("Todos los juegos")}
       </button>}

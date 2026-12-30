@@ -626,4 +626,11 @@ export const english: Record<string, string> = {
   "Marcar como favorito": "Mark as favorite",
   "Quitar de favoritos": "Remove from favorites",
   "Instalada": "Installed",
+  "Favoritos": "Favorites",
+  "Favoritas": "Favorites",
+  "Aún no tienes favoritos": "You have no favorites yet",
+  "No tienes favoritos para este juego": "You have no favorites for this game",
+  "Pulsa el corazón de un mod para tenerlo siempre a mano.": "Press the heart of a mod to keep it at hand.",
+  "Aún no tienes herramientas favoritas": "You have no favorite tools yet",
+  "Pulsa el corazón de una herramienta para tenerla siempre a mano.": "Press the heart of a tool to keep it at hand.",
 };

@@ -625,4 +625,11 @@ export const french: Record<string, string> = {
   "Marcar como favorito": "Ajouter aux favoris",
   "Quitar de favoritos": "Retirer des favoris",
   "Instalada": "Installé",
+  "Favoritos": "Favoris",
+  "Favoritas": "Favoris",
+  "Aún no tienes favoritos": "Vous n’avez pas encore de favoris",
+  "No tienes favoritos para este juego": "Vous n’avez pas de favoris pour ce jeu",
+  "Pulsa el corazón de un mod para tenerlo siempre a mano.": "Cliquez sur le cœur d’un mod pour l’avoir toujours sous la main.",
+  "Aún no tienes herramientas favoritas": "Vous n’avez pas encore d’outils favoris",
+  "Pulsa el corazón de una herramienta para tenerla siempre a mano.": "Cliquez sur le cœur d’un outil pour l’avoir toujours sous la main.",
 };

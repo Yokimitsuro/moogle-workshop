@@ -28,7 +28,7 @@ function mods(gameId: string) {
     profiles={{ mods: [] } as unknown as ModProfiles} locked={false}
     updates={{ outdated: [], updating: null, checking: false, notice: null, busy: false,
       check: () => Promise.resolve(), update: () => Promise.resolve() }} selectedGame={gameId}
-    folderMods={[]} onSelectGame={nothing} focusedMod={null} onFocusMod={nothing} onAddMods={nothing}
+    folderMods={[]} onSelectGame={nothing} onlyFavorites={false} onOnlyFavorites={nothing} focusedMod={null} onFocusMod={nothing} onAddMods={nothing}
     onOpenCatalog={nothing} onShowProfiles={nothing} />);
 }
 

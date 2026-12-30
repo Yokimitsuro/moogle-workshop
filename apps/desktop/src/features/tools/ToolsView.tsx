@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Heart, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { openRepository } from "../../api/github";
 import { getToolCatalog, getToolDetails } from "../../api/tools";
@@ -53,8 +53,12 @@ export function ToolsView({ tools, filters, onFilters }: {
   const [question, setQuestion] = useState<ToolQuestion | null>(null);
   const all = useMemo(() => mergeTools(list?.tools ?? [], tools.installed), [list, tools.installed]);
   const { isFavorite } = useFavorites("tools");
+  const owned = ownedTools(all, filters, isFavorite);
   const shown = filterTools(all, filters, isFavorite);
-  const owned = [["all", t("Todas")], ["installed", t("Instaladas")], ["missing", t("No instaladas")]] as const;
+  const noFavorites = filters.owned === "favorites" && owned.length === 0;
+  const choices = [
+    ["all", t("Todas")], ["favorites", t("Favoritas")], ["installed", t("Instaladas")], ["missing", t("No instaladas")],
+  ] as const;
 
   return <section id="tools">
     <div className="section-heading">
@@ -77,16 +81,22 @@ export function ToolsView({ tools, filters, onFilters }: {
 
     {list || tools.installed.length > 0 ? <>
       <div className="game-filter tool-owned" role="group" aria-label={t("Mostrar")}>
-        {owned.map(([value, name]) => <button type="button" key={value} aria-pressed={filters.owned === value}
+        {choices.map(([value, name]) => <button type="button" key={value} aria-pressed={filters.owned === value}
           onClick={() => onFilters({ ...filters, owned: value })}>
-          {name} <small>{ownedTools(all, { owned: value }).length}</small>
+          {value === "favorites" && <Heart size={14} aria-hidden="true" />}
+          {name} <small>{ownedTools(all, { owned: value }, isFavorite).length}</small>
         </button>)}
       </div>
-      <RepositorySearch label={t("Buscar herramientas")} listed={ownedTools(all, filters)} filters={filters} onFilters={onFilters} />
+      <RepositorySearch label={t("Buscar herramientas")} listed={owned} filters={filters} onFilters={onFilters} />
       {error && <p className="source-error" role="alert">{explainError(error)}</p>}
       {shown.length > 0
         ? <div className="catalog-grid">
             {shown.map((tool) => <VisibleCard key={tool.repository} tool={tool} tools={tools} onAsk={setQuestion} />)}
+          </div>
+        : noFavorites ? <div className="empty-state">
+            <Heart size={34} aria-hidden="true" />
+            <strong>{t("Aún no tienes herramientas favoritas")}</strong>
+            <p>{t("Pulsa el corazón de una herramienta para tenerla siempre a mano.")}</p>
           </div>
         : <div className="empty-state">
             <Search size={34} aria-hidden="true" />

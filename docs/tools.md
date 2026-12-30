@@ -69,7 +69,7 @@ downloaded, as a browser does, so Windows can warn about it the first time.
 ## The list
 
 The favorites are first, then the installed ones, and then the others. The buttons at the top show
-only the installed ones or only the others. The heart of each tool marks it as a favorite, also
+only the favorites, the installed ones or the ones that are not installed. The heart of each tool marks it as a favorite, also
 before installing it.
 
 ## New versions

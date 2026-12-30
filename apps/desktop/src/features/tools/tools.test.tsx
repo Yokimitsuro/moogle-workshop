@@ -32,7 +32,9 @@ describe("the list of tools", () => {
     expect(filter({}).sort()).toEqual(["Aqua/BBS-Editor", "Terra/Viewer", "Ven/Gone"]);
     expect(filter({ owned: "installed" })).toEqual(["Aqua/BBS-Editor", "Ven/Gone"]);
     expect(filter({ owned: "missing" })).toEqual(["Terra/Viewer"]);
-    expect(ownedTools(tools, { owned: "installed" })).toHaveLength(2);
+    expect(filter({ owned: "favorites" }, ["terra/viewer"])).toEqual(["Terra/Viewer"]);
+    expect(filter({ owned: "favorites" })).toEqual([]);
+    expect(ownedTools(tools, { owned: "installed" }, () => false)).toHaveLength(2);
     expect(filter({ owned: "installed", game: "kh1-final-mix" })).toEqual([]);
   });
   it("has the favorites first, and then the installed ones", () => {

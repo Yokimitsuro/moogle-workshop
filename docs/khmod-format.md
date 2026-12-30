@@ -1,8 +1,14 @@
 # `.khmod` package format
 
-Status: stable simple operations in version `1`; bounded archive recipes in
-version `2`; user-selectable operation groups in version `3`. The reader
-accepts all three versions.
+Status: version `5`. The reader accepts versions `1` to `5`:
+
+| Version | What it added |
+|---|---|
+| `1` | Whole files: `replace`, `add` and `remove` |
+| `2` | Recipes for archives, patches of tables, and `partition` |
+| `3` | Groups of operations that the player can turn on and off |
+| `4` | `copy_original`, copies of other files of the same game |
+| `5` | Several patches of one entry, and groups that change the same file as the operations before them |
 
 The `.khmod` format is the portable input consumed by Moogle Workshop. It is a
 ZIP archive with a strict declarative manifest. Installing a package must not
@@ -150,11 +156,18 @@ All versions support:
 Since version 2:
 
 - `transform`: rebuild an existing archive from a bounded declarative recipe.
+- `list_patch`: patch one table that is a whole file of the game, such as `00objentry.bin`,
+  with one YAML file. `list_patch_set` does the same with several files, in order.
 - an optional `partition` on path targets when an adapter must disambiguate
   the same logical path across multiple storage containers.
 
-Payload operations require `source`, `size`, and `sha256`. `remove` does not
-accept a payload. The `target` is a normalized logical path, not necessarily a
+Since version 4:
+
+- `copy_original`: replace the target with another original file of the same game. Its
+  `source` is a target, not a file of the package. It also works inside a recipe.
+
+Payload operations require `source`, `size`, and `sha256`. `remove` and `copy_original` do
+not accept a payload. The `target` is a normalized logical path, not necessarily a
 literal operating-system path:
 
 ```toml
@@ -278,7 +291,7 @@ The YAML maps an existing treasure ID to one or more optional fields:
 match the numeric map key. Missing fields preserve their original bytes. A new
 record requires an explicit matching `Id` and is appended with zero defaults.
 IDs may not
-be added or duplicated.
+be duplicated.
 
 A KH2 command patch is restricted to the exact `cmd` list entry of
 `03system.bin`:
@@ -291,9 +304,12 @@ action = { kind = "list_patch", table = "kh2_command", source = "content/command
 
 The bounded YAML applies partial edits by command ID. Existing records retain
 their original order and undeclared bytes; validated new IDs are appended in
-source order. Other nested list-table kinds remain unsupported and must cause
-the selected adapter to reject the complete plan before staging. See
-[KH2 command table](formats/kh2-command.md).
+source order. See [KH2 command table](formats/kh2-command.md).
+
+Each table has its own page in [`formats/`](formats/), and works in the same way: a name for
+`table`, and the entry where it can be used. `kh2_shop`, for example, patches the
+[shops](formats/kh2-shop-table.md). A table without a page makes the adapter reject the
+complete plan before staging.
 
 A KH2 skeleton patch is restricted to the exact `sklt` list entry of
 `03system.bin`:
@@ -453,7 +469,7 @@ type-1 `pref` entry of `03system.bin` to its type-2 `sstm` entry:
 ```toml
 [[variants.operations.recipe.entries]]
 selector = { by = "named", kind = 1, name = "pref" }
-action = { kind = "archive_transform", format = "bar", entries = [{ selector = { by = "named", kind = 2, name = "sstm" }, action = { kind = "list_patch", table = "kh2_system_params", source = "content/sstm.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] }
+action = { kind = "transform", recipe = { format = "bar_v1", entries = [{ selector = { by = "named", kind = 2, name = "sstm" }, action = { kind = "list_patch", table = "kh2_system_params", source = "content/sstm.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] } }
 ```
 
 The bounded YAML is one partial edit of the fixed 380-byte system record.
@@ -467,7 +483,7 @@ type-1 `pref` entry of `03system.bin` to its type-2 `fmab` entry:
 ```toml
 [[variants.operations.recipe.entries]]
 selector = { by = "named", kind = 1, name = "pref" }
-action = { kind = "archive_transform", format = "bar", entries = [{ selector = { by = "named", kind = 2, name = "fmab" }, action = { kind = "list_patch", table = "kh2_fmab", source = "content/fmab.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] }
+action = { kind = "transform", recipe = { format = "bar_v1", entries = [{ selector = { by = "named", kind = 2, name = "fmab" }, action = { kind = "list_patch", table = "kh2_fmab", source = "content/fmab.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] } }
 ```
 
 Sequential YAML replaces complete records from index zero, while the bounded
@@ -481,7 +497,7 @@ type-1 `pref` entry of `03system.bin` to its type-2 `prty` entry:
 ```toml
 [[variants.operations.recipe.entries]]
 selector = { by = "named", kind = 1, name = "pref" }
-action = { kind = "archive_transform", format = "bar", entries = [{ selector = { by = "named", kind = 2, name = "prty" }, action = { kind = "list_patch", table = "kh2_party_params", source = "content/prty.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] }
+action = { kind = "transform", recipe = { format = "bar_v1", entries = [{ selector = { by = "named", kind = 2, name = "prty" }, action = { kind = "list_patch", table = "kh2_party_params", source = "content/prty.yml", size = 128, sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" } }] } }
 ```
 
 The bounded YAML selects documented characters by name and partially edits
@@ -832,8 +848,8 @@ the same icon limit. The webview generates aspect-preserving thumbnails capped
 at 128×128 before caching icons; full-size gallery previews remain separate.
 Icons and previews are separate: a missing/invalid icon uses the generic glyph,
 never a gallery preview. Reimport is required to recover an original icon omitted
-by an older importer. Repository cache revision media2 avoids reusing that older
-archive; the previous archive and existing profile selections are preserved.
+by an older importer. The name of a package made from a repository has the revision of the
+importer, so an older package is not used again.
 
 The desktop extracts the importer's strict, trailing v1 attribution from the
 description into a separate HTTPS repository link. Invalid/unrecognized text

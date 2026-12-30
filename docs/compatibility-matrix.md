@@ -34,8 +34,9 @@ which always ask first.
 - [BAR archives](formats/kh2-bar.md), up to 16 levels inside each other.
 - The tables of objects, items, shops, levels, bonuses, prizes, limits, magic, enemies,
   synthesis, sounds, voices, menus and more. Each one has its page in [formats](formats).
-- [Texts](formats/kh2-message-list.md), [enemy positions](formats/kh2-spawnpoint.md) and
-  [scripts of an area](formats/kh2-area-script.md).
+- [Texts](formats/kh2-message-list.md), [enemy positions](formats/kh2-spawnpoint.md),
+  [scripts of an area](formats/kh2-area-script.md) and
+  [scripts of objects and maps](formats/kh2-bdscript.md).
 - [Pictures](formats/kh2-imgd-fac.md), made from PNG files.
 
 When several mods change the same table, the changes of all of them are joined. If two
@@ -54,7 +55,9 @@ files, which go [in a copy of the ROM](khmelonmix-integration.md).
 
 - Randomizers that play over the internet, and Archipelago.
 - Changes that no format page describes. The application says so when the mod is added, or
-  before playing, and never leaves a change out in silence.
+  before playing, and never leaves a change out in silence. The only exception is a change to
+  a file that the game only has in another language: there is nothing to change, so it is
+  skipped.
 - Mods that only come with their own installer. The catalog links to their page.
 - On Linux and macOS: the PC ports, which only exist for Windows, and KHMelonMix inside the
   collection. Nothing has been tried on a real Steam Deck, or with the real games on a Mac; see

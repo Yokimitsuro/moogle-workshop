@@ -19,9 +19,9 @@ files or folders inside `scripts/`, other native targets and recipe types outsid
 subset remain unsupported.
 No partial profile is launched to hide an unsupported operation.
 
-This is experimental, not verified retail gameplay. No game was started, game
-installation modified, or imported script executed during development. Automated
-verification uses synthetic executables, loaders, containers and script fixtures.
+This is experimental. The automated tests use invented executables, loaders, containers and
+scripts, and never start a game. [What works in each game](compatibility-matrix.md) says what
+has been tried in the real ones.
 The independent restricted worker remains separate and is not enabled by Play.
 
 ## Consent, download and ownership
@@ -142,7 +142,8 @@ The independent restricted worker remains separate and is not enabled by Play.
    overlays request runtime authorization only when Panacea must be installed.
    Settings and HED/PKG changes commit or roll back as one transaction. Existing unmanaged
    files in the reserved manager tree fail closed before restoration or staging.
-10. Other existing regular `DBGHELP.dll` and `LuaBackend.toml` files are listed in a
+10. Other existing regular `DBGHELP.dll` (`DINPUT8.dll` on Linux and macOS) and
+   `LuaBackend.toml` files are listed in a
    replacement review with an unchecked acknowledgement.
    Their exact bytes are backed up by the same recoverable transaction before
    replacement. Configuration is opaque: it is not parsed, executed or adopted.
@@ -191,9 +192,9 @@ runtime and scripts run with the game's permissions, which is why consent and
 trusted mods are required. This integration does not validate every script offset
 for the user's build and does not guarantee correctness of any individual mod.
 
-Panacea data overlays are deliberately limited to bounded immutable payloads and
-fully materializable root BAR recipes whose native target is absent. They do not
-guess native HED/PKG entries, delete arbitrary files, import arbitrary loader
+Panacea data overlays are deliberately limited to complete files: the ones of a mod, and the
+ones that can be fully made from a recipe before the game starts, also when the game
+already has that file. They do not guess native HED/PKG entries, delete arbitrary files, import arbitrary loader
 files, or repair incomplete/foreign loader installations. Structured recipes
 without a complete base fail before restoration.
 Archipelago

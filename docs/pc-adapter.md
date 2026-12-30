@@ -2,7 +2,8 @@
 
 Implemented in `moogle-adapter-pc` for the games that keep their files in HED/PKG
 packages: KH1, Re:Chain of Memories, KH2, Birth by Sleep and Dream Drop Distance.
-`games.rs` has the executable, the collection and the packages of each one. It uses
+`games.rs` has the collection and the packages of each one, and `product-catalog` the names
+of the executables. It uses
 independent
 [HED/PKG parsing and rebuilding](formats/pc-hed-pkg.md).
 
@@ -12,7 +13,7 @@ independent
 - Read the five `Image/<language>/kh1_*.hed` indexes without extraction.
 - Replace an existing complete base asset without decrypting its original.
 - Decode base assets stored as plaintext, encoded bytes, or encoded zlib, then
-  rebuild one level of an existing BAR from direct, digest-verified copy leaves.
+  rebuild an existing BAR and the archives inside it, up to 16 levels.
 - Decode an existing remastered BAR section in the same three storage modes,
   rebuild it in staging and replace only that section.
 - Map `remastered/<base path>/<section name>` into the correct package.
@@ -156,22 +157,15 @@ runtime. Desktop Play now dispatches KH2 profiles to this adapter and restores
 the previous collection snapshot before switching. This is experimental
 evidence, not a supported retail-build claim.
 
-Top-level `00objentry.bin` patches and single-level BAR recipes targeting either
-a base asset or an existing remastered section, with direct
-copy leaves, treasure-list patches, position-4 local-set patches, item-table
-patches for the exact `item` entry of `03system.bin`, world-specific libretto
-patches with matching target and entry names, and international
-system-message patches use the same staged reconstructor as KH1. KH2
-`00battle.bin` recipes additionally support the exact form-level,
-enemy-level-parameter, character-level-up, event-bonus, prize, battle-level,
-magic, limit, and voice entries.
-The containing target may use any of the three independently verified storage
-modes. Root object patches are applied to decoded content during staging and
-committed through the same recoverable HED/PKG transaction. Nested recipes,
-other structured methods,
-new/deleted assets, privileged runtimes and randomizer integration remain
-blocked. They require independently documented operation contracts and
-synthetic format fixtures before connection.
+The patches of tables, texts, images and scripts of KH2 use the same staged reconstructor
+as KH1, in a whole file such as `00objentry.bin` or inside an archive, with up to 16
+archives one inside another. [What works in each game](compatibility-matrix.md) has the
+list, with a page for each table. The file that contains them may use any of the three
+storage modes, and can also be a remastered section.
+
+New files, Lua scripts and DLL files go through [Panacea and
+LuaBackend](lua-backend-integration.md), not through the packages. Deleting a file of the
+game is not supported, and neither are randomizers that play over the internet.
 
 ## Experimental BBS ARC replacements
 

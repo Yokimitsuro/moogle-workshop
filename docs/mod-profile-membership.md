@@ -20,8 +20,9 @@ refreshes the warning. The core keeps the existing non-cascading removal method
 safe by default; cascading removal is an explicit separate method working on a
 validated candidate. Save failure does not publish a partially modified snapshot.
 
-These operations do not apply/uninstall game mods or delete source archives.
-Archives remain available to reimport; removing an entry is not cache cleanup.
+These operations do not apply or uninstall anything in a game. The library deletes its own
+copy of a mod when no entry uses it any more. The file that the player chose stays where it
+was, and can be added again.
 Dependency issues caused by detachment are reported by the usual profile resolver.
 
 ## Simple import workflow
@@ -35,7 +36,9 @@ save inside the import commit boundary, so cancellation before commit creates no
 profile and no half-registered membership is saved.
 
 Multiple profiles, multiple variants, unknown games or multi-game packages do not
-trigger guessing. They open the existing profile-choice flow. Reimport does not
+trigger guessing. They open the existing profile-choice flow. The only exception is
+358/2 Days, which exists as a PC port and as a Nintendo DS game: the player chooses one
+of them or both when the mod is added, and it goes to the profile of each one. Reimport does not
 duplicate a selection, replace another version or re-enable a disabled selection.
 Quarantined files do not create profiles. Enabled means included in planning;
 it does not apply files, execute Lua or grant script permissions.

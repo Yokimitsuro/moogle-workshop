@@ -2,8 +2,8 @@
 
 Status: experimental recipe subset.
 
-This module patches an existing KH2 treasure table in memory. It does not create
-tables, add or remove records, execute scripts, or write directly to a game
+This module patches an existing KH2 treasure table in memory. It can add records, but it
+does not create tables, remove records, execute scripts, or write directly to a game
 installation. The adapter reads the exact `trsr` entry from a validated BAR,
 applies verified YAML patches in profile precedence order, rebuilds the BAR in
 staging, and commits the enclosing HED/PKG pair through the journaled transaction

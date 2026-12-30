@@ -1,6 +1,6 @@
 # Independent implementation policy
 
-Moogle Workshop is a new implementation and must remain build-time and runtime independent from third-party mod managers.
+Moogle Workshop is a new implementation and must remain build-time and runtime independent from third-party mod managers. LuaBackend and Panacea, which some mods need, are not part of it: the application downloads their official versions only when the player accepts, and nothing else depends on them.
 
 ## Allowed sources
 

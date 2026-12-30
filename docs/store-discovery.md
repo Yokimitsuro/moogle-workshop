@@ -74,9 +74,9 @@ The CLI exposes the same behavior through `moogle-workshop discover-steam`. `--r
 be repeated for portable installs or locations that the Steam client registry
 and conventional paths do not reveal.
 
-Results are presented as four product slots: 1.5+2.5, 2.8, KH3 and Melody of
-Memory. Steam does not sell the last one, so it is only looked for in Epic.
-Each slot is either installed or not found. The individual playable games listed
+Results are presented as six product slots: 1.5+2.5, 2.8, KH3, Melody of Memory, and the PC
+ports of 358/2 Days and coded. Steam does not sell Melody of Memory, so it is only looked for
+in Epic. The ports are in no store: they are found by their installer, on Windows. Each slot is either installed or not found. The individual playable games listed
 inside a collection do not become separate installations.
 
 ## Epic Games Store

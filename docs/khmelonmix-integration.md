@@ -30,7 +30,7 @@ official repository layout.
 
 All archives have entry-count, expanded-size, per-file size, enclosed-path, and
 duplicate-path limits. `MelonMix.exe` must be a Windows AMD64 PE32+ program and
-the collection launcher must exist. On Linux the program must be a type 2 AppImage for
+the collection launcher must exist on Windows and Linux. On Linux the program must be a type 2 AppImage for
 x86-64. On macOS it must be for Intel and Apple processors. A failed check stops before installation.
 
 The desktop checks for updates independently from the signed Moogle Workshop
@@ -61,7 +61,8 @@ KINGDOM HEARTS HD 1.5+2.5 Launcher backup.exe
 
 Installation, update, asset replacement, and removal fail closed while a game or
 `MelonMix.exe` is running. The Epic client also blocks them, unless the Steam
-manifest proves that Steam owns the collection. Steam may remain open, but its
+manifest proves that Steam owns the collection. On a Mac only KHMelonMix has to be closed,
+because its folder is not the one of the other games. Steam may remain open, but its
 installation metadata is checked before and immediately before commit.
 
 Older partial integrations are not treated as complete merely because an

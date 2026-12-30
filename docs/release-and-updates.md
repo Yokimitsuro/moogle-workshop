@@ -35,11 +35,8 @@ password of the administrator, or in the same folder.
 ## Where the downloads are
 
 The releases are in this same repository, and the application looks for its updates
-there. An application must never carry a token of its owner, so other people can only
-download it, and see its updates, when the repository is public. Until then the
-installed applications simply see no new version. Making the repository public later is
-enough: the versions that people already have start to find the updates, without a new
-download.
+there. An application must never carry a token of its owner, so the repository has to be
+public.
 
 These settings of the repository are needed to publish:
 
@@ -58,8 +55,9 @@ to download the application again by hand.
 
 ## How the application updates itself
 
-The application looks for a new version once, when it starts. If there is one, it shows
-a notice that also works with a controller. Nothing is downloaded until the user presses
+The application looks for a new version when it starts, and when the player presses
+**Check for updates** in Settings. If there is one, it shows a notice that also works with
+a controller. Nothing is downloaded until the user presses
 the button. The application then shows the progress, checks the signature, installs the
 update, and opens again. An update waits while a game is being prepared.
 
@@ -72,7 +70,8 @@ update, and opens again. An update waits while a game is being prepared.
 - **macOS:** the application is replaced by the new one.
 
 Copies made before the first release have no address and no key. They show no notice and
-need one download by hand. The same is true for copies built from the source code.
+need one download by hand. The same is true for copies built from the source code, and
+Settings says so.
 
 ## Optional tool updates
 

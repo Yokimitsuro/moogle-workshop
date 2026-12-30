@@ -61,7 +61,7 @@ The replacement API selects one directory position or an exact `(type, name)`
 pair. Callers may explicitly allow a missing exact named selector to append one
 new unlinked entry; positional, ambiguous and duplicate selections always fail.
 The PC adapter enables insertion for immutable copy leaves, independently
-compiled spawnpoints, and recursively constructible named BAR recipes. A missing
+compiled spawnpoints and area scripts, and recursively constructible named BAR recipes. A missing
 nested BAR is created only in staging, with its declared Default, Player, or Raw
 motion-set header. Structured patches that need an existing base never create one
 implicitly. Index means directory position in this API; importing foreign

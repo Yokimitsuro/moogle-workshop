@@ -1,6 +1,6 @@
 # Filesystem installation and recovery
 
-Status: experimental core implemented and tested on Windows using synthetic
+Status: experimental core, tested on Windows, Linux and macOS with invented
 temporary installations. The experimental [PC adapter](pc-adapter.md)
 now calls it with structurally validated HED/PKG snapshots. Desktop installation
 commands now use this core, including preparation from Play.
@@ -33,8 +33,9 @@ durably reached `RolledBack`; a new install invokes it before disk-space checks.
 
 ## Files written
 
-Only explicit destinations and `.moogle-workshop-transactions/` under the
-installation root may be written. The workspace contains an owner marker,
+Only explicit destinations and the workspaces under the installation root may be written:
+`.moogle-workshop-transactions/` for the mods, `.moogle-workshop-tool-transactions/` for
+KHMelonMix, and `.moogle-workshop-asset-transactions/` for its textures. A workspace contains an owner marker,
 persistent lock file, and UUID-named transaction directories. Each transaction
 has `journal.json`, `staged/`, `backups/`, and `working/` directories. Snapshot,
 backup and working files stay on the installation filesystem. Interrupted
@@ -109,8 +110,8 @@ With 32 files or more, reading and copying them is shared between several thread
 replacements are always made one by one and in order.
 
 The observer receives persisted state boundaries, file-level byte progress, and
-before/after replacement/restoration events. It runs synchronously; the eventual
-desktop integration must call the engine in a supervised background worker.
+before/after replacement/restoration events. It runs synchronously, so the desktop
+application calls it from a thread in the background.
 
 ## Bounds and threat model
 

@@ -13,7 +13,8 @@ does not affect the others. A new profile becomes the chosen one for its game.
 
 Profiles also have a Play action. It stays on the Profiles screen and uses the
 same validated individual-game executable path as Library, never a collection
-launcher. A missing or incompatible installation disables this action.
+launcher. A missing or incompatible installation disables this action. Melody of Memory
+only starts from its store, so Epic or Heroic opens it.
 
 ## Leaving a game
 

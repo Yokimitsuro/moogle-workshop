@@ -24,7 +24,7 @@ compressed first.
 | Game | How the mod is recognised | What it can change |
 |---|---|---|
 | 358/2 Days | A `mod.ini`, a `.days` project, or folders of the game's mods such as `files/` | Only its own folder |
-| coded | One of the folders `hd`, `lang`, `sd`, `data` or `fonts` | Files in those folders |
+| coded | The folder `hd` or `sd`, or `lang` when the others are `data` or `fonts` | Files in those folders |
 | Melody of Memory | One of the folders `AssetBundles` or `Sead` | Files in `AssetBundles`, `Data`, `Japan`, `Sead` and `World` |
 
 Programs (`.exe`, `.bat` and others) are never installed. The mods of 358/2 Days can have

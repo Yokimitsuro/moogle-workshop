@@ -8,7 +8,7 @@ boundary can activate bounded direct DLL plugins and data overlays through
 Panacea. If it is absent, Play can download a pinned official release and install
 its allowlisted runtime files in the same recoverable transaction as the profile.
 It uses the external runtime's actual APIs, outside our restricted worker.
-It has not been validated in a real game. The independent interpreter/worker and
+See [what has been tried in the real games](compatibility-matrix.md). The independent interpreter/worker and
 Windows memory host remain separate experimental infrastructure; retail-build
 mapping, legacy APIs and Discord transport for that worker are still pending.
 Import never evaluates source, installs a DLL, or changes a game.

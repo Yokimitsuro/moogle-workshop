@@ -13,7 +13,8 @@ progress is reported and cannot itself be cancelled. Closing the native window
 is prevented while this job runs. Unexpected termination can still occur:
 incomplete journals block subsequent game launch and remain recoverable from
 Settings. Unknown external file changes block restoration rather than being
-overwritten. Backups are retained, including after restoration; no pruning yet.
+overwritten. The backups are kept while the game has mods. When the originals are back,
+the backups are deleted.
 
 The transaction workspace's validated owner marker preserves the installation
 identity across restarts. Checking status does not create any files or workspace.
@@ -27,7 +28,9 @@ The UI does not claim that an Active selection is the installed snapshot.
 The list of running programs of the system is read before changing a game, and the
 games must be closed. Steam is checked through its installation manifest rather
 than blanket client-process blocking. The Epic launcher blocks an installation
-unless that Steam manifest proves that Steam owns it.
+unless that Steam manifest proves that Steam owns it. The PC ports and Melody of Memory
+only need their own program closed. On a Mac, the launcher of Epic for Mac can stay open,
+because it does not have these games.
 These checks repeat before commit and replacements. They are cooperative gates,
 not exclusion against another program starting at an arbitrary instant.
 Keep updates stopped for the whole operation. Linux and macOS have not been tried

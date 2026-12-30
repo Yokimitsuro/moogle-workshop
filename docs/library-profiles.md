@@ -7,13 +7,15 @@ game installation.
 
 ## Where the mods are
 
-| Files | Windows | Linux |
+| Files | The mods | The files prepared to play |
 |---|---|---|
-| The mods | `%APPDATA%\io.github.yokimitsuro.moogleworkshop\packages` | `~/.local/share/io.github.yokimitsuro.moogleworkshop/packages` |
-| The files prepared to play | `%LOCALAPPDATA%\io.github.yokimitsuro.moogleworkshop\pc-hd-profile-cache` | `~/.cache/io.github.yokimitsuro.moogleworkshop/pc-hd-profile-cache` |
+| Windows | `%APPDATA%\io.github.yokimitsuro.moogleworkshop\packages` | `%LOCALAPPDATA%\io.github.yokimitsuro.moogleworkshop\pc-hd-profile-cache` |
+| Linux | `~/.local/share/io.github.yokimitsuro.moogleworkshop/packages` | `~/.cache/io.github.yokimitsuro.moogleworkshop/pc-hd-profile-cache` |
+| macOS | `~/Library/Application Support/io.github.yokimitsuro.moogleworkshop/packages` | `~/Library/Caches/io.github.yokimitsuro.moogleworkshop/pc-hd-profile-cache` |
 
 **Settings › Mods folder** moves both to a folder of the user's choice, which has the
-subfolders `packages`, `import-staging` and `pc-hd-profile-cache`. The choice is saved in
+subfolders `packages`, `import-staging`, `pc-hd-profile-cache` and `khmelonmix-profiles`,
+which has the Nintendo DS games with mods and their saved games. The choice is saved in
 `mods-folder.json`, next to `library.json`.
 
 - The folder must be writable and outside the games.
@@ -48,9 +50,9 @@ and can be validated after deserialization. Package paths must be absolute local
 of JSON and atomically replaces valid state from a temporary file in the same
 directory. The model itself performs no filesystem writes.
 
-Priorities are ordered from lowest to highest precedence, matching patch-plan
-ordering. Equal priorities are resolved deterministically by package identity
-and variant ID.
+The lowest priority number is the top of the list, and the mod at the top wins. The
+resolver turns the numbers into the order in which the mods are applied, so the top one
+goes last. Two mods with the same number are ordered by their identifier and version.
 
 When a required dependency has several matching releases, assignment uses the
 highest semantic version. Build metadata carries no order, and every Git import is
@@ -59,7 +61,8 @@ highest semantic version. Build metadata carries no order, and every Git import 
 ## New versions of the mods
 
 The application looks for new versions when it opens, and again when *My mods* is opened
-ten minutes later or more. Mods that came as a file are not checked.
+ten minutes later or more. **Check for updates**, in *My mods*, does it at once and says the
+result. Mods that came as a file are not checked.
 
 - A mod of a repository keeps the address and the commit that was downloaded. The server
   is asked for its last commit with the first request that `git` makes, and only the start

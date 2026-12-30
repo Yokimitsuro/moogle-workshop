@@ -124,10 +124,10 @@ updates both decoded-size fields and recalculates every remastered logical offse
 Structured edits may first decode an existing base or remastered section through
 the bounded decoder, then supply the complete verified rebuilt asset through this
 same replacement path. Exact section lookup, decoding and reconstruction remain
-bounded and cancellation-aware. New assets, new sections, unsupported nested
-recipes, scripts, native
-binaries and unknown flags fail the entire plan before installation. Missing or
-ambiguous targets are errors.
+bounded and cancellation-aware. New assets, new sections and unknown flags are never
+written in a package, and fail the entire plan before installation. New files, scripts and
+libraries are given to the game by [Panacea and LuaBackend](../lua-backend-integration.md)
+instead. Missing or ambiguous targets are errors.
 
 Adapter-level regression coverage includes a KH2 system-message recipe applied
 to an encoded base asset and a BAR recipe applied to an encoded zlib remastered
@@ -145,7 +145,7 @@ the original input streams.
 
 Limits: 65,536 index entries, 4,096 sections per bundle, 64 GiB PKG, signed-32-bit
 bundle, logical and replacement sizes, 200,000 cached descriptors per
-build/preflight, 256 KiB copy buffers. Metadata-only
+build/preflight, 1 MiB copy buffers. Metadata-only
 index reads do not extract or allocate payloads. Every copy has cancellation
 boundaries, exact length checks and SHA-256 verification. Encoded and compressed
 decoding uses 64 KiB streaming buffers and never reads outside the indexed span. Synthetic

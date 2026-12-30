@@ -25,7 +25,7 @@ A game adapter reads an installation without extracting the whole game. The plan
 
 There are four adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. `adapter-ports` covers the games whose mods are loose files: the PC ports of 358/2 Days and coded, and Melody of Memory. `adapter-ds` puts the mods in a copy of a Nintendo DS ROM and never changes the original. All of them receive the files of the mods through `ContentProvider`, from `adapter-api`.
 
-Finding the stores is separate from reading the packages, so the same code works for Steam, Epic, Proton and the tests.
+Finding the stores is separate from reading the packages, so the same code works for Steam, Epic, Proton, Heroic, CrossOver and the tests.
 
 ## Folders
 
@@ -50,19 +50,22 @@ crates/
   extraction/          saves the extracted files, and knows which ones did not change
   transaction/         installs files, and can always undo it
   store-steam/ store-epic/ installed-ports/ product-catalog/ installation-pc/
+  crossover/           the bottles of CrossOver on a Mac
   lua-runtime/ process-memory/ external-tools/ parallel/
 apps/
   cli/                 one file for each group of commands
   desktop/src/         interface
-    api/               calls to the native side
+    api/               the only place that calls the native side
     app/               window, navigation and start
     features/          one folder for each part of the application
-    controller/ i18n/ shared/ styles/ types/
+    shared/            what several parts use
+    controller/ i18n/ styles/ types/
   desktop/src-tauri/   native side, one folder for each part of the application
+    src/system/        the computer: folders, programs and the AppImage
 docs/
 ```
 
-In each crate, `lib.rs` only says what is public. The tests are in `tests.rs`, next to the code that they check, or in `tests/`.
+In the big crates, `lib.rs` only says what is public, and each other file does one thing. The tests are at the end of the file that they check, in `tests.rs` next to it, or in `tests/`.
 
 The desktop UI calls a narrow Rust application API. It does not receive arbitrary filesystem permissions and never implements patching behavior in TypeScript.
 

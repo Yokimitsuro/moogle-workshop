@@ -6,6 +6,9 @@ Status: accepted
 
 The Mod Manager will operate on local packages and installed game containers without requiring a fully extracted game. It may use bounded temporary files for an individual transformation, but a persistent extracted game tree is not part of the user workflow.
 
+**Changed later:** there is a [catalog](../external-mod-sources.md#catalog), which only reads
+the public search of GitHub. Everything else still works without the internet.
+
 Networking is optional. There is no integrated mod catalog. The application may
 download a user-entered HTTPS source only after explicit activation and through
 the bounded Rust quarantine. Update or source providers must never become

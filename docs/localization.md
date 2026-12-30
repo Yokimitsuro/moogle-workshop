@@ -22,6 +22,9 @@ profile names, repository URLs and paths are user content and must not be
 automatically translated. Low-level third-party diagnostics may remain in their
 original language.
 
+To add a language, copy a file of `locales/`, translate it, and add it to
+`availableLocales`, `localeNames` and `catalogs` in `apps/desktop/src/i18n/index.ts`.
+
 A test checks that every language has every message, with the same parameters, and that no
 message is unused. The translations have not been reviewed by native speakers: corrections
 are welcome.

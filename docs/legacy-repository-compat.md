@@ -4,20 +4,21 @@ Status: independent compatibility subset, recipe revision 55.
 
 Moogle Workshop does not use, link, execute, or build another mod manager. This translator
 reads the public declarative `mod.yml` contract from an HTTPS Git repository, a
-user-selected legacy ZIP archive, or one of the five KHPCPatchManager archive
+ZIP archive chosen by the player, or one of the five KHPCPatchManager archive
 extensions and maps supported data into the native `.khmod` format.
 
 ## Local legacy ZIP archives
 
-The desktop package picker accepts `.zip` and the five `*pcpatch` extensions in
-addition to native `.khmod` packages. A legacy archive is reviewed before
+The file picker accepts `.zip` and the five `*pcpatch` extensions, and also `.khmod`, `.pak`,
+`.days` and `.recoded` files, which have [their own rules](external-mod-sources.md). A legacy archive is reviewed before
 consent and conversion, using the same game selection, dependency,
 script inventory, artwork, and recipe review shown for a Git repository. It is never extracted
 beside the selected file or into a game installation.
 
 Extraction happens in a per-operation application-owned temporary directory. The importer
 accepts exactly one `mod.yml`, either at the archive root or inside one top-level wrapper folder.
-Every other entry must share that root. Absolute paths, parent traversal, backslashes, encrypted
+Every other entry must share that root. The mods of the [PC ports and Melody of
+Memory](ports-adapter.md) are the only ones that do not need a `mod.yml`. Absolute paths, parent traversal, backslashes, encrypted
 entries, links, special files, unsupported compression, duplicate paths, Windows case collisions,
 oversized entries, excessive aggregate size, and suspicious compression ratios are rejected
 before conversion. Only Stored and Deflate entries are supported. Cancellation or any error
@@ -200,8 +201,8 @@ Supported fields:
   `type: jigsaw` YAML source. Complete ten-byte puzzle-piece records replace by
   `(Picture, Part)` identity or append in source order after bounded enum, count,
   identity and layout validation;
-- `method: kh2msg` for a `type: List` BAR entry and exactly one plain YAML
-  source with an explicit `language`. The translator preserves it as a typed
+- `method: kh2msg` for a `type: List` BAR entry and one or more plain YAML
+  sources, all with the same explicit `language`. The translator preserves it as a typed
   message patch; international and Japanese system text are encoded
   independently and bounded. Unknown glyphs and unverified commands fail closed;
 - `method: spawnpoint` for an exact `type: AreaDataSpawn` BAR entry and
@@ -223,7 +224,8 @@ Supported fields:
   includes. Includes stay inside the reviewed repository, reject symlinks and
   traversal, and are limited by depth, file count, aggregate input, statement,
   and output budgets. The compiled BDX is stored as an immutable verified
-  package payload; no external assembler or executable is invoked;
+  package payload; no external assembler or executable is invoked. See
+  [KH2 scripts](formats/kh2-bdscript.md);
 - `method: imd` and `method: imgd` with exactly one PNG or validated IMGD
   source, and `method: fac` with one or more such sources in declared order.
   These recipes are accepted at the root and inside supported BAR trees.
@@ -330,15 +332,16 @@ Adapter validation rejects unsupported
 portions before any game write.
 
 For KH1, Re:Chain of Memories, KH2, BBS and Dream Drop Distance, a required direct copy/add target that is absent from every
-native HED/PKG index can be routed to a bounded manager-owned Panacea data overlay
-when the user already has a structurally valid Panacea installation. A missing
+native HED/PKG index is given to the game by Panacea, from the folder of the prepared files.
+If the game does not have Panacea, *Play* asks before downloading and installing it. A missing
 root BAR can use the same route when its final named recipe tree is independently
 constructible, or when a preceding verified replacement supplies its base.
 Payloads and generated BARs are materialized and hash-verified before restoration,
 then rehashed into the same recoverable transaction as settings and native package
 changes. Missing conditional targets are skipped. Partitioned targets, remastered
 sections, and recipes needing unavailable entries still fail before restoration.
-The manager neither guesses HED/PKG entries nor installs or repairs Panacea.
+The manager never guesses HED/PKG entries, and never repairs a Panacea that another program
+installed.
 
 The experimental BBS PC adapter opens the four `bbs_{first..fourth}` HED/PKG
 pairs and executes `bbsarc` recipes through the same staging, verification,
@@ -364,8 +367,8 @@ chosen or the mod cannot be imported. One app-owned checkout is retained until
 import, replacement by another review, or app exit. Importing never reclones.
 The frontend receives a checkout-bound token, not an arbitrary filesystem path.
 
-The summary shows the game name. Declared target paths, privileged-content
-details and Lua syntax checking live in a collapsed details section.
+The summary shows the game name. The declared target paths and the scripts and libraries of
+the mod are in a collapsed details section.
 Imports/downloads run in a killable helper with measured phase progress;
 see import-operations.md for cancellation and temporary-file ownership.
 
@@ -379,8 +382,8 @@ root or inside media/. Root takes precedence.
 At most one icon and three previews are copied after bounded raster checks;
 invalid, oversized or symlinked images are ignored. Declared paths cannot escape
 the checkout, no network image fetch occurs, and an explicit logo is not duplicated
-as a preview. Previously generated packages require reimport. The recipe52 cache
-suffix prevents reimport from silently reusing a package that
+as a preview. Previously generated packages require reimport. The revision in the name of the
+package, `-recipe55`, prevents reimport from silently reusing a package that
 predates current media, multi-destination, spawnpoint, area-script, root
 object-table, selection-table, jigsaw-table, command-table, skeleton-table, form-level-table,
 enemy-level-parameter-table, character-level-up-table, event-bonus-table,
@@ -425,8 +428,8 @@ game installation and it never executes Lua or native binaries.
 
 Safety boundaries:
 
-- public HTTPS only, port 443, no credentials, proxies, redirects, submodules,
-  local destinations, or symbolic links;
+- public HTTPS only, port 443, no credentials, proxies, submodules, local destinations, or
+  symbolic links. A repository that changed its name is followed only inside the same server;
 - shallow clone with 2 GiB received-data and 100,000-object limits;
 - at most 50,000 assets, 4 GiB per source, and 16 GiB total;
 - Git LFS pointer files are rejected instead of being mistaken for payloads;

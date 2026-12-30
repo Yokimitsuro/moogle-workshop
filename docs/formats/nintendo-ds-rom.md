@@ -29,8 +29,12 @@ Only the fixed filenames documented by the integrated release are considered:
 ## Failure behavior
 
 Truncated headers, empty identity fields, invalid executable ranges, symbolic
-links and oversized files are rejected before process launch. The adapter does
-not scan, rewrite, hash, identify or relocate the rest of the ROM.
+links and oversized files are rejected before process launch. This check does not read the
+rest of the ROM.
+
+The ROM of the player is never changed. When a profile has mods, `adapter-ds` writes a copy
+with the changed files in the folder of the application, as explained in
+[KHMelonMix](../khmelonmix-integration.md).
 
 Synthetic fixtures cover a valid header, truncation and an out-of-range ARM
 payload. No copyrighted game data is stored in the repository or tests.

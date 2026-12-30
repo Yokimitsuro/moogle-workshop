@@ -6,11 +6,11 @@ and everything that touches files or the internet is in Rust.
 ## Security
 
 - The interface only receives plain data. It cannot read files, use the internet, or run
-  programs.
+  programs. The only file that it opens is the picture that the player chooses for a theme.
 - Reading packages, checking them, saving the library and finding the games are only in
   Rust, with limits of size.
-- The interface has permission for the folder picker, the signed updates, and the restart
-  after an update. Nothing else.
+- The interface has permission for the basic functions of the window, the windows to open
+  and save files, the signed updates, and the restart after an update. Nothing else.
 - The content policy only allows the files of the application and its own messages. The
   development version also allows the local address of Vite.
 - Nothing about the user is sent anywhere.
@@ -37,7 +37,8 @@ falls back to the default.
 - Accents follow the color of each game's official logo, for example red for
   358/2 Days and yellow for Re:coded.
 - `themes.test.ts` requires a contrast of at least 4.5:1 for text, accents and
-  button labels, and a distinct theme for every supported game.
+  button labels, and a distinct theme for every supported game. A PC port shares the
+  theme of its original.
 
 ### Pictures
 

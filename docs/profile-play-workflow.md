@@ -75,6 +75,8 @@ These checks and destination hashes do not create an OS-level exclusion against
 Steam starting an update at an arbitrary moment. Keep game updates/verification
 stopped during preparation. A running Epic launcher blocks every installation that
 is not proven to belong to Steam, until an equivalent store-specific update check exists.
+The PC ports, Melody of Memory and the launcher of Epic for Mac are exceptions, explained in
+[Safety while the game changes](desktop-installation.md).
 
 ## Cancellation and validation
 

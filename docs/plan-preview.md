@@ -28,6 +28,6 @@ in how many files. `profile_clashes` reads only the list of changes of each pack
 its files, and runs after the profile is saved, so it never delays a change.
 
 It is a clash only when something is lost. Two equal files, two patches of the same table
-and two changes in different entries of one archive are not a clash. KH3 and 0.2 PAK
-files, and the mod folders of the ports, have no list of the game files that they change,
-so their clashes are not shown.
+and two changes in different entries of one archive are not a clash. The PAK files of KH3
+and 0.2, and the mod folders of 358/2 Days, have no list of the game files that they
+change, so their clashes are not shown. The mods of coded and Melody of Memory do.

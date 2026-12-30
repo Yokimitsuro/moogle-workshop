@@ -6,7 +6,8 @@ Status: accepted
 
 - Rust stable for binary formats, domain logic, planning, transactions, CLI, and the desktop backend.
 - Tauri 2 for the desktop shell.
-- Svelte with TypeScript for the desktop interface.
+- Svelte with TypeScript for the desktop interface. **Changed later:** the interface is made
+  with React and TypeScript.
 - Cargo workspace for Rust packages and pnpm for frontend packages.
 
 ## Rationale

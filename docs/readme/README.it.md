@@ -55,7 +55,7 @@ Da lì in poi, l'applicazione ti avvisa quando esce una nuova versione e si aggi
 - **Scoprire nuove mod** nel catalogo, che ti porta anche alla pagina di ogni gioco su Nexus Mods.
 - **Usare le mod che hai già.** Funzionano quelle con un `mod.yml` e le patch di KHPCPatchManager, senza
   installare altro.
-- **Sistemarlo come piace a te.** Mouse, tastiera o controller, sette lingue e quattordici temi, oppure
+- **Sistemarlo come piace a te.** Mouse, tastiera o controller, sette lingue e sedici temi, oppure
   una tua immagine di sfondo.
 
 | Profili | Temi |

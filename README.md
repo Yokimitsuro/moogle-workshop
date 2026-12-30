@@ -55,7 +55,7 @@ From then on, the application tells you when there is a new version, and updates
 - **Discover mods** in the catalog, which also takes you to the page of each game in Nexus Mods.
 - **Use the mods you already have.** The ones with a `mod.yml` and the KHPCPatchManager patches
   work, and you don't need to install anything else.
-- **Make it yours.** Mouse, keyboard or controller, seven languages, and fourteen themes or your
+- **Make it yours.** Mouse, keyboard or controller, seven languages, and sixteen themes or your
   own background.
 
 | Profiles | Themes |

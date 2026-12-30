@@ -57,7 +57,7 @@ Ensuite, l'application vous prévient quand une nouvelle version sort et se met 
 - **Découvrir des mods** dans le catalogue, qui mène aussi à la page de chaque jeu sur Nexus Mods.
 - **Réutiliser les mods que vous avez déjà.** Ceux qui ont un `mod.yml` et les patchs de
   KHPCPatchManager fonctionnent, sans rien installer d'autre.
-- **Tout régler à votre goût.** Souris, clavier ou manette, sept langues, et quatorze thèmes ou votre
+- **Tout régler à votre goût.** Souris, clavier ou manette, sept langues, et seize thèmes ou votre
   propre image de fond.
 
 | Profils | Thèmes |

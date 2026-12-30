@@ -56,7 +56,7 @@ clic.
 - **Descubrir mods** en el catálogo, que también te lleva a la página de cada juego en Nexus Mods.
 - **Aprovechar los mods que ya tienes.** Funcionan los que llevan un `mod.yml` y los parches de
   KHPCPatchManager, sin instalar nada más.
-- **Dejarlo a tu gusto.** Ratón, teclado o mando, siete idiomas y catorce temas, o tu propia imagen
+- **Dejarlo a tu gusto.** Ratón, teclado o mando, siete idiomas y dieciséis temas, o tu propia imagen
   de fondo.
 
 | Perfiles | Temas |

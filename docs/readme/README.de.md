@@ -59,7 +59,7 @@ mit einem Klick.
 - **Mods weiterverwenden, die du schon hast.** Mods mit einer `mod.yml` und Patches für
   KHPCPatchManager laufen, ohne dass du noch etwas installieren musst.
 - **Alles so einrichten, wie du es magst.** Maus, Tastatur oder Controller, sieben Sprachen und
-  vierzehn Designs oder dein eigenes Hintergrundbild.
+  sechzehn Designs oder dein eigenes Hintergrundbild.
 
 | Profile | Designs |
 |---|---|

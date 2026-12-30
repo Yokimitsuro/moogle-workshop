@@ -54,7 +54,7 @@ A partir daí, a própria aplicação avisa quando sai uma versão nova e atuali
 - **Descobrir mods** no catálogo, que também o leva à página de cada jogo no Nexus Mods.
 - **Aproveitar os mods que já tem.** Funcionam os que trazem um `mod.yml` e os patches do
   KHPCPatchManager, sem instalar mais nada.
-- **Pô-lo ao seu gosto.** Rato, teclado ou comando, sete idiomas e catorze temas, ou uma imagem de fundo
+- **Pô-lo ao seu gosto.** Rato, teclado ou comando, sete idiomas e dezasseis temas, ou uma imagem de fundo
   sua.
 
 | Perfis | Temas |

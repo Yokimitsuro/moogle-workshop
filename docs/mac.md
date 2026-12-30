@@ -12,10 +12,12 @@ application works with the two that keep the games in order:
 
 The games can fail there without any mod. CrossOver
 [gives 1.5+2.5 three stars of five](https://www.codeweavers.com/compatibility/crossover/kingdom-hearts-hd-15-25-remix),
-with limited functionality, in version 26.3 (December 2026, with only two votes). In
+with limited functionality. It was tried with version 26.3, and only two people had voted when
+this was written. In
 [its forum](https://www.codeweavers.com/compatibility/crossover/forum/kingdom-hearts-hd-15-25-remix)
-some players say that the games close by themselves, or that Kingdom Hearts II shows a blue
-screen instead of the last scene. If something fails, try the same without mods first.
+there is a player whose games close when they start, and another who sees a blue screen instead
+of the last scene of Kingdom Hearts II, after beating the data of Xemnas. If something fails,
+try the same without mods first.
 
 ## How a game starts
 
@@ -49,6 +51,13 @@ The loaders have the same names as on Linux, and `WINEDLLOVERRIDES` tells Wine t
 Wine says of the last game is saved in `last-game.log`, in the log folder of the application.
 The running programs come from `ps`, including the ones of Windows, so files do not change while
 a game is open.
+
+## Already covered
+
+- The application is built and tested on a Mac in every CI run.
+- With a real Wine on a Mac with an Apple processor, small programs took the place of the games
+  and of the `wine` of CrossOver. The application found them in a bottle and in Heroic, started
+  them, did not change mods while they were open, and closed the loading screen.
 
 ## Not supported on a Mac
 

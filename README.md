@@ -34,7 +34,9 @@ or Disney.
 - Works with mouse, keyboard or controller, in seven languages and with fourteen
   themes. You can also use your own picture.
 
-![Profiles with their mods](docs/screenshots/profiles.png)
+![Profiles with their mods, and a note when two of them change the same files](docs/screenshots/profiles.png)
+
+![Making a mod with the files of a game](docs/screenshots/create.png)
 
 ## Games
 
@@ -156,3 +158,5 @@ Start with the [architecture](docs/architecture.md). The
 
 The code is written from public documentation and from how files behave. Code from
 other mod managers is not copied; see the [clean-room policy](docs/clean-room-policy.md).
+
+AI-assisted coding tools were used to help make this possible.

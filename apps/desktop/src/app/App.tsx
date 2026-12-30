@@ -24,6 +24,8 @@ import { ImportProgressPanel } from "../features/sources/importOperation";
 import { SourceView } from "../features/sources/SourceView";
 import { useSourceImport } from "../features/sources/useSourceImport";
 import { useTheme } from "../features/themes/themes";
+import { ToolsView } from "../features/tools/ToolsView";
+import { useTools } from "../features/tools/useTools";
 import { UpdateBanner } from "../features/updates/UpdateBanner";
 import { useClientUpdate } from "../features/updates/useClientUpdate";
 import { useLocale } from "../i18n";
@@ -63,6 +65,10 @@ export default function App() {
     profiles, run: source.operation.run, busy: !!source.operation.progress,
     modsOpen: navigation.activeView === "mods", setError,
   });
+  const tools = useTools({
+    run: source.operation.run, busy: source.working || !!source.operation.progress,
+    toolsOpen: navigation.activeView === "tools", setError,
+  });
   const creator = useModCreator({ products, profiles, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
   const listedFolderMods = useMemo(() => allFolderMods(folderMods), [folderMods]);
@@ -86,6 +92,8 @@ export default function App() {
         activeView={activeView}
         modCount={profiles.mods.length + listedFolderMods.length}
         hasModUpdates={modUpdates.outdated.length > 0}
+        toolCount={tools.installed.length}
+        hasToolUpdates={tools.outdated.length > 0}
         profileCount={profiles.all.length}
         onOpen={(view) => view === "library" ? navigation.openLibrary() : openView(view)}
       />
@@ -151,6 +159,11 @@ export default function App() {
               creator={creator}
               products={moddableProducts(products)}
               onShowMods={() => openView("mods")}
+            />}
+            {activeView === "tools" && <ToolsView
+              tools={tools}
+              filters={navigation.toolFilters}
+              onFilters={navigation.setToolFilters}
             />}
             {activeView === "mods" && <ModsView
               products={products}

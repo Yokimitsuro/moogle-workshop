@@ -9,6 +9,7 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
 - [Languages](localization.md)
 - [Releases and updates](release-and-updates.md)
 - [Making a mod](mod-creator.md)
+- [Tools to make mods](tools.md), and how to show yours
 
 ## Mods and profiles
 

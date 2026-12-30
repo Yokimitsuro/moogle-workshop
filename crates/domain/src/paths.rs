@@ -139,3 +139,23 @@ impl From<InstallPath> for PathBuf {
         value.0
     }
 }
+
+/// Whether every system accepts the name of a file or folder. Windows is the most strict.
+#[must_use]
+pub fn is_portable_name(name: &str) -> bool {
+    let is_forbidden =
+        |letter: char| letter < ' ' || matches!(letter, '<' | '>' | ':' | '"' | '|' | '?' | '*');
+    if name.is_empty()
+        || name.ends_with(['.', ' '])
+        || name.contains(['/', '\\'])
+        || name.chars().any(is_forbidden)
+    {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    let is_port = |name: &str| {
+        let number = stem.strip_prefix(name);
+        number.is_some_and(|number| matches!(number.as_bytes(), [b'1'..=b'9']))
+    };
+    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") && !is_port("COM") && !is_port("LPT")
+}

@@ -22,7 +22,7 @@ impl Drop for Helper {
     }
 }
 
-pub(super) fn worker(job: &Job, request: Request) -> Result<Output, String> {
+pub(crate) fn worker(job: &Job, request: Request) -> Result<Output, String> {
     job.check()?;
     let timeout = match &request {
         Request::Lua { .. } => Duration::from_secs(10),

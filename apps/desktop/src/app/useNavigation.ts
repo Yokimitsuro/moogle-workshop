@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { catalogGame, defaultCatalogFilters } from "../features/catalog/catalogFilters";
 import type { LibraryCollection } from "../features/library/libraryGames";
 import { folderModKey } from "../features/profiles/folderMods";
+import { defaultToolFilters } from "../features/tools/toolList";
 import { searchTargetKey, type SearchTarget } from "../features/search/localSearch";
 import { parseActiveView, type ActiveView } from "./navigation";
 
@@ -11,6 +12,7 @@ export function useNavigation() {
     parseActiveView(new URLSearchParams(window.location.search).get("preview-view")));
   const [collection, setCollection] = useState<LibraryCollection>("all");
   const [catalogFilters, setCatalogFilters] = useState(defaultCatalogFilters);
+  const [toolFilters, setToolFilters] = useState(defaultToolFilters);
   const [selectedGame, setSelectedGame] = useState("all");
   const [focusedMod, setFocusedMod] = useState<string | null>(null);
   const [choosingProfileGame, setChoosingProfileGame] = useState(false);
@@ -88,6 +90,8 @@ export function useNavigation() {
     setCollection,
     catalogFilters,
     setCatalogFilters,
+    toolFilters,
+    setToolFilters,
     selectedGame,
     setSelectedGame,
     focusedMod,

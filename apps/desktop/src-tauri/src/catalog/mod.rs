@@ -3,12 +3,8 @@
 //! Nexus are only a page in the browser.
 
 pub(crate) mod commands;
-mod github;
 mod listing;
 pub(crate) mod nexus;
-#[cfg(test)]
-mod tests;
-
-pub use commands::Listing;
 
 type Result<T> = std::result::Result<T, String>;
+pub(crate) type Listing = crate::github::recent::Recent<listing::Catalog>;

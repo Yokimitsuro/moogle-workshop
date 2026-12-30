@@ -1,0 +1,21 @@
+[package]
+name = "moogle-modding-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+fs2 = "0.4.3"
+moogle-domain = { path = "../domain" }
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

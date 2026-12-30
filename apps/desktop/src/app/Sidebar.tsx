@@ -6,6 +6,7 @@ import {
   PackagePlus,
   Settings2,
   SlidersHorizontal,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import moogleLogo from "../assets/logo-mw.png";
@@ -39,11 +40,13 @@ function NavItem({ view, icon: Icon, label, count, notice, active, onOpen }: {
   );
 }
 
-export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, onOpen }: {
+export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, toolCount, hasToolUpdates, onOpen }: {
   activeView: ActiveView;
   modCount: number;
   hasModUpdates: boolean;
   profileCount: number;
+  toolCount: number;
+  hasToolUpdates: boolean;
   onOpen: (view: ActiveView) => void;
 }) {
   const item = (view: ActiveView) => ({ view, active: activeView === view, onOpen });
@@ -65,6 +68,8 @@ export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, onO
         <NavItem {...item("catalog")} icon={Compass} label={t("Catálogo")} />
         <NavItem {...item("source")} icon={PackagePlus} label={t("Añadir mods")} />
         <NavItem {...item("create")} icon={Hammer} label={t("Crear mods")} />
+        <NavItem {...item("tools")} icon={Wrench} label={t("Herramientas")} count={toolCount}
+          notice={hasToolUpdates ? t("Hay herramientas con una versión nueva") : undefined} />
       </nav>
 
       <div className="sidebar-footer">

@@ -6,6 +6,10 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
 use std::time::Duration;
 
+use super::client::{client, is_github};
+
+const TIMEOUT: Duration = Duration::from_secs(120);
+
 pub struct Spec<'a> {
     pub url: &'a str,
     pub size: usize,
@@ -41,16 +45,9 @@ fn cancelled(spec: &Spec<'_>) -> String {
     format!("{} download cancelled", spec.label)
 }
 
-fn is_plain(url: &reqwest::Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none()
-}
-
 fn check_address(spec: &Spec<'_>) -> Result<(), String> {
     let url = reqwest::Url::parse(spec.url).map_err(|error| error.to_string())?;
-    if !is_plain(&url) || url.host_str() != Some("github.com") {
+    if !is_github(&url) {
         return Err(format!("Unapproved {} download URL", spec.label));
     }
     Ok(())
@@ -72,7 +69,7 @@ fn read_cached(
 }
 
 fn download(spec: &Spec<'_>, progress: &mut Progress<'_>) -> Result<Vec<u8>, String> {
-    let mut response = client()?
+    let mut response = client(TIMEOUT)?
         .get(spec.url)
         .send()
         .and_then(|response| response.error_for_status())
@@ -86,32 +83,6 @@ fn download(spec: &Spec<'_>, progress: &mut Progress<'_>) -> Result<Vec<u8>, Str
     read_all(spec, &mut response, progress, || {
         format!("{} download exceeds its pinned size", spec.label)
     })
-}
-
-/// GitHub sends the files from other addresses. Only those are accepted.
-fn client() -> Result<reqwest::blocking::Client, String> {
-    let policy = reqwest::redirect::Policy::custom(|attempt| {
-        let is_known = matches!(
-            attempt.url().host_str(),
-            Some(
-                "github.com"
-                    | "release-assets.githubusercontent.com"
-                    | "objects.githubusercontent.com"
-            )
-        );
-        if is_known && is_plain(attempt.url()) && attempt.previous().len() <= 3 {
-            attempt.follow()
-        } else {
-            attempt.error("Unapproved release download redirect")
-        }
-    });
-    reqwest::blocking::Client::builder()
-        .user_agent("MoogleWorkshop/0.1")
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(120))
-        .redirect(policy)
-        .build()
-        .map_err(|error| error.to_string())
 }
 
 /// Reads until the end. It must be the expected file.

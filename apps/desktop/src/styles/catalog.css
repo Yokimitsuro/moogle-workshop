@@ -51,3 +51,8 @@
 .nexus-game-copy strong { font-size: 14px; line-height: 1.35; }
 .nexus-game-copy small { display: flex; align-items: center; gap: 7px; margin-top: auto; color: var(--game-accent); font-size: 13px; overflow-wrap: anywhere; }
 .nexus-game-copy small svg { flex-shrink: 0; }
+
+.catalog-help pre { margin: 8px 0; padding: 11px 13px; overflow-x: auto; border-radius: 10px; background: var(--sunken); color: var(--text); font-size: 12.5px; line-height: 1.5; }
+.tool-owned { margin-bottom: 14px; }
+.card-update { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tool-tasks { display: flex; flex: 1; gap: 6px; }

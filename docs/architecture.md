@@ -40,6 +40,7 @@ crates/
   library/             mods and profiles; library-store/ saves them
   repository-import/   converts mods made for other managers
   source-download/     downloads mods
+  modding-tools/       the programs to make mods: tool.yml and their folder
   adapter-api/         what every game adapter needs
   adapter-pc/          games with HED/PKG packages, Panacea and LuaBackend
   adapter-unreal-pak/  games with PAK files
@@ -64,6 +65,7 @@ In each crate, `lib.rs` only says what is public. The tests are in `tests.rs`, n
 
 The desktop UI calls a narrow Rust application API. It does not receive arbitrary filesystem permissions and never implements patching behavior in TypeScript.
 
-The optional tools follow the same rule. Their crate checks the files, the desktop
+The optional tools of the games follow the same rule. Their crate checks the files, the desktop
 application downloads and starts them, and only the transaction layer writes in the folder
-of a game. See the [KHMelonMix integration](khmelonmix-integration.md).
+of a game. See the [KHMelonMix integration](khmelonmix-integration.md). The
+[programs to make mods](tools.md) never touch a game: they only have their own folder.

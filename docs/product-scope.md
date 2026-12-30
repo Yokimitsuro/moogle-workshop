@@ -4,7 +4,7 @@
 
 Provide an independent mod manager for multiple Kingdom Hearts games without requiring a full game extraction.
 
-The first product is the Mod Manager. Editors, converters, extractors, research utilities, and other creator tools are later, optional products. The only exception is [Create mods](mod-creator.md), which extracts the files of a game if the author asks for it, and packs the ones that were changed.
+The first product is the Mod Manager. Editors, converters, extractors, research utilities, and other creator tools are later, optional products. The only exception is [Create mods](mod-creator.md), which extracts the files of a game if the author asks for it, and packs the ones that were changed. The programs of other authors can be installed from [Tools](tools.md).
 
 ## Initial Mod Manager capabilities
 

@@ -43,14 +43,14 @@ function plain(text: string): string {
 }
 
 export function filterCatalog<Item extends ListedRepository>(
-  listed: Item[], { game, query, order }: RepositoryFilters,
+  listed: Item[], { game, query, order }: RepositoryFilters, extraText: (item: Item) => string = () => "",
 ): Item[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   const recent = (a: Item, b: Item) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
   return listed
     .filter((mod) => game === "all" || mod.games.includes(game))
     .filter((mod) => {
-      const text = plain([mod.repository, catalogTitle(mod.repository), mod.description ?? ""].join(" "));
+      const text = plain([mod.repository, catalogTitle(mod.repository), mod.description ?? "", extraText(mod)].join(" "));
       return words.every((word) => text.includes(word));
     })
     .sort((a, b) => (order === "popular" ? b.stars - a.stars : 0) || recent(a, b)

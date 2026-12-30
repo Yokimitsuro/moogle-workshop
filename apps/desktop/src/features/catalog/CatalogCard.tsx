@@ -8,13 +8,15 @@ import type { CatalogDetails, CatalogMod, ListedRepository } from "../../types";
 import { catalogOwner, catalogTitle } from "./catalogFilters";
 
 /** What every repository shows: the picture, the author, the games and its numbers. */
-export function RepositoryCard({ repository, title, description, icon, artwork, note, children }: {
+export function RepositoryCard({ repository, title, description, icon, artwork, note, numbers = true, children }: {
   repository: ListedRepository;
   title: string;
   description: string | null;
   icon: string | null | undefined;
   artwork?: Ref<HTMLDivElement> | undefined;
   note?: ReactNode;
+  /** The stars and the date. */
+  numbers?: boolean;
   /** The buttons. */
   children: ReactNode;
 }) {
@@ -35,11 +37,11 @@ export function RepositoryCard({ repository, title, description, icon, artwork, 
     {description && <p title={description}>{description}</p>}
     {note && <small className="catalog-note">{note}</small>}
     <footer>
-      <small>
+      {numbers && <small>
         {repository.stars > 0 && <span title={t("Estrellas en GitHub")}><Star size={13} aria-hidden="true" /> {repository.stars}</span>}
         {updated && !Number.isNaN(updated.getTime()) && <span title={t("Última actualización")}>
           {new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }).format(updated)}</span>}
-      </small>
+      </small>}
       {children}
     </footer>
   </article>;

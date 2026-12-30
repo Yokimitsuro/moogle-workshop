@@ -4,13 +4,15 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+use crate::tools::PreparedTool;
+
 pub(super) const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
 
 /// The identifiers of the mods of the library, and their packages.
 pub(super) type InstalledMods = Vec<(String, PathBuf)>;
 
 #[derive(Serialize, Deserialize)]
-pub(super) enum Request {
+pub(crate) enum Request {
     Inspect {
         url: String,
         directory: PathBuf,
@@ -57,15 +59,21 @@ pub(super) enum Request {
     Lua {
         repository: DetachedRepository,
     },
+    /// The last version of a program to make mods.
+    Tool {
+        repository: String,
+        directory: PathBuf,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) enum Output {
+pub(crate) enum Output {
     Review(DetachedRepository),
     PakReview(crate::imports::unreal_pak::PakSourceReview),
     Artifact(Artifact),
     Artifacts(Vec<Artifact>),
     Lua(Vec<LuaCheck>),
+    Tool(PreparedTool),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,7 +84,7 @@ pub struct LuaCheck {
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Artifact {
+pub(crate) struct Artifact {
     pub(super) path: PathBuf,
     pub(super) kind: String,
     pub(super) sha256: String,

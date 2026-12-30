@@ -9,12 +9,17 @@ mod linux;
 mod macos;
 #[cfg(windows)]
 #[allow(unsafe_code)]
+mod open;
+#[cfg(windows)]
+#[allow(unsafe_code)]
 mod windows;
 
 #[cfg(target_os = "linux")]
 pub use linux::{end_program, programs, runs_from};
 #[cfg(target_os = "macos")]
 pub use macos::programs;
+#[cfg(windows)]
+pub use open::open_program;
 #[cfg(windows)]
 pub use windows::{end_program, programs, runs_from, wait_for_exit};
 

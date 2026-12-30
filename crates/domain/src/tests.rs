@@ -1,6 +1,6 @@
 use crate::digest::Digest;
 use crate::ids::{AssetPartition, GameId, InstallationId, ModId, ProfileId};
-use crate::paths::{InstallPath, VirtualPath};
+use crate::paths::{InstallPath, VirtualPath, is_portable_name};
 use crate::plan::{AssetTarget, ContentRef, PatchAction, PatchOperation, PatchPlan};
 
 #[test]
@@ -20,6 +20,25 @@ fn virtual_paths_reject_escape_attempts() {
 fn install_paths_reject_parent_components() {
     assert!(InstallPath::new("packages/../game.pkg").is_err());
     assert!(InstallPath::new("packages/game.pkg").is_ok());
+}
+
+#[test]
+fn the_names_that_windows_does_not_accept_are_not_portable() {
+    for good in [
+        "Tool.exe",
+        ".config",
+        "コピー 1",
+        "com10",
+        "console",
+        "a..b",
+    ] {
+        assert!(is_portable_name(good), "{good}");
+    }
+    for bad in [
+        "", ".", "..", "a.", "a ", "a/b", "a\\b", "C:", "a:b", "a?", "a\n", "nul", "Com1.txt",
+    ] {
+        assert!(!is_portable_name(bad), "{bad}");
+    }
 }
 
 #[test]

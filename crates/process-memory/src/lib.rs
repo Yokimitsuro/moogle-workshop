@@ -20,9 +20,9 @@ mod tests;
 #[cfg(windows)]
 pub use memory::ProcessMemory;
 pub use policy::{MAX_TRANSFER, MemoryPolicy, MemoryRange};
-#[cfg(windows)]
-pub use programs::wait_for_exit;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use programs::{Program, programs, running_programs};
 #[cfg(any(windows, target_os = "linux"))]
 pub use programs::{end_program, runs_from};
+#[cfg(windows)]
+pub use programs::{open_program, wait_for_exit};

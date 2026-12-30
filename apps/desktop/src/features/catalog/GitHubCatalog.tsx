@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useMemo } from "react";
-import { getCatalogDetails, openCatalogMod } from "../../api/catalog";
+import { getCatalogDetails } from "../../api/catalog";
+import { openRepository } from "../../api/github";
 import { artworkThumbnail } from "../../shared/artworkThumbnail";
 import { explainError } from "../../shared/nativeErrors";
 import { t } from "../../i18n";
@@ -43,7 +44,7 @@ export function GitHubCatalog({ catalog, library, busy, filters, onFilters, onAd
       ? <div className="catalog-grid">
           {shown.map((mod) => <VisibleCard key={mod.repository} mod={mod} owned={isInLibrary(mod, library)} busy={busy}
             onAdd={() => onAdd(mod)}
-            onOpen={() => { openCatalogMod(mod.repository).catch((reason: unknown) => setError(String(reason))); }} />)}
+            onOpen={() => { openRepository(mod.repository).catch((reason: unknown) => setError(String(reason))); }} />)}
         </div>
       : <div className="empty-state">
           <Search size={34} aria-hidden="true" />

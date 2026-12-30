@@ -1,0 +1,82 @@
+# Tools to make mods
+
+Tools is a page of the application, like the catalog, for the programs that help to make mods:
+editors, converters, viewers… Their authors publish them on GitHub. Moogle Workshop shows
+them, and can install, open, update and uninstall them.
+
+## Show your tool
+
+Add two kinds of topics to your GitHub repository:
+
+- `moogle-workshop-tool`;
+- one for each game that it works with, with [the same names](../README.md#show-your-mod-in-the-catalog)
+  as the mods: `kh1`, `bbs`…
+
+That is enough to be in the list, with a link to your page. An `icon.png` in the main folder
+is its picture.
+
+## Let players install it
+
+Add a `tool.yml` to the main folder of the repository:
+
+```yaml
+title: BBS Model Editor
+description: Opens and changes the models of Birth by Sleep.
+windows:
+  download: BbsEditor-*-win.zip
+  open: BbsEditor.exe
+linux:
+  download: BbsEditor-*.AppImage
+```
+
+| Field | What it is |
+|---|---|
+| `title` | The name of the tool. Without it, the name of the repository is used. |
+| `description` | One or two sentences. Without it, the description of the repository is used. |
+| `windows`, `linux` | What to download in each system. Write only the ones that you have. |
+| `download` | The name of a file in your last release. Put `*` in the part that changes, such as the version. Only one file can match. |
+| `open` | The program inside the ZIP, for example `bin/BbsEditor.exe`. |
+
+- `download` can be a `.zip`, an `.exe` in Windows, or an `.AppImage` in Linux. An installer
+  does not work well here: use a ZIP with the program.
+- `open` is not needed when the main folder of the ZIP has only one `.exe` or `.AppImage`. If
+  there are several, or none, the tool is installed and its folder can be opened.
+- If everything in the ZIP is inside one folder, that folder is skipped. `open` can have it
+  or not.
+- The version is the tag of the last release. Drafts and pre-releases do not count.
+- To publish a new version, make a release with the same names of files. There is no need to
+  change `tool.yml`.
+
+There is nothing for macOS yet. There, the tools only link to their page.
+
+## What happens when a tool is installed
+
+1. The player is asked once, because it is a program that nobody has reviewed.
+2. The `tool.yml` and the last release are read, and the file is downloaded from the releases
+   of that repository. No other address is accepted. When GitHub gives its SHA-256, it must be
+   the same. The limit is 2 GiB.
+3. The ZIP is unpacked in a new folder. It is refused if a file wants to go out of it, or if it
+   has links or repeated names.
+4. The folder takes its place in `tools/`, with the data of the application. Nothing is
+   installed in Windows, in the games or in other folders.
+
+This happens in a separate process, as with the mods. Cancelling it leaves nothing behind, and
+an interrupted change is finished the next time.
+
+Nothing is opened until the player presses Open. In Windows the program is marked as
+downloaded, as a browser does, so Windows can warn about it the first time.
+
+## New versions
+
+The application asks for the last version of the installed tools when it starts, and when Tools
+is opened. Updating needs a click.
+
+An update keeps the files that the tool or the player made in its folder, and the settings that
+were changed (`.ini`, `.json`, `.cfg`…). Everything else is the new version. A tool must be
+closed to update or uninstall it. Uninstalling deletes its folder, with what was saved inside.
+
+## Code
+
+`crates/modding-tools` reads `tool.yml` and the release, unpacks, and keeps the folder of the
+tools. `apps/desktop/src-tauri/src/tools` searches, downloads and opens. The search and the
+pictures are shared with the catalog, in `github`.

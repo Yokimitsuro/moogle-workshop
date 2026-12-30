@@ -92,7 +92,7 @@ pub(crate) fn normalized_archive_name(name: &str) -> Result<String, ImportError>
                 let part = part
                     .to_str()
                     .ok_or_else(|| ImportError::UnsafeArchiveEntry(name.to_owned()))?;
-                if unsafe_windows_archive_component(part) {
+                if !moogle_domain::is_portable_name(part) {
                     return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
                 }
                 parts.push(part);
@@ -104,27 +104,6 @@ pub(crate) fn normalized_archive_name(name: &str) -> Result<String, ImportError>
         return Err(ImportError::UnsafeArchiveEntry(name.to_owned()));
     }
     Ok(parts.join("/"))
-}
-
-fn unsafe_windows_archive_component(part: &str) -> bool {
-    if part.is_empty()
-        || part == "."
-        || part == ".."
-        || part.ends_with(['.', ' '])
-        || part.chars().any(|character| {
-            character < ' ' || matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
-        })
-    {
-        return true;
-    }
-    let stem = part.split('.').next().unwrap_or(part).to_ascii_uppercase();
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || stem.strip_prefix("COM").is_some_and(|suffix| {
-            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
-        })
-        || stem.strip_prefix("LPT").is_some_and(|suffix| {
-            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
-        })
 }
 
 fn supported_archive_mode(mode: Option<u32>, directory: bool) -> bool {

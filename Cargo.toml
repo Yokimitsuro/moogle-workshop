@@ -27,6 +27,7 @@ members = [
     "crates/lua-runtime",
     "crates/process-memory",
     "crates/mod-creator",
+    "crates/modding-tools",
     "crates/mod-package",
     "crates/parallel",
     "crates/planner",

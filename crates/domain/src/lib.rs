@@ -17,7 +17,7 @@ pub use ids::{
     PlanId, ProfileId, StoreId, TransactionId,
 };
 pub use installation::{DetectionEvidence, HostPlatform};
-pub use paths::{InstallPath, InstallPathError, VirtualPath, VirtualPathError};
+pub use paths::{InstallPath, InstallPathError, VirtualPath, VirtualPathError, is_portable_name};
 pub use plan::{AssetTarget, ContentRef, PatchAction, PatchOperation, PatchPlan, PlanError};
 pub use recipe::{
     ArchiveEntryAction, ArchiveEntryRecipe, ArchiveEntrySelector, ArchiveFormat, ArchiveRecipe,

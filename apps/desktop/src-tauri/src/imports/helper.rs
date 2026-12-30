@@ -155,6 +155,10 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
             &path, &directory, progress, &verify,
         )?)),
         Request::Lua { repository } => Ok(Output::Lua(check_scripts(&repository, progress))),
+        Request::Tool {
+            repository,
+            directory,
+        } => crate::tools::prepare(&repository, &directory, progress).map(Output::Tool),
     }
 }
 

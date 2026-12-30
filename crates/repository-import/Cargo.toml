@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 moogle-adapter-unreal-pak = { path = "../adapter-unreal-pak" }
+moogle-domain = { path = "../domain" }
 moogle-formats-bar = { path = "../formats-bar" }
 moogle-formats-bbs-arc = { path = "../formats-bbs-arc" }
 moogle-formats-kh2-bdscript = { path = "../formats-kh2-bdscript" }
@@ -35,5 +36,4 @@ git2 = { workspace = true, features = ["vendored-openssl"] }
 workspace = true
 
 [dev-dependencies]
-moogle-domain = { path = "../domain" }
 png.workspace = true

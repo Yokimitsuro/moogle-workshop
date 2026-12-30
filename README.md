@@ -26,6 +26,7 @@ or Disney.
 - Extracts the files of a game and makes a mod with the ones that you change, as a `.khmod`
   or as a folder with a `mod.yml`. It can have options that each player turns on or off.
   See [Making a mod](docs/mod-creator.md).
+- Has a page with the tools that the community makes, and installs and updates them.
 - Keeps several profiles for each game, with the order and the options of each mod. If two
   mods change the same file, the one higher up wins, and the profile tells you.
 - Prepares the game when you press Play, and only changes what is needed.
@@ -106,6 +107,9 @@ game.
 With a `mod.yml` in the main folder, players can add the mod from the application.
 Without it, the catalog links to your page. The mods of the PC ports do not need it:
 the folders are enough, as [their page](docs/ports-adapter.md) explains.
+
+If you made a program that helps to make mods, use `moogle-workshop-tool` instead, with the
+topics of its games. See [Tools to make mods](docs/tools.md).
 
 ![Themes and languages in Settings](docs/screenshots/settings.png)
 

@@ -4,6 +4,7 @@ mod app_image;
 mod catalog;
 mod creator;
 mod downloads;
+mod github;
 mod host;
 mod imports;
 mod installations;
@@ -11,6 +12,8 @@ mod khmelonmix;
 mod library;
 mod play;
 mod profiles;
+mod programs;
+mod tools;
 mod updates;
 
 use tauri::Manager;
@@ -32,6 +35,7 @@ pub fn run() {
         .manage(imports::Jobs::default())
         .manage(LibraryWrite::default())
         .manage(catalog::Listing::default())
+        .manage(tools::Listing::default())
         .manage(profiles::preview_cache::PreviewCache::default())
         .manage(play::Jobs::default())
         .manage(khmelonmix::Jobs::default())
@@ -85,8 +89,16 @@ pub fn run() {
             library::presentation::get_mod_files,
             catalog::commands::mod_catalog,
             catalog::commands::mod_catalog_details,
-            catalog::commands::open_catalog_mod,
+            github::open_repository,
             catalog::nexus::open_nexus_mods,
+            tools::commands::tool_catalog,
+            tools::commands::tool_details,
+            tools::commands::installed_tools,
+            tools::commands::install_tool,
+            tools::commands::remove_tool,
+            tools::commands::open_tool,
+            tools::commands::open_tool_folder,
+            tools::commands::outdated_tools,
             imports::commands::import_mod_package,
             imports::jobs::cancel_mod_operation,
             imports::operations::validate_repository_lua,

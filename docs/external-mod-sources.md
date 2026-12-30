@@ -34,6 +34,9 @@ Being listed is not a review. Adding a mod fills in its link in Add mods and
 follows the same acknowledgement, inspection and import as any other source. The
 interface passes only `Owner/Name` to the native side, which builds the address.
 
+The programs to make mods have their own list, with the topic `moogle-workshop-tool`. See
+[Tools to make mods](tools.md).
+
 ### Nexus Mods
 
 The catalog can change to Nexus Mods. It shows one card for each game, and choosing one

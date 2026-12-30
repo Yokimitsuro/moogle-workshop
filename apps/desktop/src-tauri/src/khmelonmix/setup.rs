@@ -11,7 +11,6 @@ use super::install::{install_staged_files, recover_incomplete, remove_previous, 
 use super::jobs::Job;
 use super::legacy::migrate_legacy_transactions;
 use super::paths::{assets_relative, executable_relative, image_root, installation_root};
-use super::program::allow_to_run;
 use super::release::{ReleaseArtifact, latest_release, pinned_release};
 use super::status::{Status, inspect_managed, status_for};
 use super::{InstallMode, Result};
@@ -61,7 +60,7 @@ pub(super) fn install(
     let managed = is_managed(mode, &root)?;
     let changes = stage_release(mode, &root, &payload, staging.path(), managed, job)?;
     install_staged_files(&root, staging.path(), changes, scope, job)?;
-    allow_to_run(&root.join(executable_relative(mode)))?;
+    crate::programs::allow_to_run(&root.join(executable_relative(mode)))?;
 
     let installation = InstallationConfig {
         mode,

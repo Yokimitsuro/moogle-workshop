@@ -111,6 +111,24 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^No se pudo resolver el servidor Git|class=(?:Net|Http|Ssl)\b/, () =>
     t("No se puede conectar con la página del mod. Comprueba tu conexión a internet y vuelve a intentarlo.")],
   [/^The repository has another mod now/i, () => t("En su página hay ahora otro mod distinto.")],
+  [/^close the tool '(.+)' first/i, (match) =>
+    t("Cierra {program} y vuelve a intentarlo.", { program: match[1] ?? "" })],
+  [/^invalid tool\.yml: (.+)$/is, (match) =>
+    t("El tool.yml de esta herramienta tiene un error. Avisa a su autor: {detail}", { detail: match[1] ?? "" })],
+  [/^the last version of this tool has several files '(.+)'$/i, (match) =>
+    t("Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.", { file: match[1] ?? "" })],
+  [/^(?:the last version of this tool has no file|the download of this tool has no program) '(.+)'$/i, (match) =>
+    t("Su autor no ha publicado bien esta versión: falta {file}. Mira en su página.", { file: match[1] ?? "" })],
+  [/^the ZIP of this tool/i, () => t("El ZIP de esta herramienta no es válido. Mira en su página.")],
+  [/^the download of this tool is too large/i, () => t("Esta herramienta ocupa demasiado. Descárgala desde su página.")],
+  [/^The download of the tool is damaged/i, () => t("La descarga ha llegado dañada. Vuelve a intentarlo.")],
+  [/^This tool has no published version yet/i, () => t("Su autor todavía no ha publicado ninguna versión.")],
+  [/^GitHub download limit reached/i, () =>
+    t("GitHub solo permite unas pocas descargas por hora. Vuelve a intentarlo dentro de un rato.")],
+  [/^This tool (?:has no version for this system|cannot be installed from here)/i, () =>
+    t("Esta herramienta no se puede instalar desde aquí. Mira en su página.")],
+  [/^(?:The program of this tool is missing|This tool has no known program)/i, () =>
+    t("No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.")],
   [/^A different file already exists at the KHMelonMix/i, () =>
     t("En la carpeta de KHMelonMix hay otro MelonMix.exe distinto del oficial.")],
 ];

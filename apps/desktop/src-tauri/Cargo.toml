@@ -34,6 +34,7 @@ moogle-library = { path = "../../../crates/library" }
 moogle-library-store = { path = "../../../crates/library-store" }
 moogle-lua-runtime = { path = "../../../crates/lua-runtime" }
 moogle-mod-creator = { path = "../../../crates/mod-creator" }
+moogle-modding-tools = { path = "../../../crates/modding-tools" }
 moogle-mod-package = { path = "../../../crates/mod-package" }
 moogle-process-memory = { path = "../../../crates/process-memory" }
 moogle-product-catalog = { path = "../../../crates/product-catalog" }
@@ -43,6 +44,7 @@ moogle-repository-import = { path = "../../../crates/repository-import" }
 moogle-source-download = { path = "../../../crates/source-download" }
 moogle-store-epic = { path = "../../../crates/store-epic" }
 moogle-store-steam = { path = "../../../crates/store-steam" }
+percent-encoding = "2"
 serde.workspace = true
 serde_json.workspace = true
 semver.workspace = true

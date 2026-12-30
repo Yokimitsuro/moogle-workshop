@@ -12,10 +12,6 @@ export async function getCatalogDetails(repository: string): Promise<CatalogDeta
   return invoke<CatalogDetails>("mod_catalog_details", { repository });
 }
 
-export async function openCatalogMod(repository: string): Promise<void> {
-  if (isDesktopRuntime()) await invoke("open_catalog_mod", { repository });
-}
-
 export async function openNexusMods(game: string, text: string): Promise<void> {
   if (isDesktopRuntime()) await invoke("open_nexus_mods", { game, text });
 }

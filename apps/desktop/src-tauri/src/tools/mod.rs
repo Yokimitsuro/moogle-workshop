@@ -4,8 +4,10 @@
 pub(crate) mod commands;
 mod open;
 mod prepare;
+pub(crate) mod storage;
 mod versions;
 
+use moogle_modding_tools::Relocation;
 pub(crate) use prepare::{PreparedTool, prepare};
 
 type Result<T> = std::result::Result<T, String>;

@@ -194,9 +194,10 @@ export default function App() {
             {activeView === "settings" && <SettingsView
               installations={installations}
               melonMix={melonMix}
-              working={source.working || launch.locked}
+              working={launch.locked || tools.busy}
               runOperation={operation.run}
               onModsMoved={profiles.reloadMods}
+              onToolsMoved={tools.reload}
               onRestore={setRestoring}
               onShowGames={navigation.openLibrary}
             />}

@@ -1,10 +1,10 @@
 //! Where the big files are: the mods, and the files that are prepared from them to play.
 
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
+
+use crate::folders::{read_choice, save_choice};
 
 const SETTINGS: &str = "mods-folder.json";
 const PREPARED: &str = "pc-hd-profile-cache";
@@ -45,10 +45,7 @@ impl Storage {
 
     /// A choice that cannot be read is like none: the library knows where each mod is.
     pub(crate) fn open(data: PathBuf, cache: PathBuf) -> Self {
-        let mut choice = fs::read(data.join(SETTINGS))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Choice>(&bytes).ok())
-            .unwrap_or_default();
+        let mut choice: Choice = read_choice(&data.join(SETTINGS));
         choice.folder = choice.folder.filter(|folder| folder.is_absolute());
         choice.old_prepared.retain(|folder| folder.is_absolute());
         Self {
@@ -108,22 +105,14 @@ impl Storage {
     }
 
     pub(super) fn save(&self) -> Result<(), String> {
-        let write = || -> std::io::Result<()> {
-            fs::create_dir_all(&self.data)?;
-            let mut file = tempfile::NamedTempFile::new_in(&self.data)?;
-            serde_json::to_writer(&mut file, &self.choice)?;
-            file.flush()?;
-            file.as_file().sync_all()?;
-            file.persist(self.data.join(SETTINGS))?;
-            Ok(())
-        };
-        write().map_err(|error| error.to_string())
+        save_choice(&self.data.join(SETTINGS), &self.choice).map_err(|error| error.to_string())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn the_choice_is_remembered_with_the_folders_used_before() {

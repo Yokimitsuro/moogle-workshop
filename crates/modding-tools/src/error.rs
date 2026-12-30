@@ -27,6 +27,10 @@ pub enum ToolError {
     NotInstalled,
     #[error("close the tool '{0}' first")]
     InUse(String),
+    #[error("this folder already has the tool '{0}'")]
+    AlreadyThere(String),
+    #[error("operation_cancelled")]
+    Cancelled,
     #[error("cannot write the files of the tool: {0}")]
     Io(#[from] std::io::Error),
 }

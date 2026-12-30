@@ -63,6 +63,12 @@ There is nothing for macOS yet. There, the tools only link to their page.
 This happens in a separate process, as with the mods. Cancelling it leaves nothing behind, and
 an interrupted change is finished the next time.
 
+**Settings › Tools folder** moves the tools to another folder, for example in another disk. They
+go to `tools/` inside the chosen one, with the files that they made. They must be closed, and if
+something fails nothing changes. The choice is in `tools-folder.json`, next to the data of the
+application. If that disk is not connected, the application says so instead of using another
+folder.
+
 Nothing is opened until the player presses Open. In Windows the program is marked as
 downloaded, as a browser does, so Windows can warn about it the first time.
 

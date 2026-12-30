@@ -2,8 +2,6 @@
 
 use moogle_library::ModLibrary;
 use moogle_library_store::LibraryStore;
-use moogle_product_catalog::KH_PRODUCTS;
-use serde::Serialize;
 use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -14,33 +12,22 @@ use tempfile::NamedTempFile;
 use super::package_copies::remove_unused;
 use super::storage::Storage;
 use super::store::{LibraryWrite, app_library_store};
+use crate::folders::{ChosenFolder, check_folder};
 use crate::host::display_path;
 use crate::imports::jobs::Job;
 use crate::khmelonmix::copy_saved_games;
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ModsFolder {
-    folder: String,
-    /// Not the usual folder of the application.
-    chosen: bool,
-    size: u64,
-}
-
 #[tauri::command(async)]
-pub(crate) fn mods_folder(app: tauri::AppHandle) -> Result<ModsFolder, String> {
+pub(crate) fn mods_folder(app: tauri::AppHandle) -> Result<ChosenFolder, String> {
     Ok(describe(&Storage::read(&app)?))
 }
 
-fn describe(storage: &Storage) -> ModsFolder {
+fn describe(storage: &Storage) -> ChosenFolder {
     let packages = storage.packages();
     let files = fs::read_dir(&packages).into_iter().flatten().flatten();
     let sizes = files.filter_map(|file| file.metadata().ok());
-    ModsFolder {
-        folder: display_path(storage.chosen().unwrap_or(&packages)),
-        chosen: storage.chosen().is_some(),
-        size: sizes.map(|metadata| metadata.len()).sum(),
-    }
+    let size = sizes.map(|metadata| metadata.len()).sum();
+    ChosenFolder::new(storage.chosen(), &packages, size)
 }
 
 #[tauri::command(async)]
@@ -60,7 +47,7 @@ pub(crate) async fn move_mods_folder(
     app: tauri::AppHandle,
     folder: Option<String>,
     operation_id: String,
-) -> Result<ModsFolder, String> {
+) -> Result<ChosenFolder, String> {
     tauri::async_runtime::spawn_blocking(move || {
         // No mod can be added while they are being moved.
         let job = Job::start(&app, operation_id)?;
@@ -84,24 +71,6 @@ pub(crate) async fn move_mods_folder(
     })
     .await
     .map_err(|error| error.to_string())?
-}
-
-/// A folder where files can be written, and that is not part of a game.
-pub(crate) fn check_folder(folder: &str) -> Result<PathBuf, String> {
-    let path = PathBuf::from(folder);
-    if !path.is_absolute() || folder.len() > 1024 || NamedTempFile::new_in(&path).is_err() {
-        return Err("This folder cannot be used for the mods.".into());
-    }
-    let is_game = |folder: &Path| {
-        KH_PRODUCTS.iter().any(|product| {
-            moogle_installation_pc::validate_product_root(product.id, folder)
-                .is_ok_and(|report| report.matched().is_some())
-        })
-    };
-    if path.ancestors().any(is_game) {
-        return Err("Choose a folder that is not inside a game.".into());
-    }
-    Ok(path)
 }
 
 /// The mods in their new folder.
@@ -388,14 +357,5 @@ mod tests {
         assert!(copy_file(&source, &target, 4, &mut |_| Ok(())).is_err());
         assert!(copy_file(&source, &target, 3, &mut |_| Err("stopped".into())).is_err());
         assert_eq!(fs::read(&target).unwrap(), b"one");
-    }
-
-    #[test]
-    fn only_folders_that_can_be_written_are_accepted() {
-        let temp = tempfile::tempdir().unwrap();
-        assert!(check_folder(temp.path().to_str().unwrap()).is_ok());
-        for folder in ["mods", temp.path().join("missing").to_str().unwrap()] {
-            assert!(check_folder(folder).is_err(), "{folder}");
-        }
     }
 }

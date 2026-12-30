@@ -336,6 +336,117 @@ fn an_open_tool_is_not_changed() {
     assert_eq!(tools.folders(), ["github.aqua.model-editor"]);
 }
 
+impl Tools {
+    fn with_own_files() -> Self {
+        let tools = Self::new();
+        tools.install("v1", &[("Editor.exe", "one")]).unwrap();
+        tools.write("projects/mine.txt", "mine");
+        fs::create_dir(tools.folder.files(REPOSITORY).unwrap().join("empty")).unwrap();
+        tools
+    }
+
+    fn other_folder(&self) -> ToolFolder {
+        ToolFolder::new(self.temp.path().join("other/tools"))
+    }
+}
+
+#[test]
+fn the_tools_go_to_another_folder_with_everything() {
+    let tools = Tools::with_own_files();
+    let other = tools.other_folder();
+    let mut steps = Vec::new();
+    let copies = tools
+        .folder
+        .copy_to(&other, &mut |done, total| {
+            steps.push((done, total));
+            true
+        })
+        .unwrap();
+    // The old ones work until the end.
+    assert_eq!(tools.folder.installed().unwrap().len(), 1);
+    assert!(other.installed().unwrap().is_empty());
+    let size = tools.folder.size();
+    assert_eq!(steps.last(), Some(&(size, size)));
+    copies.finish(|| Ok(())).unwrap();
+
+    assert!(!tools.folder.root().exists());
+    assert_eq!(other.size(), size);
+    let files = other.files(REPOSITORY).unwrap();
+    assert!(files.join("empty").is_dir());
+    let mut found = BTreeMap::new();
+    read_all(&files, "", &mut found);
+    let expected = [("Editor.exe", "one"), ("projects/mine.txt", "mine")];
+    assert_eq!(found, contents(&expected));
+
+    // Without tools, there is only a folder to remember.
+    let empty = tools
+        .folder
+        .copy_to(&tools.other_folder(), &mut |_, _| true);
+    empty.unwrap().finish(|| Ok(())).unwrap();
+    assert_eq!(other.installed().unwrap().len(), 1);
+}
+
+#[test]
+fn a_move_that_does_not_finish_changes_nothing() {
+    let tools = Tools::with_own_files();
+    let other = tools.other_folder();
+    let before = tools.contents();
+    let is_as_before = || {
+        assert_eq!(tools.contents(), before);
+        assert_eq!(tools.folders(), ["github.aqua.model-editor"]);
+        assert!(!other.root().exists());
+    };
+    let stopped = tools.folder.copy_to(&other, &mut |_, _| false);
+    assert!(matches!(stopped, Err(ToolError::Cancelled)));
+    is_as_before();
+
+    drop(tools.folder.copy_to(&other, &mut |_, _| true).unwrap());
+    is_as_before();
+
+    let copies = tools.folder.copy_to(&other, &mut |_, _| true).unwrap();
+    let error = copies.finish(|| Err(std::io::Error::other("disk"))).err();
+    assert!(matches!(error, Some(ToolError::Io(_))));
+    is_as_before();
+
+    // The same folder, with another name.
+    let same = ToolFolder::new(tools.temp.path().join("other/../tools"));
+    fs::create_dir_all(tools.temp.path().join("other")).unwrap();
+    let copies = tools.folder.copy_to(&same, &mut |_, _| false).unwrap();
+    copies.finish(|| Ok(())).unwrap();
+    is_as_before();
+}
+
+#[test]
+fn a_tool_that_is_already_in_the_new_folder_is_not_replaced() {
+    let tools = Tools::with_own_files();
+    let there = Tools::with_own_files();
+    there.write("projects/mine.txt", "other");
+    let result = tools.folder.copy_to(&there.folder, &mut |_, _| true);
+    assert!(matches!(result, Err(ToolError::AlreadyThere(title)) if title == "Model Editor"));
+    assert_eq!(there.contents()["projects/mine.txt"], "other");
+    assert_eq!(tools.contents()["projects/mine.txt"], "mine");
+}
+
+#[cfg(windows)]
+#[test]
+fn an_open_tool_is_not_moved() {
+    let tools = Tools::with_own_files();
+    let other = tools.other_folder();
+    let program = tools.folder.files(REPOSITORY).unwrap().join("Editor.exe");
+    let open = File::open(&program).unwrap();
+    let result = tools.folder.copy_to(&other, &mut |_, _| true);
+    assert!(matches!(result, Err(ToolError::InUse(_))));
+    drop(open);
+
+    // It was opened during the copy.
+    let copies = tools.folder.copy_to(&other, &mut |_, _| true).unwrap();
+    let open = File::open(&program).unwrap();
+    assert!(matches!(copies.finish(|| Ok(())), Err(ToolError::InUse(_))));
+    drop(open);
+    assert_eq!(tools.folders(), ["github.aqua.model-editor"]);
+    assert!(!other.root().exists());
+}
+
 #[test]
 fn only_repositories_have_a_folder() {
     let folder = ToolFolder::new("unused".into());

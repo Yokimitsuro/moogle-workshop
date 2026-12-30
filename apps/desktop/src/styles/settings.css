@@ -18,11 +18,11 @@
 .approved-code ul { display: grid; gap: 6px; margin: 10px 0 0; padding-left: 20px; color: var(--text-soft); overflow-wrap: anywhere; }
 .approved-code > button { flex-shrink: 0; }
 
-.mods-folder p[role] { margin: 14px 0 0; }
-.mods-folder-path { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); }
-.mods-folder-path code { min-width: 0; color: var(--text-soft); font: inherit; font-size: 13px; overflow-wrap: anywhere; }
-.mods-folder-path span { flex-shrink: 0; color: var(--muted); font-size: 13px; }
-.mods-folder-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.storage-folder p[role] { margin: 14px 0 0; }
+.storage-folder-path { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); }
+.storage-folder-path code { min-width: 0; color: var(--text-soft); font: inherit; font-size: 13px; overflow-wrap: anywhere; }
+.storage-folder-path span { flex-shrink: 0; color: var(--muted); font-size: 13px; }
+.storage-folder-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
 

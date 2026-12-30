@@ -597,4 +597,12 @@ export const english: Record<string, string> = {
   "Esta herramienta no se puede instalar desde aquí. Mira en su página.": "This tool cannot be installed from here. Look on its page.",
   "No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.": "The program of this tool is not there. Your antivirus may have removed it. Uninstall it and install it again.",
   "Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.": "Its last version has several files {file}, so it is not clear which one to use. Look on its page.",
+  "No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.": "The tools folder cannot be found: {folder}. Connect its disk or choose another one in Settings.",
+  "Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.": "That folder already has {name}. Choose another one, or uninstall one of the two first.",
+  "Carpeta de las herramientas": "Tools folder",
+  "Aquí se instalan las herramientas. Si la cambias, las que tienes se mueven solas, con lo que hayas guardado en ellas.": "The tools are installed here. If you change it, the ones you have are moved for you, with what you saved in them.",
+  "Elige dónde guardar las herramientas": "Choose where to keep the tools",
+  "Operación cancelada. Tus herramientas siguen donde estaban.": "Cancelled. Your tools are still where they were.",
+  "Listo. Tus herramientas ya están en esta carpeta.": "Done. Your tools are now in this folder.",
+  "Moviendo tus herramientas…": "Moving your tools…",
 };

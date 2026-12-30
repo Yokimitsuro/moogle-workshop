@@ -120,11 +120,13 @@ export function ImportProgressPanel({ progress, cancelling, cancel }: {
     copying: t("Guardando paquete…"),
     saving: t("Finalizando…"),
     moving: t("Moviendo tus mods…"),
+    "moving-tools": t("Moviendo tus herramientas…"),
   };
   const percent = operationPercent(progress);
   // Git only lets the size of the whole download be estimated.
   const estimated = progress.stage === "receiving";
-  const amount = estimated || ["downloading", "moving", "extracting-game"].includes(progress.stage) ? transferSize(progress.completed, progress.total, estimated)
+  const amount = estimated || ["downloading", "moving", "moving-tools", "extracting-game"].includes(progress.stage)
+    ? transferSize(progress.completed, progress.total, estimated)
     : percent === undefined ? null : `${percent}%`;
   const label = cancelling ? t("Cancelando y limpiando…") : stages[progress.stage] ?? t("Importando…");
   return <section className="import-progress-panel" aria-label={t("Progreso de importación")}>

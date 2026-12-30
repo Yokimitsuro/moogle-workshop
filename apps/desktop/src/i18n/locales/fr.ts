@@ -596,4 +596,12 @@ export const french: Record<string, string> = {
   "Esta herramienta no se puede instalar desde aquí. Mira en su página.": "Cet outil ne peut pas être installé d’ici. Consultez sa page.",
   "No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.": "Le programme de cet outil est introuvable. Votre antivirus l’a peut-être supprimé. Désinstallez-le puis réinstallez-le.",
   "Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.": "Sa dernière version a plusieurs fichiers {file} et on ne sait pas lequel utiliser. Consultez sa page.",
+  "No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.": "Le dossier des outils est introuvable : {folder}. Connectez son disque ou choisissez-en un autre dans les Paramètres.",
+  "Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.": "Ce dossier contient déjà {name}. Choisissez-en un autre, ou désinstallez d'abord l'un des deux.",
+  "Carpeta de las herramientas": "Dossier des outils",
+  "Aquí se instalan las herramientas. Si la cambias, las que tienes se mueven solas, con lo que hayas guardado en ellas.": "Les outils sont installés ici. Si vous changez de dossier, les vôtres sont déplacés automatiquement, avec ce que vous y avez enregistré.",
+  "Elige dónde guardar las herramientas": "Choisissez où garder les outils",
+  "Operación cancelada. Tus herramientas siguen donde estaban.": "Opération annulée. Vos outils sont toujours au même endroit.",
+  "Listo. Tus herramientas ya están en esta carpeta.": "C'est fait. Vos outils sont maintenant dans ce dossier.",
+  "Moviendo tus herramientas…": "Déplacement de vos outils…",
 };

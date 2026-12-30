@@ -596,4 +596,12 @@ export const japanese: Record<string, string> = {
   "Esta herramienta no se puede instalar desde aquí. Mira en su página.": "このツールはここからインストールできません。ページを確認してください。",
   "No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.": "このツールのプログラムがありません。ウイルス対策ソフトが削除した可能性があります。アンインストールしてから、もう一度インストールしてください。",
   "Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.": "最新バージョンに{file}に当てはまるファイルが複数あり、どれを使うか分かりません。ページを確認してください。",
+  "No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.": "ツールのフォルダーが見つかりません: {folder}。ディスクを接続するか、設定で別のフォルダーを選んでください。",
+  "Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.": "そのフォルダーにはすでに{name}があります。別のフォルダーを選ぶか、先にどちらかをアンインストールしてください。",
+  "Carpeta de las herramientas": "ツールのフォルダー",
+  "Aquí se instalan las herramientas. Si la cambias, las que tienes se mueven solas, con lo que hayas guardado en ellas.": "ツールはここにインストールされます。変更すると、今あるツールは保存した内容ごと自動で移動します。",
+  "Elige dónde guardar las herramientas": "ツールの保存先を選択",
+  "Operación cancelada. Tus herramientas siguen donde estaban.": "キャンセルしました。ツールは元の場所にあります。",
+  "Listo. Tus herramientas ya están en esta carpeta.": "完了しました。ツールはこのフォルダーにあります。",
+  "Moviendo tus herramientas…": "ツールを移動しています…",
 };

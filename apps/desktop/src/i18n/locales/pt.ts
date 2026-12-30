@@ -596,4 +596,12 @@ export const portuguese: Record<string, string> = {
   "Esta herramienta no se puede instalar desde aquí. Mira en su página.": "Esta ferramenta não pode ser instalada a partir daqui. Veja na sua página.",
   "No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.": "O programa desta ferramenta não está lá. O seu antivírus pode tê-lo removido. Desinstale-a e volte a instalá-la.",
   "Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.": "A sua última versão tem vários ficheiros {file} e não se sabe qual usar. Veja na sua página.",
+  "No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.": "Não se encontra a pasta das ferramentas: {folder}. Ligue o disco ou escolha outra nas Definições.",
+  "Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.": "Essa pasta já tem {name}. Escolha outra, ou desinstale antes uma das duas.",
+  "Carpeta de las herramientas": "Pasta das ferramentas",
+  "Aquí se instalan las herramientas. Si la cambias, las que tienes se mueven solas, con lo que hayas guardado en ellas.": "Aqui instalam-se as ferramentas. Se mudar de pasta, as que tem são movidas automaticamente, com o que nelas guardou.",
+  "Elige dónde guardar las herramientas": "Escolha onde guardar as ferramentas",
+  "Operación cancelada. Tus herramientas siguen donde estaban.": "Operação cancelada. As suas ferramentas continuam onde estavam.",
+  "Listo. Tus herramientas ya están en esta carpeta.": "Pronto. As suas ferramentas já estão nesta pasta.",
+  "Moviendo tus herramientas…": "Movendo as suas ferramentas…",
 };

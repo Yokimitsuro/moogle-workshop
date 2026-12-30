@@ -19,8 +19,8 @@ const RECORD: &str = "tool.json";
 const PICTURE: &str = "icon.png";
 const FILES: &str = "files";
 const NEW: &str = ".new-";
-const OLD: &str = ".old-";
-const REMOVED: &str = ".removed-";
+pub(crate) const OLD: &str = ".old-";
+pub(crate) const REMOVED: &str = ".removed-";
 /// A folder of a job that did not finish.
 const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -32,6 +32,14 @@ pub struct ToolFolder {
 impl ToolFolder {
     pub fn new(root: PathBuf) -> Self {
         Self { root }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn name_of(repository: &str) -> Result<String, ToolError> {
+        folder_name(repository)
     }
 
     /// All the tools, by name. A folder without a record that can be read is left out.
@@ -168,7 +176,7 @@ impl ToolFolder {
 
 /// Windows does not let a folder change its name while a program inside is open. An antivirus
 /// that is looking at the new files only takes a moment.
-fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let mut tries = if cfg!(windows) { 10 } else { 1 };
     loop {
         tries -= 1;

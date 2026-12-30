@@ -4,6 +4,7 @@ mod app_image;
 mod catalog;
 mod creator;
 mod downloads;
+mod folders;
 mod github;
 mod host;
 mod imports;
@@ -99,6 +100,9 @@ pub fn run() {
             tools::commands::open_tool,
             tools::commands::open_tool_folder,
             tools::commands::outdated_tools,
+            tools::storage::tools_folder,
+            tools::storage::open_tools_folder,
+            tools::storage::move_tools_folder,
             imports::commands::import_mod_package,
             imports::jobs::cancel_mod_operation,
             imports::operations::validate_repository_lua,

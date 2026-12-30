@@ -596,4 +596,12 @@ export const italian: Record<string, string> = {
   "Esta herramienta no se puede instalar desde aquí. Mira en su página.": "Questo strumento non si può installare da qui. Guarda nella sua pagina.",
   "No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.": "Il programma di questo strumento non c’è. Forse l’ha rimosso il tuo antivirus. Disinstallalo e installalo di nuovo.",
   "Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.": "La sua ultima versione ha più file {file} e non si sa quale usare. Guarda nella sua pagina.",
+  "No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.": "La cartella degli strumenti non si trova: {folder}. Collega il suo disco o scegline un'altra nelle Impostazioni.",
+  "Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.": "Quella cartella ha già {name}. Scegline un'altra, o disinstalla prima uno dei due.",
+  "Carpeta de las herramientas": "Cartella degli strumenti",
+  "Aquí se instalan las herramientas. Si la cambias, las que tienes se mueven solas, con lo que hayas guardado en ellas.": "Qui si installano gli strumenti. Se la cambi, quelli che hai vengono spostati da soli, con ciò che vi hai salvato.",
+  "Elige dónde guardar las herramientas": "Scegli dove conservare gli strumenti",
+  "Operación cancelada. Tus herramientas siguen donde estaban.": "Operazione annullata. I tuoi strumenti sono ancora dov'erano.",
+  "Listo. Tus herramientas ya están en esta carpeta.": "Fatto. I tuoi strumenti ora sono in questa cartella.",
+  "Moviendo tus herramientas…": "Spostamento dei tuoi strumenti…",
 };

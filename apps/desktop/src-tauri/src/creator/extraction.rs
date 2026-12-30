@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use tauri_plugin_opener::OpenerExt as _;
 
 use super::{NO_SPACE, progress_of};
+use crate::folders::check_folder;
 use crate::host::display_path;
 use crate::imports::jobs::{CANCELLED, Job};
-use crate::library::mods_folder::check_folder;
 
 /// What the game takes once it is extracted, in bytes.
 #[derive(Debug, Serialize)]

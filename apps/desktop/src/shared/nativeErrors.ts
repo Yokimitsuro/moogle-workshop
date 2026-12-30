@@ -6,7 +6,11 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("En la carpeta del juego hay otro cargador de mods: {file}. Los dos a la vez no funcionan. Quítalo con el programa que lo puso o bórralo, y vuelve a intentarlo.", { file: match[1] ?? "" })],
   [/^The mods folder is missing: (.+)$/i, (match) =>
     t("No se encuentra la carpeta de tus mods: {folder}. Conecta su disco o elige otra en Ajustes.", { folder: match[1] ?? "" })],
-  [/^This folder cannot be used for the mods/i, () =>
+  [/^The tools folder is missing: (.+)$/i, (match) =>
+    t("No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.", { folder: match[1] ?? "" })],
+  [/^this folder already has the tool '(.+)'$/i, (match) =>
+    t("Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.", { name: match[1] ?? "" })],
+  [/^This folder cannot be used/i, () =>
     t("No se puede escribir en esa carpeta. Elige otra.")],
   [/^Choose a folder that is not inside a game/i, () =>
     t("Esa carpeta es de un juego. Elige otra fuera de él.")],

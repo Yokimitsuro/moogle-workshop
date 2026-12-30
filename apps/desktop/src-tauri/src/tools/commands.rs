@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager as _};
 use tauri_plugin_opener::OpenerExt;
 
+use super::storage::Storage;
 use super::versions::outdated;
 use super::{Listing, Result, open::open, prepare::recipe};
 use crate::github::search::{Listed, find, search};
@@ -53,7 +54,7 @@ pub struct ToolSummary {
     opens: bool,
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
     tauri::async_runtime::spawn_blocking(work)
@@ -62,12 +63,10 @@ async fn blocking<T: Send + 'static>(
 }
 
 fn tool_folder(app: &AppHandle) -> Result<ToolFolder> {
-    let data = app.path().app_data_dir();
-    let data = data.map_err(|error| error.to_string())?;
-    Ok(ToolFolder::new(data.join("tools")))
+    Storage::read(app)?.tools()
 }
 
-fn text(error: impl std::fmt::Display) -> String {
+pub(super) fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
@@ -142,7 +141,13 @@ fn summaries(folder: &ToolFolder) -> Result<Vec<ToolSummary>> {
 
 #[tauri::command]
 pub async fn installed_tools(app: AppHandle) -> Result<Vec<ToolSummary>> {
-    blocking(move || summaries(&tool_folder(&app)?)).await
+    blocking(move || {
+        let folder = tool_folder(&app)?;
+        // A change can have been interrupted the last time.
+        let _ = folder.recover();
+        summaries(&folder)
+    })
+    .await
 }
 
 /// Installs the last version of a tool of the list, or updates one that is installed.

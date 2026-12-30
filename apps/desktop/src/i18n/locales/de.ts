@@ -596,4 +596,12 @@ export const german: Record<string, string> = {
   "Esta herramienta no se puede instalar desde aquí. Mira en su página.": "Dieses Werkzeug kann nicht von hier installiert werden. Sieh auf seiner Seite nach.",
   "No está el programa de esta herramienta. Puede que lo haya quitado tu antivirus. Desinstálala y vuelve a instalarla.": "Das Programm dieses Werkzeugs fehlt. Vielleicht hat es dein Antivirus entfernt. Deinstalliere es und installiere es erneut.",
   "Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.": "Seine letzte Version hat mehrere Dateien {file}, und es ist nicht klar, welche zu verwenden ist. Sieh auf seiner Seite nach.",
+  "No se encuentra la carpeta de las herramientas: {folder}. Conecta su disco o elige otra en Ajustes.": "Der Werkzeug-Ordner wurde nicht gefunden: {folder}. Schließe das Laufwerk an oder wähle in den Einstellungen einen anderen.",
+  "Esa carpeta ya tiene {name}. Elige otra, o desinstala antes una de las dos.": "In diesem Ordner gibt es {name} schon. Wähle einen anderen oder deinstalliere vorher eines der beiden.",
+  "Carpeta de las herramientas": "Werkzeug-Ordner",
+  "Aquí se instalan las herramientas. Si la cambias, las que tienes se mueven solas, con lo que hayas guardado en ellas.": "Hier werden die Werkzeuge installiert. Wenn du den Ordner änderst, werden deine Werkzeuge automatisch verschoben, mit allem, was du darin gespeichert hast.",
+  "Elige dónde guardar las herramientas": "Wähle, wo die Werkzeuge gespeichert werden",
+  "Operación cancelada. Tus herramientas siguen donde estaban.": "Abgebrochen. Deine Werkzeuge sind noch am alten Ort.",
+  "Listo. Tus herramientas ya están en esta carpeta.": "Fertig. Deine Werkzeuge sind jetzt in diesem Ordner.",
+  "Moviendo tus herramientas…": "Deine Werkzeuge werden verschoben…",
 };

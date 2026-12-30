@@ -26,16 +26,17 @@ export function useTools({ run, busy, toolsOpen, setError }: {
     if (!isImportCancelled(reason)) setError(reason instanceof Error ? reason.message : String(reason));
   };
 
-  useEffect(() => {
-    void getInstalledTools().then(setInstalled).catch(report);
-  }, []);
+  const load = () => void getInstalledTools().then(setInstalled).catch(report);
+  // Without internet the tools work the same.
+  const lookForVersions = () => void getOutdatedTools().then(setOutdated).catch(() => undefined);
+
+  useEffect(load, []);
 
   useEffect(() => {
     const now = Date.now();
     if (lastCheck.current !== null && (!toolsOpen || now - lastCheck.current < CHECK_AGAIN_AFTER)) return;
     lastCheck.current = now;
-    // Without internet the tools work the same.
-    void getOutdatedTools().then(setOutdated).catch(() => undefined);
+    lookForVersions();
   }, [toolsOpen]);
 
   async function change(repository: string, action: () => Promise<InstalledTool[]>) {
@@ -63,6 +64,8 @@ export function useTools({ run, busy, toolsOpen, setError }: {
     remove: (repository: string) => change(repository, () => removeTool(repository)),
     open: (repository: string) => { openTool(repository).catch(report); },
     openFolder: (repository: string) => { openToolFolder(repository).catch(report); },
+    /** The new folder can already have some. */
+    reload: () => { load(); lookForVersions(); },
     report,
   };
 }

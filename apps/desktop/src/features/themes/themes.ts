@@ -42,7 +42,7 @@ type OwnTheme = keyof typeof themes;
 export type ThemeId = OwnTheme | "custom";
 export const themeIds = Object.keys(themes) as OwnTheme[];
 export const defaultTheme: ThemeId = "moogle";
-export const themeStorageKey = "moogle-workshop.theme";
+const themeStorageKey = "moogle-workshop.theme";
 
 const gameThemes: Record<string, ThemeId> = {
   "kh1-final-mix": "kh1",
@@ -169,8 +169,6 @@ function subscribe(listener: () => void) {
 
 // Imported before the first render, so the interface never flashes another theme.
 if (typeof window !== "undefined") apply();
-
-export const currentTheme = () => current.theme;
 
 export function useTheme() {
   const chosen = useSyncExternalStore(subscribe, () => current, () => current);

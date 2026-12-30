@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
-import { t } from "../../i18n";
+import { t } from "../../../i18n";
 import { previewPage } from "./previewPageRange";
 
 export function PreviewPagination({ total, offset, pageSize, busy, controls, onPage }: {

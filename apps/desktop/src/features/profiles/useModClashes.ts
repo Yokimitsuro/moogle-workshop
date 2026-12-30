@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { loadModClashes } from "../../api/profiles";
 import type { ModClash, ModSummary, ProfileSummary } from "../../types";
-import { profilePreviewKey } from "./profilePreviewKey";
+import { profilePreviewKey } from "./preview/profilePreviewKey";
 
 /** The mods of a profile that change the same files. It never delays a change of the profile. */
 export function useModClashes(profile: ProfileSummary, packages: ModSummary[], busy: boolean): ModClash[] {

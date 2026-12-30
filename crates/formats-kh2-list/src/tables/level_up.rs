@@ -140,7 +140,7 @@ pub fn patch_level_up_table(
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<u8>, ListPatchError> {
     cancelled(cancel)?;
-    if original.len() > super::MAX_TABLE_BYTES {
+    if original.len() > crate::limits::MAX_TABLE_BYTES {
         return Err(ListPatchError::TableTooLarge);
     }
     if patch_yaml.len() > MAX_PATCH_BYTES {

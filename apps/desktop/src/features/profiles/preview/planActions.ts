@@ -1,5 +1,5 @@
-import { t } from "../../i18n";
-import type { PatchOperationPreview } from "../../types";
+import { t } from "../../../i18n";
+import type { PatchOperationPreview } from "../../../types";
 
 /** No default case: an action without a label must fail type checking, never read as a deletion. */
 export function actionLabel(action: PatchOperationPreview["action"]): string {

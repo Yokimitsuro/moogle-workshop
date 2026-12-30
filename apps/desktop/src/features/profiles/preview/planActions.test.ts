@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { catalogs, translate } from "../../i18n";
+import { catalogs, translate } from "../../../i18n";
 import { actionLabel } from "./planActions";
-import type { PatchOperationPreview } from "../../types";
+import type { PatchOperationPreview } from "../../../types";
 
 describe("planned operation labels", () => {
   it("never describes a kept or edited file as deleted", () => {

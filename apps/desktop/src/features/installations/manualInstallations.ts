@@ -7,7 +7,7 @@ import type {
 } from "../../types";
 
 export type ManualRoots = Partial<Record<PcProductId, string>>;
-export const manualRootsStorageKey = "moogle-workshop.manual-roots.v1";
+const manualRootsStorageKey = "moogle-workshop.manual-roots.v1";
 
 const productIds: readonly PcProductId[] = [
   "kh-1.5-2.5", "kh-2.8", "kh3", "kh-mom", "kh-days-port", "kh-coded-port",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { profilePreviewKey } from "./profilePreviewKey";
-import type { ModSummary, ProfileSummary } from "../../types";
+import type { ModSummary, ProfileSummary } from "../../../types";
 
 const profile: ProfileSummary = { id: "kh1-profile", name: "My profile", gameId: "kh1-final-mix",
   productId: "kh-1.5-2.5", edition: "pc-hd-1.5-2.5", mods: [

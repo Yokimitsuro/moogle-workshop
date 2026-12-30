@@ -5,7 +5,7 @@ use moogle_domain::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{ModIntent, sort_by_precedence};
+use crate::intent::{ModIntent, sort_by_precedence};
 
 /// One mod loses some of its changes because of another one.
 #[derive(Debug, Clone, PartialEq, Eq)]

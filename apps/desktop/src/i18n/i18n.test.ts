@@ -7,6 +7,25 @@ const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts
   query: "?raw", import: "default", eager: true,
 });
 
+/** The ones that only the native side sends. */
+const nativeMessages = new Set([
+  "Los perfiles vinculados han cambiado. Revisa el aviso y confirma de nuevo.",
+  "Incluye scripts o binarios. Se importan solo como contenido inerte; no se ejecutan ni se instalan automáticamente.",
+  "No se pudo acceder al repositorio público. Comprueba la URL exacta: puede no existir, ser privado o requerir permisos. No se ha leído su mod.yml.",
+  "Los textos en japonés de las escenas no se incluyen todavía.",
+  "Faltan archivos del mod en su repositorio. Esos cambios no se incluyen.",
+  "Algunos cambios indican varios archivos para el mismo sitio. Solo se usa el primero.",
+  "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor.",
+  "El repositorio no contiene mod.yml en su raíz",
+  "Este archivo tiene varios mods. Extráelo e importa cada uno por separado.",
+  "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC) o de coded (PC).",
+  "Este mod incluye un programa (DLL). El juego solo lo usa si activas el código nativo en su página de mods.",
+  "Este mod incluye programas. No se instalan.",
+  "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.",
+  "Este mod se hizo con otra versión del juego. Puede que algo no funcione.",
+  "Este mod también cambia el programa del juego. Esos cambios no se incluyen.",
+]);
+
 describe("application language", () => {
   it("uses the system language with English fallback", () => {
     expect(resolveLocale(null, ["es-ES"])).toBe("es");
@@ -61,6 +80,13 @@ describe("application language", () => {
         const key = JSON.parse('"' + match[1] + '"') as string;
         expect(Object.hasOwn(english, key), `${file}: ${key}`).toBe(true);
       }
+    }
+  });
+  it("has no message that nobody shows", () => {
+    const interfaceText = Object.values(sources).join("\n");
+    for (const key of Object.keys(english)) {
+      const written = JSON.stringify(key).slice(1, -1);
+      expect(interfaceText.includes(written) || nativeMessages.has(key), key).toBe(true);
     }
   });
   it("contains every message and preserves placeholders in every catalog", () => {

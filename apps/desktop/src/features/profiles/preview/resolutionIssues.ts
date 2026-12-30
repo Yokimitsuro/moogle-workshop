@@ -1,5 +1,5 @@
-import { t } from "../../i18n";
-import type { ResolutionIssue } from "../../types";
+import { t } from "../../../i18n";
+import type { ResolutionIssue } from "../../../types";
 
 export function describeIssue(issue: ResolutionIssue): string {
   switch (issue.kind) {

@@ -2,28 +2,14 @@
 export const english: Record<string, string> = {
   "Importa un paquete o archivo de mod": "Import a mod package or archive",
   "La revisión de archivos ZIP requiere la aplicación de escritorio.": "Reviewing ZIP archives requires the desktop app.",
-  "Archivo ZIP de mod tradicional": "Traditional mod ZIP archive",
   "Leyendo archivo…": "Reading archive…",
   "Extrayendo archivo…": "Extracting archive…",
-  "Se reutilizarán Panacea y LuaBackend ya instalados. No se sustituirá ni descargará ningún cargador.": "Panacea and LuaBackend already installed will be reused. No loader will be replaced or downloaded.",
-  "Configuración existente detectada": "Existing configuration detected",
-  "Se guardará una copia de la configuración indicada antes de activar este perfil. Panacea y LuaBackend permanecerán intactos; la configuración anterior se restaurará al volver a jugar sin perfil.": "The listed configuration will be backed up before this profile is activated. Panacea and LuaBackend will remain unchanged; the previous configuration will be restored when playing without a profile again.",
-  "Confío en estos scripts y autorizo sustituir temporalmente la configuración indicada conservando una copia recuperable.": "I trust these scripts and authorize temporarily replacing the listed configuration while keeping a recoverable backup.",
-  "Solo se cargarán los scripts de este perfil. Al desactivar los mods y jugar se restaurará la configuración anterior, incluidos sus scripts si los tenía.": "Only this profile's scripts will load. Disable the mods and play to restore the previous configuration, including any scripts it used.",
-  "Cargador existente detectado": "Existing loader detected",
-  "Confío en estos scripts y autorizo sustituir los archivos indicados conservando una copia recuperable.": "I trust these scripts and authorize replacing the listed files while keeping a recoverable backup.",
-  "Este perfil necesita LuaBackend Hook": "This profile needs LuaBackend Hook",
-  "Los scripts y el motor externo se ejecutan dentro del juego, sin aislamiento. Pueden modificar memoria, acceder a archivos y conectarse a servicios como Discord. Usa solo mods de confianza y conserva una copia de tus partidas.": "Scripts and the external runtime run inside the game without isolation. They can modify memory, access files and connect to services such as Discord. Use only trusted mods and back up your saves.",
-  "Solo se cargarán los scripts de este perfil. Los cargadores existentes no se sobrescriben. Al desactivar los mods y jugar se restaurará el estado anterior.": "Only this profile's scripts will load. Existing loaders are not overwritten. Disable the mods and play to restore the previous state.",
-  "Confío en estos scripts y autorizo instalar el motor externo para este perfil.": "I trust these scripts and authorize installing the external runtime for this profile.",
   "Autorizar y jugar": "Authorize and play",
   "Preparando el juego": "Preparing the game",
   "Recuperación de la instalación": "Installation recovery",
   "Confirmo esta carpeta y que el juego está cerrado y sus actualizaciones detenidas. Steam puede permanecer abierto.": "I confirm this folder, that the game is closed and its updates are stopped. Steam can stay open.",
   "Importación no disponible": "Import unavailable",
   "Importación bloqueada: este mod requiere funciones todavía no disponibles. No hay ninguna importación en curso. Consulta los detalles de los archivos.": "Import blocked: this mod requires features that are not supported yet. No import is running. See the file details.",
-  "Elegir un perfil no instala sus mods automáticamente. Usa «Instalar / restaurar mods» para aplicarlos. Jugar abre los archivos actuales de la instalación.": "Choosing a profile does not automatically install its mods. Use “Install / restore mods” to apply them. Play opens the installation’s current files.",
-  "Instalar / restaurar mods": "Install / restore mods",
   "Originales restaurados.": "Original files restored.",
   "Cambios instalados. Puedes cerrar esta ventana e iniciar el juego.": "Changes installed. You can close this window and launch the game.",
   "Se reconstruyen solo los contenedores afectados, con copia de seguridad. Esta función es experimental; todavía no se ha validado jugando en una instalación real.": "Only affected containers are rebuilt, with backups. This is experimental; a real-game play test has not been completed yet.",
@@ -33,7 +19,6 @@ export const english: Record<string, string> = {
   "Hay una operación interrumpida. Restaura antes de jugar.": "An operation was interrupted. Restore before playing.",
   "Hay cambios instalados. Restaura antes de cambiar de perfil.": "Changes are installed. Restore before switching profiles.",
   "No hay cambios instalados por Moogle Workshop.": "No changes are installed by Moogle Workshop.",
-  "Cancelando; espera a que termine la restauración…": "Cancelling; wait for restoration to finish…",
   "Continuar en segundo plano": "Continue in background",
   "La restauración segura continúa en segundo plano": "Safe restoration continues in the background",
   "La restauración necesita atención": "Restoration needs attention",
@@ -43,13 +28,9 @@ export const english: Record<string, string> = {
   "Deteniendo antes de modificar más archivos…": "Stopping before changing any more files…",
   "Cancelación solicitada; restaurando los cambios ya iniciados…": "Cancellation requested; restoring changes already started…",
   "Procesando archivos…": "Processing files…",
-  "Progreso del archivo actual": "Current file progress",
-  "Archivo o fase actual": "Current file or stage",
   "No cierres la aplicación ni inicies el juego hasta terminar.": "Do not close the app or start the game until this finishes.",
-  "Confirmo esta carpeta y he cerrado el juego, Steam y Epic. Entiendo que se modificarán archivos del juego.": "I confirm this folder and have closed the game, Steam and Epic. I understand that game files will be changed.",
   "Restaurar originales": "Restore originals",
   "Aplicar perfil": "Apply profile",
-  "KH1: instalación y recuperación": "KH1: installation and recovery",
   "Primera página": "First page",
   "Página anterior": "Previous page",
   "Página siguiente": "Next page",
@@ -103,14 +84,10 @@ export const english: Record<string, string> = {
   "Este mod no está vinculado a ningún perfil.": "This mod is not linked to any profile.",
   "Ya contiene otra versión de este mod.": "Already contains another version of this mod.",
   "Los perfiles vinculados han cambiado. Revisa el aviso y confirma de nuevo.": "Linked profiles have changed. Review the warning and confirm again.",
-  "Perfil en edición": "Profile being edited",
-  "Editar mods": "Edit mods",
   "Perfil para {game}": "Profile for {game}",
   "Perfil para jugar": "Play profile",
   "Sin perfil": "No profile",
   "Todavía no hay perfiles para este juego.": "No profiles for this game yet.",
-  "Este perfil se recordará, pero sus mods todavía no se aplican al juego. Se abrirá la instalación tal como está.": "This profile will be remembered, but its mods are not applied to the game yet. The current installation will launch as it is.",
-  "Abrir sin aplicar mods": "Open without applying mods",
   "El perfil ya no está disponible para este juego. Elige otro.": "This profile is no longer available for this game. Choose another.",
   "Ficha del mod": "Mod details",
   "Cargando ficha…": "Loading details…",
@@ -120,14 +97,12 @@ export const english: Record<string, string> = {
   "Detalles técnicos": "Technical details",
   "Versión": "Version",
   "Ver detalles de {name}": "View details for {name}",
-  "Abajo: mayor prioridad. Las dependencias pueden ajustar el orden.": "Lower in the list: higher priority. Dependencies may adjust the order.",
   "Orden de prioridad de {name}": "Priority order for {name}",
   "Subir {name} una posición": "Move {name} up one position",
   "Bajar {name} una posición": "Move {name} down one position",
   "Llevar {name} al principio": "Move {name} to the top",
   "Llevar {name} al final": "Move {name} to the bottom",
   "Elige el juego de este mod.": "Choose this mod's game.",
-  "Este mod requiere funciones todavía no disponibles. Consulta los detalles.": "This mod requires features that are not available yet. See details.",
   "El juego se detectará al leer el mod.": "The game will be detected when reading the mod.",
   "Archivos que modifica ({count})": "Files it modifies ({count})",
   "Ya hay una importación en curso.": "An import is already running.",
@@ -143,13 +118,6 @@ export const english: Record<string, string> = {
   "Finalizando…": "Finishing…",
   "Cancelando y limpiando…": "Cancelling and cleaning up…",
   "Progreso de importación": "Import progress",
-  "Scripts Lua detectados: {count}": "Lua scripts detected: {count}",
-  "Requieren un motor conectado al juego. La ejecución Lua todavía no está implementada.": "These require a runtime connected to the game. Lua execution is not implemented yet.",
-  "Las referencias siguientes son informativas, no certifican seguridad ni compatibilidad.": "The references below are informational, not a safety or compatibility certification.",
-  "Sin API identificada": "No API identified",
-  "Análisis parcial: tamaño, codificación u operación no admitidos.": "Partial analysis: unsupported size, encoding or operation.",
-  "Inventario limitado a 128 scripts.": "Inventory limited to 128 scripts.",
-  "Abre un paquete .khmod para revisar su autor, versión, juegos y operaciones.": "Open a .khmod package to review its author, version, games and operations.",
   "avisos de detección": "discovery warnings",
   "Incluye scripts o binarios. Se importan solo como contenido inerte; no se ejecutan ni se instalan automáticamente.": "Contains scripts or binaries. They are imported as inert content only, never executed or installed automatically.",
   "No se pudo acceder al repositorio público. Comprueba la URL exacta: puede no existir, ser privado o requerir permisos. No se ha leído su mod.yml.": "Could not access the public repository. Check the exact URL: it may not exist, be private or require permission. Its mod.yml has not been read.",
@@ -157,53 +125,27 @@ export const english: Record<string, string> = {
   "Mis mods": "My mods",
   "Perfiles": "Profiles",
   "Ajustes": "Settings",
-  "Las escrituras están desactivadas": "Game writes are disabled",
   "Navegación principal": "Main navigation",
-  "Buscar juegos y mods…": "Search games and mods…",
   "Mando conectado": "Controller connected",
   "Volver a detectar instalaciones": "Scan installations again",
   "Volver a detectar": "Scan again",
-  "Biblioteca local": "Local library",
-  "Tus juegos. Tus mods.": "Your games. Your mods.",
-  "Lanza cada título por separado y organiza sus mods y perfiles. Las carpetas de las tres colecciones se configuran en Ajustes.": "Launch each game individually and organize its mods and profiles. Configure the three collection folders in Settings.",
-  "Resumen de instalaciones": "Installation summary",
-  "detectadas": "detected",
-  "validadas": "validated",
-  "productos": "products",
   "Juegos individuales": "Individual games",
   "Tus juegos": "Your games",
-  "Cada título tiene su propio ejecutable, mods y perfiles.": "Each game has its own executable, mods and profiles.",
   "Instalaciones": "Installations",
   "Jugar": "Play",
   "Configurar": "Configure",
-  "Perfil activo": "Active profile",
-  "Ninguno seleccionado": "None selected",
-  "Hito de detección en modo lectura": "Read-only installation detection",
-  "El gestor aún no modifica instalaciones. Primero verificamos cada build de forma independiente.": "The manager does not modify installations yet. Each build must be verified independently.",
-  "Fase 1": "Phase 1",
   "https://… o Autor/Repositorio": "https://… or Author/Repository",
   "Formato reconocido": "Recognized format",
   "Entiendo que es contenido externo no verificado y que lo añado bajo mi responsabilidad.": "I understand this is unverified external content and I am adding it at my own risk.",
   "Juego de destino": "Target game",
-  " · Detectado en mod.yml: game = ": " · Detected in mod.yml: game = ",
-  "El YAML declara un valor de juego no reconocido: ": "The YAML declares an unrecognized game value: ",
-  "Este mod.yml no declara game.": "This mod.yml does not declare game.",
-  " Elige el juego antes de importar; no se deduce del nombre de la URL.": " Choose the game before importing; it is not inferred from the URL name.",
   "Elegido por ti:": "Your selection:",
-  "Se leerá el campo": "We will read the",
-  "de mod.yml. Si falta o no se reconoce, te pediremos elegir el juego.": "field in mod.yml. If it is missing or unrecognized, we will ask you to choose the game.",
   "Destino indicado por el formato: ": "Target indicated by the format: ",
   ". El contenido todavía debe verificarse.": ". The content still needs verification.",
   "El juego se leerá de las variantes de khmod.toml al descargar y verificar el paquete.": "The game will be read from the khmod.toml variants when the package is downloaded and verified.",
-  "Repositorio ya descargado. Confirmar importará a la biblioteca sin volver a clonarlo y sin modificar el juego.": "Repository already downloaded. Confirm to import it into the library without cloning again or modifying the game.",
-  "La lectura inicial descarga el repositorio con límites de tamaño. Todavía no lo añade a tu biblioteca.": "The initial review downloads the repository with size limits. It does not add it to your library yet.",
   "Importando…": "Importing…",
-  "Leyendo repositorio…": "Reading repository…",
   "Juegos:": "Games:",
   "Cerrar": "Close",
   "Detectar de nuevo": "Scan again",
-  "Importar .khmod": "Import .khmod",
-  "Agrupa mods por juego, nunca por colección. Todavía no se escribirá nada en el juego.": "Group mods by game, never by collection. No files will be written to the game yet.",
   "Crea tu primer perfil": "Create your first profile",
   "ACTUALIZACIÓN DISPONIBLE": "UPDATE AVAILABLE",
   "ya está listo": "is ready",
@@ -230,24 +172,14 @@ export const english: Record<string, string> = {
   "Confirmar borrado de perfil": "Confirm profile deletion",
   "Se borrará este perfil. Los mods importados y los archivos del juego se conservan.": "This profile will be deleted. Imported mods and game files will be kept.",
   "Sí, borrar perfil": "Yes, delete profile",
-  "Mover ": "Move ",
   " antes": " earlier",
   " después": " later",
   "Desactivar ": "Disable ",
   "Activar ": "Enable ",
-  "Perfil listo para generar el plan": "Profile ready to generate a plan",
-  "mods activos en orden determinista": "active mods in deterministic order",
   "Verificando paquetes…": "Verifying packages…",
-  "Regenerar vista previa": "Regenerate preview",
-  "Generar vista previa": "Generate preview",
-  "PATCHPLAN VERIFICADO": "VERIFIED PATCH PLAN",
-  "Vista previa determinista": "Deterministic preview",
   "paquetes verificados": "verified packages",
   "colisiones requieren revisión": "collisions need review",
-  "Se muestran únicamente las primeras 200 colisiones.": "Only the first 200 collisions are shown.",
   "El perfil no contiene operaciones activas.": "The profile has no active operations.",
-  "Se muestran las primeras 200 de": "Showing the first 200 of",
-  "operaciones.": "operations.",
   "Reemplazar": "Replace",
   "Eliminar": "Delete",
   "Copiar original": "Copy original",
@@ -260,12 +192,10 @@ export const english: Record<string, string> = {
   "Elegir carpeta": "Choose folder",
   "Ver juegos": "View games",
   "Configura y valida primero la instalación de esta colección": "Configure and validate this collection's installation first",
-  "Crea o selecciona un perfil antes de añadir mods": "Create or select a profile before adding mods",
   "Este mod no contiene una variante compatible con el perfil": "This mod has no variant compatible with the profile",
   "Mejoras de compatibilidad, estabilidad y navegación con mando.": "Compatibility, stability and controller navigation improvements.",
   "Selección local": "Local selection",
   "Selecciona la carpeta de instalación": "Select the installation folder",
-  "Importa un paquete de Moogle Workshop": "Import a Moogle Workshop package",
   "Leer el mod.yml remoto requiere abrir la aplicación de escritorio.": "Reading a remote mod.yml requires the desktop application.",
   "Importar el repositorio requiere abrir la aplicación de escritorio.": "Importing a repository requires the desktop application.",
   "El nombre del perfil debe tener entre 1 y 256 bytes.": "Profile names must contain between 1 and 256 bytes.",
@@ -279,81 +209,69 @@ export const english: Record<string, string> = {
   "No hay una actualización pendiente": "No update is pending",
   "Idioma": "Language",
   "Idioma de la aplicación": "Application language",
-  "Español": "Español",
   "English": "English",
-  "{count} problemas bloquean el plan": "{count} issues block the plan",
   "Tienes la versión {version}. La nueva se descarga, se comprueba y se abre sola.": "You have version {version}. The new one is downloaded, checked and opened for you.",
   "Espera a que termine la preparación del juego y vuelve a pulsar Reintentar.": "Wait until the game is ready, then press Retry.",
   "{source} necesita {dependency} {requirement}": "{source} requires {dependency} {requirement}",
   "{source} necesita que actives {dependency}": "{source} requires you to enable {dependency}",
   "{dependency} {actual} no cumple {requirement} para {source}": "{dependency} {actual} does not satisfy {requirement} for {source}",
   "{first} entra en conflicto con {second}": "{first} conflicts with {second}",
-  "Ciclo de dependencias: {mods}": "Dependency cycle: {mods}"
-  ,"Selecciona la carpeta que contiene days.nds o recoded.nds": "Select the folder containing days.nds or recoded.nds"
-  ,"Juegos de Nintendo DS": "Nintendo DS games"
-  ,"Juega a 358/2 Days y Re:coded desde tu colección de PC. Las ROM permanecen en la carpeta que elijas.": "Play 358/2 Days and Re:coded from your PC collection. ROMs remain in the folder you choose."
-  ,"Configura primero una instalación válida de KH 1.5+2.5.": "Configure a valid KH 1.5+2.5 installation first."
-  ,"La instalación automática solo está disponible en Windows de 64 bits.": "Automatic installation is available only on 64-bit Windows."
-  ,"Ya existe otro ejecutable en el destino. Sustituirlo con copia recuperable.": "A different executable already exists at the destination. Replace it with a recoverable backup."
-  ,"Instalar KHMelonMix": "Install KHMelonMix"
-  ,"Elegir carpeta de ROMs": "Choose ROM folder"
-  ,"Desinstalar integración": "Uninstall integration"
-  ,"ROM detectada": "ROM detected"
-  ,"Selecciona una carpeta vacía para KHMelonMix": "Select an empty folder for KHMelonMix"
-  ,"Selecciona la carpeta de assets descargada": "Select the downloaded assets folder"
-  ,"Juega a 358/2 Days y Re:coded usando tus propias ROMs. Moogle Workshop nunca las descarga ni las sube.": "Play 358/2 Days and Re:coded using your own ROMs. Moogle Workshop never downloads or uploads them."
-  ,"¿Cómo quieres instalarlo?": "How do you want to install it?"
-  ,"Modo de instalación": "Installation mode"
-  ,"Integrado en la colección": "Integrated with the collection"
-  ,"Sustituye el launcher con una copia recuperable y permite iniciar desde la colección de Steam.": "Replaces the launcher with a recoverable backup and enables launching from the Steam collection."
-  ,"Sin colección": "Without the collection"
-  ,"Instala todos los archivos oficiales en una carpeta vacía independiente.": "Installs all official files in a separate empty folder."
-  ,"Primero configura una instalación válida de KH 1.5+2.5, o elige Sin colección.": "Configure a valid KH 1.5+2.5 installation first, or choose Without the collection."
-  ,"Cambiar carpeta vacía": "Change empty folder"
-  ,"Elegir carpeta vacía": "Choose empty folder"
-  ,"Crear una copia recuperable del launcher actual y activar la integración de la colección.": "Create a recoverable copy of the current launcher and enable collection integration."
-  ,"Actualización disponible: v{version}": "Update available: v{version}"
-  ,"Se descargará del release oficial y se verificará antes de modificar archivos.": "It will be downloaded from the official release and verified before files are changed."
-  ,"Actualizar": "Update"
-  ,"Selecciona tus ROMs para que aparezcan en la Biblioteca.": "Select your ROMs so they appear in the Library."
-  ,"La carpeta debe contener days.nds, recoded.nds o ambos.": "The folder must contain days.nds, recoded.nds, or both."
-  ,"Mejoras opcionales de audio y vídeo": "Optional audio and video enhancements"
-  ,"Assets instalados": "Assets installed"
-  ,"Descarga la carpeta oficial y selecciónala para instalarla con recuperación.": "Download the official folder and select it to install it with recovery."
-  ,"Descargar assets": "Download assets"
-  ,"Reinstalar assets": "Reinstall assets"
-  ,"Instalar assets descargados": "Install downloaded assets"
-  ,"Nintendo DS mediante KHMelonMix": "Nintendo DS through KHMelonMix"
-  ,"Tus ROMs": "Your ROMs"
-  ,"Aún no has seleccionado una carpeta de ROMs.": "You have not selected a ROM folder yet."
-  ,"Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Configure it to show and play your Nintendo DS titles."
-  ,"Seleccionar ROM": "Select ROM"
-  ,"Creando copia de recuperación…": "Creating recovery backup…"
-  ,"Restaurando archivos originales…": "Restoring original files…"
-  ,"Desinstalar": "Uninstall"
-  ,"Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Download the official folder; Moogle Workshop will find the ZIP or folder in Downloads."
-  ,"Reinstalar assets descargados": "Reinstall downloaded assets"
-  ,"Mods próximamente": "Mods coming later"
-  ,"Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "You can create and select profiles now; mod installation will be added in a future version."
-  ,"Este juego no se puede iniciar con KHMelonMix": "This game cannot be launched with KHMelonMix"
-  ,"Abrir descarga en Drive": "Open download in Drive"
-  ,"Instalar automáticamente": "Install automatically"
-  ,"Reinstalar automáticamente": "Reinstall automatically"
-  ,"Dependencias incluidas": "Included dependencies"
-  ,"Se revisarán e importarán junto con este mod.": "They will be reviewed and imported together with this mod."
-  ,"{count} dependencias importadas junto con este mod.": "{count} dependencies imported with this mod."
-  ,"Descargando dependencias…": "Downloading dependencies…"
-  ,"Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Choose which game in the collection to import. Only that game's files will be included."
-  ,"Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Optional collection assets remain disabled by default ({count})."
-  ,"Opciones": "Options"
-  ,"Cambios: {count}": "Changes: {count}"
-  ,"Versiones oficiales": "Official releases"
-  ,"La revisión de archivos legacy requiere la aplicación de escritorio.": "Reviewing legacy archives requires the desktop app."
-  ,"La revisión de archivos PAK requiere la aplicación de escritorio.": "Reviewing PAK files requires the desktop app."
-  ,"Resumen del archivo PAK": "PAK source summary"
-  ,"{count} archivos PAK · {size}": "{count} PAK files · {size}"
-  ,"Todos los archivos PAK se añadirán juntos como un solo mod. Añadirlo no modifica el juego.": "All PAK files will be imported together as one mod. The game is not modified during import."
-  ,"Archivos PAK ({count})": "PAK files ({count})",
+  "Ciclo de dependencias: {mods}": "Dependency cycle: {mods}",
+  "Selecciona la carpeta que contiene days.nds o recoded.nds": "Select the folder containing days.nds or recoded.nds",
+  "Juegos de Nintendo DS": "Nintendo DS games",
+  "La instalación automática solo está disponible en Windows de 64 bits.": "Automatic installation is available only on 64-bit Windows.",
+  "Instalar KHMelonMix": "Install KHMelonMix",
+  "Elegir carpeta de ROMs": "Choose ROM folder",
+  "Desinstalar integración": "Uninstall integration",
+  "ROM detectada": "ROM detected",
+  "Selecciona una carpeta vacía para KHMelonMix": "Select an empty folder for KHMelonMix",
+  "Juega a 358/2 Days y Re:coded usando tus propias ROMs. Moogle Workshop nunca las descarga ni las sube.": "Play 358/2 Days and Re:coded using your own ROMs. Moogle Workshop never downloads or uploads them.",
+  "¿Cómo quieres instalarlo?": "How do you want to install it?",
+  "Modo de instalación": "Installation mode",
+  "Integrado en la colección": "Integrated with the collection",
+  "Sustituye el launcher con una copia recuperable y permite iniciar desde la colección de Steam.": "Replaces the launcher with a recoverable backup and enables launching from the Steam collection.",
+  "Sin colección": "Without the collection",
+  "Instala todos los archivos oficiales en una carpeta vacía independiente.": "Installs all official files in a separate empty folder.",
+  "Primero configura una instalación válida de KH 1.5+2.5, o elige Sin colección.": "Configure a valid KH 1.5+2.5 installation first, or choose Without the collection.",
+  "Cambiar carpeta vacía": "Change empty folder",
+  "Elegir carpeta vacía": "Choose empty folder",
+  "Crear una copia recuperable del launcher actual y activar la integración de la colección.": "Create a recoverable copy of the current launcher and enable collection integration.",
+  "Actualización disponible: v{version}": "Update available: v{version}",
+  "Se descargará del release oficial y se verificará antes de modificar archivos.": "It will be downloaded from the official release and verified before files are changed.",
+  "Actualizar": "Update",
+  "Selecciona tus ROMs para que aparezcan en la Biblioteca.": "Select your ROMs so they appear in the Library.",
+  "La carpeta debe contener days.nds, recoded.nds o ambos.": "The folder must contain days.nds, recoded.nds, or both.",
+  "Mejoras opcionales de audio y vídeo": "Optional audio and video enhancements",
+  "Assets instalados": "Assets installed",
+  "Nintendo DS mediante KHMelonMix": "Nintendo DS through KHMelonMix",
+  "Tus ROMs": "Your ROMs",
+  "Aún no has seleccionado una carpeta de ROMs.": "You have not selected a ROM folder yet.",
+  "Configúrala para mostrar y jugar tus títulos de Nintendo DS.": "Configure it to show and play your Nintendo DS titles.",
+  "Creando copia de recuperación…": "Creating recovery backup…",
+  "Restaurando archivos originales…": "Restoring original files…",
+  "Desinstalar": "Uninstall",
+  "Descarga la carpeta oficial; Moogle Workshop encontrará el ZIP o la carpeta en Descargas.": "Download the official folder; Moogle Workshop will find the ZIP or folder in Downloads.",
+  "Mods próximamente": "Mods coming later",
+  "Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.": "You can create and select profiles now; mod installation will be added in a future version.",
+  "Este juego no se puede iniciar con KHMelonMix": "This game cannot be launched with KHMelonMix",
+  "Abrir descarga en Drive": "Open download in Drive",
+  "Instalar automáticamente": "Install automatically",
+  "Reinstalar automáticamente": "Reinstall automatically",
+  "Dependencias incluidas": "Included dependencies",
+  "Se revisarán e importarán junto con este mod.": "They will be reviewed and imported together with this mod.",
+  "{count} dependencias importadas junto con este mod.": "{count} dependencies imported with this mod.",
+  "Descargando dependencias…": "Downloading dependencies…",
+  "Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.": "Choose which game in the collection to import. Only that game's files will be included.",
+  "Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).": "Optional collection assets remain disabled by default ({count}).",
+  "Opciones": "Options",
+  "Cambios: {count}": "Changes: {count}",
+  "Versiones oficiales": "Official releases",
+  "La revisión de archivos legacy requiere la aplicación de escritorio.": "Reviewing legacy archives requires the desktop app.",
+  "La revisión de archivos PAK requiere la aplicación de escritorio.": "Reviewing PAK files requires the desktop app.",
+  "Resumen del archivo PAK": "PAK source summary",
+  "{count} archivos PAK · {size}": "{count} PAK files · {size}",
+  "Todos los archivos PAK se añadirán juntos como un solo mod. Añadirlo no modifica el juego.": "All PAK files will be imported together as one mod. The game is not modified during import.",
+  "Archivos PAK ({count})": "PAK files ({count})",
   "Gestor de mods KH": "KH mod manager",
   "Elige un juego y un perfil, y pulsa Jugar.": "Pick a game and a profile, then press Play.",
   "Listo para jugar": "Ready to play",

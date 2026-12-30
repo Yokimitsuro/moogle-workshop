@@ -9,7 +9,7 @@ import { FolderModList } from "./FolderModList";
 import { clashNotes } from "./modClashes";
 import type { ModMoveDirection } from "./modOrder";
 import { ProfileModEntry } from "./ProfileModEntry";
-import { ProfilePlanDetails } from "./ProfilePlanDetails";
+import { ProfilePlanDetails } from "./preview/ProfilePlanDetails";
 import { useModClashes } from "./useModClashes";
 import type { FolderMod, ModSummary, ProfileSummary } from "../../types";
 

@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { t } from "../../i18n";
-import { previewProfilePlan } from "../../api/plans";
-import { resolveModProfile } from "../../api/profiles";
-import { errorText } from "../../shared/nativeErrors";
+import { t } from "../../../i18n";
+import { previewProfilePlan } from "../../../api/plans";
+import { resolveModProfile } from "../../../api/profiles";
+import { errorText } from "../../../shared/nativeErrors";
 import { PlanPreviewPanel } from "./PlanPreviewPanel";
 import { profilePreviewKey } from "./profilePreviewKey";
 import { describeIssue } from "./resolutionIssues";
-import type { ModSummary, PatchPlanPreview, ProfileSummary, ResolutionReport } from "../../types";
+import type { ModSummary, PatchPlanPreview, ProfileSummary, ResolutionReport } from "../../../types";
 
 export function ProfilePlanDetails({ profile, packages, busy }: {
   profile: ProfileSummary; packages: ModSummary[]; busy: boolean;

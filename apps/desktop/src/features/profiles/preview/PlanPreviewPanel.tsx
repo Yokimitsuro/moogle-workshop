@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { t } from "../../i18n";
-import { readPreviewPage } from "../../api/plans";
-import { formatBytes } from "../../shared/formatBytes";
+import { t } from "../../../i18n";
+import { readPreviewPage } from "../../../api/plans";
+import { formatBytes } from "../../../shared/formatBytes";
 import { PreviewPagination } from "./PreviewPagination";
 import { actionLabel } from "./planActions";
-import type { PatchPlanPreview } from "../../types";
+import type { PatchPlanPreview } from "../../../types";
 
 export function PlanPreviewPanel({ preview: initialPreview, onRefresh }: { preview: PatchPlanPreview; onRefresh: () => void }) {
   const titleId = useId();

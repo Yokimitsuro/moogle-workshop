@@ -1,4 +1,4 @@
-import type { ModSummary, ProfileSummary } from "../../types";
+import type { ModSummary, ProfileSummary } from "../../../types";
 
 /** A preview belongs to one exact profile selection and package location, not the editor's global ID. */
 export function profilePreviewKey(profile: ProfileSummary, packages: ModSummary[]): string {

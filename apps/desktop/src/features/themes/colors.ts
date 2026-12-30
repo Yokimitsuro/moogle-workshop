@@ -1,7 +1,7 @@
 type Rgb = [number, number, number];
 
 /** Hue in degrees, saturation and lightness from 0 to 1. */
-export interface Hsl { hue: number; saturation: number; lightness: number }
+interface Hsl { hue: number; saturation: number; lightness: number }
 
 const parse = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
 const format = (color: number[]) => "#" + color.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("");

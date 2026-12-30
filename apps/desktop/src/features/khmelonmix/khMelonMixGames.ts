@@ -1,6 +1,6 @@
 import type { KhMelonMixStatus, ProfileProduct, ProfileSummary } from "../../types";
 
-export const KH_MELONMIX_PRODUCT_ID = "khmelonmix" as const;
+const KH_MELONMIX_PRODUCT_ID = "khmelonmix" as const;
 export const KH_MELONMIX_EDITION = "khmelonmix-ds";
 export const KH_DAYS_GAME_ID = "kh-358-2-days";
 export const KH_RECODED_GAME_ID = "kh-recoded";

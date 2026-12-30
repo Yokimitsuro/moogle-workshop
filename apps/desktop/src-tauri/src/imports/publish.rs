@@ -89,14 +89,15 @@ pub(super) fn publish(
     staging: &Path,
     artifact: Artifact,
 ) -> Result<ExternalDownloadResponse, String> {
-    publish_many(app, job, staging, vec![artifact], Purpose::Add)
+    publish_many(app, job, staging, vec![artifact], Purpose::Add(&[]))
 }
 
 /// Why the mods come to the library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Purpose {
-    /// They go to the profile of their game.
-    Add,
+pub(super) enum Purpose<'a> {
+    /// They go to the profile of their game. The player can choose it for the mods that work in
+    /// several games.
+    Add(&'a [String]),
     /// Only the profiles that already had the mod get its new version.
     Update,
 }
@@ -133,7 +134,7 @@ pub(super) fn publish_many(
     job: &Job,
     staging: &Path,
     artifacts: Vec<Artifact>,
-    purpose: Purpose,
+    purpose: Purpose<'_>,
 ) -> Result<ExternalDownloadResponse, String> {
     let verified = are_verified(&artifacts)?;
     let destination = if verified {
@@ -305,7 +306,7 @@ fn has_days(app: &tauri::AppHandle, game: &str) -> bool {
 pub(super) fn add_to_library(
     mut library: ModLibrary,
     records: Vec<PackageRecord>,
-    purpose: Purpose,
+    purpose: Purpose<'_>,
     is_playable: &dyn Fn(&str) -> bool,
 ) -> Result<LibraryUpdate, String> {
     let mut summaries = Vec::new();
@@ -326,13 +327,14 @@ pub(super) fn add_to_library(
         } else {
             Vec::new()
         };
-        let prepared = if purpose == Purpose::Update || !updated.is_empty() {
-            Prepared {
+        let prepared = match purpose {
+            Purpose::Add(chosen) if updated.is_empty() || !chosen.is_empty() => {
+                default_profile::prepare(&mut library, &record, chosen, is_playable)?
+            }
+            _ => Prepared {
                 profiles: updated,
                 needs_choice: false,
-            }
-        } else {
-            default_profile::prepare(&mut library, &record, is_playable)?
+            },
         };
         let mut summary = mod_summary_from_record(&record);
         summary.auto_profile_ids = prepared.profiles.iter().map(ToString::to_string).collect();

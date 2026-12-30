@@ -93,12 +93,19 @@ export async function importLocalPakSource(
 }
 
 export async function importReviewedRepository(
-  token: string, selectedGame: string | null, riskAccepted: boolean, operation: ImportOperation,
+  source: {
+    token: string;
+    selectedGame: string | null;
+    /** The chosen games, for a mod that works in several. */
+    places: string[];
+    /** Another game of the same collection comes after this one. */
+    more: boolean;
+    riskAccepted: boolean;
+  },
+  operation: ImportOperation,
 ): Promise<ExternalDownloadResponse> {
   if (!isDesktopRuntime()) {
     throw new Error(t("Importar el repositorio requiere abrir la aplicación de escritorio."));
   }
-  return invokeImport<ExternalDownloadResponse>("import_reviewed_repository", {
-    token, selectedGame, riskAccepted,
-  }, operation);
+  return invokeImport<ExternalDownloadResponse>("import_reviewed_repository", source, operation);
 }

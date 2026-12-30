@@ -70,7 +70,7 @@ export function SourceReviewPanel({ source, review, products, onShowMods }: {
                 : source.repository || source.pak ? t("Añadir") : t("Descargar y añadir")}
           </button>
         </div>}
-      {download && <SourceResult download={download} imported={source.importedMod} onShowMods={onShowMods} />}
+      {download && <SourceResult download={download} imported={source.importedMods} onShowMods={onShowMods} />}
     </div>
   );
 }

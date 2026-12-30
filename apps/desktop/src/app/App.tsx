@@ -46,10 +46,19 @@ export default function App() {
   const installations = useInstallations(setError);
   const profiles = useModProfiles(launchLock, setError);
   const launch = useGameLaunch(profiles, launchLock, setError);
-  const source = useSourceImport({ profiles, showSource: () => navigation.openView("source"), setError });
   const update = useClientUpdate();
 
   const { products } = installations;
+  const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
+  const melonMix = useKhMelonMix(
+    mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null, setError);
+  const source = useSourceImport({
+    profiles,
+    isPlayable: (game) => melonMix.games.includes(game)
+      || products.some((product) => product.games.includes(game) && preferredInstallation(product) !== null),
+    showSource: () => navigation.openView("source"),
+    setError,
+  });
   const modUpdates = useModUpdates({
     profiles, run: source.operation.run, busy: !!source.operation.progress,
     modsOpen: navigation.activeView === "mods", setError,
@@ -57,9 +66,6 @@ export default function App() {
   const creator = useModCreator({ products, profiles, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
   const listedFolderMods = useMemo(() => allFolderMods(folderMods), [folderMods]);
-  const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
-  const melonMix = useKhMelonMix(
-    mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null, setError);
 
   const controllerConnected = useControllerNavigation(() => backAction({
     dismissDialog: profiles.dismissDialog,

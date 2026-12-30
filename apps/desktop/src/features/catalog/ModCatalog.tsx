@@ -109,7 +109,7 @@ export function ModCatalog({ library, busy, filters, onFilters, onAdd }: {
   busy: boolean;
   filters: CatalogFilters;
   onFilters: (filters: CatalogFilters) => void;
-  onAdd: (repository: string) => void;
+  onAdd: (mod: CatalogMod) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [searching, setSearching] = useState(true);
@@ -189,7 +189,7 @@ export function ModCatalog({ library, busy, filters, onFilters, onAdd }: {
       {shown.length > 0
         ? <div className="catalog-grid">
             {shown.map((mod) => <VisibleCard key={mod.repository} mod={mod} owned={isInLibrary(mod, library)} busy={busy}
-              onAdd={() => onAdd(mod.repository)}
+              onAdd={() => onAdd(mod)}
               onOpen={() => { openCatalogMod(mod.repository).catch((reason: unknown) => setError(String(reason))); }} />)}
           </div>
         : <div className="empty-state">

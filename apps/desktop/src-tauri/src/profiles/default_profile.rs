@@ -17,15 +17,16 @@ pub struct Prepared {
     pub needs_choice: bool,
 }
 
-/// `is_playable` says whether the player has a game. It is only asked for the mods that work in
-/// two places.
+/// A mod can work in two places. It goes to the `chosen` ones, and without a choice to the ones
+/// where `is_playable` says that the player has the game.
 pub fn prepare(
     library: &mut ModLibrary,
     record: &PackageRecord,
+    chosen: &[String],
     is_playable: &dyn Fn(&str) -> bool,
 ) -> Result<Prepared> {
     let mut prepared = Prepared::default();
-    for game in games(library, record, is_playable) {
+    for game in games(library, record, chosen, is_playable) {
         let profile = match only_choice(record, &game)? {
             Some(choice) => add_to_profile(library, record, &choice)?,
             None => None,
@@ -37,10 +38,11 @@ pub fn prepare(
     Ok(prepared)
 }
 
-/// The games that get the mod without asking.
+/// The games that get the mod.
 fn games(
     library: &ModLibrary,
     record: &PackageRecord,
+    chosen: &[String],
     is_playable: &dyn Fn(&str) -> bool,
 ) -> Vec<GameId> {
     let games: BTreeSet<_> = record
@@ -54,6 +56,11 @@ fn games(
     // The same game in two places. The player can have one or both.
     if !games.iter().all(|game| DAYS_GAMES.contains(&game.as_str())) {
         return Vec::new();
+    }
+    if !chosen.is_empty() {
+        let is_chosen = |game: &GameId| chosen.iter().any(|chosen| chosen == game.as_str());
+        let games = games.into_iter().filter(|game| is_chosen(game));
+        return games.cloned().collect();
     }
     let has_profile = |game| {
         let mut profiles = library.profiles.iter();
@@ -166,7 +173,8 @@ mod tests {
 
     /// The profile of a mod for only one game.
     fn prepare_one(library: &mut ModLibrary, record: &PackageRecord) -> Option<ProfileId> {
-        let prepared = prepare(library, record, &|_| panic!("there is only one game")).unwrap();
+        let prepared =
+            prepare(library, record, &[], &|_| panic!("there is only one game")).unwrap();
         assert_eq!(prepared.needs_choice, prepared.profiles.is_empty());
         prepared.profiles.first().copied()
     }
@@ -298,7 +306,7 @@ mod tests {
         let after = |is_playable: &dyn Fn(&str) -> bool| {
             let mut library = ModLibrary::default();
             library.import_package(package.clone()).unwrap();
-            let prepared = prepare(&mut library, &package, is_playable).unwrap();
+            let prepared = prepare(&mut library, &package, &[], is_playable).unwrap();
             assert_eq!(prepared.profiles.len(), library.profiles.len());
             assert!(!prepared.needs_choice);
             library
@@ -311,6 +319,23 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_of_days_goes_to_the_games_that_the_player_chooses() {
+        let package = days_mod();
+        let (ds, port) = ((DAYS_DS, "ds"), (DAYS_PORT, "port"));
+        for (chosen, expected) in [
+            (&[DAYS_DS][..], &[ds][..]),
+            (&[DAYS_PORT], &[port]),
+            (&[DAYS_PORT, DAYS_DS], &[ds, port]),
+        ] {
+            let chosen: Vec<_> = chosen.iter().copied().map(str::to_owned).collect();
+            let mut library = ModLibrary::default();
+            library.import_package(package.clone()).unwrap();
+            prepare(&mut library, &package, &chosen, &|_| panic!("chosen")).unwrap();
+            assert_eq!(games_with_mod(&library), expected);
+        }
+    }
+
+    #[test]
     fn a_mod_of_days_asks_when_one_game_has_several_profiles() {
         let package = days_mod();
         let mut library = ModLibrary::default();
@@ -320,7 +345,7 @@ mod tests {
             let game = GameId::new(DAYS_PORT).unwrap();
             library.create_game_profile(name, edition, game).unwrap();
         }
-        let prepared = prepare(&mut library, &package, &|game| game == DAYS_DS).unwrap();
+        let prepared = prepare(&mut library, &package, &[], &|game| game == DAYS_DS).unwrap();
         assert_eq!(prepared.profiles.len(), 1);
         assert!(prepared.needs_choice);
         assert_eq!(games_with_mod(&library), [(DAYS_DS, "ds")]);

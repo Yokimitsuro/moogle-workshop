@@ -169,6 +169,8 @@ pub fn import(
     id: String,
     token: String,
     game: Option<String>,
+    places: &[String],
+    more: bool,
 ) -> Result<ExternalDownloadResponse, String> {
     let job = Job::start(&app, id)?;
     let mut repository = app
@@ -206,13 +208,19 @@ pub fn import(
     else {
         return Err("Unexpected worker result".into());
     };
-    let result = publish_many(&app, &job, directory.path(), artifacts, Purpose::Add)?;
-    let old = app
-        .state::<Pending>()
-        .lock()
-        .map_err(|error| error.to_string())?
-        .take();
-    drop(old);
+    let result = publish_many(
+        &app,
+        &job,
+        directory.path(),
+        artifacts,
+        Purpose::Add(places),
+    )?;
+    // A collection is read once, and gives one mod for each game.
+    if !more {
+        let pending = app.state::<Pending>();
+        let old = pending.lock().map_err(|error| error.to_string())?.take();
+        drop(old);
+    }
     Ok(result)
 }
 

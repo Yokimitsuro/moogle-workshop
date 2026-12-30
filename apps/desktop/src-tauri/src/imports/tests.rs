@@ -329,7 +329,7 @@ fn an_update_changes_the_mod_in_its_profiles_and_brings_what_it_needs() {
     let library = ModLibrary::default();
     let old = vec![from_repository("mod", "aaa", &[]), fixture::record("own")];
     let old_copies = [old[0].path.clone()];
-    let library = publish(library, old, Purpose::Add).library;
+    let library = publish(library, old, Purpose::Add(&[])).library;
     assert_eq!(
         mods_of_profile(&library),
         [("mod", "aaa", true), ("own", "", true)]
@@ -341,7 +341,7 @@ fn an_update_changes_the_mod_in_its_profiles_and_brings_what_it_needs() {
             from_repository("mod", "ccc", &["needed"]),
         ]
     };
-    for purpose in [Purpose::Update, Purpose::Add] {
+    for purpose in [Purpose::Update, Purpose::Add(&[])] {
         let update = publish(library.clone(), new(), purpose);
         let mut mods = mods_of_profile(&update.library);
         mods.sort_unstable();
@@ -371,7 +371,7 @@ fn an_update_does_not_put_a_mod_in_a_profile() {
     assert_eq!(update.library.packages, new);
 
     // Adding it again does, like the first time.
-    let added = add_to_library(library, new, Purpose::Add, &|_| false).unwrap();
+    let added = add_to_library(library, new, Purpose::Add(&[]), &|_| false).unwrap();
     assert_eq!(mods_of_profile(&added.library), [("mod", "bbb", true)]);
 }
 
@@ -382,7 +382,7 @@ fn a_file_with_another_version_does_not_replace_the_mod() {
     new.key.version = "2.0.0".parse().unwrap();
     let mut library = ModLibrary::default();
     for record in [old, new] {
-        library = add_to_library(library, vec![record], Purpose::Add, &|_| false)
+        library = add_to_library(library, vec![record], Purpose::Add(&[]), &|_| false)
             .unwrap()
             .library;
     }

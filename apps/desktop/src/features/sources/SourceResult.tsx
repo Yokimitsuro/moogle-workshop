@@ -7,7 +7,7 @@ import { ImportedProfile, type ImportedMod } from "./ImportedProfile";
 
 export function SourceResult({ download, imported, onShowMods }: {
   download: ExternalDownloadResponse;
-  imported: ImportedMod | null;
+  imported: ImportedMod[];
   onShowMods: () => void;
 }) {
   return (
@@ -19,13 +19,13 @@ export function SourceResult({ download, imported, onShowMods }: {
             ? t("Mod añadido a tu biblioteca")
             : t("Archivo guardado, sin instalar")}
         </strong>
-        {download.importedMod && (
+        {imported.length > 0 && (
           <span>
-            {t("Juegos:")} {[...new Set(download.importedMod.variants.flatMap((variant) => variant.games))]
+            {t("Juegos:")} {[...new Set(imported.flatMap(({ mod }) => mod.variants.flatMap((variant) => variant.games)))]
               .map((game) => gameLabels[game] ?? game).join(", ")}
           </span>
         )}
-        <ImportedProfile imported={imported} />
+        {imported.map((item) => <ImportedProfile key={item.mod.id} imported={item} />)}
         {download.importedDependencies.length > 0 && <span>
           {t("{count} dependencias importadas junto con este mod.", {
             count: download.importedDependencies.length,

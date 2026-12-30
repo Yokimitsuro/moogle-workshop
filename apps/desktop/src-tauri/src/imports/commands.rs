@@ -113,6 +113,8 @@ pub(crate) async fn import_reviewed_repository(
     app: tauri::AppHandle,
     token: String,
     selected_game: Option<String>,
+    places: Vec<String>,
+    more: bool,
     risk_accepted: bool,
     operation_id: String,
 ) -> Result<ExternalDownloadResponse, String> {
@@ -120,7 +122,7 @@ pub(crate) async fn import_reviewed_repository(
         return Err("Debes aceptar el aviso antes de importar".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        crate::imports::import(app, operation_id, token, selected_game)
+        crate::imports::import(app, operation_id, token, selected_game, &places, more)
     })
     .await
     .map_err(|error| error.to_string())?

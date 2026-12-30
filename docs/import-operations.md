@@ -16,6 +16,16 @@ of objects, and the interface shows only the percentage of that estimate. Phase
 percentages are not fabricated overall completion percentages. The frontend
 subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
 
+## The game of a mod
+
+`sourceGames.ts` decides what to ask:
+
+- Nothing, when the `mod.yml` says the game.
+- One game, when it does not. A mod of the catalog already has the one of its topic marked.
+- One or more, when the mod works in several: the `.days` files, which are for the PC port
+  and for the DS version, and the collections. The ones that the player has are marked. A
+  link of a `.days` does not ask when the player has only one of the two.
+
 ## Ownership and publication
 
 - One active operation, short registration lock; cancellation uses an atomic flag.

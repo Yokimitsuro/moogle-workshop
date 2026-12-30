@@ -92,7 +92,7 @@ original.
 
 - The mods are `.days` files. The import makes one package with two variants: one
   for the ROM and one for the PC port, so the same mod is added once and works in
-  both.
+  both. The player chooses whose profiles get it.
 - A new file goes in the place of the original when it fits. Otherwise it goes
   after the last one, and the table of files points there. The game can grow up to
   512 MiB, the biggest cartridge.

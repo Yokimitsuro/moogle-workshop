@@ -1,11 +1,12 @@
 import { t } from "../../i18n";
-import { GameFilter } from "../../shared/GameFilter";
 import { gameLabels } from "../../shared/gameLabels";
 import type { ProductSlot } from "../../types";
 import { gameHintForSource, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
+import { GameChoice } from "./GameChoice";
 import { PakSourceSummary } from "./PakSourceSummary";
 import { RepositoryFiles } from "./RepositoryFiles";
 import { RepositoryModSummary } from "./RepositoryModSummary";
+import { gameQuestion } from "./sourceGames";
 import type { SourceImport } from "./useSourceImport";
 
 /** The mod that was read and the game it is for. */
@@ -15,6 +16,8 @@ export function SourceTarget({ source, review, products }: {
   products: ProductSlot[];
 }) {
   const { repository } = source;
+  const question = repository && gameQuestion(repository);
+  const choice = { chosen: source.games, disabled: source.downloading || source.imported, onChoose: source.chooseGames };
   return (
     <div className="source-game-panel" aria-live="polite">
       {repository && <RepositoryModSummary key={repository.token} review={repository} />}
@@ -22,31 +25,15 @@ export function SourceTarget({ source, review, products }: {
       {review.kind === "git-repository" || isLegacyArchiveKind(review.kind) ? (
         repository ? (
           <>
-            {repository.detectedGame ? (
-              [...repository.otherGames, repository.detectedGame].map((game) => (
-                <strong key={game}>{gameLabels[game] ?? game}</strong>
-              ))
-            ) : (
-              <>
-                <p>{repository.isCollection
-                  ? t("Elige qué juego de la colección quieres importar. Solo se incluirán sus archivos.")
-                  : t("Elige el juego de este mod.")}</p>
-                <GameFilter
-                  products={products}
-                  gameIds={repository.isCollection ? repository.importableGames : undefined}
-                  selected={source.game}
-                  onChange={source.chooseGame}
-                  allowAll={false}
-                  disabled={source.downloading}
-                />
-                {source.game && <p>{t("Elegido por ti:")} {gameLabels[source.game] ?? source.game}</p>}
-                {repository.disabledOptionalAssets > 0 && <p className="source-game-warning">
-                  {t("Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).", {
-                    count: repository.disabledOptionalAssets,
-                  })}
-                </p>}
-              </>
-            )}
+            {question
+              ? <GameChoice {...choice} several={question.several}
+                  games={question.options ?? products.flatMap((product) => product.games)} />
+              : <strong>{gameLabels[repository.detectedGame ?? ""] ?? repository.detectedGame}</strong>}
+            {repository.disabledOptionalAssets > 0 && <p className="source-game-warning">
+              {t("Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).", {
+                count: repository.disabledOptionalAssets,
+              })}
+            </p>}
             {!repository.canImport && <p id="source-import-blocked" className="source-game-warning">{t("Importación bloqueada: este mod requiere funciones todavía no disponibles. No hay ninguna importación en curso. Consulta los detalles de los archivos.")}</p>}
             <RepositoryFiles key={repository.token} review={repository} />
           </>
@@ -56,16 +43,7 @@ export function SourceTarget({ source, review, products }: {
       ) : review.kind === "unreal-pak" ? (
         <>
           {source.pak && <PakSourceSummary review={source.pak} />}
-          <p>{t("Elige el juego de este mod.")}</p>
-          <GameFilter
-            products={products}
-            gameIds={["kh-0.2-birth-by-sleep", "kh3-remind"]}
-            selected={source.game}
-            onChange={source.chooseGame}
-            allowAll={false}
-            disabled={source.downloading}
-          />
-          {source.game && <p>{t("Elegido por ti:")} {gameLabels[source.game] ?? source.game}</p>}
+          <GameChoice {...choice} several={false} games={["kh-0.2-birth-by-sleep", "kh3-remind"]} />
         </>
       ) : (
         <p>

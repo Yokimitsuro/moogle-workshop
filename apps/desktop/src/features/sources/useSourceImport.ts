@@ -11,13 +11,14 @@ import {
 } from "../../api/sources";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
-import type { ExternalDownloadResponse, ModSummary, PakSourceReview, RepositoryReview } from "../../types";
+import type { CatalogMod, ExternalDownloadResponse, ModSummary, PakSourceReview, RepositoryReview } from "../../types";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { classifyExternalUrl, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
 import type { ImportedMod } from "./ImportedProfile";
 import { isImportCancelled, useImportOperation, type ImportOperation } from "./importOperation";
 import { previewedSource } from "./previewedSource";
-import { needsDecision, sourceImportState } from "./sourceImportState";
+import { mustChooseGame, suggestedGames } from "./sourceGames";
+import { sourceImportState } from "./sourceImportState";
 
 const archiveExtensions = [".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch",
   ".days"];
@@ -27,7 +28,10 @@ export interface SourceState {
   url: string;
   review: ExternalSourceReview | null;
   riskAccepted: boolean;
-  game: string;
+  /** The games that the mod goes to. */
+  games: string[];
+  /** The ones that its author wrote in the catalog. */
+  listedGames: string[];
   error: string | null;
   /** The mod found inside a repository or an archive. */
   repository: RepositoryReview | null;
@@ -38,13 +42,15 @@ export interface SourceState {
 }
 
 const emptySource: SourceState = {
-  url: "", review: null, riskAccepted: false, game: "", error: null,
+  url: "", review: null, riskAccepted: false, games: [], listedGames: [], error: null,
   repository: null, pak: null, localPath: null, download: null,
 };
 
 /** Adds one mod at a time, from a link or from a file. */
-export function useSourceImport({ profiles, showSource, setError }: {
+export function useSourceImport({ profiles, isPlayable, showSource, setError }: {
   profiles: ModProfiles;
+  /** Whether the player has a game. */
+  isPlayable: (game: string) => boolean;
   showSource: () => void;
   setError: (error: string | null) => void;
 }) {
@@ -52,11 +58,11 @@ export function useSourceImport({ profiles, showSource, setError }: {
   const [source, setSource] = useState<SourceState>(emptySource);
   const [downloading, setDownloading] = useState(false);
   const [choosingFile, setChoosingFile] = useState(false);
-  const [importedMod, setImportedMod] = useState<ImportedMod | null>(null);
-  const { review, repository, pak, localPath, game, riskAccepted } = source;
+  const [importedMods, setImportedMods] = useState<ImportedMod[]>([]);
+  const { review, repository, pak, localPath, games, riskAccepted } = source;
   const imported = source.download?.state === "imported";
   const status = sourceImportState({
-    kind: review?.kind ?? null, review: repository, game, riskAccepted, downloading,
+    kind: review?.kind ?? null, review: repository, games, riskAccepted, downloading,
     operationActive: !!operation.progress, imported,
   });
 
@@ -74,25 +80,26 @@ export function useSourceImport({ profiles, showSource, setError }: {
     setSource({ ...emptySource, url });
   }
 
-  function reviewUrl(url = source.url) {
-    setImportedMod(null);
+  function reviewUrl(url = source.url, listedGames: string[] = []) {
+    setImportedMods([]);
     try {
       const next = classifyExternalUrl(url);
-      setSource({ ...emptySource, url: next.normalizedUrl, review: next });
+      setSource({ ...emptySource, url: next.normalizedUrl, review: next, listedGames });
       document.getElementById("source-review")?.scrollIntoView({ behavior: "smooth", block: "center" });
     } catch (reason) {
       setSource((current) => ({ ...emptySource, url: current.url, error: errorText(reason) }));
     }
   }
 
-  function addFromCatalog(name: string) {
-    reviewUrl("https://github.com/" + name);
+  function addFromCatalog({ repository: name, games: listedGames }: Pick<CatalogMod, "repository" | "games">) {
+    reviewUrl("https://github.com/" + name, listedGames);
     showSource();
   }
 
   async function accept(mod: ModSummary) {
     try {
-      setImportedMod({ mod, profiles: await profiles.registerImport(mod) });
+      const imported = { mod, profiles: await profiles.registerImport(mod) };
+      setImportedMods((current) => [...current, imported]);
     } catch {
       setError(t("El mod se importó, pero no se pudieron actualizar los perfiles. Reinicia la aplicación."));
     }
@@ -101,22 +108,27 @@ export function useSourceImport({ profiles, showSource, setError }: {
   async function add() {
     if (!review || status.disabled) return;
     setDownloading(true);
+    setImportedMods([]);
     update({ error: null, download: null });
     try {
       let found = repository;
-      let chosenGame = game;
+      let chosen = games;
       if ((review.kind === "git-repository" || isLegacyArchiveKind(review.kind)) && !found) {
         const inspect = review.kind === "git-repository" ? inspectRepositorySource : inspectLegacyArchiveUrlSource;
         const reviewed = await operation.run((run) => inspect(review.normalizedUrl, riskAccepted, run));
         found = reviewed;
-        chosenGame = reviewed.detectedGame ?? "";
-        update({ repository: reviewed, game: chosenGame });
+        chosen = suggestedGames(reviewed, isPlayable, source.listedGames);
+        update({ repository: reviewed, games: chosen });
         // The player already accepted adding it, so nothing else is asked without a reason.
-        if (needsDecision(reviewed)) return;
+        if (!reviewed.canImport || mustChooseGame(reviewed, isPlayable)) return;
       }
-      const download = await operation.run((run) => bring(review, found, chosenGame, run));
-      update({ download });
-      if (download.importedMod) await accept(download.importedMod);
+      // Each game of a collection is a different mod.
+      const targets = found?.isCollection ? chosen.map((game) => [game]) : [chosen];
+      for (const [index, target] of targets.entries()) {
+        const download = await operation.run((run) => bring(review, found, target, index + 1 < targets.length, run));
+        if (index + 1 === targets.length) update({ download });
+        if (download.importedMod) await accept(download.importedMod);
+      }
     } catch (reason) {
       if (!isImportCancelled(reason)) update({ error: errorText(reason) });
     } finally {
@@ -124,11 +136,18 @@ export function useSourceImport({ profiles, showSource, setError }: {
     }
   }
 
-  function bring(from: ExternalSourceReview, found: RepositoryReview | null, chosenGame: string, run: ImportOperation) {
-    if (found) return importReviewedRepository(found.token, chosenGame || null, riskAccepted, run);
-    if (pak && localPath) return importLocalPakSource(localPath, pak.sourceSha256, game, riskAccepted, run);
-    const target = from.kind === "unreal-pak" ? game || null : null;
-    return downloadExternalSource(from.normalizedUrl, target, riskAccepted, run);
+  function bring(
+    from: ExternalSourceReview, found: RepositoryReview | null, target: string[], more: boolean,
+    run: ImportOperation,
+  ) {
+    const game = target.at(0) ?? null;
+    if (found) {
+      return importReviewedRepository({
+        token: found.token, selectedGame: found.detectedGame ?? game, places: target, more, riskAccepted,
+      }, run);
+    }
+    if (pak && localPath && game) return importLocalPakSource(localPath, pak.sourceSha256, game, riskAccepted, run);
+    return downloadExternalSource(from.normalizedUrl, from.kind === "unreal-pak" ? game : null, riskAccepted, run);
   }
 
   function showFile(path: string, details: Pick<ExternalSourceReview, "kind" | "label" | "readiness">, found: Partial<SourceState>) {
@@ -159,12 +178,12 @@ export function useSourceImport({ profiles, showSource, setError }: {
       label: isZip ? "Archivo ZIP del ordenador"
         : path.toLowerCase().endsWith(".days") ? "Mod de 358/2 Days" : "Archivo de KHPCPatchManager",
       readiness: "translator-required",
-    }, { repository: found, game: found.detectedGame ?? "" });
+    }, { repository: found, games: suggestedGames(found, isPlayable) });
   }
 
   async function chooseFile() {
     setChoosingFile(true);
-    setImportedMod(null);
+    setImportedMods([]);
     setError(null);
     try {
       const path = await chooseModPackage();
@@ -191,7 +210,7 @@ export function useSourceImport({ profiles, showSource, setError }: {
     ...source,
     operation,
     imported,
-    importedMod,
+    importedMods,
     downloading,
     choosingFile,
     status,
@@ -200,7 +219,7 @@ export function useSourceImport({ profiles, showSource, setError }: {
     changeUrl,
     reviewUrl,
     acceptRisk: (accepted: boolean) => update({ riskAccepted: accepted }),
-    chooseGame: (gameId: string) => update({ game: gameId }),
+    chooseGames: (chosen: string[]) => update({ games: chosen }),
     add,
     addFromCatalog,
     chooseFile,

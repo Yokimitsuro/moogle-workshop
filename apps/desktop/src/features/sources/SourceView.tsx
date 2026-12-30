@@ -11,7 +11,7 @@ export function SourceView({ source, products, onShowMods }: {
   products: ProductSlot[];
   onShowMods: () => void;
 }) {
-  const { importedMod } = source;
+  const importedMod = source.importedMods.at(0);
   return (
     <section id="browse">
       <div className="section-heading">

@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import panelSource from "./SourceReviewPanel.tsx?raw";
 import importSource from "./useSourceImport.ts?raw";
 import { readFileSync } from "node:fs";
-import { needsDecision, sourceImportState } from "./sourceImportState";
+import { sourceImportState } from "./sourceImportState";
 import { availableLocales, translate } from "../../i18n";
 
 const styles = readFileSync(new URL("../../styles/buttons.css", import.meta.url), "utf8");
 
 const ready = {
-  kind: "git-repository" as const, review: { canImport: true }, game: "kh2-final-mix",
+  kind: "git-repository" as const, review: { canImport: true }, games: ["kh2-final-mix"],
   riskAccepted: true, downloading: false, operationActive: false, imported: false,
 };
 
@@ -29,20 +29,14 @@ describe("source import availability", () => {
       .toEqual({ disabled: true, unsupported: false, busy: false });
   });
   it("keeps consent, game selection and duplicate-import guards", () => {
-    for (const change of [{ riskAccepted: false }, { game: "" }, { imported: true }, { kind: null }]) {
+    for (const change of [{ riskAccepted: false }, { games: [] }, { imported: true }, { kind: null }]) {
       expect(sourceImportState({ ...ready, ...change }).disabled).toBe(true);
     }
-    expect(sourceImportState({ ...ready, review: null, game: "" }).disabled).toBe(false);
-    expect(sourceImportState({ ...ready, kind: "khmod", review: null, game: "" }).disabled).toBe(false);
-    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "" }).disabled).toBe(true);
-    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "kh-0.2-birth-by-sleep" }).disabled).toBe(false);
-    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, game: "kh3-remind" }).disabled).toBe(false);
-  });
-  it("asks again only when the game is unknown or the mod cannot be added", () => {
-    expect(needsDecision({ canImport: true, detectedGame: "kh2-final-mix" })).toBe(false);
-    expect(needsDecision({ canImport: true, detectedGame: null })).toBe(true);
-    expect(needsDecision({ canImport: false, detectedGame: "kh2-final-mix" })).toBe(true);
-    expect(importSource).toContain("if (needsDecision(reviewed)) return;");
+    expect(sourceImportState({ ...ready, review: null, games: [] }).disabled).toBe(false);
+    expect(sourceImportState({ ...ready, kind: "khmod", review: null, games: [] }).disabled).toBe(false);
+    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, games: [] }).disabled).toBe(true);
+    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, games: ["kh-0.2-birth-by-sleep"] }).disabled).toBe(false);
+    expect(sourceImportState({ ...ready, kind: "unreal-pak", review: null, games: ["kh3-remind"] }).disabled).toBe(false);
   });
   it("returns to ready after work ends or is cancelled", () => {
     expect(sourceImportState({ ...ready, downloading: true }).disabled).toBe(true);

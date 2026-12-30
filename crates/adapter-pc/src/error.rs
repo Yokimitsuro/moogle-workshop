@@ -1,5 +1,6 @@
 //! Everything that can go wrong with a PC game.
 
+use moogle_adapter_api::Failure;
 use moogle_transaction::InstallError;
 use thiserror::Error;
 
@@ -62,3 +63,12 @@ pub enum Error {
 }
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
+
+impl From<Failure<Error>> for Error {
+    fn from(failure: Failure<Error>) -> Self {
+        match failure {
+            Failure::Task(error) => error,
+            Failure::Cancelled => Self::Cancelled,
+        }
+    }
+}

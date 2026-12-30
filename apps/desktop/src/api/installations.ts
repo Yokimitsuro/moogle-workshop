@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
+import { invokeImport, type ImportOperation } from "./operations";
 import { t } from "../i18n";
 import type { DiscoveryResponse, ManualValidationResponse, ProductSlot } from "../types";
 import { isDesktopRuntime } from "./runtime";

@@ -16,8 +16,8 @@ use super::dependencies::{download_repository, import_repository_graph};
 use super::messages::{Artifact, LuaCheck, Message, Output, Request, write_message};
 use super::publish::stage_local_package;
 use super::unreal_pak;
-use crate::host::display_path;
 use crate::library::store::open_local_package;
+use crate::system::host::display_path;
 
 pub(super) const HELPER_ARGUMENT: &str = "--moogle-import-worker";
 const MAX_REQUEST: u64 = 2 * 1024 * 1024;
@@ -162,7 +162,8 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
         Request::PortSetup {
             product_id,
             directory,
-        } => crate::port_setup::fetch(&product_id, &directory, progress).map(Output::PortSetup),
+        } => crate::installations::port_setup::fetch(&product_id, &directory, progress)
+            .map(Output::PortSetup),
     }
 }
 

@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { compatibleVariant, profilesUsingRelease } from "./gameScope";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
+import { useDialog, useFocusInDialog } from "../../shared/useDialog";
 import type { ModSummary, ProfileSummary } from "../../types";
 
 export function ModProfileActions({ kind, mod, profiles, busy, error, onAssign, onRemove, onClose }: {
@@ -10,23 +10,8 @@ export function ModProfileActions({ kind, mod, profiles, busy, error, onAssign, 
   error: string | null; onAssign: (profile: ProfileSummary) => void;
   onRemove: () => void; onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const origin = document.activeElement;
-    const element = dialog.current;
-    element?.showModal();
-    return () => {
-      element?.close();
-      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
-    };
-  }, []);
-  useEffect(() => {
-    if (busy) return;
-    const focused = document.activeElement;
-    if (focused === document.body || focused === dialog.current || (focused instanceof HTMLButtonElement && focused.disabled)) {
-      dialog.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
-    }
-  }, [busy, profiles]);
+  const dialog = useDialog();
+  useFocusInDialog(dialog, busy, profiles);
   const compatible = profiles.filter((profile) => compatibleVariant(mod, profile));
   const affected = profilesUsingRelease(profiles, mod);
   return <dialog ref={dialog} className="profile-launch-dialog mod-profile-dialog" data-controller-dialog

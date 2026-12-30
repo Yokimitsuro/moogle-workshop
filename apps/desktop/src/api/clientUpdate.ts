@@ -1,11 +1,13 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { t } from "../../i18n";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
   check,
   type DownloadEvent,
   type Update,
 } from "@tauri-apps/plugin-updater";
+import { t } from "../i18n";
+import { isDesktopRuntime } from "./runtime";
 
 export interface ClientUpdateInfo {
   currentVersion: string;
@@ -29,19 +31,18 @@ const emptyProgress: DownloadProgress = {
 let pendingUpdate: Update | null = null;
 let downloaded = false;
 
-function isDesktopRuntime(): boolean {
-  return "__TAURI_INTERNALS__" in window;
+export async function getClientVersion(): Promise<string> {
+  return isDesktopRuntime() ? getVersion() : "";
 }
 
 export async function checkForClientUpdate(): Promise<ClientUpdateInfo | null> {
   if (!isDesktopRuntime()) return null;
-  if (pendingUpdate) {
-    await pendingUpdate.close();
-    pendingUpdate = null;
-  }
+  // If this fails, the version that was found before can still be installed.
   const update = await check({ timeout: 15_000 });
-  if (!update) return null;
+  const previous = pendingUpdate;
   pendingUpdate = update;
+  await previous?.close();
+  if (!update) return null;
   downloaded = false;
   return {
     currentVersion: update.currentVersion,
@@ -49,6 +50,11 @@ export async function checkForClientUpdate(): Promise<ClientUpdateInfo | null> {
     notes: update.body?.slice(0, 500) ?? null,
     date: update.date ?? null,
   };
+}
+
+/** Only the published application knows where to look for new versions. */
+export function updatesAreOff(reason: unknown): boolean {
+  return /does not have any endpoints/i.test(String(reason));
 }
 
 export async function installClientUpdate(

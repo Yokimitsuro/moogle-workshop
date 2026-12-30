@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 moogle-domain = { path = "../domain" }
+moogle-parallel = { path = "../parallel" }
 thiserror.workspace = true
 
 [lints]

@@ -13,11 +13,11 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::folders::check_folder;
-use crate::host::display_path;
 use crate::imports::jobs::{CANCELLED, Job};
 use crate::imports::{publish_created, session};
 use crate::library::summary::ModSummary;
+use crate::system::folders::check_folder;
+use crate::system::host::display_path;
 use installed::{Compared, Installed, Place};
 
 const NO_SPACE: &str = "not enough free space";

@@ -3,7 +3,7 @@
 
 use moogle_adapter_api::Observer;
 use moogle_formats_pc_package::path_hash;
-use moogle_parallel::{Failure, Stop};
+use moogle_parallel::Stop;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use crate::adapter::PcAdapter;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::pair::{bundles_for_route, copy_decoded_route, route_decoded_size};
 use crate::progress::check;
 use crate::routes::{RouteTarget, split_remastered};
@@ -77,13 +77,10 @@ impl KnownFiles<'_> {
     ) -> Result<Vec<bool>> {
         let total = files.len() as u64;
         let mut progress = |done| check(observer, "comparing", done as u64, total).is_ok();
-        moogle_parallel::map(files, &mut progress, |(path, file), stop| {
+        let same = moogle_parallel::map(files, &mut progress, |(path, file), stop| -> Result<_> {
             Ok(self.is_same(path, file, stop).unwrap_or(false))
-        })
-        .map_err(|failure| match failure {
-            Failure::Cancelled => Error::Cancelled,
-            Failure::Task(error) => error,
-        })
+        })?;
+        Ok(same)
     }
 
     fn is_same(&self, path: &str, file: &Path, stop: &Stop) -> Result<bool> {

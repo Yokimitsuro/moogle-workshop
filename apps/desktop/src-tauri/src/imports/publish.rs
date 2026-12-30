@@ -14,7 +14,6 @@ use super::commands::ExternalDownloadResponse;
 use super::jobs::Job;
 use super::messages::Artifact;
 use super::unreal_pak::hash_file;
-use crate::host::display_path;
 use crate::library::origin::is_from_repository;
 use crate::library::package_copies::remove_unused;
 use crate::library::storage::Storage;
@@ -22,6 +21,7 @@ use crate::library::store::{LibraryWrite, app_library_store, open_local_package}
 use crate::library::summary::{ModSummary, mod_summary_from_record};
 use crate::profiles::assign::add_missing_dependencies;
 use crate::profiles::default_profile::{self, Prepared};
+use crate::system::host::display_path;
 
 /// Copies and checks a mod of this computer, so the original can be moved or deleted.
 pub(super) fn stage_local_package(
@@ -35,28 +35,18 @@ pub(super) fn stage_local_package(
     let total = input.metadata().map_err(|error| error.to_string())?.len();
     let path = directory.join("local.khmod");
     let mut output = File::create_new(&path).map_err(|error| error.to_string())?;
-    let mut buffer = vec![0; 256 * 1024];
-    let mut size = 0;
-    let mut digest = Sha256::new();
-    progress("copying", 0, Some(total));
-    loop {
-        let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
-        if count == 0 {
-            break;
-        }
-        output
-            .write_all(&buffer[..count])
-            .map_err(|error| error.to_string())?;
-        digest.update(&buffer[..count]);
-        size += count as u64;
-        progress("copying", size, Some(total));
-    }
+    let mut copied = 0;
+    let (size, sha256) = copy_and_hash(&mut input, &mut output, &mut |count| {
+        copied += count;
+        progress("copying", copied, Some(total));
+        Ok(())
+    })?;
     drop(output);
     let record = verify(display_path(&path))?;
     Ok(Artifact {
         path,
         kind: "khmod".into(),
-        sha256: format!("{:x}", digest.finalize()),
+        sha256,
         size,
         record: Some(record),
     })
@@ -269,6 +259,23 @@ fn copy_checked(
     advance: &mut dyn FnMut(u64) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut input = File::open(source).map_err(|error| error.to_string())?;
+    let (size, sha256) = copy_and_hash(&mut input, output, advance)?;
+    if size != artifact.size {
+        return Err("Artifact size changed".into());
+    }
+    if sha256 != artifact.sha256 {
+        return Err("Artifact digest changed".into());
+    }
+    Ok(())
+}
+
+/// Copies everything, and returns its size and SHA-256. `advance` gets the bytes of each step, and
+/// can stop the copy.
+fn copy_and_hash(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    advance: &mut dyn FnMut(u64) -> Result<(), String>,
+) -> Result<(u64, String), String> {
     let mut buffer = vec![0; 256 * 1024];
     let mut size = 0;
     let mut digest = Sha256::new();
@@ -276,7 +283,7 @@ fn copy_checked(
     loop {
         let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
         if count == 0 {
-            break;
+            return Ok((size, format!("{:x}", digest.finalize())));
         }
         output
             .write_all(&buffer[..count])
@@ -285,13 +292,6 @@ fn copy_checked(
         size += count as u64;
         advance(count as u64)?;
     }
-    if size != artifact.size {
-        return Err("Artifact size changed".into());
-    }
-    if format!("{:x}", digest.finalize()) != artifact.sha256 {
-        return Err("Artifact digest changed".into());
-    }
-    Ok(())
 }
 
 /// Whether the player can play 358/2 Days there.

@@ -15,11 +15,11 @@ pub(super) fn folder_of(program: &Path) -> Result<&Path> {
 }
 
 pub(super) fn start(program: &Path, rom: &Path) -> Result<()> {
-    crate::programs::allow_to_run(program)?;
+    crate::system::programs::allow_to_run(program)?;
     let folder = folder_of(program)?;
     let command = || {
         let mut command = Command::new(program);
-        crate::app_image::hide_from(&mut command);
+        crate::system::app_image::hide_from(&mut command);
         command.current_dir(folder).arg("-f").arg(rom);
         if cfg!(target_os = "macos") {
             // It would look for them inside `MelonMix.app`.
@@ -29,11 +29,11 @@ pub(super) fn start(program: &Path, rom: &Path) -> Result<()> {
     };
     #[cfg(target_os = "linux")]
     {
-        crate::programs::start_app_image(&command)
+        crate::system::programs::start_app_image(&command)
     }
     #[cfg(target_os = "macos")]
     {
-        crate::programs::start_apart(&mut command())
+        crate::system::programs::start_apart(&mut command())
     }
     #[cfg(windows)]
     {

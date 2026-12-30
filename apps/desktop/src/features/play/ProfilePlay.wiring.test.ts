@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import backSource from "../../app/backAction.ts?raw";
+import callSource from "../../api/play.ts?raw";
+import backgroundSource from "./BackgroundRestoration.tsx?raw";
 import playSource from "./ProfilePlay.tsx?raw";
 import launchSource from "./useGameLaunch.ts?raw";
 
 describe("Play preparation wiring", () => {
   it("uses one native preparation-and-launch job for profiles and vanilla play", () => {
-    expect(playSource).toContain('invoke<PlayResult>("run_profile_launch"');
-    expect(playSource).toContain("execution.current ??=");
+    expect(callSource).toContain('invoke<PlayResult>("run_profile_launch"');
+    expect(playSource).toContain("execution.current ??= launchGame(");
     expect(playSource).toContain("profileId: profile?.id ?? null");
     expect(launchSource).toContain("setPending({ product, gameId, root: installation.root, profile: selected });");
   });
@@ -17,12 +19,12 @@ describe("Play preparation wiring", () => {
     expect(playSource).not.toContain("onFocus={approveLua}");
   });
   it("dismisses the modal immediately while native cancellation continues", () => {
-    expect(playSource).toContain('invoke("cancel_profile_install"');
-    expect(playSource).toContain('await invoke("cancel_profile_install"');
+    expect(callSource).toContain('await invoke("cancel_profile_install"');
+    expect(playSource).toContain("await cancelLaunch(operationId.current)");
     expect(playSource).toContain("dialog.current?.close()");
     expect(playSource).toContain("setBackgrounded(true)");
     expect(playSource.indexOf("dialog.current?.close()")).toBeLessThan(
-      playSource.indexOf('await invoke("cancel_profile_install"'),
+      playSource.indexOf("await cancelLaunch("),
     );
     expect(playSource).toContain("data-close-installation disabled={busy}");
     expect(playSource).toContain("if (!running.current) onClose()");
@@ -34,7 +36,7 @@ describe("Play preparation wiring", () => {
 
   it("keeps mandatory cleanup visible and blocks another launch", () => {
     expect(playSource).toContain("Keep this component mounted");
-    expect(playSource).toContain("data-background-installation");
+    expect(backgroundSource).toContain("data-background-installation");
     expect(backSource).toContain('document.querySelector("[data-background-installation]")');
     expect(launchSource).toContain("launchLock.current || profiles.busy || pending !== null");
   });

@@ -65,7 +65,7 @@ impl Game {
     pub(in crate::play) fn start(&self) -> Result<()> {
         let mut command = Command::new(&self.command.program);
         #[cfg(target_os = "linux")]
-        crate::app_image::hide_from(&mut command);
+        crate::system::app_image::hide_from(&mut command);
         if let Some(directory) = self.executable.parent() {
             command.current_dir(directory);
         }

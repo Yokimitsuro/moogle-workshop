@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { ExternalLink } from "lucide-react";
+import { openModRepository } from "../../api/mods";
 import { t } from "../../i18n";
 import type { ModSummary } from "../../types";
 import { gamesOfMod } from "./gameScope";
@@ -20,7 +20,7 @@ export function ModDetailPanel({ mod }: { mod: ModSummary | undefined }) {
     if (!mod || openingSource.current) return;
     openingSource.current = true;
     setSourceFailed(false);
-    try { await invoke("open_mod_repository", { modId: mod.id, version: mod.version }); }
+    try { await openModRepository(mod.id, mod.version); }
     catch { setSourceFailed(true); }
     finally { openingSource.current = false; }
   }

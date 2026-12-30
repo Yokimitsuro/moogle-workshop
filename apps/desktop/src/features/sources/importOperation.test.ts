@@ -4,8 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { setLocalePreference } from "../../i18n";
-import { ImportProgressPanel, invokeImport, isImportCancelled, operationPercent } from "./importOperation";
-import type { ImportProgress } from "./importOperation";
+import { invokeImport, type ImportProgress } from "../../api/operations";
+import { ImportProgressPanel, isImportCancelled, operationPercent } from "./importOperation";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));

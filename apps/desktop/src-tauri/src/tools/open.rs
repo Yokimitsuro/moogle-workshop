@@ -11,12 +11,12 @@ pub(crate) fn open(program: &Path, folder: &Path) -> Result<()> {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn open(program: &Path, folder: &Path) -> Result<()> {
-    use crate::programs::{allow_to_run, start_apart, start_app_image};
+    use crate::system::programs::{allow_to_run, start_apart, start_app_image};
 
     allow_to_run(program)?;
     let command = || {
         let mut command = std::process::Command::new(program);
-        crate::app_image::hide_from(&mut command);
+        crate::system::app_image::hide_from(&mut command);
         command.current_dir(folder);
         command
     };

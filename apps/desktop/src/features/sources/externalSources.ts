@@ -1,15 +1,4 @@
-export type ExternalSourceKind =
-  | "git-repository"
-  | "legacy-archive"
-  | "khmod"
-  | "unreal-pak"
-  | "kh1pcpatch"
-  | "kh2pcpatch"
-  | "compcpatch"
-  | "bbspcpatch"
-  | "dddpcpatch"
-  | "days"
-  | "recoded";
+import type { ExternalSourceKind } from "../../types";
 
 export interface ExternalSourceReview {
   normalizedUrl: string;

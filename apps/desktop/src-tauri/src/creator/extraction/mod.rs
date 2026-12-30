@@ -16,9 +16,9 @@ use tauri_plugin_opener::OpenerExt as _;
 pub(super) use melody::text_of as text_of_melody;
 
 use super::{NO_SPACE, progress_of};
-use crate::folders::check_folder;
-use crate::host::display_path;
 use crate::imports::jobs::Job;
+use crate::system::folders::check_folder;
+use crate::system::host::display_path;
 
 const HAS_MODS: &str = "The files of the game have mods.";
 const NEEDS_KEY: &str = "the files of the game need their key";

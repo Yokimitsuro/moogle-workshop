@@ -158,7 +158,6 @@ fn play_package(
         library: &library,
         profile: Some(profile),
         root,
-        language: "dt",
         stage: &stage,
         prepared: &PreparedFolders {
             current: temp.path().join("prepared"),

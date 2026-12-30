@@ -318,7 +318,6 @@ editions = ["{edition}"]
             library: &self.library,
             profile: Some(self.profile),
             root: &self.root,
-            language: "dt",
             stage: &self.stage,
             prepared: &self.prepared,
             job: &self.job,

@@ -130,7 +130,6 @@ sha256 = "{}"
             library: &self.library,
             profile,
             root: &self.root,
-            language: "dt",
             stage: &self.temp.path().join("stage"),
             prepared: &PreparedFolders::default(),
             job: &self.job,

@@ -17,9 +17,9 @@ use super::restore::take_mods_out;
 use super::start::Game;
 use super::status::{ensure_launchable, status};
 use super::{Explain, Result, can_install_mods};
-use crate::host::current_host;
 use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store};
+use crate::system::host::current_host;
 
 #[tauri::command]
 pub async fn run_profile_launch(
@@ -81,7 +81,6 @@ pub async fn run_profile_launch(
             library: &library,
             profile,
             root,
-            language: "dt",
             stage: &stage,
             prepared: &storage.prepared(),
             job: &job,
@@ -228,7 +227,6 @@ mod tests {
                     library: &moogle_library::ModLibrary::default(),
                     profile: None,
                     root: Path::new("unused"),
-                    language: "dt",
                     stage: Path::new("unused"),
                     prepared: &PreparedFolders::default(),
                     job: &job,

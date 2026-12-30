@@ -25,5 +25,25 @@ export interface ModSummary {
   variants: ModVariantSummary[];
 }
 
+/** What the page of a mod shows. */
+export interface ModPresentation {
+  description: string | null;
+  repositoryUrl: string | null;
+  icon: string | null;
+  previews: string[];
+}
+
+export interface ModFilePage {
+  total: number;
+  offset: number;
+  files: { kind: "replace" | "add" | "remove"; target: string; variant: string }[];
+}
+
 /** A mod of the library that has a newer version. */
 export type OutdatedMod = Pick<ModSummary, "id" | "version">;
+
+export interface NewModVersions {
+  outdated: OutdatedMod[];
+  /** How many mods could not be checked, for example without internet. */
+  unanswered: number;
+}

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
 
-use crate::folders::{read_choice, save_choice};
+use crate::system::folders::{read_choice, save_choice};
 
 const SETTINGS: &str = "mods-folder.json";
 const PREPARED: &str = "pc-hd-profile-cache";

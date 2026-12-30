@@ -12,7 +12,7 @@ import { ModProfileActions } from "../features/mods/ModProfileActions";
 import { ModsView } from "../features/mods/ModsView";
 import { ProfileModPicker } from "../features/mods/ProfileModPicker";
 import { useModUpdates } from "../features/mods/useModUpdates";
-import { ProfileInstallation } from "../features/play/ProfileInstallation";
+import { GameRecovery } from "../features/play/GameRecovery";
 import { ProfilePlay } from "../features/play/ProfilePlay";
 import { useGameLaunch } from "../features/play/useGameLaunch";
 import { allFolderMods } from "../features/profiles/folderMods";
@@ -196,6 +196,7 @@ export default function App() {
               onChoosingGame={navigation.setChoosingProfileGame}
             />}
             {activeView === "settings" && <SettingsView
+              update={update}
               installations={installations}
               portSetup={portSetup}
               melonMix={melonMix}
@@ -232,7 +233,7 @@ export default function App() {
         onAssign={(profile) => profiles.addMod(modAction.mod, profile)}
         onRemove={() => void profiles.removeMod(modAction.mod)}
       />}
-      {restoring && <ProfileInstallation root={restoring} profile={null} onClose={() => setRestoring(null)} />}
+      {restoring && <GameRecovery root={restoring} onClose={() => setRestoring(null)} />}
       {launch.pending && <ProfilePlay
         root={launch.pending.root}
         productId={launch.pending.product.id}

@@ -1,5 +1,6 @@
-import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
+import { invokeImport, type ImportOperation } from "./operations";
 import { t } from "../i18n";
+import { hasExtension, modExtensions } from "../shared/modFiles";
 import type { ExternalDownloadResponse, PakSourceReview, RepositoryReview } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
@@ -34,10 +35,7 @@ export async function downloadExternalSource(
 }
 
 function classifyPreviewRepository(url: string): boolean {
-  const path = new URL(url).pathname.toLowerCase();
-  return ![".khmod", ".pak", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch", ".days",
-    ".recoded"]
-    .some((extension) => path.endsWith(extension));
+  return !hasExtension(new URL(url).pathname, modExtensions);
 }
 
 export async function inspectRepositorySource(

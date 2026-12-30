@@ -14,6 +14,7 @@ mod review;
 #[cfg(test)]
 mod tests;
 
+pub use address::is_public_ip;
 pub use download::download_with_progress;
 pub use error::DownloadError;
 pub use fetch::LastVersion;

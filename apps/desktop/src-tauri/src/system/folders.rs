@@ -8,7 +8,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-use crate::host::display_path;
+use crate::system::host::display_path;
 
 /// What the interface shows of one of them.
 #[derive(Debug, Serialize, Deserialize)]

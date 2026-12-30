@@ -67,6 +67,23 @@ fn internal_copy_sources_become_content_free_version_four_operations() {
 }
 
 #[test]
+fn a_file_of_the_game_can_be_copied_inside_an_archive_of_birth_by_sleep() {
+    let repository = Repository::new(
+        "title: Copy\ngame: bbs\nassets:\n- name: arc/menu/menu.arc\n  method: bbsarc\n  source:\n  - name: panel.ctd\n    method: copy\n    source:\n    - name: message/en/panel.ctd\n      type: internal\n",
+    );
+    let package = repository.package(None);
+    let operation = &package.manifest().variants[0].operations[0];
+    let PatchAction::Transform(recipe) = operation.action(&package.manifest().id) else {
+        panic!("the operation should be an archive recipe");
+    };
+    assert!(matches!(
+        &recipe.entries[0].action,
+        ArchiveEntryAction::CopyOriginal(AssetTarget::Path(path))
+            if path.as_str() == "message/en/panel.ctd"
+    ));
+}
+
+#[test]
 fn explicit_legacy_package_becomes_a_verified_partitioned_target() {
     let repository = Repository::new("title: Routed fixture\ngame: kh2\nassets:\n- name: menu/us/example.bin\n  package: KH2_FIFTH\n  method: copy\n  source:\n  - name: source.bin\n")
         .file("source.bin", "synthetic");

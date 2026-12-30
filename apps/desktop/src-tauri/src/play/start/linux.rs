@@ -8,15 +8,15 @@ use moogle_store_steam::{ProtonError, proton_command};
 use std::path::Path;
 use std::process::Command;
 
-use crate::host::current_host;
 use crate::play::{Explain as _, Result};
+use crate::system::host::current_host;
 
 pub(super) const NAME: &str = "Proton";
 
 /// The process of an application of Flatpak that is open.
 fn open_application(flatpak: &Flatpak) -> Option<u32> {
     let mut command = Command::new("flatpak");
-    crate::app_image::hide_from(&mut command);
+    crate::system::app_image::hide_from(&mut command);
     let answer = command.args(Flatpak::LIST).output().ok()?;
     flatpak.open_in(&String::from_utf8_lossy(&answer.stdout))
 }

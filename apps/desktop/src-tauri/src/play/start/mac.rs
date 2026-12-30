@@ -10,8 +10,8 @@ use moogle_store_steam::{discover_steam, ensure_installation_idle, steam_folders
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::host::current_host;
 use crate::play::{Explain as _, Result};
+use crate::system::host::current_host;
 
 pub(super) const NAME: &str = "Wine";
 const STEAM: &str = "steam.exe";

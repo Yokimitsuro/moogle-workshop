@@ -1,6 +1,6 @@
 import { Download, Trash2 } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { t } from "../../i18n";
+import { useDialog } from "../../shared/useDialog";
 import { catalogOwner } from "../catalog/catalogFilters";
 
 export interface ToolQuestion {
@@ -13,12 +13,7 @@ export interface ToolQuestion {
 export function ToolDialog({ question, onAccept, onClose }: {
   question: ToolQuestion; onAccept: () => void; onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+  const dialog = useDialog();
   const { kind, repository, title } = question;
   const isInstall = kind === "install";
   return <dialog ref={dialog} className="profile-launch-dialog" data-controller-dialog

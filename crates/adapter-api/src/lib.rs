@@ -1,6 +1,7 @@
 //! What the adapters of all the games have in common.
 
 use moogle_domain::ContentRef;
+pub use moogle_parallel::Failure;
 use std::io::Write;
 use thiserror::Error;
 
@@ -30,3 +31,25 @@ pub struct BuildEvent {
 
 /// Receives the progress. If it returns `false`, the work stops.
 pub type Observer<'a> = dyn FnMut(BuildEvent) -> bool + 'a;
+
+/// Runs independent work on several threads. Each task gets an observer that only answers whether
+/// it must stop; the one of the caller gets how many tasks are done.
+pub fn in_parallel<T: Sync, R: Send, E: Send>(
+    items: &[T],
+    phase: &'static str,
+    observer: &mut Observer<'_>,
+    work: impl Fn(&T, &mut Observer<'_>) -> Result<R, E> + Sync,
+) -> Result<Vec<R>, Failure<E>> {
+    let total = items.len() as u64;
+    moogle_parallel::map(
+        items,
+        &mut |completed| {
+            observer(BuildEvent {
+                phase,
+                completed: completed as u64,
+                total,
+            })
+        },
+        |item, stop| work(item, &mut |_| !stop.requested()),
+    )
+}

@@ -22,7 +22,7 @@ use super::release::{latest_release, pinned_executable_sha256, pinned_executable
 use super::setup::install;
 use super::status::{Status, empty_status, status_for};
 use super::{InstallMode, Result};
-use crate::host::display_path;
+use crate::system::host::display_path;
 
 const ASSETS_DOWNLOAD_URL: &str =
     "https://drive.google.com/drive/folders/1vQL7QZ0cQhjJ2TRFt_7u76yG9MGj6bkr?usp=sharing";

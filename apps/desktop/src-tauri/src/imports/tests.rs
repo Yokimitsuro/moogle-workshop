@@ -15,9 +15,9 @@ use super::staging::{
     STALE_STAGING_AGE, cleanup_stale_staging_root, is_owned_install_staging_name,
     is_owned_staging_name,
 };
-use crate::host::display_path;
 use crate::library::store::open_local_package;
 use crate::profiles::fixture;
+use crate::system::host::display_path;
 
 #[test]
 fn stale_staging_cleanup_is_scoped_to_owned_old_directories() {

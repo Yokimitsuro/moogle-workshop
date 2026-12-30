@@ -5,6 +5,7 @@ import type { FolderMod, ModSummary } from "../../types";
 import { folderModKey, folderModsGame } from "../profiles/folderMods";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { ModsView } from "./ModsView";
+import { checkResult } from "./modVersions";
 import type { ModUpdates } from "./useModUpdates";
 
 const nothing = () => undefined;
@@ -18,7 +19,8 @@ const camera: ModSummary = { id: "camera", version: "1.0.0", name: "Free camera"
 function page(selectedGame: string, focusedMod: string | null = null, mods = [camera], updates: Partial<ModUpdates> = {}) {
   return renderToStaticMarkup(<ModsView products={[]} melonMixGames={[]} folderMods={own}
     profiles={{ mods } as unknown as ModProfiles} locked={false}
-    updates={{ outdated: [], updating: null, busy: false, update: () => Promise.resolve(), ...updates }} selectedGame={selectedGame}
+    updates={{ outdated: [], updating: null, checking: false, notice: null, busy: false,
+      check: () => Promise.resolve(), update: () => Promise.resolve(), ...updates }} selectedGame={selectedGame}
     onSelectGame={nothing} focusedMod={focusedMod} onFocusMod={nothing} onAddMods={nothing}
     onOpenCatalog={nothing} onShowProfiles={nothing} />);
 }
@@ -52,7 +54,7 @@ describe("the mods with a newer version", () => {
   const both = [camera, voices];
 
   it("have a button, and there is another one for all of them", () => {
-    expect(page("all", null, both)).not.toContain("Update");
+    expect(page("all", null, both)).not.toContain(">Update");
     const one = page("all", null, both, { outdated: [voices] });
     expect(one.match(/>Update</g)).toHaveLength(1);
     expect(one).not.toContain("Update all");
@@ -65,9 +67,26 @@ describe("the mods with a newer version", () => {
     const html = page("all", null, both, { outdated: both, updating: voices, busy: true });
     const disabled = (row: string) => row.match(/<button[^>]*disabled=""/g)?.length ?? 0;
     const [heading, first, second] = html.split("<article");
-    expect([heading, first, second].map((part) => disabled(part!))).toEqual([1, 1, 3]);
+    expect([heading, first, second].map((part) => disabled(part!))).toEqual([2, 1, 3]);
     expect(first).not.toContain("Updating…");
     expect(second).toContain("Updating…");
+  });
+
+  it("can be looked for at any time", () => {
+    expect(page("all")).toContain("Check for updates");
+    expect(page("all", null, [])).not.toContain("Check for updates");
+    const checking = page("all", null, both, { checking: true });
+    expect(checking).toContain("Checking…");
+    expect(checking.split("<article")[0]!.match(/<button[^>]*disabled=""/g)).toHaveLength(1);
+    const notice = checkResult({ outdated: [], unanswered: 0 });
+    expect(page("all", null, both, { notice })).toContain("There are no new versions of your mods.");
+  });
+
+  it("are not mixed with the ones that could not be checked", () => {
+    const found = [{ id: "voices", version: "1.0.0" }];
+    expect(checkResult({ outdated: found, unanswered: 0 })).toBe("Mods with a new version: 1.");
+    expect(checkResult({ outdated: [], unanswered: 2 })).toMatch(/^Mods that could not be checked: 2\./);
+    expect(checkResult({ outdated: found, unanswered: 2 })).toMatch(/version: 1\. Mods that could not be checked: 2\./);
   });
 
   it("stay selected after the update", () => {

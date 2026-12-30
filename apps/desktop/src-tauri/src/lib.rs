@@ -1,20 +1,16 @@
 //! Native side of the desktop. Each module offers the commands of one area of the interface.
 
-mod app_image;
 mod catalog;
 mod creator;
 mod downloads;
-mod folders;
 mod github;
-mod host;
 mod imports;
 mod installations;
 mod khmelonmix;
 mod library;
 mod play;
-mod port_setup;
 mod profiles;
-mod programs;
+mod system;
 mod tools;
 mod updates;
 
@@ -63,12 +59,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             installations::discover_installations,
             installations::validate_manual_installation,
-            port_setup::install_port,
-            port_setup::open_port_page,
+            installations::port_setup::install_port,
+            installations::port_setup::open_port_page,
             play::commands::profile_install_status,
             play::commands::profile_install_progress,
             play::commands::cancel_profile_install,
-            play::commands::run_profile_install,
+            play::commands::restore_game,
             play::launch::run_profile_launch,
             play::approved_code::commands::approved_mods,
             play::approved_code::commands::forget_approved_code,
@@ -86,7 +82,7 @@ pub fn run() {
             library::mods_folder::mods_folder,
             library::mods_folder::open_mods_folder,
             library::mods_folder::move_mods_folder,
-            library::new_versions::outdated_mods,
+            library::new_versions::check_mod_versions,
             library::presentation::get_mod_presentation,
             library::presentation::open_mod_repository,
             library::presentation::get_mod_files,

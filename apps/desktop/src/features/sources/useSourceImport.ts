@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { chooseModPackage, importModPackage } from "../../api/mods";
+import type { ImportOperation } from "../../api/operations";
 import {
   downloadExternalSource,
   importLocalPakSource,
@@ -10,18 +11,16 @@ import {
   inspectRepositorySource,
 } from "../../api/sources";
 import { t } from "../../i18n";
+import { archiveExtensions, hasExtension } from "../../shared/modFiles";
 import { errorText } from "../../shared/nativeErrors";
 import type { CatalogMod, ExternalDownloadResponse, ModSummary, PakSourceReview, RepositoryReview } from "../../types";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { classifyExternalUrl, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
 import type { ImportedMod } from "./ImportedProfile";
-import { isImportCancelled, useImportOperation, type ImportOperation } from "./importOperation";
+import { isImportCancelled, useImportOperation } from "./importOperation";
 import { previewedSource } from "./previewedSource";
 import { mustChooseGame, suggestedGames } from "./sourceGames";
 import { sourceImportState } from "./sourceImportState";
-
-const archiveExtensions = [".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch",
-  ".days", ".recoded"];
 
 function archiveLabel(path: string): string {
   const name = path.toLowerCase();
@@ -196,7 +195,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
       const name = path.toLowerCase();
       const isZip = name.endsWith(".zip");
       if ((isZip || name.endsWith(".pak")) && await reviewPak(path, isZip)) return;
-      if (archiveExtensions.some((extension) => name.endsWith(extension))) {
+      if (hasExtension(path, archiveExtensions)) {
         await reviewArchive(path, isZip);
         return;
       }

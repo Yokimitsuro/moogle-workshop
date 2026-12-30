@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
 use crate::error::DownloadError;
-use crate::kind::SourceKind;
+use crate::kind::{MAX_BYTES, SourceKind};
 use crate::review::ReviewedSource;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +28,6 @@ pub(crate) fn store(
     total: Option<u64>,
     progress: &dyn Fn(u64, Option<u64>),
 ) -> Result<QuarantinedSource, DownloadError> {
-    let limit = source.kind.max_bytes();
     fs::create_dir_all(folder)?;
     let mut temporary = NamedTempFile::new_in(folder)?;
     let mut hasher = Sha256::new();
@@ -40,8 +39,8 @@ pub(crate) fn store(
             break;
         }
         size = size.saturating_add(read as u64);
-        if size > limit {
-            return Err(DownloadError::TooLarge { limit });
+        if size > MAX_BYTES {
+            return Err(DownloadError::TooLarge { limit: MAX_BYTES });
         }
         hasher.update(&buffer[..read]);
         temporary.write_all(&buffer[..read])?;

@@ -4,7 +4,7 @@ use moogle_product_catalog::{DS_EDITION, DS_PRODUCT, KH_PRODUCTS};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-use crate::host::display_path;
+use crate::system::host::display_path;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Gamepad2, Search, SlidersHorizontal, X } from "lucide-react";
 import { buildSearchIndex, searchLocal, type SearchEntry, type SearchTarget } from "./localSearch";
 import { t } from "../../i18n";
+import { useDialog } from "../../shared/useDialog";
 import type { FolderMod, ModSummary, ProductSlot, ProfileSummary } from "../../types";
 
 export function GlobalSearch({ products, mods, folderMods, profiles, onNavigate }: {
@@ -39,21 +40,12 @@ function SearchDialog({ index, onClose, onSelect }: {
   index: SearchEntry[]; onClose: () => void; onSelect: (target: SearchTarget) => void;
 }) {
   const [query, setQuery] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useDialog();
   const input = useRef<HTMLInputElement>(null);
   const resultsContainer = useRef<HTMLDivElement>(null);
   const { total, results } = useMemo(() => searchLocal(index, query), [index, query]);
   useEffect(() => { resultsContainer.current?.scrollTo({ top: 0 }); }, [query]);
-  useEffect(() => {
-    const origin = document.activeElement;
-    const element = dialog.current;
-    element?.showModal();
-    input.current?.focus();
-    return () => {
-      element?.close();
-      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
-    };
-  }, []);
+  useEffect(() => input.current?.focus(), []);
   const labels = { game: t("Juego"), mod: t("Mod"), "folder-mod": t("Mod"), profile: t("Perfil") };
   return <dialog ref={dialog} className="local-search-dialog" data-controller-dialog data-search-dialog
     aria-labelledby="local-search-title" onCancel={(event) => { event.preventDefault(); onClose(); }}

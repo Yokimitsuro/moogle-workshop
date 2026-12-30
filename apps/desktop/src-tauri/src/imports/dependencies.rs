@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::Url;
 
 use super::messages::Artifact;
-use crate::host::display_path;
+use crate::system::host::display_path;
 
 const MAX_DEPENDENCY_REPOSITORIES: usize = 64;
 const MAX_DEPENDENCY_DEPTH: usize = 16;

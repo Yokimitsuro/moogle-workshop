@@ -116,7 +116,6 @@ fn play_timings() {
                     library: &library,
                     profile,
                     root: &root,
-                    language: "dt",
                     stage: &stage,
                     prepared: &prepared,
                     job: &job,

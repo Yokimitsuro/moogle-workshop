@@ -1,6 +1,6 @@
 //! Mods of coded and of Melody of Memory: files that take the place of the ones of the game.
 
-use moogle_adapter_api::{ContentProvider, Observer};
+use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
 use moogle_domain::{ContentRef, Digest, InstallPath, InstallationId, PatchPlan, TransactionId};
 use moogle_transaction::{
     FileInstaller, InstallControl, InstallEvent, SharedFile, StagedBuild, StagedChange,
@@ -10,9 +10,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use crate::error::{Error, Result};
-use crate::files::{
-    check_space, hash, in_parallel, install_path, installed_file, is_missing, node, write_new,
-};
+use crate::files::{check_space, hash, install_path, installed_file, is_missing, node, write_new};
 use crate::game::{fingerprint, is_mod_file};
 use crate::names::GameNames;
 
@@ -91,7 +89,7 @@ impl LooseFilesAdapter {
             &numbered,
             "preparing-mods",
             observer,
-            |(index, change), observer| {
+            |(index, change), observer| -> Result<_> {
                 let name = format!("{index}.bin");
                 write_new(
                     content,
@@ -131,22 +129,27 @@ impl LooseFilesAdapter {
         for (path, _) in &mut files {
             *path = names.find(path)?;
         }
-        let changes = in_parallel(&files, "checking", observer, |(path, content), observer| {
-            let file = self.root.join(path.as_path());
-            match node(&file, false) {
-                Ok(_) => Ok(Change {
-                    destination: self.name_in_game(&file)?,
-                    content,
-                    original: Some(hash(&file, observer)?),
-                }),
-                Err(error) if is_missing(&error) => Ok(Change {
-                    destination: path.clone(),
-                    content,
-                    original: None,
-                }),
-                Err(error) => Err(error),
-            }
-        })?;
+        let changes = in_parallel(
+            &files,
+            "checking",
+            observer,
+            |(path, content), observer| -> Result<_> {
+                let file = self.root.join(path.as_path());
+                match node(&file, false) {
+                    Ok(_) => Ok(Change {
+                        destination: self.name_in_game(&file)?,
+                        content,
+                        original: Some(hash(&file, observer)?),
+                    }),
+                    Err(error) if is_missing(&error) => Ok(Change {
+                        destination: path.clone(),
+                        content,
+                        original: None,
+                    }),
+                    Err(error) => Err(error),
+                }
+            },
+        )?;
         Ok(changes
             .into_iter()
             .filter(|change| change.original != Some(change.content.digest))

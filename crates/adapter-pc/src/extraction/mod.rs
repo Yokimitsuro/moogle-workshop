@@ -9,7 +9,7 @@ use moogle_adapter_api::Observer;
 use moogle_domain::VirtualPath;
 use moogle_extraction::{Extracted, save_new};
 use moogle_formats_pc_package::{Bundle, PackageError};
-use moogle_parallel::{Failure, Stop};
+use moogle_parallel::Stop;
 use std::collections::HashSet;
 use std::fs::File;
 use std::path::Path;
@@ -89,10 +89,6 @@ impl PcAdapter {
             let result = self.extract_item(item, &packages[item.package], with_remastered, &output);
             done.fetch_add(item.size, Ordering::Relaxed);
             result
-        })
-        .map_err(|failure| match failure {
-            Failure::Cancelled => Error::Cancelled,
-            Failure::Task(error) => error,
         })?;
         let mut extracted = Extracted {
             files: 0,

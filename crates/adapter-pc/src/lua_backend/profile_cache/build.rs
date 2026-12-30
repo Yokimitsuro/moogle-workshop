@@ -1,6 +1,6 @@
 //! Prepares the files of a profile.
 
-use moogle_adapter_api::{ContentProvider, Observer};
+use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
 use moogle_domain::Digest;
 use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,8 +14,7 @@ use super::{CONTENT, holds};
 use crate::error::{Error, Result};
 use crate::lua_backend::inputs::BackendInputs;
 use crate::lua_backend::overlays::{
-    Overlay, OverlayContent, check_overlay_sizes, check_overlay_total, in_parallel,
-    materialize_overlay,
+    Overlay, OverlayContent, check_overlay_sizes, check_overlay_total, materialize_overlay,
 };
 use crate::lua_backend::sources::prepare_plugins;
 

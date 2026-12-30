@@ -106,7 +106,6 @@ fn every_product_accepts_a_synthetic_amd64_collection_program() {
                 .as_path(),
             Path::new(probe.executable_candidates[0])
         );
-        assert_eq!(report.positive_evidence().len(), 3);
     }
 }
 

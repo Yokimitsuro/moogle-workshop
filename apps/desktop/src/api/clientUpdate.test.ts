@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downloadPercent, nextDownloadProgress } from "./updates";
+import { downloadPercent, nextDownloadProgress } from "./clientUpdate";
 
 describe("update download progress", () => {
   it("tracks a bounded percentage from updater events", () => {

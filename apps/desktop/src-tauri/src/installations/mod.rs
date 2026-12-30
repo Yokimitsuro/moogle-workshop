@@ -1,3 +1,7 @@
+//! Finds the games of the player, and says if they can be used.
+
+pub(crate) mod port_setup;
+
 use moogle_installation_pc::{CandidateState, ValidationReport, validate_product_root};
 use moogle_installed_ports::{PortInstallation, discover_ports};
 use moogle_product_catalog::KH_PRODUCTS;
@@ -8,8 +12,8 @@ use moogle_store_steam::{
 use serde::Serialize;
 use std::path::Path;
 
-use crate::host::{current_host, display_path};
-use crate::port_setup::{Download, way_to_get};
+use crate::system::host::{current_host, display_path};
+use port_setup::{Download, way_to_get};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,38 +90,25 @@ pub(crate) fn build_discovery_response(
     let products = KH_PRODUCTS
         .iter()
         .map(|product| {
-            let mut installations = Vec::new();
-            if let Some(installation) = steam
-                .installations
+            let candidate = |store: &str, version: String, root: &Path| InstallationCandidate {
+                store: store.to_owned(),
+                version,
+                root: display_path(root),
+                validation: validation_for(product.id, root),
+            };
+            let mut steam = steam.installations.iter();
+            let steam = steam
+                .find(|found| found.product.id == product.id)
+                .map(|found| candidate("Steam", format!("Build {}", found.build_id), &found.root));
+            let mut epic = epic.installations.iter();
+            let epic = epic
+                .find(|found| found.product.id == product.id)
+                .map(|found| candidate("Epic", found.app_version.clone(), &found.root));
+            let ports = ports
                 .iter()
-                .find(|installation| installation.product.id == product.id)
-            {
-                installations.push(InstallationCandidate {
-                    store: "Steam".to_owned(),
-                    version: format!("Build {}", installation.build_id),
-                    root: display_path(&installation.root),
-                    validation: validation_for(product.id, &installation.root),
-                });
-            }
-            if let Some(installation) = epic
-                .installations
-                .iter()
-                .find(|installation| installation.product.id == product.id)
-            {
-                installations.push(InstallationCandidate {
-                    store: "Epic".to_owned(),
-                    version: installation.app_version.clone(),
-                    root: display_path(&installation.root),
-                    validation: validation_for(product.id, &installation.root),
-                });
-            }
-            let ports = ports.iter().filter(|port| port.product.id == product.id);
-            installations.extend(ports.map(|port| InstallationCandidate {
-                store: "Port".to_owned(),
-                version: port.version.clone(),
-                root: display_path(&port.root),
-                validation: validation_for(product.id, &port.root),
-            }));
+                .filter(|port| port.product.id == product.id)
+                .map(|port| candidate("Port", port.version.clone(), &port.root));
+            let installations = steam.into_iter().chain(epic).chain(ports).collect();
             ProductSlot {
                 id: product.id.to_owned(),
                 display_name: product.display_name.to_owned(),
@@ -126,7 +117,7 @@ pub(crate) fn build_discovery_response(
                 installations,
             }
         })
-        .collect::<Vec<_>>();
+        .collect::<Vec<ProductSlot>>();
     let detected_count = products
         .iter()
         .filter(|product| !product.installations.is_empty())

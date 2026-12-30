@@ -1,4 +1,5 @@
 use moogle_repository_import::{DetachedRepository, RepositoryReview};
+use moogle_source_download::SourceKind;
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
 use tempfile::TempDir;
@@ -71,7 +72,7 @@ pub fn inspect_archive(
     path: String,
 ) -> Result<RepositoryReview, String> {
     let path = PathBuf::from(path);
-    if !path.is_absolute() || !is_legacy_archive_path(&path) {
+    if !path.is_absolute() || !is_archive_path(&path) {
         return Err("Select an absolute path of a supported mod archive.".into());
     }
     let job = Job::start(&app, id)?;
@@ -89,21 +90,13 @@ pub fn inspect_archive(
     retain_review(&app, &job, directory, repository, "legacy-archive")
 }
 
-fn is_legacy_archive_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            matches!(
-                extension.to_ascii_lowercase().as_str(),
-                "zip"
-                    | "days"
-                    | "kh1pcpatch"
-                    | "kh2pcpatch"
-                    | "compcpatch"
-                    | "bbspcpatch"
-                    | "dddpcpatch"
-            )
-        })
+fn is_archive_path(path: &Path) -> bool {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    extension.is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+        || path
+            .to_str()
+            .and_then(SourceKind::from_path)
+            .is_some_and(SourceKind::is_archive)
 }
 
 pub fn inspect_archive_url(
@@ -333,4 +326,19 @@ pub async fn validate_repository_lua(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mods_of_other_programs_can_be_chosen() {
+        for name in ["a.zip", "a.KH1PCPATCH", "a.days", "DDD Sora.recoded"] {
+            assert!(is_archive_path(Path::new(name)), "{name}");
+        }
+        for name in ["a.khmod", "a.pak", "a.exe", "zip", "days"] {
+            assert!(!is_archive_path(Path::new(name)), "{name}");
+        }
+    }
 }

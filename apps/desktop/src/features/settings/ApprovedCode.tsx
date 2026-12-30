@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { ShieldCheck } from "lucide-react";
+import { forgetApprovedCode, getApprovedMods, type ApprovedMods } from "../../api/play";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
-
-export type ApprovedMods = { mods: string[]; loaderOnly: boolean };
 
 /** Lists the mods that Play may run without asking, and withdraws that permission. */
 export function ApprovedCode() {
@@ -13,7 +11,7 @@ export function ApprovedCode() {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    invoke<ApprovedMods>("approved_mods").then(
+    getApprovedMods().then(
       (value) => { if (alive) setApproved(value); },
       (reason) => { if (alive) setError(String(reason)); },
     );
@@ -21,7 +19,7 @@ export function ApprovedCode() {
   }, []);
   async function forget() {
     setBusy(true); setError(null);
-    try { await invoke("forget_approved_code"); setApproved({ mods: [], loaderOnly: false }); }
+    try { await forgetApprovedCode(); setApproved({ mods: [], loaderOnly: false }); }
     catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   }

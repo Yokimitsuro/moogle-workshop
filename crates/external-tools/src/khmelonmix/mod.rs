@@ -18,7 +18,6 @@ pub use release::{Payload, decode};
 pub use roms::{RomDirectory, RomFile, inspect_rom_directory};
 
 pub const VERSION: &str = "0.9.3";
-pub const INSTALL_DIRECTORY: &str = "Image/melon";
 pub const DAYS_ROM_NAME: &str = "days.nds";
 pub const RECODED_ROM_NAME: &str = "recoded.nds";
 

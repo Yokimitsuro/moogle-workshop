@@ -1,23 +1,20 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { getModPresentation } from "../../api/mods";
 import { artworkThumbnail } from "../../shared/artworkThumbnail";
-import type { ModSummary } from "../../types";
+import type { ModPresentation, ModSummary } from "../../types";
 
-interface Presentation { description: string | null; repositoryUrl: string | null; icon: string | null; previews: string[] }
-const empty: Presentation = { description: null, repositoryUrl: null, icon: null, previews: [] };
-const basicCache = new Map<string, Promise<Presentation>>();
-const previewCache = new Map<string, Promise<Presentation>>();
+const empty: ModPresentation = { description: null, repositoryUrl: null, icon: null, previews: [] };
+const basicCache = new Map<string, Promise<ModPresentation>>();
+const previewCache = new Map<string, Promise<ModPresentation>>();
 let requests = 0;
 const waiting: (() => void)[] = [];
 
-async function fetchPresentation(mod: ModSummary, previews: boolean): Promise<Presentation> {
-  if (!("__TAURI_INTERNALS__" in window)) return empty;
+async function fetchPresentation(mod: ModSummary, previews: boolean): Promise<ModPresentation> {
   if (requests >= 2) await new Promise<void>((resolve) => waiting.push(resolve));
   else requests++;
   try {
-    const presentation = await invoke<Presentation>("get_mod_presentation", {
-      modId: mod.id, version: mod.version, includePreviews: previews,
-    });
+    const presentation = await getModPresentation(mod, previews);
+    if (!presentation) return empty;
     return { ...presentation, icon: await artworkThumbnail(presentation.icon) };
   } finally {
     const next = waiting.shift();
@@ -39,7 +36,7 @@ function cachedPresentation(mod: ModSummary, previews: boolean) {
 }
 
 export function useModPresentation(mod: ModSummary | undefined, previews = false, enabled = true) {
-  const [result, setResult] = useState<{ key: string; data: Presentation; failed: boolean } | null>(null);
+  const [result, setResult] = useState<{ key: string; data: ModPresentation; failed: boolean } | null>(null);
   const key = mod ? JSON.stringify([mod.id, mod.version, mod.path, previews]) : "";
   useEffect(() => {
     if (!mod || !enabled) return;

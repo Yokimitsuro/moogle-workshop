@@ -1,16 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BackgroundRestoration, LuaConsentReview, isExpectedCancellation,
-  profilePreparationExitAction } from "./ProfilePlay";
+import type { CodeReview } from "../../api/play";
 import { setLocalePreference } from "../../i18n";
+import { BackgroundRestoration } from "./BackgroundRestoration";
+import { CodeReviewPanel } from "./CodeReviewPanel";
+import { isExpectedCancellation, profilePreparationExitAction } from "./ProfilePlay";
 
-type Review = Parameters<typeof LuaConsentReview>[0]["luaConsent"];
-const review: Review = { status: "luaConsent", key: "review-key", version: "v1.9.1-hook",
+const review: CodeReview = { status: "luaConsent", key: "review-key", version: "v1.9.1-hook",
   panaceaVersion: null, installPanacea: false, loaderChanged: false, existingRuntime: false,
   mods: [{ name: "Example", changed: false, files: ["scripts/example.lua"] }],
   replacementFiles: ["DBGHELP.dll", "LuaBackend.toml"] };
-const render = (changes: Partial<Review> = {}, acknowledged = false) => renderToStaticMarkup(
-  <LuaConsentReview luaConsent={{ ...review, ...changes }} acknowledged={acknowledged}
+const render = (changes: Partial<CodeReview> = {}, acknowledged = false) => renderToStaticMarkup(
+  <CodeReviewPanel review={{ ...review, ...changes }} acknowledged={acknowledged}
     setAcknowledged={() => { throw new Error("Rendering must not grant consent"); }} />,
 );
 /** What is on screen before anybody opens the technical details. */

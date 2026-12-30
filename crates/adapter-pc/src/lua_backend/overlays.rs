@@ -1,6 +1,6 @@
 //! Loose files that Panacea serves instead of the ones in the packages.
 
-use moogle_adapter_api::{BuildEvent, ContentProvider, Observer};
+use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
 use moogle_domain::{ArchiveRecipe, AssetTarget, ContentRef, Digest, ListPatchKind};
 use moogle_formats_bar::create_to_new_file as create_bar_to_new_file;
 use moogle_formats_pc_package::MAX_PAYLOAD;
@@ -165,7 +165,7 @@ pub(super) fn prepare_overlays(
         &indexed,
         "preparing-panacea-overlays",
         observer,
-        |(index, overlay), observer| {
+        |(index, overlay), observer| -> Result<_> {
             let path = workspace.join(format!("overlay-{index}.bin"));
             let (size, digest) = materialize_overlay(
                 overlay,
@@ -208,32 +208,6 @@ pub(crate) fn check_overlay_total(sizes: impl Iterator<Item = u64>) -> Result<()
         }
     }
     Ok(())
-}
-
-/// Runs independent work on several threads. Every task receives an observer
-/// that only answers whether it must stop; the caller's observer gets the count.
-pub(crate) fn in_parallel<T: Sync, R: Send>(
-    items: &[T],
-    phase: &'static str,
-    observer: &mut Observer<'_>,
-    work: impl Fn(&T, &mut Observer<'_>) -> Result<R> + Sync,
-) -> Result<Vec<R>> {
-    let total = items.len() as u64;
-    moogle_parallel::map(
-        items,
-        &mut |completed| {
-            observer(BuildEvent {
-                phase,
-                completed: completed as u64,
-                total,
-            })
-        },
-        |item, stop| work(item, &mut |_| !stop.requested()),
-    )
-    .map_err(|failure| match failure {
-        moogle_parallel::Failure::Task(error) => error,
-        moogle_parallel::Failure::Cancelled => Error::Cancelled,
-    })
 }
 
 /// Writes one overlay to `output`, a new file, and returns its size and digest.

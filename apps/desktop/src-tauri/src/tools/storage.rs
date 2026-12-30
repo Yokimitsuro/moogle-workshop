@@ -9,9 +9,9 @@ use tauri_plugin_opener::OpenerExt as _;
 
 use super::commands::{blocking, text};
 use super::{Relocation, Result};
-use crate::folders::{ChosenFolder, check_folder, read_choice, save_choice};
-use crate::host::display_path;
 use crate::imports::jobs::Job;
+use crate::system::folders::{ChosenFolder, check_folder, read_choice, save_choice};
+use crate::system::host::display_path;
 
 const SETTINGS: &str = "tools-folder.json";
 

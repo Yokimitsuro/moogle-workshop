@@ -1,32 +1,7 @@
 import { useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { cancelImport, type ImportOperation, type ImportProgress } from "../../api/operations";
 import { t } from "../../i18n";
 import { transferSize } from "../../shared/transferSize";
-
-export interface ImportProgress {
-  operationId: string;
-  stage: string;
-  completed: number;
-  total: number | null;
-  cancellable: boolean;
-}
-export interface ImportOperation {
-  operationId: string;
-  onProgress: (progress: ImportProgress) => void;
-}
-
-export async function invokeImport<T>(
-  command: string, args: Record<string, unknown>, operation: ImportOperation,
-): Promise<T> {
-  // Register before invoking, so even a short native job cannot outrun its listener.
-  const unlisten = await listen<ImportProgress>("mod-operation-progress", ({ payload }) => {
-    if (payload.operationId === operation.operationId) operation.onProgress(payload);
-  });
-  try {
-    return await invoke<T>(command, { ...args, operationId: operation.operationId });
-  } finally { unlisten(); }
-}
 
 export function operationPercent(progress: ImportProgress): number | undefined {
   if (!progress.total || progress.total < 0) return undefined;
@@ -77,7 +52,7 @@ export function useImportOperation() {
     if (!operationId || !progress?.cancellable || cancelling) return;
     setCancelling(true);
     try {
-      const accepted = await invoke<boolean>("cancel_mod_operation", { operationId });
+      const accepted = await cancelImport(operationId);
       if (active.current === operationId && !accepted) {
         setCancelling(false);
         setProgress((current) => current && { ...current, cancellable: false });

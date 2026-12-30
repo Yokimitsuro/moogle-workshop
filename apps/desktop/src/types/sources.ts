@@ -1,17 +1,20 @@
 import type { ModSummary } from "./mods";
 
+export type ExternalSourceKind =
+  | "git-repository"
+  | "legacy-archive"
+  | "khmod"
+  | "unreal-pak"
+  | "kh1pcpatch"
+  | "kh2pcpatch"
+  | "compcpatch"
+  | "bbspcpatch"
+  | "dddpcpatch"
+  | "days"
+  | "recoded";
+
 export interface ExternalDownloadResponse {
-  kind:
-    | "git-repository"
-    | "legacy-archive"
-    | "khmod"
-    | "unreal-pak"
-    | "kh1pcpatch"
-    | "kh2pcpatch"
-    | "compcpatch"
-    | "bbspcpatch"
-    | "dddpcpatch"
-    | "days";
+  kind: ExternalSourceKind;
   state: "imported" | "quarantined";
   path: string;
   sha256: string;

@@ -14,10 +14,17 @@ pub(crate) struct OutdatedMod {
     version: String,
 }
 
-/// Asks each repository only once, even when several mods come from it. The ones that do not
-/// answer are left out: the mod still works, and the next time it is asked again.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct NewVersions {
+    outdated: Vec<OutdatedMod>,
+    /// How many mods have a repository that did not answer. They still work, and the next time
+    /// it is asked again.
+    unanswered: usize,
+}
+
+/// Asks each repository only once, even when several mods come from it.
 #[tauri::command]
-pub(crate) async fn outdated_mods(app: tauri::AppHandle) -> Result<Vec<OutdatedMod>, String> {
+pub(crate) async fn check_mod_versions(app: tauri::AppHandle) -> Result<NewVersions, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let library = app_library_store(&app)?
             .load()
@@ -33,7 +40,7 @@ pub(crate) async fn outdated_mods(app: tauri::AppHandle) -> Result<Vec<OutdatedM
                 Some((found, origin_of(record)?))
             })
             .collect();
-        Ok(outdated(mods, &latest_commits))
+        Ok(new_versions(mods, &latest_commits))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -41,18 +48,23 @@ pub(crate) async fn outdated_mods(app: tauri::AppHandle) -> Result<Vec<OutdatedM
 
 type AskRepositories<'a> = dyn Fn(&[String]) -> Vec<Option<String>> + 'a;
 
-fn outdated(mods: Vec<(OutdatedMod, Origin)>, ask: &AskRepositories<'_>) -> Vec<OutdatedMod> {
+fn new_versions(mods: Vec<(OutdatedMod, Origin)>, ask: &AskRepositories<'_>) -> NewVersions {
     let repositories: BTreeSet<_> = mods.iter().map(|(_, origin)| origin.url.clone()).collect();
     let repositories = Vec::from_iter(repositories);
     let commits = ask(&repositories);
-    mods.into_iter()
-        .filter(|(_, origin)| {
-            let place = repositories.binary_search(&origin.url).ok();
-            let latest = place.and_then(|place| commits.get(place)?.as_ref());
-            latest.is_some_and(|latest| !latest.eq_ignore_ascii_case(&origin.commit))
-        })
-        .map(|(found, _)| found)
-        .collect()
+    let mut found = NewVersions {
+        outdated: Vec::new(),
+        unanswered: 0,
+    };
+    for (version, origin) in mods {
+        let place = repositories.binary_search(&origin.url).ok();
+        match place.and_then(|place| commits.get(place)?.as_ref()) {
+            Some(latest) if latest.eq_ignore_ascii_case(&origin.commit) => {}
+            Some(_) => found.outdated.push(version),
+            None => found.unanswered += 1,
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -88,11 +100,11 @@ mod tests {
             };
             repositories.iter().map(answer).collect()
         };
-        let ids: Vec<_> = outdated(mods, &ask)
-            .into_iter()
-            .map(|found| found.id)
-            .collect();
+        let found = new_versions(mods, &ask);
+        let ids: Vec<_> = found.outdated.iter().map(|found| &found.id).collect();
         assert_eq!(ids, ["new-for-kh1", "new-for-kh2"]);
-        assert!(outdated(Vec::new(), &|_| Vec::new()).is_empty());
+        assert_eq!(found.unanswered, 1);
+        let nothing = new_versions(Vec::new(), &|_| Vec::new());
+        assert!(nothing.outdated.is_empty() && nothing.unanswered == 0);
     }
 }

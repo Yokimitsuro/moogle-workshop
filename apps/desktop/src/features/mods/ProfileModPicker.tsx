@@ -1,30 +1,16 @@
-import { useEffect, useRef } from "react";
 import { Check, Plus } from "lucide-react";
 import { compatibleVariant } from "./gameScope";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
+import { useDialog, useFocusInDialog } from "../../shared/useDialog";
 import type { ModSummary, ProfileSummary } from "../../types";
 
 export function ProfileModPicker({ profile, mods, busy, error, onAssign, onClose, onBrowse }: {
   profile: ProfileSummary; mods: ModSummary[]; busy: boolean; error: string | null;
   onAssign: (mod: ModSummary) => void; onClose: () => void; onBrowse: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const origin = document.activeElement;
-    const element = dialog.current;
-    element?.showModal();
-    return () => {
-      element?.close();
-      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
-    };
-  }, []);
-  useEffect(() => {
-    if (!busy && (document.activeElement === document.body || document.activeElement === dialog.current ||
-      (document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled))) {
-      dialog.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
-    }
-  }, [busy, profile]);
+  const dialog = useDialog();
+  useFocusInDialog(dialog, busy, profile);
   const compatible = mods.filter((mod) => compatibleVariant(mod, profile));
   return <dialog ref={dialog} className="profile-launch-dialog mod-profile-dialog" data-controller-dialog
     aria-labelledby="profile-mod-picker-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>

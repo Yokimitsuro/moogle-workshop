@@ -1,6 +1,6 @@
 //! Makes the folder of a mod, and checks the ones that already exist.
 
-use moogle_adapter_api::{ContentProvider, Observer};
+use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
 use moogle_product_catalog::is_days_mod_folder;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::plan::ModFolder;
 use super::record::{RECORD, Record};
 use crate::error::{Error, Result};
-use crate::files::{has_folder, hash, in_parallel, node, write_new};
+use crate::files::{has_folder, hash, node, write_new};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum State {
@@ -53,13 +53,18 @@ pub(super) fn inspect(
         Error::Invalid(_) => edited(),
         other => other,
     })?;
-    let is_ours = in_parallel(&found, "verifying-mods", observer, |path, observer| {
-        let Some((digest, size)) = record.files.get(path) else {
-            return Ok(false);
-        };
-        let file = folder.join(path);
-        Ok(node(&file, false)?.len() == *size && hash(&file, observer)? == *digest)
-    })?;
+    let is_ours = in_parallel(
+        &found,
+        "verifying-mods",
+        observer,
+        |path, observer| -> Result<_> {
+            let Some((digest, size)) = record.files.get(path) else {
+                return Ok(false);
+            };
+            let file = folder.join(path);
+            Ok(node(&file, false)?.len() == *size && hash(&file, observer)? == *digest)
+        },
+    )?;
     if is_ours.contains(&false) {
         return Err(edited());
     }

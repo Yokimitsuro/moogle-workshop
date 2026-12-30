@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { PRODUCT_NAME } from "../../shared/branding";
 import { explainError } from "../../shared/nativeErrors";
 import { transferSize } from "../../shared/transferSize";
-import { downloadPercent, type ClientUpdateInfo, type DownloadProgress } from "./updates";
+import { downloadPercent, type ClientUpdateInfo, type DownloadProgress } from "../../api/clientUpdate";
 
 export function UpdateBanner({
   update,

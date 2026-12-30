@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::client::{DOWNLOAD_TIMEOUT, USER_AGENT, client_of};
 use crate::error::DownloadError;
+use crate::kind::MAX_BYTES;
 use crate::quarantine::{QuarantinedSource, store};
 use crate::review::review_source_url;
 
@@ -30,9 +31,8 @@ pub fn download_with_progress(
         return Err(DownloadError::HttpStatus(response.status().as_u16()));
     }
     let total = response.content_length();
-    let limit = reviewed.kind.max_bytes();
-    if total.is_some_and(|total| total > limit) {
-        return Err(DownloadError::TooLarge { limit });
+    if total.is_some_and(|total| total > MAX_BYTES) {
+        return Err(DownloadError::TooLarge { limit: MAX_BYTES });
     }
     store(response, &reviewed, folder, total, progress)
 }

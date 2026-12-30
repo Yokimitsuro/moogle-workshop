@@ -32,7 +32,9 @@ pub(crate) fn unbracket_host(host: &str) -> &str {
         .unwrap_or(host)
 }
 
-pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
+/// False for the computer itself, the ones at home and the addresses for special uses.
+#[must_use]
+pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => is_public_ipv4(ip),
         IpAddr::V6(ip) => is_public_ipv6(ip),

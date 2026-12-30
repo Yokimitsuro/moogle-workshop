@@ -1,5 +1,6 @@
 //! Why a mod could not be installed.
 
+use moogle_adapter_api::Failure;
 use moogle_formats_mom_bundle::Error as KeyError;
 use moogle_transaction::InstallError;
 use thiserror::Error;
@@ -36,3 +37,12 @@ pub enum Error {
 }
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
+
+impl From<Failure<Error>> for Error {
+    fn from(failure: Failure<Error>) -> Self {
+        match failure {
+            Failure::Task(error) => error,
+            Failure::Cancelled => Self::Cancelled,
+        }
+    }
+}

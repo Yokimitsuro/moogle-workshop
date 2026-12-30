@@ -6,7 +6,6 @@
 use moogle_adapter_api::{BuildEvent, Observer};
 use moogle_extraction::{Extracted, save_new};
 use moogle_formats_mom_bundle::{Error as KeyError, Password, decrypt, encrypt, is_open};
-use moogle_parallel::Failure;
 use moogle_product_catalog::MELODY_FILES;
 use moogle_transaction::{FileInstaller, TransactionState};
 use std::fs::{self, File};
@@ -121,7 +120,7 @@ impl MelodyFiles {
             })
         };
         let one_large = Mutex::new(());
-        let saved = moogle_parallel::map(&self.files, &mut progress, |file, _| {
+        let saved = moogle_parallel::map(&self.files, &mut progress, |file, _| -> Result<_> {
             let _turn = (file.size > LARGE).then(|| one_large.lock());
             let result = save_new(folder, &file.path, |output| {
                 output.write_all(&self.read(&file.path)?)?;
@@ -133,10 +132,6 @@ impl MelodyFiles {
                 Err(Error::Key(_)) => Ok(false),
                 Err(error) => Err(error),
             }
-        })
-        .map_err(|failure| match failure {
-            Failure::Cancelled => Error::Cancelled,
-            Failure::Task(error) => error,
         })?;
         let files = saved.iter().filter(|saved| **saved).count();
         Ok(Extracted {

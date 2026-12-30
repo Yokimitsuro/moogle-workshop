@@ -112,7 +112,6 @@ impl UnrealFixture {
             library: &self.library,
             profile,
             root: &self.root,
-            language: "dt",
             stage: &self.stage,
             prepared: &PreparedFolders::default(),
             job: &self.job,

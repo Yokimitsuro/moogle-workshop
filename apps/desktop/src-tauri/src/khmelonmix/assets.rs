@@ -236,70 +236,24 @@ pub(super) fn stage_archive_assets(
     job: &Job,
 ) -> Result<Vec<StagedChange>> {
     let sources = collect_archive_asset_sources(archive_path)?;
-    let total = sources
-        .iter()
-        .try_fold(0_u64, |sum, source| sum.checked_add(source.size))
-        .ok_or("Assets size overflow")?;
     let file = File::open(archive_path).map_err(|error| error.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
-    let mut completed = 0_u64;
-    let mut changes = Vec::with_capacity(sources.len());
+    let sizes = sources.iter().map(|source| source.size);
+    let mut stage = Stage::new(mode, root, staging, job, sizes)?;
     for source in sources {
-        let destination = format!("{}/{}", assets_relative(mode), source.relative);
-        let staged_relative = format!("asset-staging/{}", source.relative);
-        let staged_path = staging.join(&staged_relative);
-        std::fs::create_dir_all(staged_path.parent().ok_or("Invalid asset path")?)
-            .map_err(|error| error.to_string())?;
         let mut input = archive
             .by_index(source.index)
             .map_err(|error| error.to_string())?;
-        let mut output = File::options()
-            .write(true)
-            .create_new(true)
-            .open(&staged_path)
-            .map_err(|error| error.to_string())?;
-        let mut hasher = Sha256::new();
-        let mut remaining = source.size;
-        let mut buffer = [0_u8; 64 * 1024];
-        while remaining > 0 {
-            if !job.report("staging", completed, total) {
-                return Err("KHMelonMix assets installation cancelled".into());
-            }
-            let limit = usize::try_from(remaining.min(buffer.len() as u64))
-                .map_err(|_| "Assets size overflow")?;
-            let count = input
-                .read(&mut buffer[..limit])
-                .map_err(|error| error.to_string())?;
-            if count == 0 {
-                return Err("The downloaded assets archive ended unexpectedly".into());
-            }
-            output
-                .write_all(&buffer[..count])
-                .map_err(|error| error.to_string())?;
-            hasher.update(&buffer[..count]);
-            remaining -= count as u64;
-            completed = completed
-                .checked_add(count as u64)
-                .ok_or("Assets size overflow")?;
+        let copied = stage.add(&source.relative, &mut input.by_ref().take(source.size))?;
+        if copied != source.size {
+            return Err("The downloaded assets archive ended unexpectedly".into());
         }
         let mut extra = [0_u8; 1];
         if input.read(&mut extra).map_err(|error| error.to_string())? != 0 {
             return Err("The downloaded assets archive entry exceeds its declared size".into());
         }
-        output.sync_all().map_err(|error| error.to_string())?;
-        let destination = InstallPath::new(&destination).map_err(|error| error.to_string())?;
-        let original_digest = original_digest(root, &destination, MAX_ASSET_BYTES)?;
-        changes.push(StagedChange {
-            destination,
-            staged_path: InstallPath::new(&staged_relative).map_err(|error| error.to_string())?,
-            new_digest: Digest::new(hasher.finalize().into()),
-            original_digest,
-        });
     }
-    if !job.report("staging", total, total) {
-        return Err("KHMelonMix assets installation cancelled".into());
-    }
-    Ok(changes)
+    stage.finish()
 }
 
 pub(super) fn stage_local_assets(
@@ -310,26 +264,68 @@ pub(super) fn stage_local_assets(
     job: &Job,
 ) -> Result<Vec<StagedChange>> {
     let sources = collect_asset_sources(selected)?;
-    let total = sources
-        .iter()
-        .try_fold(0_u64, |sum, source| sum.checked_add(source.size))
-        .ok_or("Assets size overflow")?;
-    let mut completed = 0_u64;
-    let mut changes = Vec::with_capacity(sources.len());
+    let sizes = sources.iter().map(|source| source.size);
+    let mut stage = Stage::new(mode, root, staging, job, sizes)?;
     for source in sources {
-        let destination = format!("{}/{}", assets_relative(mode), source.relative);
-        let staged_relative = format!("asset-staging/{}", source.relative);
-        let staged_path = staging.join(&staged_relative);
+        let mut input = File::open(&source.path).map_err(|error| error.to_string())?;
+        stage.add(&source.relative, &mut input)?;
+    }
+    stage.finish()
+}
+
+/// Copies the assets to a temporary folder, from where they are installed all together.
+struct Stage<'a> {
+    mode: InstallMode,
+    root: &'a Path,
+    folder: &'a Path,
+    job: &'a Job,
+    completed: u64,
+    total: u64,
+    changes: Vec<StagedChange>,
+}
+
+impl<'a> Stage<'a> {
+    fn new(
+        mode: InstallMode,
+        root: &'a Path,
+        folder: &'a Path,
+        job: &'a Job,
+        mut sizes: impl Iterator<Item = u64>,
+    ) -> Result<Self> {
+        let total = sizes
+            .try_fold(0_u64, u64::checked_add)
+            .ok_or("Assets size overflow")?;
+        Ok(Self {
+            mode,
+            root,
+            folder,
+            job,
+            completed: 0,
+            total,
+            changes: Vec::new(),
+        })
+    }
+
+    fn report(&self) -> Result<()> {
+        if self.job.report("staging", self.completed, self.total) {
+            Ok(())
+        } else {
+            Err("KHMelonMix assets installation cancelled".into())
+        }
+    }
+
+    /// Returns how many bytes the file has.
+    fn add(&mut self, relative: &str, input: &mut impl Read) -> Result<u64> {
+        let staged_relative = format!("asset-staging/{relative}");
+        let staged_path = self.folder.join(&staged_relative);
         std::fs::create_dir_all(staged_path.parent().ok_or("Invalid asset path")?)
             .map_err(|error| error.to_string())?;
-        let mut input = File::open(&source.path).map_err(|error| error.to_string())?;
-        let mut output = File::create(&staged_path).map_err(|error| error.to_string())?;
+        let mut output = File::create_new(&staged_path).map_err(|error| error.to_string())?;
         let mut hasher = Sha256::new();
         let mut buffer = [0_u8; 64 * 1024];
+        let mut size = 0;
         loop {
-            if !job.report("staging", completed, total) {
-                return Err("KHMelonMix assets installation cancelled".into());
-            }
+            self.report()?;
             let count = input.read(&mut buffer).map_err(|error| error.to_string())?;
             if count == 0 {
                 break;
@@ -338,22 +334,27 @@ pub(super) fn stage_local_assets(
                 .write_all(&buffer[..count])
                 .map_err(|error| error.to_string())?;
             hasher.update(&buffer[..count]);
-            completed = completed
+            size += count as u64;
+            self.completed = self
+                .completed
                 .checked_add(count as u64)
                 .ok_or("Assets size overflow")?;
         }
         output.sync_all().map_err(|error| error.to_string())?;
+        let destination = format!("{}/{relative}", assets_relative(self.mode));
         let destination = InstallPath::new(&destination).map_err(|error| error.to_string())?;
-        let original_digest = original_digest(root, &destination, MAX_ASSET_BYTES)?;
-        changes.push(StagedChange {
+        self.changes.push(StagedChange {
+            original_digest: original_digest(self.root, &destination, MAX_ASSET_BYTES)?,
             destination,
             staged_path: InstallPath::new(&staged_relative).map_err(|error| error.to_string())?,
             new_digest: Digest::new(hasher.finalize().into()),
-            original_digest,
         });
+        Ok(size)
     }
-    if !job.report("staging", total, total) {
-        return Err("KHMelonMix assets installation cancelled".into());
+
+    fn finish(mut self) -> Result<Vec<StagedChange>> {
+        self.completed = self.total;
+        self.report()?;
+        Ok(self.changes)
     }
-    Ok(changes)
 }

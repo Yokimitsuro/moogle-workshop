@@ -240,7 +240,8 @@ fn validate_recipe(
                     if moogle_formats_bbs_arc::valid_name(name)
             );
             let valid_action = match &entry.action {
-                ArchiveEntryActionSpec::Replace { .. } => true,
+                ArchiveEntryActionSpec::Replace { .. }
+                | ArchiveEntryActionSpec::CopyOriginal { .. } => true,
                 ArchiveEntryActionSpec::Transform { recipe } => {
                     recipe.format == ArchiveFormatSpec::BbsArc
                 }

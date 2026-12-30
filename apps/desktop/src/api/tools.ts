@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
+import { invokeImport, type ImportOperation } from "./operations";
 import type { InstalledTool, ToolCatalog, ToolDetails } from "../types";
 import { isDesktopRuntime } from "./runtime";
 

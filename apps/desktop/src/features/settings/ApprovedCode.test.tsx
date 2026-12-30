@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ApprovedCodePanel, type ApprovedMods } from "./ApprovedCode";
+import type { ApprovedMods } from "../../api/play";
+import { ApprovedCodePanel } from "./ApprovedCode";
 import { setLocalePreference } from "../../i18n";
 
 const render = (approved: ApprovedMods | null, error: string | null = null) => renderToStaticMarkup(

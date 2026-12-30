@@ -18,31 +18,6 @@ const RENAME_PAUSE: Duration = Duration::from_millis(50);
 #[cfg(windows)]
 const REPARSE_POINT: u32 = 0x400;
 
-/// Runs independent work on several threads. The observer gets how many items are done.
-pub(crate) fn in_parallel<T: Sync, R: Send>(
-    items: &[T],
-    phase: &'static str,
-    observer: &mut Observer<'_>,
-    work: impl Fn(&T, &mut Observer<'_>) -> Result<R> + Sync,
-) -> Result<Vec<R>> {
-    let total = items.len() as u64;
-    moogle_parallel::map(
-        items,
-        &mut |completed| {
-            observer(BuildEvent {
-                phase,
-                completed: completed as u64,
-                total,
-            })
-        },
-        |item, stop| work(item, &mut |_| !stop.requested()),
-    )
-    .map_err(|failure| match failure {
-        moogle_parallel::Failure::Task(error) => error,
-        moogle_parallel::Failure::Cancelled => Error::Cancelled,
-    })
-}
-
 /// The path and the content of a file that a mod puts in the game.
 pub(crate) fn installed_file(operation: &PatchOperation) -> Result<(&str, &ContentRef)> {
     match (&operation.target, &operation.action) {

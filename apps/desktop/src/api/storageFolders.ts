@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
+import { invokeImport, type ImportOperation } from "./operations";
 import { isDesktopRuntime } from "./runtime";
 
 export type StoredThings = "mods" | "tools";

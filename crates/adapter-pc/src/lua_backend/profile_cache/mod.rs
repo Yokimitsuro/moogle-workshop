@@ -10,7 +10,7 @@ mod manifest;
 mod tests;
 mod unused;
 
-use moogle_adapter_api::{ContentProvider, Observer};
+use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
 use moogle_domain::Digest;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,6 @@ use self::manifest::{Record, read_manifest};
 use self::unused::record_use;
 pub use self::unused::{forget_profile_caches, keep_active_profile_caches, prune_profile_caches};
 use super::inputs::BackendInputs;
-use super::overlays::in_parallel;
 use crate::error::{Error, Result};
 use crate::io;
 

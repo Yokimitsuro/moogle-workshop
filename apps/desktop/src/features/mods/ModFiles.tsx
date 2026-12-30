@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { getModFiles } from "../../api/mods";
 import { t } from "../../i18n";
 import { shortGameLabels } from "../../shared/gameLabels";
-import type { ModSummary } from "../../types";
-
-interface ModFile { kind: "replace" | "add" | "remove"; target: string; variant: string }
-interface FilePage { total: number; offset: number; files: ModFile[] }
+import type { ModFilePage, ModSummary } from "../../types";
 
 export function ModFiles({ mod }: { mod: ModSummary }) {
   const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState<FilePage | null>(null);
+  const [page, setPage] = useState<ModFilePage | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -18,7 +15,7 @@ export function ModFiles({ mod }: { mod: ModSummary }) {
   useEffect(() => {
     let cancelled = false;
     setFailed(false);
-    void invoke<FilePage>("get_mod_files", { modId: mod.id, version: mod.version, offset })
+    void getModFiles(mod.id, mod.version, offset)
       .then((result) => {
         if (!cancelled) setPage(result);
       }, () => { if (!cancelled) setFailed(true); });

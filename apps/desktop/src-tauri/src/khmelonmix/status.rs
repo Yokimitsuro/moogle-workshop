@@ -11,7 +11,7 @@ use super::paths::{
     tool_executable,
 };
 use super::{InstallMode, Result};
-use crate::host::display_path;
+use crate::system::host::display_path;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

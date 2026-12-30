@@ -7,12 +7,15 @@ import { KhMelonMixPanel } from "../khmelonmix/KhMelonMixPanel";
 import type { KhMelonMix } from "../khmelonmix/useKhMelonMix";
 import type { ImportOperationRunner } from "../sources/importOperation";
 import type { PcProductId } from "../../types";
+import type { ClientUpdate } from "../updates/useClientUpdate";
 import { ApprovedCode } from "./ApprovedCode";
 import { LanguagePanel } from "./LanguagePanel";
 import { StorageFolderPanel } from "./StorageFolderPanel";
 import { ThemePanel } from "./ThemePanel";
+import { UpdatePanel } from "./UpdatePanel";
 
-export function SettingsView({ installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
+export function SettingsView({ update, installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
+  update: ClientUpdate;
   installations: Installations;
   portSetup: PortSetup;
   melonMix: KhMelonMix;
@@ -32,6 +35,7 @@ export function SettingsView({ installations, portSetup, melonMix, working, runO
       </div>
       <ThemePanel />
       <LanguagePanel />
+      <UpdatePanel update={update} />
       <ApprovedCode />
       <StorageFolderPanel things="mods" run={runOperation} disabled={working} onMoved={onModsMoved} />
       <StorageFolderPanel things="tools" run={runOperation} disabled={working} onMoved={onToolsMoved} />

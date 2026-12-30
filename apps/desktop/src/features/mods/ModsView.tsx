@@ -1,4 +1,4 @@
-import { Compass, Download, FileArchive, PackagePlus } from "lucide-react";
+import { Compass, Download, FileArchive, PackagePlus, RefreshCw } from "lucide-react";
 import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
 import { folderModKey, folderModsGame } from "../profiles/folderMods";
@@ -48,6 +48,11 @@ export function ModsView({
           <p>{t("Añade un mod a un perfil para usarlo al jugar.")}</p>
         </div>
         <div className="heading-actions">
+          {profiles.mods.length > 0 && <button className="secondary-button" type="button"
+            disabled={updates.checking || updates.busy} onClick={() => void updates.check()}>
+            <RefreshCw className={updates.checking ? "spinning" : ""} size={16} />
+            {updates.checking ? t("Buscando…") : t("Buscar actualizaciones")}
+          </button>}
           {updates.outdated.length > 1 && <button className="secondary-button" type="button"
             disabled={locked || updates.busy} onClick={() => void updates.update(updates.outdated)}>
             <Download size={16} />
@@ -59,6 +64,8 @@ export function ModsView({
           </button>
         </div>
       </div>
+
+      {updates.notice && <p className="operation-notice" role="status">{updates.notice}</p>}
 
       <GameFilter products={products} extraGames={melonMixGames}
         selected={selectedGame} onChange={onSelectGame} />

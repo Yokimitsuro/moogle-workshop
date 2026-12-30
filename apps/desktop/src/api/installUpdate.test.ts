@@ -1,26 +1,32 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const steps: string[] = [];
+let offline = false;
 const invoke = vi.fn<(command: string) => Promise<void>>();
 
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.1.1" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (command: string) => invoke(command) }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: async () => void steps.push("open again") }));
 vi.mock("@tauri-apps/plugin-updater", () => ({
-  check: async () => ({
-    currentVersion: "0.1.1",
-    version: "0.1.2",
-    download: async () => void steps.push("download"),
-    install: async () => void steps.push("install"),
-    close: async () => undefined,
-  }),
+  check: async () => {
+    if (offline) throw new Error("offline");
+    return {
+      currentVersion: "0.1.1",
+      version: "0.1.2",
+      download: async () => void steps.push("download"),
+      install: async () => void steps.push("install"),
+      close: async () => undefined,
+    };
+  },
 }));
 
-const { checkForClientUpdate, installClientUpdate } = await import("./updates");
+const { checkForClientUpdate, installClientUpdate, updatesAreOff } = await import("./clientUpdate");
 const busy = "Wait until the game is ready before updating.";
 
 beforeEach(async () => {
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
   steps.length = 0;
+  offline = false;
   invoke.mockReset().mockResolvedValue(undefined);
   await checkForClientUpdate();
 });
@@ -45,4 +51,16 @@ test("a game started during the download delays the update, without downloading 
 
   await installClientUpdate(() => undefined);
   expect(steps).toEqual(["download", "install", "open again"]);
+});
+
+test("a check without internet keeps the version that was found before", async () => {
+  offline = true;
+  await expect(checkForClientUpdate()).rejects.toThrow("offline");
+  await installClientUpdate(() => undefined);
+  expect(steps).toEqual(["download", "install", "open again"]);
+});
+
+test("a copy that was not published cannot look for updates", () => {
+  expect(updatesAreOff("Updater does not have any endpoints set.")).toBe(true);
+  expect(updatesAreOff(new Error("offline"))).toBe(false);
 });

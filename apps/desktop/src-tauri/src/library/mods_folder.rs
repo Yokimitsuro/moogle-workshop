@@ -12,10 +12,10 @@ use tempfile::NamedTempFile;
 use super::package_copies::remove_unused;
 use super::storage::Storage;
 use super::store::{LibraryWrite, app_library_store};
-use crate::folders::{ChosenFolder, check_folder};
-use crate::host::display_path;
 use crate::imports::jobs::Job;
 use crate::khmelonmix::copy_saved_games;
+use crate::system::folders::{ChosenFolder, check_folder};
+use crate::system::host::display_path;
 
 #[tauri::command(async)]
 pub(crate) fn mods_folder(app: tauri::AppHandle) -> Result<ChosenFolder, String> {

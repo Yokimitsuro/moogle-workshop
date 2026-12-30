@@ -2600,6 +2600,7 @@ name = "moogle-adapter-api"
 version = "0.1.0"
 dependencies = [
  "moogle-domain",
+ "moogle-parallel",
  "thiserror 2.0.20",
 ]
 

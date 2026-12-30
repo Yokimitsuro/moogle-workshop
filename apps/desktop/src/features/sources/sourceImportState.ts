@@ -1,4 +1,5 @@
-import { isLegacyArchiveKind, type ExternalSourceKind } from "./externalSources";
+import type { ExternalSourceKind } from "../../types";
+import { isLegacyArchiveKind } from "./externalSources";
 import type { RepositoryReview } from "../../types";
 
 interface SourceImportInput {

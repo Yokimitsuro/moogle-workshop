@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
+import { invokeImport, type ImportOperation } from "./operations";
 import { t } from "../i18n";
-import type { LibraryState, ModSummary, OutdatedMod } from "../types";
+import { modExtensions } from "../shared/modFiles";
+import type { LibraryState, ModFilePage, ModPresentation, ModSummary, NewModVersions, OutdatedMod } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 export async function chooseModPackage(): Promise<string | null> {
@@ -16,17 +17,7 @@ export async function chooseModPackage(): Promise<string | null> {
     filters: [
       {
         name: "Mod package, legacy archive, or Unreal PAK",
-        extensions: [
-          "khmod",
-          "zip",
-          "pak",
-          "kh1pcpatch",
-          "kh2pcpatch",
-          "compcpatch",
-          "bbspcpatch",
-          "dddpcpatch",
-          "days",
-        ],
+        extensions: modExtensions.map((extension) => extension.slice(1)),
       },
     ],
   });
@@ -52,10 +43,25 @@ export async function removeModPackage(
   return invoke("remove_mod_package", { modId, version, confirmedProfileIds });
 }
 
-export async function loadOutdatedMods(): Promise<OutdatedMod[]> {
-  return isDesktopRuntime() ? invoke<OutdatedMod[]>("outdated_mods") : [];
+export async function checkModVersions(): Promise<NewModVersions> {
+  return isDesktopRuntime() ? invoke<NewModVersions>("check_mod_versions") : { outdated: [], unanswered: 0 };
 }
 
 export async function updateMod(mod: OutdatedMod, operation: ImportOperation): Promise<LibraryState> {
   return invokeImport<LibraryState>("update_mod", { modId: mod.id, version: mod.version }, operation);
+}
+
+export async function getModPresentation(mod: ModSummary, includePreviews: boolean): Promise<ModPresentation | null> {
+  if (!isDesktopRuntime()) return null;
+  return invoke<ModPresentation>("get_mod_presentation", { modId: mod.id, version: mod.version, includePreviews });
+}
+
+/** The files that a mod changes, one page at a time. */
+export function getModFiles(modId: string, version: string, offset: number): Promise<ModFilePage> {
+  return invoke<ModFilePage>("get_mod_files", { modId, version, offset });
+}
+
+/** Opens in the browser the repository that a mod came from. */
+export async function openModRepository(modId: string, version: string): Promise<void> {
+  await invoke("open_mod_repository", { modId, version });
 }

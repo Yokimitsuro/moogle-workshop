@@ -46,7 +46,6 @@ pub(super) struct Request<'a> {
     /// Without a profile, the game is played as it came.
     pub(super) profile: Option<ProfileId>,
     pub(super) root: &'a Path,
-    pub(super) language: &'a str,
     /// A folder for temporary files.
     pub(super) stage: &'a Path,
     /// The files for Panacea stay here, to change of profile quickly.
@@ -130,10 +129,13 @@ impl Request<'_> {
     }
 
     /// The same, but it fails if the person must accept something.
+    #[cfg(test)]
     pub(super) fn apply_without_review(&self, before_write: &mut BeforeWrite<'_>) -> Result<()> {
         match self.apply(before_write)? {
             Preparation::Ready => Ok(()),
-            Preparation::LuaConsent { .. } => Err("Native runtime installation or external code requires explicit consent. Use Play to review and approve this profile.".into()),
+            Preparation::LuaConsent { .. } => {
+                Err("The code of the mods requires explicit consent.".into())
+            }
         }
     }
 

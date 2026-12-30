@@ -8,7 +8,7 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
 - [Controller and keyboard](controller-navigation.md)
 - [Languages](localization.md)
 - [Releases and updates](release-and-updates.md)
-- [Making a mod](mod-creator.md)
+- [How to make a mod](making-mods.md), and [how Create mods works](mod-creator.md)
 - [Tools to make mods](tools.md)
 - [Show your mods and tools](publishing.md) in the application
 

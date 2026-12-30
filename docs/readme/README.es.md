@@ -109,7 +109,7 @@ juego, que la aplicación no incluye. Si ya tienes tus archivos, puedes usarlos 
 En **Herramientas** hay visores, editores y otros programas hechos por la comunidad. Algunos se
 instalan y se actualizan desde ahí mismo, y los demás te llevan a su página.
 
-- [Guía para crear un mod](../mod-creator.md)
+- [Guía para crear un mod](../making-mods.md), paso a paso
 - [Cómo hacer que tu mod o tu herramienta salga en la aplicación](../publishing.md)
 
 ## Más información

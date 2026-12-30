@@ -6,6 +6,7 @@ mod copies;
 mod dependencies;
 mod fixture;
 mod games;
+mod guide;
 mod incomplete;
 mod maps;
 mod nested;

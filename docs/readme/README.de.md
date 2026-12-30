@@ -115,7 +115,7 @@ direkt verwenden.
 Unter **Werkzeuge** findest du Betrachter, Editoren und andere Programme aus der Community. Einige
 lassen sich direkt dort installieren und aktualisieren, die anderen führen dich zu ihrer Seite.
 
-- [Anleitung: einen Mod erstellen](../mod-creator.md)
+- [Anleitung: einen Mod erstellen](../making-mods.md), Schritt für Schritt
 - [So erscheint dein Mod oder dein Werkzeug in der Anwendung](../publishing.md)
 
 ## Mehr erfahren

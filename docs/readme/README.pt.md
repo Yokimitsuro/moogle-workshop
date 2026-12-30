@@ -106,7 +106,7 @@ jogo, que a aplicação não inclui. Se já tem os seus ficheiros, pode usá-los
 Em **Ferramentas** há visualizadores, editores e outros programas feitos pela comunidade. Alguns
 instalam-se e atualizam-se logo ali, e os outros levam-no à página deles.
 
-- [Guia para criar um mod](../mod-creator.md)
+- [Guia para criar um mod](../making-mods.md), passo a passo
 - [Como fazer aparecer o seu mod ou a sua ferramenta na aplicação](../publishing.md)
 
 ## Saber mais

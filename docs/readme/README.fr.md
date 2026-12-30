@@ -114,7 +114,7 @@ Dans **Outils**, vous trouverez des visionneuses, des éditeurs et d'autres prog
 communauté. Certains s'installent et se mettent à jour directement de là, les autres vous mènent à
 leur page.
 
-- [Guide pour créer un mod](../mod-creator.md)
+- [Guide pour créer un mod](../making-mods.md), étape par étape
 - [Comment faire apparaître votre mod ou votre outil dans l'application](../publishing.md)
 
 ## Pour en savoir plus

@@ -108,7 +108,7 @@ l'applicazione non include. Se hai già i tuoi file, puoi usarli direttamente.
 In **Strumenti** trovi visualizzatori, editor e altri programmi fatti dalla comunità. Alcuni si
 installano e si aggiornano direttamente da lì, gli altri ti portano alla loro pagina.
 
-- [Guida per creare una mod](../mod-creator.md)
+- [Guida per creare una mod](../making-mods.md), passo dopo passo
 - [Come far comparire la tua mod o il tuo strumento nell'applicazione](../publishing.md)
 
 ## Per saperne di più

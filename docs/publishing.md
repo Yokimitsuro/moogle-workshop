@@ -31,7 +31,7 @@ appear.
 ## Mods
 
 - With a `mod.yml` in the main folder, players can add the mod from the application. The easiest way
-  to get one is **Create mods**; see [Making a mod](mod-creator.md#a-file-or-a-folder).
+  to get one is **Create mods**; see [How to make a mod](making-mods.md).
 - Without it, the catalog links to your page.
 - The mods of the PC ports do not need it: the folders are enough, as
   [their page](ports-adapter.md) explains.

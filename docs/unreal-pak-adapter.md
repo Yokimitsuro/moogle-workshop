@@ -51,7 +51,7 @@ claimed, replaced, or removed by this adapter.
 
 ## Reading the PAK files of the game
 
-**Create mods** can [extract](mod-creator.md#encrypted-games) the files of the game, with the key that
+**Create mods** can [extract](making-mods.md#encrypted-games) the files of the game, with the key that
 the player writes, and put the changed ones in a new PAK. See the [format](formats/unreal-pak.md).
 
 - Only the PAK files of the game are read, the ones with `-WindowsNoEditor` in the name. The mods

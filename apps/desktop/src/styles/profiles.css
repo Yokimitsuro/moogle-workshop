@@ -63,6 +63,10 @@
 .profile-mod-row > .profile-mod-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; }
 .profile-mod-copy strong { display: -webkit-box; overflow: hidden; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .profile-mod-copy span { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.profile-mod-clashes { display: grid; gap: 4px; margin: 0; padding: 0 12px 11px; color: var(--warning); font-size: 13px; list-style: none; }
+.profile-mod-clashes li { display: flex; align-items: flex-start; gap: 8px; }
+.profile-mod-clashes svg { flex-shrink: 0; margin-top: 2px; }
+.profile-mod-clashes span { min-width: 0; overflow-wrap: anywhere; }
 .profile-remove-mod { width: 38px; height: 38px; }
 .priority-controls { display: grid; flex: 0 0 auto; gap: 3px; grid-template-columns: repeat(2, 32px); grid-template-rows: repeat(2, 32px); }
 

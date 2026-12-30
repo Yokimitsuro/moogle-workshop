@@ -1,19 +1,8 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { gameLabels } from "../../shared/gameLabels";
-import { defaultTheme, gameStyle, mix, readTheme, themeIds, themes, themeStyle, themeTokens } from "./themes";
-
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((at) => {
-    const value = parseInt(hex.slice(at, at + 2), 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-function contrast(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-}
+import { contrast } from "./colors";
+import { defaultTheme, gameStyle, readTheme, themeIds, themes, themeStyle, themeTokens } from "./themes";
 
 describe("themes", () => {
   it("falls back to the default for unknown or missing choices", () => {
@@ -57,11 +46,5 @@ describe("themes", () => {
       expect(themes[id].focus).toBeGreaterThanOrEqual(0);
       expect(themes[id].focus).toBeLessThanOrEqual(100);
     }
-  });
-
-  it("mixes colors", () => {
-    expect(mix("#000000", "#ffffff", 0)).toBe("#000000");
-    expect(mix("#000000", "#ffffff", 1)).toBe("#ffffff");
-    expect(mix("#000000", "#ff8000", 0.5)).toBe("#804000");
   });
 });

@@ -1,7 +1,7 @@
 //! From a profile to the list of changes in the game.
 
 use moogle_domain::{InstallationId, ProfileId};
-use moogle_library::{ModLibrary, PackageKey, PackageRecord};
+use moogle_library::{ModLibrary, PackageRecord};
 use moogle_mod_package::{ModPackage, PackageError, PackageLimits, VariantManifest};
 use moogle_planner::{ModIntent, ModOperationIntent, PatchPlanner, PlanOutcome};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport, ResolvedSelection};
@@ -49,12 +49,11 @@ pub fn prepare_profile_plan_with_progress(
     }
     let mut intents = Vec::with_capacity(resolution.ordered.len());
     for selection in &resolution.ordered {
-        let record = library
-            .packages
-            .iter()
-            .find(|record| record.key == selection.package)
-            .expect("resolved selections reference validated library packages");
-        let package = open_verified(record, limits, progress)?;
+        let record = record_of(library, selection);
+        let package = open(record, limits)?;
+        package
+            .verify_all_cancellable(progress)
+            .map_err(|source| access_error(record, source))?;
         let variants = &package.manifest().variants;
         if let Some(variant) = variants
             .iter()
@@ -71,32 +70,43 @@ pub fn prepare_profile_plan_with_progress(
     })
 }
 
-fn open_verified(
+pub(crate) fn record_of<'a>(
+    library: &'a ModLibrary,
+    selection: &ResolvedSelection,
+) -> &'a PackageRecord {
+    library
+        .packages
+        .iter()
+        .find(|record| record.key == selection.package)
+        .expect("resolved selections reference validated library packages")
+}
+
+fn access_error(record: &PackageRecord, source: PackageError) -> ProfilePlanningError {
+    ProfilePlanningError::PackageAccess {
+        mod_id: record.key.mod_id.clone(),
+        version: record.key.version.clone(),
+        source: Box::new(source),
+    }
+}
+
+/// Opens a package and checks that it is still the one that the library knows.
+pub(crate) fn open(
     record: &PackageRecord,
     limits: &PackageLimits,
-    progress: &mut dyn FnMut(u64, u64) -> bool,
 ) -> Result<ModPackage, ProfilePlanningError> {
-    let PackageKey { mod_id, version } = &record.key;
-    let access_error = |source: PackageError| ProfilePlanningError::PackageAccess {
-        mod_id: mod_id.clone(),
-        version: version.clone(),
-        source: Box::new(source),
-    };
-    let package = ModPackage::open(&record.path, limits).map_err(access_error)?;
-    package
-        .verify_all_cancellable(progress)
-        .map_err(access_error)?;
+    let package =
+        ModPackage::open(&record.path, limits).map_err(|source| access_error(record, source))?;
     if package_record(&package) != *record {
         return Err(ProfilePlanningError::PackageMetadataChanged {
-            mod_id: mod_id.clone(),
-            version: version.clone(),
+            mod_id: record.key.mod_id.clone(),
+            version: record.key.version.clone(),
         });
     }
     Ok(package)
 }
 
 /// The changes of a mod, with the optional parts that the profile enables.
-fn intent(selection: &ResolvedSelection, variant: &VariantManifest) -> ModIntent {
+pub(crate) fn intent(selection: &ResolvedSelection, variant: &VariantManifest) -> ModIntent {
     let mod_id = &selection.package.mod_id;
     let optional = variant
         .optional_groups

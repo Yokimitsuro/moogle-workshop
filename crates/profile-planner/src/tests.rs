@@ -371,3 +371,32 @@ fn changed_metadata_is_rejected_after_streaming_verification() {
         Err(ProfilePlanningError::PackageMetadataChanged { .. })
     ));
 }
+
+#[test]
+fn clashes_follow_the_order_and_the_enabled_mods() {
+    let directory = TempDir::new().unwrap();
+    let mut library = ModLibrary::default();
+    let profile = profile(&mut library);
+    for (name, target, bytes, priority) in [
+        ("first.mod", "Same.bin", CONTENT, 0),
+        ("second.mod", "same.bin", b"another payload".as_slice(), 1),
+        ("third.mod", "other.bin", CONTENT, 2),
+    ] {
+        let path = write_package(&directory, name, None, target, bytes, digest(bytes));
+        let key = import_package(&mut library, path);
+        assign_enabled(&mut library, profile, key, priority);
+    }
+    let clashes = |library: &ModLibrary| {
+        profile_clashes(library, profile, &PackageLimits::default()).unwrap()
+    };
+
+    let found = clashes(&library);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].loser.as_str(), "second.mod");
+    assert_eq!(found[0].winner.as_str(), "first.mod");
+    assert_eq!((found[0].files, found[0].total), (1, 1));
+
+    let second = ModId::new("second.mod").unwrap();
+    library.set_mod_enabled(profile, &second, false).unwrap();
+    assert!(clashes(&library).is_empty());
+}

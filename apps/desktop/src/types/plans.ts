@@ -57,6 +57,15 @@ export interface PatchConflictPreview {
   mods: string[];
 }
 
+/** A mod that loses some of its changes because another one wins. */
+export interface ModClash {
+  modId: string;
+  winnerId: string;
+  files: number;
+  /** All the files that the mod changes. */
+  total: number;
+}
+
 export interface PatchPlanPreview {
   previewId: string;
   pageSize: number;

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { reorderProfileMods, type ModMoveDirection } from "../features/profiles/modOrder";
 import { t } from "../i18n";
-import type { FolderMod, ProfileProductId, ProfileState, ResolutionReport } from "../types";
+import type { FolderMod, ModClash, ProfileProductId, ProfileState, ResolutionReport } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 let browserProfiles: ProfileState = {
@@ -188,6 +188,11 @@ export async function moveProfileMod(
     modId,
     direction,
   });
+}
+
+/** The enabled mods of a profile that lose something because another one changes the same files. */
+export async function loadModClashes(profileId: string): Promise<ModClash[]> {
+  return isDesktopRuntime() ? invoke<ModClash[]>("profile_clashes", { profileId }) : [];
 }
 
 export async function resolveModProfile(

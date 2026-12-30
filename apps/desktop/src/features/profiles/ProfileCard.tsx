@@ -6,9 +6,11 @@ import { hasOwnSavedGame } from "../khmelonmix/khMelonMixGames";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
 import { FolderModList } from "./FolderModList";
+import { clashNotes } from "./modClashes";
 import type { ModMoveDirection } from "./modOrder";
 import { ProfileModEntry } from "./ProfileModEntry";
 import { ProfilePlanDetails } from "./ProfilePlanDetails";
+import { useModClashes } from "./useModClashes";
 import type { FolderMod, ModSummary, ProfileSummary } from "../../types";
 
 export function ProfileCard({
@@ -59,6 +61,7 @@ export function ProfileCard({
   const ownSavedGame = hasOwnSavedGame(profile);
   const allMods = [...profile.mods, ...folderMods];
   const enabledCount = allMods.filter((mod) => mod.enabled).length;
+  const clashes = useModClashes(profile, packages, busy);
   const profileCard = useRef<HTMLElement>(null);
   const removingMod = useRef<string | null>(null);
   useEffect(() => {
@@ -157,6 +160,7 @@ export function ProfileCard({
               key={mod.id}
               mod={mod}
               pack={packages.find((item) => item.id === mod.id && item.version === mod.version)}
+              clashes={clashNotes(mod.id, clashes, profile.mods)}
               first={index === 0}
               last={index === profile.mods.length - 1}
               busy={busy}

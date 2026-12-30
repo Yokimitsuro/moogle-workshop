@@ -65,6 +65,24 @@
   background: var(--game-accent);
 }
 
+.theme-choice.empty {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 2px dashed var(--line-strong);
+  color: var(--text-soft);
+  background: var(--sunken);
+}
+
+.theme-choice.empty:hover { border-color: var(--accent); }
+.theme-choice.empty > svg { position: static; padding: 0; border-radius: 0; color: var(--accent); background: none; }
+/* The player can choose a picture with any shape. */
+.theme-choice.own { background-size: auto, auto, cover, auto, auto; background-position: 0 0, 0 0, center, 0 0, 0 0; }
+.custom-theme { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; grid-column: 1 / -1; }
+.custom-theme label { display: flex; min-height: 44px; align-items: center; gap: 10px; color: var(--text-soft); cursor: pointer; }
+.custom-theme input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+.custom-theme input[type="color"] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--sunken); cursor: pointer; }
+
 .settings-heading { margin-top: 32px; }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
 

@@ -118,6 +118,7 @@ pub fn run() {
             profiles::commands::set_profile_mod_option_enabled,
             profiles::commands::move_profile_mod,
             profiles::commands::resolve_profile,
+            profiles::clashes::profile_clashes,
             profiles::plan::preview_profile_plan,
             profiles::plan::preview_plan_page,
             updates::ready_to_update

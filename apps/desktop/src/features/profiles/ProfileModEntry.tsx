@@ -1,6 +1,7 @@
-import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Trash2, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import { ModArtwork } from "../mods/ModArtwork";
+import type { ClashNote } from "./modClashes";
 import type { ModMoveDirection } from "./modOrder";
 import { ModSwitch } from "./ModSwitch";
 import type { ModSummary, ProfileModSummary } from "../../types";
@@ -18,11 +19,12 @@ function isGitVersion(version: string): boolean {
 }
 
 export function ProfileModEntry({
-  mod, pack, first, last, busy, locked, onMove, onToggle, onToggleOption, onRemove,
+  mod, pack, clashes, first, last, busy, locked, onMove, onToggle, onToggleOption, onRemove,
 }: {
   mod: ProfileModSummary;
   /** The imported package, for its picture. */
   pack: ModSummary | undefined;
+  clashes: ClashNote[];
   first: boolean;
   last: boolean;
   busy: boolean;
@@ -60,6 +62,16 @@ export function ProfileModEntry({
         title={t("Quitar del perfil")} aria-label={t("Quitar del perfil") + ": " + mod.name}
         onClick={onRemove}><Trash2 size={15} /></button>
     </div>
+    {clashes.length > 0 && <ul className="profile-mod-clashes">
+      {clashes.map((clash, index) => (
+        <li key={index}>
+          <TriangleAlert size={15} aria-hidden="true" />
+          <span>{clash.files === clash.total
+            ? t("Este mod no se notará: {winner} cambia los mismos archivos y gana.", { winner: clash.winner })
+            : t("{winner} gana en {files} de los {total} archivos de este mod.", { ...clash })}</span>
+        </li>
+      ))}
+    </ul>}
     {(mod.options ?? []).length > 0 && (
       <details className="profile-mod-options">
         <summary>

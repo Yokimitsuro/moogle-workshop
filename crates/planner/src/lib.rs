@@ -1,10 +1,14 @@
 //! Deterministic, game-independent patch planning.
 
+mod clashes;
+
 use moogle_domain::{
     AssetTarget, InstallationId, ModId, PatchAction, PatchOperation, PatchPlan, PlanError,
 };
 use std::collections::BTreeMap;
 use thiserror::Error;
+
+pub use clashes::{Clash, find_clashes};
 
 /// Hard limit applied before flattening operations into a plan.
 pub const MAX_PLAN_OPERATIONS: usize = 100_000;
@@ -73,6 +77,15 @@ pub enum PlannerError {
     InvalidPlan(#[from] PlanError),
 }
 
+/// The first one is applied first, so the last one wins.
+fn sort_by_precedence(mods: &mut [ModIntent]) {
+    mods.sort_by(|left, right| {
+        left.priority
+            .cmp(&right.priority)
+            .then_with(|| left.mod_id.cmp(&right.mod_id))
+    });
+}
+
 /// Composes enabled mods without accessing or changing a game installation.
 #[derive(Debug, Default)]
 pub struct PatchPlanner;
@@ -92,11 +105,7 @@ impl PatchPlanner {
                 maximum: MAX_PLAN_OPERATIONS,
             });
         }
-        mods.sort_by(|left, right| {
-            left.priority
-                .cmp(&right.priority)
-                .then_with(|| left.mod_id.cmp(&right.mod_id))
-        });
+        sort_by_precedence(&mut mods);
 
         let mut operations = Vec::with_capacity(operation_count);
         let mut optional_target_operations = Vec::new();

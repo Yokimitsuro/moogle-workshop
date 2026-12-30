@@ -88,6 +88,13 @@
     var(--bg);
 }
 
+html[data-theme-art="wide"] .workspace {
+  background:
+    linear-gradient(rgb(var(--bg-rgb) / var(--theme-veil)), rgb(var(--bg-rgb) / var(--theme-veil))),
+    var(--theme-art) center / cover no-repeat,
+    var(--bg);
+}
+
 .content {
   min-width: 0;
   overflow: auto;

@@ -79,6 +79,17 @@ To add a theme, add one entry to `themes` and one picture with the same name. A 
 checks that no picture is missing. To give a game its own colors, map its identifier
 in `gameThemes`.
 
+### The picture of the player
+
+The player can also use a picture of their own. `picture.ts` makes it smaller, at most
+1920 pixels, and finds its main colors. `customTheme.ts` makes the palette: dark surfaces
+of the same hue, and an accent as light as the text needs. The player can change the
+accent, and show the picture in the whole window or only in the corner. In the whole
+window, a light picture is covered more than a dark one, so the text is always readable.
+
+The picture and its colors are stored in `localStorage` as `moogle-workshop.theme.custom`,
+so the theme does not depend on the original file and nothing is sent anywhere.
+
 ## Frontend baseline
 
 The frontend uses React 19.2.8, TypeScript 7.0.2, and Vite 8.2.2. Tauri core,

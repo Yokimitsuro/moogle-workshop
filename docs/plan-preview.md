@@ -22,6 +22,19 @@ package count, actions, logical targets, payload paths, sizes, and collisions.
 At most the first 200 operations and first 200 collisions are transferred for
 one rendered report, with truncation flags and full totals shown to the user.
 
+## Mods that change the same files
+
+A profile with several enabled mods also says, under each mod, which other mod wins and
+in how many files. `profile_clashes` reads only the list of changes of each package, not
+its files, and runs after the profile is saved, so it never delays a change.
+
+It is a clash only when something is lost. Two equal files, two patches of the same table
+and two changes in different entries of one archive are not a clash. KH3 and 0.2 PAK
+files, and the mod folders of the ports, have no list of the game files that they change,
+so their clashes are not shown.
+
+## Limits of the preview
+
 This milestone creates a logical preview with an internal ephemeral installation
 identity. It is deliberately marked non-installable. A later adapter milestone
 must bind a newly generated plan to one validated installation and supported

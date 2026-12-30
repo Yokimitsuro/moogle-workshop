@@ -104,59 +104,6 @@ inspection above. The staging parent must be outside the game, preferably on the
 same volume. It never downloads or executes a runtime, installs files, changes
 the library, or launches the game.
 
-## Evidence and remaining work
-
-Synthetic tests cover changed-size and empty payloads, unmodified data retention,
-corrupt tables, limits, priority, cancellation, staging cleanup, tampering,
-installation/rollback and interrupted replacement between PKG and HED. Archive
-recipe tests additionally cover preserved entries, rebuilt payload verification,
-opaque-base and invalid-selector rejection, cancellation at every observed
-preparation boundary, and exact rollback.
-The existing transaction suite also covers actual helper-process termination.
-Validation on 2026-08-31: all 35 focused tests passed (8 format, 8 adapter,
-19 transaction); CLI compilation, strict Clippy, formatting and diff checks passed.
-No frontend or desktop rebuild was needed because this change has no UI edits.
-
-Read-only CLI validation on 2026-08-31 successfully opened the five owned Steam
-build-15194255 `dt` pairs (3,759 index records) and the 193 remastered descriptors
-of `al01.ard`. No copyrighted payloads or keys were saved to the repository.
-No installed game file was modified and no game launch was attempted.
-
-Read-only profile routing validation on 2026-09-29 audited four stored profiles
-against an owned Steam installation. The three non-empty profiles contained
-3,079, 165, and 1,294 planned operations respectively. Every operation routed
-to managed overlays, Lua, or managed runtime files; none required a native
-HED/PKG rebuild and no legacy container snapshot was present. Mod identities,
-payloads, keys, and installation files were not saved or changed.
-
-Isolated materialization on the same date validated the three non-empty stored
-profiles against the owned installation: one produced 3,078 overlays plus one
-Lua script, another produced 165 overlays, and the third produced 1,286 overlays
-plus eight managed runtime files. All temporary output was removed; no game or
-library file was installed, changed, or launched. Mod identities and payloads
-were not recorded in the repository.
-
-The desktop now prepares profiles automatically from Play, with persisted
-transaction ownership, recovery UI and Windows game/client checks; see
-[desktop installation](desktop-installation.md). A controlled real
-install/launch/restore cycle remains required before claiming build support.
-Restore previous changes before applying another profile; no incremental switching.
-
-New/deleted assets, unverified structured edits, and arbitrary native mods
-remain unsupported. Direct KH1 Lua operations now use optional
-[LuaBackend Hook](lua-backend-integration.md) with separate consent and the same
-transaction as containers. The native hook executes only after the game starts;
-the adapter never evaluates scripts. Unsupported operations still block the whole
-profile. Its synthetic tests pass; it is not validated in retail gameplay.
-Existing DBGHELP/configuration files can be replaced after explicit backup consent.
-Their original hashes are bound to the review and their bytes remain recoverable
-across profile switches. Other loader types still block this workflow.
-
-Windows has synthetic install/restore evidence. Linux/Steam Deck, Epic and other
-builds still require their own validation. Basic permissions are preserved by
-the installer; exact ACL/timestamp/ADS and Windows power-loss guarantees are not
-claimed. Retained transaction backups follow the engine's documented policy.
-
 ## Experimental Re:Chain of Memories direct replacements
 
 The game is `kh-re-chain-of-memories`. The adapter validates

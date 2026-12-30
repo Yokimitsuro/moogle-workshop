@@ -8,12 +8,8 @@ without resetting the choice. On initial load the legacy active profile seeds a
 missing per-game choice, without overwriting an explicit choice of no profile.
 
 The Library selector and the Active badge in Profiles both read the same per-game
-choice map. Several games may have active profiles simultaneously. Clearing KH I
-does not affect KH II. The backend's single legacy active profile now serves only
-as the current editor/preview context in the UI, labelled "Profile being edited";
-changing that editor context does not change launch choices. Newly created profiles
-become the chosen launch profile for their own game. Preferences remain local UI
-metadata, not an assertion about applied mods.
+choice map. Several games may have active profiles simultaneously, and clearing one
+does not affect the others. A new profile becomes the chosen one for its game.
 
 Profiles also have a Play action. It stays on the Profiles screen and uses the
 same validated individual-game executable path as Library, never a collection
@@ -28,28 +24,19 @@ a helper process waits for the game to end and closes the loading screen of that
 folder. It leaves the screen alone while a launcher or another game of the same
 folder is running, and it keeps working if Moogle Workshop is closed meanwhile.
 
-## Current limitation
+## Library and Play
 
-The library has a compact heading and collection filters. Settings' "View games"
-opens only that collection, including unconfigured games; the sidebar Library
-button resets to all games. This navigation filter never changes the per-game
-profile choices or the separate mods/profiles game filter. The controller can
-select the collection buttons; returning from another view preserves the filter.
+The library can show only one collection. This filter never changes the profile of a game.
 
-Play uses one native preparation-and-launch job for both Library and Profiles.
-Enable/disable/order edits save the desired selection; they do not write while
-the user edits. Play verifies packages and synchronizes that selection first.
-Unchanged KH1 snapshots are hash-verified, not rebuilt. Changed selections restore
-the preceding owned snapshot, then apply a fresh plan. No profile or all mods
-disabled restores Moogle Workshop's KH1 changes before launch. Manually installed
-mods are not owned by this manager and are not removed.
+Play uses the same preparation in Library and in Profiles. Changes in a profile are only
+saved; the game changes when Play is pressed. See
+[how Play prepares a profile](profile-play-workflow.md). Playing without a profile, or with
+every mod off, puts the original files back. Mods that were installed by hand belong to the
+player and are not removed.
 
-This remains the [experimental KH1 remastered installer](desktop-installation.md),
-not all-game mod support. Unsupported game profiles, Lua and structured recipes
-block launch rather than silently dropping mods. A failed/cancelled preparation
-does not launch. After commit, cancellation can stop launch but does not undo
-that completed snapshot. Interrupted jobs require recovery from Settings.
-Steam can remain open when its installation metadata is recognized as idle.
+A profile with something that is not supported does not start: the application says why,
+and no mod is left out in silence. If the preparation fails or is cancelled, the game does
+not start either. An interrupted one is repaired in Settings.
 
 The picker is a compact trigger with a fixed-position, portal-rendered menu; it
 does not resize game cards and opens above the trigger near the viewport bottom.
@@ -59,7 +46,3 @@ or preparation dialog and retains foreground gating. The preparation dialog
 cannot close during writes; cancellation waits for a consistent state.
 Clicking outside dismisses the
 menu. Scroll/resize closes it rather than leaving it detached from its game.
-
-Unit cases are authored in `gameProfiles.test.ts`; translations are covered by the
-existing catalog checks. Tests and native builds were not run for this change,
-following the user's on-demand verification policy.

@@ -40,9 +40,4 @@ duplicate a selection, replace another version or re-enable a disabled selection
 Quarantined files do not create profiles. Enabled means included in planning;
 it does not apply files, execute Lua or grant script permissions.
 
-Every game profile now has **Add mods**, opening its own compatible imported-mod
-list. It replaces the misleading Edit mods action. Current editor context is
-still separate from per-game launch selection.
-
-Core regression cases and affected-profile UI helper cases have been added.
-They have not been executed; tests/builds remain on demand as requested.
+Every profile has **Add mods**, with the mods of the library that fit its game.

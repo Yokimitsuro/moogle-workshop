@@ -142,28 +142,16 @@ desktop integration must call the engine in a supervised background worker.
   multi-GiB container copies do not accumulate. Cleanup never runs before
   original contents and existence have been verified.
 
-## Evidence and next integration
+## What the tests cover
 
-On 2026-09-29 all 29 transaction tests passed on Windows, including the existing
-state tests and the subprocess test entry point. Coverage includes cancellation
-at every observed checkpoint, interrupted state/commit/rollback boundaries,
-large-file cancellation, disk-space rejection, corrupt inputs/backup/journal,
-external edits, ownership/lock checks, and Windows junction/sharing failures.
-Five child-process exit cases bypass destructors while staging, backing up, committing, removing an added file during rollback,
-and verifying a restoration. Additional recovery tests cover interruption after
-either rename in the atomic restore swap. Reopening the engine restores original
-contents. Rust formatting and strict Clippy checks also pass. Linux/Steam Deck
-behavior has not been executed on hardware in this milestone.
+The tests cancel at every step, interrupt the installation, the end and the undo, and end the
+process in the middle of each phase. After every one, the original files come back. They also
+cover a full disk, damaged copies and journals, files changed by another program, two
+applications at once, and links that leave the folder. They run on Windows, Linux and macOS.
 
-The KH1 PC adapter and explicit desktop workflow now use this engine; see
-[desktop installation](desktop-installation.md). Pending journals block launch.
-The desktop now reconciles profiles from Play. A controlled real-game
-install/play/restore cycle remains pending; the implementation is experimental.
-Optional [LuaBackend Hook](lua-backend-integration.md) files now use the same
-transaction. Parent-directory cancellation/interruption regressions and adapter
-tests additionally cover backup and restoration of pre-existing loader/configuration
-files before and after every replacement boundary. KH2 structured recipes remain
-pending.
+[Playing](desktop-installation.md) uses this engine for every game, and an interrupted
+installation blocks the game until it is repaired. Lua and DLL files are part of the same
+transaction.
 
 ### Selection receipts
 

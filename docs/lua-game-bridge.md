@@ -61,9 +61,7 @@ authorize new unsafe code elsewhere.
    The separate optional hook now has consent and script routing from Play.
    Scripts are not ordinary installed asset replacements and must not simply
    be removed from the patch plan to get past validation.
-5. Before activation, execute the synthetic worker/native-process tests and a
-   controlled real-game validation cycle. Per the user's policy, tests were
-   authored and compile-checked in this turn, **not executed**.
+5. It must be tried with a real game before it is offered.
 
 These limitations still block the independent worker. The optional hook can now
 prepare direct KH1 Lua operations after explicit consent, without silently
@@ -126,13 +124,12 @@ Archipelago is feasible as a future per-game integration, not currently supporte
 - Neither path may silently omit unsupported operations. Validation must include
   real check/item exchange and safe separation of seeds, slots and save data.
 
-The user approved the optional hook integration. No Archipelago server, account
-or client launch is introduced; runtime downloading requires the Play consent.
+The application does not start or connect to anything of Archipelago.
 
 ## Independently inspected mod requirements
 
-Only the user's imported package contents were read; no third-party manager implementation
-or external runtime source was accessed or executed.
+Only the contents of published mods were read, never the source of another manager or
+runtime.
 
 - KH2 Classic Command Menu / `bluecolor.lua`: legacy backend identity,
   64-bit signature reads and 32-bit integer/float writes for menu colours.

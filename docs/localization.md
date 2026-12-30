@@ -22,7 +22,6 @@ profile names, repository URLs and paths are user content and must not be
 automatically translated. Low-level third-party diagnostics may remain in their
 original language.
 
-Tests cover fallback, manual preference, regional tags, absence of an automatic
-selector, placeholders and full message catalog coverage. These initial translations
-have not undergone native-speaker review. Tests were authored but not run under the current instruction
-to run suites only on request or before an explicitly requested push.
+A test checks that every language has every message, with the same parameters, and that no
+message is unused. The translations have not been reviewed by native speakers: corrections
+are welcome.

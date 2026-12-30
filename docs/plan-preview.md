@@ -1,26 +1,25 @@
-# Patch plan preview
+# What a profile changes
 
-The reusable `moogle-profile-planner` service bridges validated local profiles and
-the game-independent planner. It does not inspect or write a game installation.
+Each profile has a closed section with the list of changes that its mods make. It is only
+for information: nobody needs to open it to play, and it never changes the game.
 
-Preview generation is an explicit user action. The service:
+## The list of changes
+
+The work starts when the player opens the section. `moogle-profile-planner`:
 
 1. resolves dependencies, declared conflicts, versions, and cycles;
-2. returns without opening package files when resolution is blocked;
-3. reopens every enabled `.khmod` under the standard resource limits;
-4. streams and verifies every declared payload size and SHA-256 digest;
-5. rejects package metadata that no longer matches its imported library record;
-6. loads only the selected variant's declarative operations; and
-7. composes them using dependency-aware effective precedence.
+2. stops without opening any package when the profile cannot be resolved;
+3. opens every enabled `.khmod` and checks the size and SHA-256 of its files;
+4. rejects a package that is not the one that was added to the library;
+5. reads the changes of the chosen variant and options; and
+6. puts them in order, with the dependencies first.
 
-The planner rejects more than 100,000 operations before flattening a plan.
-Cross-mod target collisions retain plan precedence and are disclosed to the UI;
-the manager does not silently decide that a collision is safe.
+A plan has 100,000 changes at most. The interface shows them in pages of 100, together
+with the mods that change the same file.
 
-The desktop DTO exposes operation totals, conservative staging bytes, verified
-package count, actions, logical targets, payload paths, sizes, and collisions.
-At most the first 200 operations and first 200 collisions are transferred for
-one rendered report, with truncation flags and full totals shown to the user.
+The application keeps the last four lists in memory (64 MiB in total), so moving between
+pages does not read the packages again. A page is asked for with the identifier of its
+list. When the profile changes, its list is thrown away and late answers are ignored.
 
 ## Mods that change the same files
 
@@ -32,10 +31,3 @@ It is a clash only when something is lost. Two equal files, two patches of the s
 and two changes in different entries of one archive are not a clash. KH3 and 0.2 PAK
 files, and the mod folders of the ports, have no list of the game files that they change,
 so their clashes are not shown.
-
-## Limits of the preview
-
-This milestone creates a logical preview with an internal ephemeral installation
-identity. It is deliberately marked non-installable. A later adapter milestone
-must bind a newly generated plan to one validated installation and supported
-build before staging is permitted. No preview command has game-write authority.

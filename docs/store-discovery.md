@@ -3,10 +3,9 @@
 Store discovery locates installed products. It does not imply that their game
 formats or current builds are supported for modification.
 
-## Steam milestone
+## Steam
 
-The first read-only discovery implementation recognizes these official Steam
-applications:
+These are the official applications of Steam that it recognizes:
 
 | App ID | Product | Playable game IDs exposed to adapters |
 | --- | --- | --- |
@@ -79,9 +78,7 @@ Memory. Steam does not sell the last one, so it is only looked for in Epic.
 Each slot is either installed or not found. The individual playable games listed
 inside a collection do not become separate installations.
 
-## Pending stores
-
-## Epic Games Store milestone
+## Epic Games Store
 
 On Windows, Epic discovery reads the conventional
 `%ProgramData%/Epic/UnrealEngineLauncher/LauncherInstalled.dat` file. Additional

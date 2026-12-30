@@ -63,7 +63,7 @@ in Settings for interrupted jobs, including when profile/package metadata is gon
 
 ## Steam
 
-Steam and steamwebhelper are no longer process blockers. For a conventional
+Steam can stay open. For a conventional
 `steamapps/common` installation, bounded known-product manifests must positively
 match that installation, use the conservatively accepted StateFlags value `4`,
 and show no unfinished download/staging byte counts. This is a strict whitelist,
@@ -88,7 +88,3 @@ The one exception is the shared runtime configuration (`LuaBackend.toml` and
 `panacea_settings.txt`). Another mod manager can rewrite both when it starts a game, so
 a changed copy is expected: it is kept as the new original, the rest of the previous
 profile is restored, and Play continues. Game containers stay strict.
-
-Regression cases were added for receipt reuse, profile changes, disable-all,
-no-profile, wrong-game isolation, unsupported switches, cancellation and Steam
-manifest gates. No real game files were modified during development.

@@ -1,7 +1,6 @@
 # Import operations and cancellation
 
-Imports add mods to the local library, not a game installation. No installation
-progress or working Lua game bridge is implied by these changes.
+Adding a mod only changes the library. The game changes when it is played.
 
 The same desktop executable has a hidden helper mode, selected before Tauri is
 constructed. It is not a second shipped application. Windows children use
@@ -46,19 +45,12 @@ subscribes before invoking and unsubscribes in finally; stale IDs are ignored.
   partially converted package in the library.
 
 External formats without an adapter still go to quarantine, not the game.
-All package entries are now verified with one ZIP archive directory, avoiding
-reopening and reparsing the whole archive once per content object.
+The directory of a package is read once, and not again for each file.
 
-## Limits / outstanding verification
+## Limits
 
 Workers have a two-hour import deadline; Lua syntax checks have ten seconds.
 Cancellation does not wait for a network timeout: the supervisor terminates the
 child while DNS, TLS or reads are blocked. Cleanup time depends on the filesystem.
 Unexpected OS termination of the parent is not a transactional cancellation and
 may leave temporary directories; no game/library writes occur in child processes.
-
-Authored regressions: cancellation vs commit race, idempotent cancellation,
-progress listener cleanup/filtering, ZIP verification progress and Lua isolation.
-No test suites or native builds were run for this change at the user's request.
-Native worker cancellation, retry and package publication still need a smoke
-test before release; do not claim release readiness until that evidence exists.

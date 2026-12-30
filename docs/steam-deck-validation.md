@@ -63,5 +63,4 @@ paths, where `Z:` is the root of the disk.
 
 Not supported on Linux yet: Steam from Flatpak, the Epic versions and KHMelonMix.
 
-Until this checklist passes, the compatibility matrix remains `researching` for
-Linux/Proton even when CI is green.
+Until then, Linux and Steam Deck are not said to work, even when every test passes.

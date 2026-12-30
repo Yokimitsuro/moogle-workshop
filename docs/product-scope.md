@@ -41,4 +41,4 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 
 ## Meaning of "all games"
 
-The architecture targets all relevant playable Kingdom Hearts releases, but support ships by verified adapters rather than one untestable launch. A title is supported only when its exact edition and build appear as supported in the compatibility matrix.
+The architecture targets all relevant playable Kingdom Hearts releases, but support ships by verified adapters rather than one untestable launch. See [what works in each game](compatibility-matrix.md).

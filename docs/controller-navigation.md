@@ -1,32 +1,26 @@
-# Controller navigation
+# Controller and keyboard
 
-All app-owned desktop controls must be usable without a mouse. The React input
-layer consumes standard-mapped browser Gamepad input and preserves ordinary
-keyboard and pointer behavior.
+Everything in the window can be used without a mouse.
 
-## Default mapping
+| Controller | Keyboard | What it does |
+|---|---|---|
+| D-pad or left stick | Arrow keys | Moves to the nearest control in that direction |
+| A / Cross | Enter or Space | Presses the control |
+| B / Circle | Escape | Closes the open window or menu, or goes back to the library |
 
-- D-pad or left stick: move focus spatially between enabled controls.
-- A / Cross: activate the focused control.
-- B / Circle: close the current error or return focus to the library home.
-- Arrow keys: use the same spatial navigation.
-- Enter / Space: retain native browser activation.
-- Escape: use the same back behavior as B / Circle.
+- The focused control scrolls into view and has a bright ring. Disabled and hidden
+  controls are skipped.
+- A direction repeats after a short delay. The other buttons must be released before they
+  work again.
+- Inside a window or a menu, the focus does not leave it.
+- The file and folder pickers belong to the system, and follow its own rules.
 
-Focus automatically scrolls into view. Disabled and hidden controls are skipped,
-and controller focus receives a high-contrast ring. Input is edge-triggered;
-directional movement repeats only after an initial delay, while accept and back
-require a release before another activation.
+## Only when the window is in front
 
-The Gamepad API applies only to the application webview. Native file and folder
-dialogs are owned by the operating system and retain its accessibility behavior.
-Long term, commonly used package imports should also be available through an
-app-owned watched folder so routine controller use does not require a native
-dialog.
+A connected controller must not move a window that is behind a game. The application
+reads it only when its window is visible and has the focus. After coming back to it, or
+after connecting a controller, every button must be released once. This way the button that
+was used to change window does nothing here.
 
-Every new screen, modal, menu, list operation, and destructive confirmation must
-be tested with keyboard-only and controller-only navigation before release.
-Profile activation, mod enablement, and both priority arrow controls participate
-in the same spatial focus graph; unavailable boundary arrows are skipped.
-The explicit PatchPlan preview button uses the same focus and activation rules;
-the resulting operation report is read-only and introduces no pointer-only action.
+Each new screen, menu and question must work with only a keyboard and with only a
+controller.

@@ -85,8 +85,7 @@ deadline, and supports cancellation. A syntax-valid result is not a safety or
 game-compatibility claim.
 
 Synthetic regressions cover syntax-only checking, lifecycle, digest/build
-binding, revocation, denied capabilities and resource limits. They have been
-authored but not executed, respecting the user's test policy.
+binding, revocation, denied capabilities and resource limits.
 
 Reference: [mlua's Lua API](https://docs.rs/mlua/0.12.0/mlua/struct.Lua.html)
 documents library selection, memory limits and instruction hooks.

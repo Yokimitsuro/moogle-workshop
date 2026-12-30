@@ -19,11 +19,10 @@ TypeScript, or pnpm “LTS” would be inaccurate.
 
 ## Dependency rules
 
-- Commit Cargo.lock and the future frontend lockfile so releases are reproducible.
+- Commit `Cargo.lock` and `pnpm-lock.yaml` so releases are reproducible.
 - Prefer maintained stable releases. Do not use beta, release-candidate, nightly, or git dependencies in production builds without a written ADR.
 - Minor and patch dependency updates must pass formatting, strict linting, all tests, and package/security fixtures.
 - Major upgrades require a compatibility review. “Latest” is not permission to silently accept a breaking format or security change.
-- The Node version files are present before the UI scaffold so contributors do not accidentally generate it with a Current or EOL runtime.
 
 ## Official references
 

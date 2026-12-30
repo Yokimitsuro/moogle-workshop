@@ -16,7 +16,12 @@ Dependencies point inward. The domain and planner do not depend on a game adapte
 
 ## Core contracts
 
-A game adapter reads an installation without extracting the whole game. The planner produces a `PatchPlan`, and the adapter turns it into new containers in a temporary folder and validates them. The transaction layer is the only one that can replace installed files.
+A game adapter reads an installation without extracting the whole game. The planner produces a `PatchPlan`, and the adapter turns it into new containers in a temporary folder and validates them. The [transaction layer](filesystem-transactions.md) is the only one that can replace installed files.
+
+- `domain` has the rules that every name and path must follow. Reading them from a file checks the same rules as creating them.
+- `planner` puts the changes in order and says which mods change the same file. It never decides in silence that this is right.
+- `adapter-api` has `ContentProvider`, which gives an adapter the files of the mods, and the events that report the progress and can cancel the work.
+- `transaction` writes each step to disk before doing it, so an interrupted installation can always be undone.
 
 There are four adapters. `adapter-pc` covers the games that keep their files in HED/PKG packages: one type, `PcAdapter`, and a table with what is different in each game. `adapter-unreal-pak` covers the games that use PAK files. `adapter-ports` covers the PC ports of 358/2 Days and coded, whose mods are loose files. `adapter-ds` puts the mods in a copy of a Nintendo DS ROM and never changes the original. All of them receive the files of the mods through `ContentProvider`, from `adapter-api`.
 
@@ -59,16 +64,6 @@ In each crate, `lib.rs` only says what is public. The tests are in `tests.rs`, n
 
 The desktop UI calls a narrow Rust application API. It does not receive arbitrary filesystem permissions and never implements patching behavior in TypeScript.
 
-Optional tool adapters follow the same split: the core crate validates pinned
-artifacts and bounded user inputs, the desktop application owns network and
-process capabilities, and the transaction layer remains the only component
-allowed to publish files inside an installation. See the
-[KHMelonMix integration](khmelonmix-integration.md).
-
-The experimental [filesystem transaction engine](filesystem-transactions.md)
-now implements owned snapshots, verified backups, commit, cancellation and
-restart recovery. The experimental [PC adapter](pc-adapter.md) now builds
-affected HED/PKG pairs and connects its validated output to that engine. Both
-are tested against temporary installations. The desktop now exposes explicit
-experimental KH1 reconciliation before Play and recovery in Settings; see
-[desktop installation](desktop-installation.md).
+The optional tools follow the same rule. Their crate checks the files, the desktop
+application downloads and starts them, and only the transaction layer writes in the folder
+of a game. See the [KHMelonMix integration](khmelonmix-integration.md).

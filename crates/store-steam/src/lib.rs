@@ -10,7 +10,7 @@ mod update_guard;
 
 pub use catalog::{SteamProduct, product_by_app_id, steam_products};
 pub use discovery::discover_steam;
-pub use proton::{GameCommand, ProtonError, proton_command};
+pub use proton::{ProtonError, proton_command};
 pub use report::{
     DiscoveryLimits, DiscoveryWarning, SteamDiscoveryReport, SteamProductInstallation,
 };

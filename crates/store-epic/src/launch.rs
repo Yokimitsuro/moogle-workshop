@@ -1,7 +1,8 @@
-//! Asks the Epic launcher to start a game.
+//! Asks the Epic launcher, or Heroic, to start a game.
 
 use std::path::Path;
 
+use crate::heroic::is_plain;
 use crate::report::EpicDiscoveryReport;
 
 /// The address that starts the game installed in this folder. The launcher
@@ -11,16 +12,16 @@ pub fn launch_address(report: &EpicDiscoveryReport, root: &Path) -> Option<Strin
     let root = root.canonicalize().ok()?;
     let mut installations = report.installations.iter();
     let game = installations.find(|game| game.root.canonicalize().is_ok_and(|it| it == root))?;
+    if game.heroic.is_some() {
+        let name = Some(&game.app_name).filter(|name| is_plain(name))?;
+        return Some(format!("heroic://launch?appName={name}&runner=legendary"));
+    }
     let names = [
         game.product.epic_namespace_id?,
         &game.item_id,
         &game.app_name,
     ];
     // Anything else could change the meaning of the address.
-    let is_plain = |name: &str| {
-        let mut letters = name.bytes();
-        letters.all(|letter| letter.is_ascii_alphanumeric() || b"-_.".contains(&letter))
-    };
     let app = names.join("%3A");
     names
         .iter()

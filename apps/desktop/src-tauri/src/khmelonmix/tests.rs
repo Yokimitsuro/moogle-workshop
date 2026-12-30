@@ -17,9 +17,11 @@ use super::install::{
 use super::jobs::{Job, Progress};
 use super::legacy::{LEGACY_TARGET, migrate_legacy_transactions};
 use super::paths::{ASSETS_DIRECTORY, COLLECTION_EXECUTABLE, assets_relative};
-use super::release::{GithubAsset, GithubRelease, RELEASE_ASSET_NAME, validate_release_metadata};
+use super::release::{GithubAsset, GithubRelease, validate_release_metadata};
 use super::status::executable_issue;
 use super::{InstallMode, Result};
+
+const PROGRAM: &str = "MelonMix.exe";
 
 pub(super) fn job(cancelled: bool) -> Job {
     Job {
@@ -48,7 +50,7 @@ fn tool_payload_replaces_and_rolls_back_an_existing_file() {
         image.path(),
         staging.path(),
         LEGACY_TARGET,
-        tool::EXECUTABLE_NAME,
+        PROGRAM,
         b"replacement",
     )
     .unwrap();
@@ -97,7 +99,7 @@ fn a_missing_program_is_reported_with_the_folder_to_put_back() {
 
 fn install_tool(root: &Path, bytes: &[u8], job: &Job) -> Result<bool> {
     let scope = InstallerScope::ExternalTools;
-    let replaced = remove_previous(root, scope, InstallMode::Collection, job)?;
+    let replaced = remove_previous(root, scope, job)?;
     let staging = tempfile::tempdir().unwrap();
     let mut changes = Vec::new();
     add_staged_change(
@@ -105,7 +107,7 @@ fn install_tool(root: &Path, bytes: &[u8], job: &Job) -> Result<bool> {
         root,
         staging.path(),
         COLLECTION_EXECUTABLE,
-        tool::EXECUTABLE_NAME,
+        PROGRAM,
         bytes,
     )?;
     install_staged_files(root, staging.path(), changes, scope, job)?;
@@ -129,13 +131,7 @@ fn updating_and_reinstalling_keep_the_very_first_original() {
         assert!(install_tool(root.path(), b"0.9.4", &job(false)).unwrap());
         assert_eq!(std::fs::read(&target).unwrap(), b"0.9.4");
 
-        restore_scope(
-            root.path(),
-            InstallerScope::ExternalTools,
-            InstallMode::Collection,
-            &job(false),
-        )
-        .unwrap();
+        restore_scope(root.path(), InstallerScope::ExternalTools, &job(false)).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"original");
         let kept = if renamed {
             "Image/melon.backup"
@@ -165,7 +161,7 @@ fn assets_can_be_installed_again_and_return_to_the_originals() {
         let staging = tempfile::tempdir().unwrap();
         let changes =
             stage_local_assets(mode, root.path(), &source, staging.path(), &job(false)).unwrap();
-        replace_assets(root.path(), mode, staging.path(), changes, &job(false)).unwrap();
+        replace_assets(root.path(), staging.path(), changes, &job(false)).unwrap();
         assert_eq!(
             std::fs::read(folder.join("intro.ogg")).unwrap(),
             intro.as_bytes()
@@ -176,7 +172,7 @@ fn assets_can_be_installed_again_and_return_to_the_originals() {
     assert!(folder.join("new.ogg").exists());
 
     let scope = InstallerScope::ExternalAssets;
-    restore_scope(root.path(), scope, mode, &job(false)).unwrap();
+    restore_scope(root.path(), scope, &job(false)).unwrap();
     assert_eq!(
         std::fs::read(folder.join("intro.ogg")).unwrap(),
         b"original"
@@ -211,7 +207,7 @@ fn cancelled_tool_install_leaves_no_destination() {
         image.path(),
         staging.path(),
         LEGACY_TARGET,
-        tool::EXECUTABLE_NAME,
+        PROGRAM,
         b"replacement",
     )
     .unwrap();
@@ -239,7 +235,7 @@ fn legacy_tool_snapshot_is_moved_out_of_the_profile_scope() {
         root.path(),
         staging.path(),
         COLLECTION_EXECUTABLE,
-        tool::EXECUTABLE_NAME,
+        PROGRAM,
         b"replacement",
     )
     .unwrap();
@@ -279,7 +275,7 @@ fn tool_and_optional_assets_keep_independent_recovery_snapshots() {
         root.path(),
         tool_staging.path(),
         COLLECTION_EXECUTABLE,
-        tool::EXECUTABLE_NAME,
+        PROGRAM,
         b"tool",
     )
     .unwrap();
@@ -404,14 +400,14 @@ fn downloaded_asset_archive_rejects_unsafe_paths() {
 #[test]
 fn release_metadata_requires_an_exact_official_asset_and_digest() {
     let version = "9.8.7";
-    let expected_url = format!(
-        "https://github.com/vitor251093/KHMelonMix/releases/download/v{version}/{RELEASE_ASSET_NAME}"
-    );
+    let archive = tool::this_system().archive_name;
+    let expected_url =
+        format!("https://github.com/vitor251093/KHMelonMix/releases/download/v{version}/{archive}");
     let release = || GithubRelease {
         tag_name: format!("v{version}"),
         html_url: format!("https://github.com/vitor251093/KHMelonMix/releases/tag/v{version}"),
         assets: vec![GithubAsset {
-            name: RELEASE_ASSET_NAME.into(),
+            name: archive.into(),
             size: 123,
             digest: Some(format!("sha256:{}", "a".repeat(64))),
             browser_download_url: expected_url.clone(),

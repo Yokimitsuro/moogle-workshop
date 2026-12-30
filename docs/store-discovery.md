@@ -27,7 +27,7 @@ Cinematic-only collection entries are not advertised as playable game IDs.
 The discovery API first checks conventional current-user Steam locations:
 
 - the registered Steam client path and `Program Files` defaults on Windows;
-- `~/.local/share/Steam`, `~/.steam/steam`, and the Steam Flatpak data path on
+- `~/.local/share/Steam`, `~/.steam/steam`, and the folders of Steam from Flatpak on
   Linux;
 - `~/Library/Application Support/Steam` on macOS.
 
@@ -89,6 +89,10 @@ The parser accepts at most 10,000 entries from a 16 MiB manifest. Unrelated
 products are ignored. A known entry must have the expected namespace, an
 existing bounded absolute install path, a version, and non-empty Epic identity
 fields. Duplicate entries remain one product slot and emit a warning.
+
+On Linux the games of Epic are installed with Heroic. Discovery reads its list of installed
+games and, for each one, the namespace that Epic gives it, with the same limits. See
+[Linux and Steam Deck](steam-deck-validation.md).
 
 The official product pages establish the Epic products:
 

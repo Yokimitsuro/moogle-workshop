@@ -1,12 +1,15 @@
-//! Looks for the collections in the lists of the Epic launcher.
+//! Looks for the collections in the lists of the Epic launcher and of Heroic.
 
 use moogle_domain::HostPlatform;
 use moogle_product_catalog::product_by_epic_namespace;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::heroic::{find_in_heroic, heroic_folders};
 use crate::manifest::{LauncherEntry, MetadataError, inspect_entry, read_manifest};
-use crate::report::{DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport};
+use crate::report::{
+    DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport, EpicProductInstallation,
+};
 
 /// Where the launcher keeps its list of games. It only exists for Windows.
 #[must_use]
@@ -25,7 +28,7 @@ pub fn system_epic_manifests(host: &HostPlatform) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Finds the collections in the list of the launcher, and in other lists.
+/// Finds the collections in the lists of this computer, and in other ones.
 #[must_use]
 pub fn discover_epic_auto(
     host: HostPlatform,
@@ -34,18 +37,20 @@ pub fn discover_epic_auto(
 ) -> EpicDiscoveryReport {
     let mut paths = system_epic_manifests(&host);
     paths.extend(additional_manifests.iter().cloned());
-    discover_epic(host, &deduplicate_paths(paths), limits)
+    let heroic = heroic_folders(&host);
+    discover_epic(host, &paths, &heroic, limits)
 }
 
-/// Finds the collections, only in these lists.
+/// Finds the collections, only in these lists of the launcher and folders of Heroic.
 #[must_use]
 pub fn discover_epic(
     host: HostPlatform,
     manifest_paths: &[PathBuf],
+    heroic: &[PathBuf],
     limits: &DiscoveryLimits,
 ) -> EpicDiscoveryReport {
     let mut report = EpicDiscoveryReport::default();
-    let mut seen = BTreeMap::<&'static str, PathBuf>::new();
+    let mut found = Found::default();
     for manifest_path in deduplicate_paths(manifest_paths.to_vec()) {
         if !manifest_path.is_file() {
             continue;
@@ -57,12 +62,15 @@ pub fn discover_epic(
                     &host,
                     &manifest_path,
                     manifest.installation_list,
-                    &mut seen,
+                    &mut found,
                     &mut report,
                 );
             }
             Err(error) => report.warnings.push(warning(manifest_path, error)),
         }
+    }
+    for folder in heroic {
+        find_in_heroic(folder, &host, limits, &mut found, &mut report);
     }
     report
         .installations
@@ -80,33 +88,49 @@ fn inspect_entries(
     host: &HostPlatform,
     manifest_path: &Path,
     entries: Vec<LauncherEntry>,
-    seen: &mut BTreeMap<&'static str, PathBuf>,
+    found: &mut Found,
     report: &mut EpicDiscoveryReport,
 ) {
     for entry in entries {
         let Some(product) = product_by_epic_namespace(&entry.namespace_id) else {
             continue;
         };
-        match inspect_entry(host, manifest_path, product, entry) {
-            Ok(installation) => {
-                let root_key = canonical_or_original(installation.root.clone());
-                if let Some(previous) = seen.get(product.id) {
-                    report.warnings.push(DiscoveryWarning {
-                        path: installation.root,
-                        message: format!(
-                            "duplicate Epic installation for {}; using {}",
-                            product.id,
-                            previous.display()
-                        ),
-                    });
-                } else {
-                    seen.insert(product.id, root_key);
-                    report.installations.push(installation);
-                }
+        let inspected = inspect_entry(host, manifest_path, product, entry);
+        found.add(inspected, manifest_path, report);
+    }
+}
+
+/// The collections found until now. The first one of each product stays.
+#[derive(Default)]
+pub(crate) struct Found(BTreeMap<&'static str, PathBuf>);
+
+impl Found {
+    pub(crate) fn add(
+        &mut self,
+        inspected: Result<EpicProductInstallation, MetadataError>,
+        list: &Path,
+        report: &mut EpicDiscoveryReport,
+    ) {
+        let installation = match inspected {
+            Ok(installation) => installation,
+            Err(error) => {
+                report.warnings.push(warning(list.to_path_buf(), error));
+                return;
             }
-            Err(error) => report
-                .warnings
-                .push(warning(manifest_path.to_path_buf(), error)),
+        };
+        let product = installation.product.id;
+        if let Some(previous) = self.0.get(product) {
+            report.warnings.push(DiscoveryWarning {
+                path: installation.root,
+                message: format!(
+                    "duplicate Epic installation for {product}; using {}",
+                    previous.display()
+                ),
+            });
+        } else {
+            self.0
+                .insert(product, canonical_or_original(installation.root.clone()));
+            report.installations.push(installation);
         }
     }
 }
@@ -122,11 +146,11 @@ fn deduplicate_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     keyed.into_values().collect()
 }
 
-fn canonical_or_original(path: PathBuf) -> PathBuf {
+pub(crate) fn canonical_or_original(path: PathBuf) -> PathBuf {
     std::fs::canonicalize(&path).unwrap_or(path)
 }
 
-fn warning(path: PathBuf, error: MetadataError) -> DiscoveryWarning {
+pub(crate) fn warning(path: PathBuf, error: MetadataError) -> DiscoveryWarning {
     DiscoveryWarning {
         path,
         message: error.to_string(),

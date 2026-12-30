@@ -2919,6 +2919,7 @@ dependencies = [
 name = "moogle-store-epic"
 version = "0.1.0"
 dependencies = [
+ "dirs",
  "moogle-domain",
  "moogle-product-catalog",
  "serde",
@@ -2977,6 +2978,7 @@ name = "moogle-workshop-desktop"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "dirs",
  "fs2",
  "moogle-adapter-ds",
  "moogle-adapter-pc",

@@ -12,7 +12,7 @@ use super::{InstallMode, Result};
 
 pub(super) const LEGACY_TARGET: &str = "melon/MelonMix.exe";
 
-pub(super) fn legacy_transaction_scope(
+fn legacy_transaction_scope(
     mode: InstallMode,
     transaction: &TransactionJournal,
 ) -> Option<InstallerScope> {

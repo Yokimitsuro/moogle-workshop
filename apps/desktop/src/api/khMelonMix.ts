@@ -28,6 +28,7 @@ export async function getKhMelonMixStatus(root: string | null): Promise<KhMelonM
   if (!isDesktopRuntime()) {
     return {
       supported: true,
+      inCollection: true,
       configured: false,
       installationMode: null,
       version: "0.9.3",

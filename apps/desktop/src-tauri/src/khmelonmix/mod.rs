@@ -10,6 +10,7 @@ mod mods;
 #[cfg(test)]
 mod mods_tests;
 mod paths;
+mod program;
 mod release;
 mod setup;
 mod status;

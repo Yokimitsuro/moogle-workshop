@@ -1,12 +1,23 @@
-//! An AppImage adds its own folders to the variables of the system. A game that received
+//! An AppImage adds its own folders to the variables of the system. A program that received
 //! them would load the libraries of this application.
 
 use std::ffi::OsString;
+use std::process::Command;
 
 const OWN: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
+/// Starts `command` as if this application was not an AppImage.
+pub(crate) fn hide_from(command: &mut Command) {
+    for (name, value) in without_app_image(std::env::vars_os()) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+}
+
 /// The variables that have to change; `None` removes one.
-pub(super) fn without_app_image(
+fn without_app_image(
     variables: impl Iterator<Item = (OsString, OsString)>,
 ) -> Vec<(OsString, Option<OsString>)> {
     let variables = variables.collect::<Vec<_>>();

@@ -12,6 +12,7 @@ import type { KhMelonMixStatus } from "../../types";
 function status(overrides: Partial<KhMelonMixStatus> = {}): KhMelonMixStatus {
   return {
     supported: true,
+    inCollection: true,
     configured: true,
     installationMode: "collection",
     version: "0.9.3",

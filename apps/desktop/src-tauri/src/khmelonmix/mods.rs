@@ -16,6 +16,8 @@ use crate::library::storage::Storage;
 use crate::library::store::app_library_store;
 
 const SETTINGS: &str = "melonDS.toml";
+/// Where the settings are on Linux, unless they are beside the program.
+const SETTINGS_FOLDER: &str = "melonDS";
 const MAX_SETTINGS_BYTES: u64 = 4 * 1024 * 1024;
 
 /// What the player wants to play.
@@ -105,13 +107,21 @@ fn modded_game(storage: &Storage, profile: ProfileId) -> ModdedGame {
 /// The folder that the player chose in the emulator for the saved games. Usually there is none,
 /// and they are beside each ROM.
 fn saves_folder(emulator: &Path) -> Option<PathBuf> {
-    let path = emulator.join(SETTINGS);
+    let path = settings_file(emulator)?;
     if fs::metadata(&path).ok()?.len() > MAX_SETTINGS_BYTES {
         return None;
     }
     let settings: toml::Table = fs::read_to_string(path).ok()?.parse().ok()?;
     let folder = settings.get("Instance0")?.get("SaveFilePath")?.as_str()?;
     (!folder.is_empty()).then(|| emulator.join(folder))
+}
+
+fn settings_file(emulator: &Path) -> Option<PathBuf> {
+    let beside = emulator.join(SETTINGS);
+    if beside.is_file() || !cfg!(target_os = "linux") {
+        return Some(beside);
+    }
+    Some(dirs::config_dir()?.join(SETTINGS_FOLDER).join(SETTINGS))
 }
 
 /// Deletes the copy of the ROM of a deleted profile. Its saved game stays in the folder.

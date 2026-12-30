@@ -1,5 +1,7 @@
 export interface KhMelonMixStatus {
   supported: boolean;
+  /** Whether it can also be installed inside the collection. */
+  inCollection: boolean;
   configured: boolean;
   installationMode: "standalone" | "collection" | null;
   version: string;

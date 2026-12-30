@@ -34,6 +34,12 @@ describe("native errors", () => {
     expect(explainError("Open this collection once from Steam, so that Steam prepares Proton"))
       .toContain("Abre esta colección una vez desde Steam");
     expect(explainError("Open Steam before playing. The games need it on Linux.")).toContain("Abre Steam antes de jugar");
+    expect(explainError("Open this collection once from Heroic, so that Heroic prepares Wine"))
+      .toContain("Abre esta colección una vez desde Heroic");
+    expect(explainError("The Wine settings of this collection cannot be read: crossover"))
+      .toContain("elige una versión de Wine o Proton");
+    expect(explainError("Only the games of Steam and Heroic can be started on Linux"))
+      .toContain("Steam o con Heroic");
     expect(explainError("Proton could not start the game. Details: /home/deck/last-game.log"))
       .toBe("Proton no ha podido abrir el juego. Los detalles están en: /home/deck/last-game.log");
     for (const message of ["Starting games on macOS is not supported yet.", "Installing mods on macOS is not supported yet."]) {

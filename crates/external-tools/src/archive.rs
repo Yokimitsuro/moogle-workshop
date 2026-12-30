@@ -111,3 +111,16 @@ pub(crate) fn check_windows_x86_64(
     }
     Ok(())
 }
+
+/// Checks that a program is an AppImage for 64-bit Linux.
+pub(crate) fn check_linux_app_image(bytes: &[u8]) -> Result<(), String> {
+    const PROGRAM_64_BIT: &[u8] = b"\x7fELF\x02\x01";
+    const APP_IMAGE: &[u8] = b"AI\x02";
+    const X86_64: &[u8] = &[0x3e, 0];
+    let is_expected = bytes.starts_with(PROGRAM_64_BIT)
+        && bytes.get(8..11) == Some(APP_IMAGE)
+        && bytes.get(18..20) == Some(X86_64);
+    is_expected
+        .then_some(())
+        .ok_or_else(|| "unexpected executable architecture".into())
+}

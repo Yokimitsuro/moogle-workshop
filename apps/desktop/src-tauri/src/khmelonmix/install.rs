@@ -10,7 +10,7 @@ use std::path::Path;
 
 use super::assets::MAX_ASSET_BYTES;
 use super::jobs::Job;
-use super::legacy::{installer_identity, legacy_transaction_scope};
+use super::legacy::installer_identity;
 use super::paths::{COLLECTION_EXECUTABLE, COLLECTION_ROMS_MARKER, digest_file};
 use super::{InstallMode, Result};
 
@@ -47,7 +47,7 @@ pub(super) fn add_staged_change(
 pub(super) fn stage_release(
     mode: InstallMode,
     root: &Path,
-    payload: &tool::WindowsPayload,
+    payload: &tool::Payload,
     staging: &Path,
     managed: bool,
     job: &Job,
@@ -104,7 +104,7 @@ pub(super) fn stage_release(
                 staging,
                 COLLECTION_EXECUTABLE,
                 "Image/melon/MelonMix.exe",
-                payload.executable(),
+                payload.program(),
             )?;
             add_staged_change(
                 &mut changes,
@@ -126,21 +126,13 @@ pub(super) fn stage_release(
 
 /// Puts back what earlier operations in this scope replaced, newest first.
 /// Files that did not come from Moogle Workshop are never touched.
-pub(super) fn restore_scope(
-    root: &Path,
-    scope: InstallerScope,
-    mode: InstallMode,
-    job: &Job,
-) -> Result<()> {
+pub(super) fn restore_scope(root: &Path, scope: InstallerScope, job: &Job) -> Result<()> {
     let Some(mut installer) =
         FileInstaller::open_existing_scoped(root, scope).map_err(|error| error.to_string())?
     else {
         return Ok(());
     };
-    for transaction in committed_tool_transactions(&installer, mode)?
-        .into_iter()
-        .rev()
-    {
+    for transaction in committed_transactions(&installer)?.into_iter().rev() {
         installer
             .rollback(transaction, &mut |event| job.event(event))
             .map_err(|error| error.to_string())?;
@@ -148,39 +140,29 @@ pub(super) fn restore_scope(
     Ok(())
 }
 
-fn committed_tool_transactions(
-    installer: &FileInstaller,
-    mode: InstallMode,
-) -> Result<Vec<TransactionId>> {
+/// Only KHMelonMix uses these scopes, so all of their operations are its own.
+fn committed_transactions(installer: &FileInstaller) -> Result<Vec<TransactionId>> {
     Ok(installer
         .transactions()
         .map_err(|error| error.to_string())?
         .into_iter()
-        .filter(|transaction| {
-            transaction.state() == TransactionState::Committed
-                && legacy_transaction_scope(mode, transaction).is_some()
-        })
+        .filter(|transaction| transaction.state() == TransactionState::Committed)
         .map(|transaction| transaction.id)
         .collect())
 }
 
 /// The installer accepts one committed operation per scope, so an update or a
 /// second installation first takes out the previous one.
-pub(super) fn remove_previous(
-    root: &Path,
-    scope: InstallerScope,
-    mode: InstallMode,
-    job: &Job,
-) -> Result<bool> {
+pub(super) fn remove_previous(root: &Path, scope: InstallerScope, job: &Job) -> Result<bool> {
     let installed = match FileInstaller::open_existing_scoped(root, scope)
         .map_err(|error| error.to_string())?
     {
-        Some(installer) => !committed_tool_transactions(&installer, mode)?.is_empty(),
+        Some(installer) => !committed_transactions(&installer)?.is_empty(),
         None => false,
     };
     if installed {
         job.begin_replacing()?;
-        restore_scope(root, scope, mode, job)?;
+        restore_scope(root, scope, job)?;
     }
     Ok(installed)
 }
@@ -189,13 +171,12 @@ pub(super) fn remove_previous(
 /// the new ones are ready. Their originals are only known after that.
 pub(super) fn replace_assets(
     root: &Path,
-    mode: InstallMode,
     staging: &Path,
     mut changes: Vec<StagedChange>,
     job: &Job,
 ) -> Result<TransactionId> {
     let scope = InstallerScope::ExternalAssets;
-    if remove_previous(root, scope, mode, job)? {
+    if remove_previous(root, scope, job)? {
         for change in &mut changes {
             change.original_digest = original_digest(root, &change.destination, MAX_ASSET_BYTES)?;
         }

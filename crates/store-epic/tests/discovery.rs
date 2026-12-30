@@ -53,6 +53,7 @@ fn discovers_known_products_and_ignores_unrelated_entries() {
     let report = discover_epic(
         HostPlatform::Windows,
         std::slice::from_ref(&manifest),
+        &[],
         &DiscoveryLimits::default(),
     );
 
@@ -75,6 +76,7 @@ fn rejects_relative_or_missing_known_install_locations() {
     let report = discover_epic(
         HostPlatform::Windows,
         &[manifest],
+        &[],
         &DiscoveryLimits::default(),
     );
 
@@ -94,6 +96,7 @@ fn enforces_entry_and_file_limits_before_accepting_content() {
     let report = discover_epic(
         HostPlatform::Windows,
         std::slice::from_ref(&manifest),
+        &[],
         &entry_limits,
     );
     assert!(report.installations.is_empty());
@@ -103,7 +106,7 @@ fn enforces_entry_and_file_limits_before_accepting_content() {
         max_manifest_bytes: 4,
         ..DiscoveryLimits::default()
     };
-    let report = discover_epic(HostPlatform::Windows, &[manifest], &byte_limits);
+    let report = discover_epic(HostPlatform::Windows, &[manifest], &[], &byte_limits);
     assert!(report.installations.is_empty());
     assert!(report.warnings[0].message.contains("maximum is 4"));
 }
@@ -127,6 +130,7 @@ fn keeps_one_slot_across_duplicate_launcher_manifests() {
     let report = discover_epic(
         HostPlatform::Windows,
         &[first, second],
+        &[],
         &DiscoveryLimits::default(),
     );
 
@@ -154,7 +158,7 @@ fn the_launcher_only_starts_the_folder_that_it_installed() {
         entry["AppName"] = json!(app_name);
         let manifest = write_manifest(directory.path(), "launch.dat", vec![entry]);
         let limits = DiscoveryLimits::default();
-        let report = discover_epic(HostPlatform::Windows, &[manifest], &limits);
+        let report = discover_epic(HostPlatform::Windows, &[manifest], &[], &limits);
         assert_eq!(report.installations[0].product.id, "kh-mom");
         launch_address(&report, root)
     };

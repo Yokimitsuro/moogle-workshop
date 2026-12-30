@@ -1,5 +1,6 @@
 //! Native side of the desktop. Each module offers the commands of one area of the interface.
 
+mod app_image;
 mod catalog;
 mod creator;
 mod downloads;

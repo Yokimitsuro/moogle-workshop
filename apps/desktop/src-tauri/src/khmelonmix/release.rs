@@ -8,18 +8,18 @@ use super::Result;
 const MAX_RELEASE_METADATA_BYTES: u64 = 256 * 1024;
 const MAX_RELEASE_ARCHIVE_BYTES: usize = 512 * 1024 * 1024;
 const RELEASE_API: &str = "https://api.github.com/repos/vitor251093/KHMelonMix/releases/latest";
-pub(super) const RELEASE_ASSET_NAME: &str = "MelonMix-windows-x86_64.zip";
+const DOWNLOADS: &str = "https://github.com/vitor251093/KHMelonMix/releases/download";
 
 pub(super) fn tool_version() -> String {
     tool::VERSION.into()
 }
 
-pub(super) const fn pinned_executable_size() -> u64 {
-    tool::WINDOWS_X86_64_EXECUTABLE_SIZE as u64
+pub(super) fn pinned_executable_size() -> u64 {
+    tool::this_system().program_size
 }
 
 pub(super) fn pinned_executable_sha256() -> String {
-    tool::WINDOWS_X86_64_EXECUTABLE_SHA256.into()
+    tool::this_system().program_sha256.into()
 }
 
 #[derive(Debug, Clone)]
@@ -47,11 +47,12 @@ pub(super) struct GithubAsset {
 }
 
 pub(super) fn pinned_release() -> ReleaseArtifact {
+    let build = tool::this_system();
     ReleaseArtifact {
         version: tool::VERSION.into(),
-        url: tool::WINDOWS_X86_64_DOWNLOAD.into(),
-        size: tool::WINDOWS_X86_64_ARCHIVE_SIZE,
-        sha256: tool::WINDOWS_X86_64_ARCHIVE_SHA256.into(),
+        url: format!("{DOWNLOADS}/v{}/{}", tool::VERSION, build.archive_name),
+        size: build.archive_size,
+        sha256: build.archive_sha256.into(),
         release_url: tool::DESCRIPTOR.releases_url.into(),
     }
 }
@@ -97,11 +98,12 @@ pub(super) fn validate_release_metadata(release: GithubRelease) -> Result<Releas
         .unwrap_or(&release.tag_name);
     let version = semver::Version::parse(version_text)
         .map_err(|_| "The latest KHMelonMix release does not use semantic versioning")?;
+    let archive_name = tool::this_system().archive_name;
     let asset = release
         .assets
         .into_iter()
-        .find(|asset| asset.name == RELEASE_ASSET_NAME)
-        .ok_or("The latest KHMelonMix release has no Windows x86-64 archive")?;
+        .find(|asset| asset.name == archive_name)
+        .ok_or("The latest KHMelonMix release has no archive for this system")?;
     if asset.size == 0 || asset.size > MAX_RELEASE_ARCHIVE_BYTES {
         return Err("The latest KHMelonMix archive has an unsafe size".into());
     }
@@ -113,9 +115,7 @@ pub(super) fn validate_release_metadata(release: GithubRelease) -> Result<Releas
         .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .ok_or("The latest KHMelonMix archive has an invalid SHA-256 digest")?
         .to_ascii_lowercase();
-    let expected_url = format!(
-        "https://github.com/vitor251093/KHMelonMix/releases/download/v{version}/{RELEASE_ASSET_NAME}"
-    );
+    let expected_url = format!("{DOWNLOADS}/v{version}/{archive_name}");
     if asset.browser_download_url != expected_url {
         return Err("The latest KHMelonMix archive URL is not approved".into());
     }

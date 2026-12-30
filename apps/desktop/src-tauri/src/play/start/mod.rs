@@ -1,7 +1,5 @@
 //! Starts the games.
 
-#[cfg(any(target_os = "linux", test))]
-mod environment;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod system;

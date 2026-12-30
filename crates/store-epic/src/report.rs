@@ -25,7 +25,7 @@ pub struct DiscoveryWarning {
     pub path: PathBuf,
     pub message: String,
 }
-/// A collection that the Epic launcher has installed.
+/// A collection of Epic that is installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpicProductInstallation {
     pub product: &'static KhProduct,
@@ -36,6 +36,8 @@ pub struct EpicProductInstallation {
     pub item_id: String,
     pub app_name: String,
     pub artifact_id: String,
+    /// The folder of Heroic, when it installed the collection.
+    pub heroic: Option<PathBuf>,
     /// How it was recognised.
     pub evidence: Vec<DetectionEvidence>,
 }

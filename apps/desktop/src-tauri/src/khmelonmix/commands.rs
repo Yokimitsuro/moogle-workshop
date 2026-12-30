@@ -17,6 +17,7 @@ use super::jobs::{Jobs, Progress, Running, start_job};
 use super::legacy::{migrate_legacy_transactions, restore_legacy};
 use super::mods::{Played, rom_of_profile};
 use super::paths::{image_root, installation_root, tool_executable};
+use super::program::start;
 use super::release::{latest_release, pinned_executable_sha256, pinned_executable_size};
 use super::setup::install;
 use super::status::{Status, empty_status, status_for};
@@ -73,7 +74,7 @@ pub async fn khmelonmix_status(app: tauri::AppHandle, root: Option<String>) -> R
         if let Some(installation) = config.active_installation {
             return status_for(&app, installation, true);
         }
-        let Some(root) = root else {
+        let Some(root) = root.filter(|_| tool::IN_COLLECTION) else {
             return Ok(empty_status());
         };
         status_for(
@@ -162,8 +163,8 @@ pub async fn install_khmelonmix(
     confirmed_replacement: bool,
     operation_id: String,
 ) -> Result<Status> {
-    if !cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        return Err("KHMelonMix installation is currently supported only on Windows x86-64".into());
+    if !tool::IS_SUPPORTED || (mode == InstallMode::Collection && !tool::IN_COLLECTION) {
+        return Err("KHMelonMix cannot be installed like that on this system".into());
     }
     let job = start_job(&app, operation_id, "checking")?;
     let running = Running(app.clone());
@@ -211,7 +212,7 @@ pub async fn install_khmelonmix_assets(
                 stage_archive_assets(installation.mode, &root, &archive, staging.path(), &job)?
             }
         };
-        replace_assets(&root, installation.mode, staging.path(), changes, &job)?;
+        replace_assets(&root, staging.path(), changes, &job)?;
         status_for(&app, installation, true)
     })
     .await
@@ -237,7 +238,7 @@ pub async fn remove_khmelonmix(app: tauri::AppHandle, operation_id: String) -> R
             InstallerScope::ExternalAssets,
             InstallerScope::ExternalTools,
         ] {
-            restore_scope(&root, scope, installation.mode, &job)?;
+            restore_scope(&root, scope, &job)?;
         }
         if installation.mode == InstallMode::Collection {
             let image = image_root(&root)?;
@@ -303,13 +304,7 @@ pub async fn launch_khmelonmix(
             )?,
             None => rom.path,
         };
-        std::process::Command::new(&executable)
-            .current_dir(working_directory)
-            .arg("-f")
-            .arg(rom)
-            .spawn()
-            .map_err(|error| error.to_string())?;
-        Ok(())
+        start(&executable, &rom)
     })
     .await
     .map_err(|error| error.to_string())?

@@ -2,8 +2,8 @@
 
 ## Scope
 
-Moogle Workshop can install and launch the official Windows x86-64 KHMelonMix
-release for 358/2 Days and Re:coded. The integration is optional. It never
+Moogle Workshop can install and launch the official KHMelonMix release for 358/2 Days and
+Re:coded, on 64-bit Windows and Linux. The integration is optional. It never
 downloads, uploads, or modifies user-owned Nintendo DS ROMs. The only copies are
 the local ones that a profile with mods needs, described below.
 
@@ -14,7 +14,8 @@ release without using source code from another mod manager:
   installs the release launcher at the collection root, and installs
   `MelonMix.exe` under `Image/melon`.
 - **Without the collection** installs every regular file from the official ZIP
-  into a user-selected empty directory.
+  into a user-selected empty directory. On Linux this is the only way, and the program is
+  `MelonMix.AppImage`.
 
 Reference: <https://github.com/vitor251093/KHMelonMix/releases/tag/v0.9.3>
 
@@ -29,7 +30,8 @@ official repository layout.
 
 All archives have entry-count, expanded-size, per-file size, enclosed-path, and
 duplicate-path limits. `MelonMix.exe` must be a Windows AMD64 PE32+ program and
-the collection launcher must exist. A failed check stops before installation.
+the collection launcher must exist. On Linux the program must be a type 2 AppImage for
+x86-64. A failed check stops before installation.
 
 The desktop checks for updates independently from the signed Moogle Workshop
 updater. An available KHMelonMix version is shown in Settings and is installed

@@ -3,6 +3,7 @@
 use moogle_domain::{DetectionEvidence, HostPlatform};
 use moogle_product_catalog::KhProduct;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,26 @@ pub(crate) struct LauncherEntry {
     app_name: String,
 }
 
+impl LauncherEntry {
+    /// A game of another list. Epic says its version and its names in the same way.
+    pub(crate) fn new(
+        install_location: String,
+        namespace_id: String,
+        item_id: String,
+        app_name: String,
+        app_version: String,
+    ) -> Self {
+        Self {
+            install_location,
+            namespace_id,
+            item_id,
+            artifact_id: app_name.clone(),
+            app_version,
+            app_name,
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub(crate) enum MetadataError {
     #[error("cannot read metadata: {0}")]
@@ -57,24 +78,7 @@ pub(crate) fn read_manifest(
     path: &Path,
     limits: &DiscoveryLimits,
 ) -> Result<LauncherInstalled, MetadataError> {
-    let metadata = std::fs::metadata(path)?;
-    if metadata.len() > limits.max_manifest_bytes {
-        return Err(MetadataError::TooLarge {
-            actual: metadata.len(),
-            maximum: limits.max_manifest_bytes,
-        });
-    }
-    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
-    File::open(path)?
-        .take(limits.max_manifest_bytes.saturating_add(1))
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limits.max_manifest_bytes {
-        return Err(MetadataError::TooLarge {
-            actual: bytes.len() as u64,
-            maximum: limits.max_manifest_bytes,
-        });
-    }
-    let manifest: LauncherInstalled = serde_json::from_slice(&bytes)?;
+    let manifest: LauncherInstalled = read_json(path, limits.max_manifest_bytes)?;
     if manifest.installation_list.len() > limits.max_installations {
         return Err(MetadataError::TooManyInstallations {
             actual: manifest.installation_list.len(),
@@ -82,6 +86,31 @@ pub(crate) fn read_manifest(
         });
     }
     Ok(manifest)
+}
+
+/// Reads a file that is not longer than `maximum`.
+pub(crate) fn read_json<T: DeserializeOwned>(
+    path: &Path,
+    maximum: u64,
+) -> Result<T, MetadataError> {
+    let length = std::fs::metadata(path)?.len();
+    if length > maximum {
+        return Err(MetadataError::TooLarge {
+            actual: length,
+            maximum,
+        });
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+    File::open(path)?
+        .take(maximum.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > maximum {
+        return Err(MetadataError::TooLarge {
+            actual: bytes.len() as u64,
+            maximum,
+        });
+    }
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 pub(crate) fn inspect_entry(
@@ -129,6 +158,7 @@ pub(crate) fn inspect_entry(
         item_id: entry.item_id,
         app_name: entry.app_name,
         artifact_id: entry.artifact_id,
+        heroic: None,
         evidence,
     })
 }

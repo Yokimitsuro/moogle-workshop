@@ -62,7 +62,7 @@ pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Re
             || (!steam_owned
                 && (name.starts_with("epicgames") || name.starts_with("epicwebhelper")))
             || name.starts_with("kh_")
-            || name == "melonmix.exe"
+            || ["melonmix.exe", "melonmix.appimage", "melonmix"].contains(&name.as_str())
         {
             return Err(close_first(&name));
         }

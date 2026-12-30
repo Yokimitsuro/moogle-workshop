@@ -34,7 +34,7 @@ export function useKhMelonMixTool(
   const [update, setUpdate] = useState<KhMelonMixUpdateStatus | null>(null);
   const [progress, setProgress] = useState<KhMelonMixProgress | null>(null);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<InstallMode>("collection");
+  const [chosenMode, setMode] = useState<InstallMode>("collection");
   const [standaloneRoot, setStandaloneRoot] = useState<string | null>(null);
   const [confirmReplacement, setConfirmReplacement] = useState(false);
 
@@ -90,6 +90,7 @@ export function useKhMelonMixTool(
     }
   }
 
+  const mode = status?.inCollection === false ? "standalone" : chosenMode;
   const installRoot = mode === "collection" ? root : standaloneRoot;
   const needsConfirmation = mode === "collection" && !status?.configured;
 

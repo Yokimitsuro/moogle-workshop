@@ -31,14 +31,21 @@ fn synthetic_pe() -> Vec<u8> {
     bytes
 }
 
-fn verified_release_fixture() -> Vec<u8> {
+fn synthetic_app_image() -> Vec<u8> {
+    let mut bytes = vec![0_u8; 64];
+    bytes[..11].copy_from_slice(b"\x7fELF\x02\x01\x01\0AI\x02");
+    bytes[18] = 0x3e;
+    bytes
+}
+
+fn release_fixture(program: &str, bytes: &[u8]) -> Vec<u8> {
     let mut cursor = Cursor::new(Vec::new());
     {
         let mut writer = zip::ZipWriter::new(&mut cursor);
         writer
-            .start_file(EXECUTABLE_NAME, SimpleFileOptions::default())
+            .start_file(program, SimpleFileOptions::default())
             .unwrap();
-        writer.write_all(&synthetic_pe()).unwrap();
+        writer.write_all(bytes).unwrap();
         writer
             .start_file(COLLECTION_LAUNCHER_NAME, SimpleFileOptions::default())
             .unwrap();
@@ -95,7 +102,7 @@ fn archive_decoder_rejects_unexpected_entries_before_extraction() {
         read_files(
             &cursor.into_inner(),
             &LIMITS,
-            &Selection::Exactly(&BTreeMap::from([(EXECUTABLE_NAME, 7)]))
+            &Selection::Exactly(&BTreeMap::from([(WINDOWS.program, 7)]))
         ),
         Err(ArchiveError::Invalid(_))
     ));
@@ -103,27 +110,46 @@ fn archive_decoder_rejects_unexpected_entries_before_extraction() {
 
 #[test]
 fn verified_release_decoder_retains_bounded_official_files() {
-    let archive = verified_release_fixture();
-    let digest = sha256(&archive);
-    let payload = decode_verified_windows_release(&archive, archive.len(), &digest).unwrap();
-    assert_eq!(payload.executable(), synthetic_pe());
-    assert_eq!(
-        payload.file(COLLECTION_LAUNCHER_NAME),
-        Some(b"launcher".as_slice())
-    );
-    assert_eq!(payload.files().count(), 3);
+    for (build, program) in [(&WINDOWS, synthetic_pe()), (&LINUX, synthetic_app_image())] {
+        let archive = release_fixture(build.program, &program);
+        let digest = sha256(&archive);
+        let payload = decode(build, &archive, archive.len(), &digest).unwrap();
+        assert_eq!(payload.program(), program);
+        assert_eq!(
+            payload.file(COLLECTION_LAUNCHER_NAME),
+            Some(b"launcher".as_slice())
+        );
+        assert_eq!(payload.files().count(), 3);
+    }
+}
+
+#[test]
+fn the_program_has_to_be_for_that_system() {
+    for (build, program) in [(&WINDOWS, synthetic_app_image()), (&LINUX, synthetic_pe())] {
+        let archive = release_fixture(build.program, &program);
+        assert!(matches!(
+            decode(build, &archive, archive.len(), &sha256(&archive)),
+            Err(Error::InvalidExecutable(_))
+        ));
+    }
+    // The ZIP of another system.
+    let archive = release_fixture(WINDOWS.program, &synthetic_pe());
+    assert!(matches!(
+        decode(&LINUX, &archive, archive.len(), &sha256(&archive)),
+        Err(Error::InvalidArchive(_))
+    ));
 }
 
 #[test]
 fn verified_release_decoder_requires_exact_published_metadata() {
-    let archive = verified_release_fixture();
+    let archive = release_fixture(WINDOWS.program, &synthetic_pe());
     let digest = sha256(&archive);
     assert!(matches!(
-        decode_verified_windows_release(&archive, archive.len() + 1, &digest),
+        decode(&WINDOWS, &archive, archive.len() + 1, &digest),
         Err(Error::ArchiveMismatch)
     ));
     assert!(matches!(
-        decode_verified_windows_release(&archive, archive.len(), &"0".repeat(64)),
+        decode(&WINDOWS, &archive, archive.len(), &"0".repeat(64)),
         Err(Error::ArchiveMismatch)
     ));
 }

@@ -1,10 +1,12 @@
-//! Finds the collections that the Epic launcher has installed. It does not change anything.
+//! Finds the collections of Epic, from its launcher or from Heroic. It does not change anything.
 
 mod discovery;
+mod heroic;
 mod launch;
 mod manifest;
 mod report;
 
 pub use discovery::{discover_epic, discover_epic_auto, system_epic_manifests};
+pub use heroic::{HeroicError, heroic_command};
 pub use launch::launch_address;
 pub use report::{DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport, EpicProductInstallation};

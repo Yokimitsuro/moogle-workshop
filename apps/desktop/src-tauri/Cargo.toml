@@ -19,6 +19,7 @@ tauri-build = { version = "=2.6.3", features = [] }
 
 [dependencies]
 base64 = "0.22"
+dirs.workspace = true
 fs2 = "=0.4.3"
 moogle-adapter-ds = { path = "../../../crates/adapter-ds" }
 moogle-adapter-pc = { path = "../../../crates/adapter-pc" }

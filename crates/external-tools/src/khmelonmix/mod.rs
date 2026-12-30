@@ -1,5 +1,6 @@
 //! KHMelonMix, the emulator for 358/2 Days and Re:coded.
 
+mod builds;
 mod release;
 mod roms;
 #[cfg(test)]
@@ -9,19 +10,13 @@ use thiserror::Error;
 
 use crate::archive::ArchiveError;
 use crate::{Access, CONTRACT_VERSION, Capability, IntegrationDescriptor, IntegrationKind};
-pub use release::{WindowsPayload, decode_verified_windows_release, decode_windows_x86_64};
+pub use builds::{
+    Build, COLLECTION_LAUNCHER_NAME, IN_COLLECTION, IS_SUPPORTED, LINUX, WINDOWS, this_system,
+};
+pub use release::{Payload, decode};
 pub use roms::{RomDirectory, RomFile, inspect_rom_directory};
 
 pub const VERSION: &str = "0.9.3";
-pub const WINDOWS_X86_64_DOWNLOAD: &str = "https://github.com/vitor251093/KHMelonMix/releases/download/v0.9.3/MelonMix-windows-x86_64.zip";
-pub const WINDOWS_X86_64_ARCHIVE_SIZE: usize = 18_015_566;
-pub const WINDOWS_X86_64_ARCHIVE_SHA256: &str =
-    "9e9b8c6978dbb0b1e39b3c350de012aabe597d1037306eb4d31037b861facec5";
-pub const WINDOWS_X86_64_EXECUTABLE_SIZE: usize = 37_113_344;
-pub const WINDOWS_X86_64_EXECUTABLE_SHA256: &str =
-    "af227ab8320dd2e2f2fd51efded0c3c181eb6f71725526e40fd08937ed6b2fe5";
-pub const EXECUTABLE_NAME: &str = "MelonMix.exe";
-pub const COLLECTION_LAUNCHER_NAME: &str = "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe";
 pub const INSTALL_DIRECTORY: &str = "Image/melon";
 pub const DAYS_ROM_NAME: &str = "days.nds";
 pub const RECODED_ROM_NAME: &str = "recoded.nds";

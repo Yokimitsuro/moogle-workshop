@@ -1,5 +1,6 @@
 //! Game-independent domain types for Moogle Workshop.
 
+mod command;
 mod digest;
 mod ids;
 mod installation;
@@ -9,6 +10,7 @@ mod recipe;
 #[cfg(test)]
 mod tests;
 
+pub use command::{Flatpak, GameCommand};
 pub use digest::{Digest, DigestParseError};
 pub use ids::{
     AssetKey, AssetNamespace, AssetPartition, EditionId, GameId, IdError, InstallationId, ModId,

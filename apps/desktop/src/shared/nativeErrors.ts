@@ -69,10 +69,12 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^Open this collection once from Steam/i, () =>
     t("Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.")],
   [/^Open Steam before playing/i, () => t("Abre Steam antes de jugar. En Linux los juegos lo necesitan.")],
-  [/^Only the games of Steam can be started on Linux/i, () =>
-    t("En Linux solo se pueden abrir los juegos de Steam.")],
-  [/^Steam from Flatpak is not supported/i, () =>
-    t("La versión Flatpak de Steam todavía no es compatible.")],
+  [/^Open this collection once from Heroic/i, () =>
+    t("Abre esta colección una vez desde Heroic para que prepare Wine. Después ciérrala y vuelve a intentarlo.")],
+  [/^The Wine settings of this collection cannot be read/i, () =>
+    t("No se pueden leer los ajustes de esta colección en Heroic. Ábrelos allí, elige una versión de Wine o Proton y vuelve a intentarlo.")],
+  [/^Only the games of Steam and Heroic can be started on Linux/i, () =>
+    t("En Linux solo se pueden abrir los juegos instalados con Steam o con Heroic.")],
   [/^Proton could not start the game\. Details: (.+)$/i, (match) =>
     t("Proton no ha podido abrir el juego. Los detalles están en: {file}", { file: match[1] ?? "" })],
   [/on macOS is not supported yet/i, () => t("Todavía no se puede jugar desde macOS.")],

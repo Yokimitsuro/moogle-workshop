@@ -48,7 +48,7 @@ pub(super) fn installation_root(mode: InstallMode, root: &Path) -> Result<PathBu
 pub(super) fn executable_relative(mode: InstallMode) -> &'static str {
     match mode {
         InstallMode::Collection => COLLECTION_EXECUTABLE,
-        InstallMode::Standalone => tool::EXECUTABLE_NAME,
+        InstallMode::Standalone => tool::this_system().program,
     }
 }
 
@@ -109,7 +109,7 @@ pub(super) fn digest_file(path: &Path, maximum: u64) -> Result<Digest> {
 
 pub(super) fn standalone_tool_path(path: &Path) -> bool {
     [
-        tool::EXECUTABLE_NAME,
+        "MelonMix.exe",
         tool::COLLECTION_LAUNCHER_NAME,
         "MelonMix_GameSelector.bat",
         "MelonMix_KHDays.bat",

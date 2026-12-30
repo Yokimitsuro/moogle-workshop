@@ -57,6 +57,7 @@ fn roots_from_hints(
             if let Some(home) = home {
                 roots.push(home.join(".local/share/Steam"));
                 roots.push(home.join(".steam/steam"));
+                roots.push(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"));
                 roots.push(home.join(".var/app/com.valvesoftware.Steam/data/Steam"));
             }
         }
@@ -144,6 +145,7 @@ mod tests {
             vec![
                 PathBuf::from("/home/tester/.local/share/Steam"),
                 PathBuf::from("/home/tester/.steam/steam"),
+                PathBuf::from("/home/tester/.var/app/com.valvesoftware.Steam/.local/share/Steam"),
                 PathBuf::from("/home/tester/.var/app/com.valvesoftware.Steam/data/Steam"),
             ]
         );

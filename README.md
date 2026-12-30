@@ -67,9 +67,12 @@ versions of Windows 10.
 **Linux and Steam Deck.** The application is an `.AppImage`: allow it to run as a
 program and open it. This part is new and has not been tried on a real Steam Deck yet.
 
-- Only the games of Steam work, with the Proton version that you chose in Steam.
-- Open each collection once from Steam before using mods, and keep Steam open to play.
-- Steam from Flatpak, Epic and KHMelonMix do not work on Linux yet.
+- It opens the games of Steam, also when Steam comes from Flatpak, and the games of Epic
+  that you installed with [Heroic](https://heroicgameslauncher.com/). Each game uses the
+  Proton or Wine version that you chose there.
+- Open each collection once from Steam or Heroic before using mods. To play the games of
+  Steam, keep Steam open.
+- KHMelonMix works in a folder of its own. The PC ports only exist for Windows.
 
 On macOS it cannot install mods or start games yet.
 

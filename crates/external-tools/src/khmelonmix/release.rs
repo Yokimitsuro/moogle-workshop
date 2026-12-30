@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use super::{
-    COLLECTION_LAUNCHER_NAME, EXECUTABLE_NAME, Error, WINDOWS_X86_64_ARCHIVE_SHA256,
-    WINDOWS_X86_64_ARCHIVE_SIZE, WINDOWS_X86_64_EXECUTABLE_SHA256, WINDOWS_X86_64_EXECUTABLE_SIZE,
+use super::Error;
+use super::builds::{Build, COLLECTION_LAUNCHER_NAME, Format};
+use crate::archive::{
+    Files, Limits, Selection, check_linux_app_image, check_windows_x86_64, read_files, sha256,
 };
-use crate::archive::{Files, Limits, Selection, check_windows_x86_64, read_files, sha256};
 
 pub(super) const LIMITS: Limits = Limits {
     entries: 128,
@@ -14,30 +14,19 @@ pub(super) const LIMITS: Limits = Limits {
     total_bytes: 1024 * 1024 * 1024,
 };
 
-/// The files of the version that the application knows.
-const WINDOWS_FILES: [(&str, u64); 9] = [
-    ("assets/DELETE_ME", 0),
-    (EXECUTABLE_NAME, WINDOWS_X86_64_EXECUTABLE_SIZE as u64),
-    (COLLECTION_LAUNCHER_NAME, 3_893_514),
-    ("MelonMix_GameSelector.bat", 2_353),
-    ("MelonMix_KHDays.bat", 168),
-    ("MelonMix_KHDays.ico", 61_103),
-    ("MelonMix_KHReCoded.bat", 171),
-    ("MelonMix_KHReCoded.ico", 60_597),
-    ("roms/DELETE_ME", 0),
-];
-
 /// All the files of a release.
 #[derive(Debug)]
-pub struct WindowsPayload {
+pub struct Payload {
+    program: &'static str,
     files: Files,
 }
 
-impl WindowsPayload {
+impl Payload {
+    /// The program that opens the games.
     #[must_use]
-    pub fn executable(&self) -> &[u8] {
-        self.file(EXECUTABLE_NAME)
-            .expect("a validated payload always contains MelonMix.exe")
+    pub fn program(&self) -> &[u8] {
+        self.file(self.program)
+            .expect("a checked release always has its program")
     }
 
     #[must_use]
@@ -52,41 +41,46 @@ impl WindowsPayload {
     }
 }
 
-/// Reads the version that the application knows.
-pub fn decode_windows_x86_64(archive: &[u8]) -> Result<WindowsPayload, Error> {
-    if archive.len() != WINDOWS_X86_64_ARCHIVE_SIZE
-        || sha256(archive) != WINDOWS_X86_64_ARCHIVE_SHA256
-    {
+/// Reads the ZIP of a version. GitHub says the size and digest of the new ones.
+pub fn decode(
+    build: &'static Build,
+    archive: &[u8],
+    expected_size: usize,
+    expected_sha256: &str,
+) -> Result<Payload, Error> {
+    let digest = sha256(archive);
+    if archive.len() != expected_size || digest != expected_sha256 {
         return Err(Error::ArchiveMismatch);
     }
-    let sizes = BTreeMap::from(WINDOWS_FILES);
-    let payload = payload(read_files(archive, &LIMITS, &Selection::Exactly(&sizes))?)?;
-    if sha256(payload.executable()) != WINDOWS_X86_64_EXECUTABLE_SHA256 {
+    if digest != build.archive_sha256 {
+        return payload(build, read_files(archive, &LIMITS, &Selection::All)?);
+    }
+    let mut sizes = BTreeMap::from([(build.program, build.program_size)]);
+    sizes.extend(build.others.iter().copied());
+    let payload = payload(
+        build,
+        read_files(archive, &LIMITS, &Selection::Exactly(&sizes))?,
+    )?;
+    if sha256(payload.program()) != build.program_sha256 {
         return Err(Error::InvalidExecutable("digest or size mismatch".into()));
     }
     Ok(payload)
 }
 
-/// Reads a newer version. GitHub says its size and digest.
-pub fn decode_verified_windows_release(
-    archive: &[u8],
-    expected_size: usize,
-    expected_sha256: &str,
-) -> Result<WindowsPayload, Error> {
-    if archive.len() != expected_size || sha256(archive) != expected_sha256 {
-        return Err(Error::ArchiveMismatch);
+fn payload(build: &'static Build, files: Files) -> Result<Payload, Error> {
+    let program = files
+        .get(build.program)
+        .ok_or_else(|| Error::InvalidArchive(format!("missing {}", build.program)))?;
+    match build.format {
+        Format::WindowsProgram => check_windows_x86_64(program, |header| header.is_program()),
+        Format::AppImage => check_linux_app_image(program),
     }
-    payload(read_files(archive, &LIMITS, &Selection::All)?)
-}
-
-fn payload(files: Files) -> Result<WindowsPayload, Error> {
-    let executable = files
-        .get(EXECUTABLE_NAME)
-        .ok_or_else(|| Error::InvalidArchive("missing MelonMix.exe".into()))?;
-    check_windows_x86_64(executable, |header| header.is_program())
-        .map_err(Error::InvalidExecutable)?;
+    .map_err(Error::InvalidExecutable)?;
     if !files.contains_key(COLLECTION_LAUNCHER_NAME) {
         return Err(Error::InvalidArchive("missing collection launcher".into()));
     }
-    Ok(WindowsPayload { files })
+    Ok(Payload {
+        program: build.program,
+        files,
+    })
 }

@@ -17,6 +17,8 @@ use crate::host::display_path;
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     supported: bool,
+    /// Whether it can also be installed inside the collection.
+    in_collection: bool,
     configured: bool,
     installation_mode: Option<InstallMode>,
     version: String,
@@ -76,7 +78,8 @@ pub(super) fn inspect_managed(
 
 pub(super) fn empty_status() -> Status {
     Status {
-        supported: cfg!(all(target_os = "windows", target_arch = "x86_64")),
+        supported: tool::IS_SUPPORTED,
+        in_collection: tool::IN_COLLECTION,
         configured: false,
         installation_mode: None,
         version: tool::VERSION.into(),
@@ -233,7 +236,8 @@ pub(super) fn status_for(
         InstallMode::Standalone => executable.clone(),
     };
     Ok(Status {
-        supported: cfg!(all(target_os = "windows", target_arch = "x86_64")),
+        supported: tool::IS_SUPPORTED,
+        in_collection: tool::IN_COLLECTION,
         configured,
         installation_mode: Some(installation.mode),
         version: installation.version,

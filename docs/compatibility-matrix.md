@@ -56,5 +56,6 @@ change the same value, the mod higher up in the profile wins.
 - Changes that no format page describes. The application says so when the mod is added, or
   before playing, and never leaves a change out in silence.
 - Melody of Memory mods: they have their own installer, and the catalog links to their page.
-- On Linux: Steam from Flatpak, the Epic versions, and KHMelonMix. Nothing has been tried on
-  a real Steam Deck; see [Linux and Steam Deck](steam-deck-validation.md).
+- On Linux: the PC ports, which only exist for Windows, and KHMelonMix inside the collection.
+  Nothing has been tried on a real Steam Deck; see
+  [Linux and Steam Deck](steam-deck-validation.md).

@@ -4,6 +4,8 @@ Status: written and covered by tests, not yet validated on real SteamOS hardware
 
 ## How a game starts
 
+### Steam
+
 Steam can only start the launcher of a collection, so the application starts the game
 with the same programs that Steam uses:
 
@@ -16,9 +18,36 @@ with the same programs that Steam uses:
 3. It gives the game access to the application cache, where the files of the profile
    are, and removes the folders of the AppImage from the variables of the system.
 
-All of this is checked before any game file changes. Steam has to be open. What
-Proton says of the last game is saved in `last-game.log`, in the log folder of the
-application.
+Steam has to be open.
+
+Steam from Flatpak has a folder of its own, `~/.var/app/com.valvesoftware.Steam`, and sees
+it as the home of the user. The application looks there for the same files, and starts the
+game with `flatpak run`, in the session of the Steam that is open (`--parent-pid` and
+`--parent-share-pids`). The steps are the same for the rest.
+
+### Epic, with Heroic
+
+Heroic installs the games of Epic on Linux. The application reads, from its folder
+(`~/.config/heroic`, or the one of Flatpak):
+
+- `legendaryConfig/legendary/installed.json` and `metadata/<game>.json`: the installed games
+  and the product of each one.
+- `GamesConfig/<game>.json` and `config.json`: the prefix of the game, and the Wine or Proton
+  that the player chose for it.
+
+Proton starts with umu (the one of the system, or the one that Heroic downloads), or directly when the player turned umu
+off. Heroic can be closed. Without a prefix, the player is asked to open the collection once
+from Heroic. Melody of Memory has no mods here, so Heroic starts it.
+
+### Common to all of them
+
+All of this is checked before any game file changes. What Proton or Wine says of the last
+game is saved in `last-game.log`, in the log folder of the application.
+
+### KHMelonMix
+
+Its Linux version is an AppImage, installed in a folder of its own. If the system cannot
+open an AppImage directly, it is started again with `APPIMAGE_EXTRACT_AND_RUN`.
 
 Wine uses its own copy of the system libraries unless it is told otherwise, and its
 `imagehlp.dll` needs all of `dbghelp.dll`. For this reason the loaders have other names
@@ -51,16 +80,17 @@ paths, where `Z:` is the root of the disk.
 2. Repeat launch from Desktop Mode and as a non-Steam shortcut in Game Mode.
 3. Detect all three KH products installed through Proton on internal storage
    and a microSD Steam library.
-4. Start each game with and without mods: files, Lua scripts and native mods. Check
+4. Repeat the previous step with Steam from Flatpak and with Heroic.
+5. Start each game with and without mods: files, Lua scripts and native mods. Check
    that Exit closes the loading screen and that Steam Input works.
-5. Complete the primary flow with only the built-in controls, including the
+6. Complete the primary flow with only the built-in controls, including the
    on-screen keyboard for URL entry.
-6. Verify suspend/resume, offline startup, scaling at 1280×800, and clean
+7. Verify suspend/resume, offline startup, scaling at 1280×800, and clean
    uninstall.
-7. Exercise bounded HTTPS quarantine for `.khmod` and KH3 `.pak` sources.
-8. For each future game adapter, validate stage, launch, disable, rollback, and
+8. Exercise bounded HTTPS quarantine for `.khmod` and KH3 `.pak` sources.
+9. For each future game adapter, validate stage, launch, disable, rollback, and
    recovery after an interrupted commit.
 
-Not supported on Linux yet: Steam from Flatpak, the Epic versions and KHMelonMix.
+Not supported on Linux: the PC ports, which only exist for Windows.
 
 Until then, Linux and Steam Deck are not said to work, even when every test passes.

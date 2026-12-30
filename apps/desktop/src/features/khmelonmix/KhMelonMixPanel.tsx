@@ -44,11 +44,11 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
       {error && <p className="tool-error" role="alert">{explainError(error)}</p>}
       {status?.issue && <p className="tool-notice">{explainError(status.issue)}</p>}
       {status && !status.supported && (
-        <p className="tool-error">{t("La instalación automática solo está disponible en Windows de 64 bits.")}</p>
+        <p className="tool-error">{t("La instalación automática solo está disponible en Windows y Linux de 64 bits.")}</p>
       )}
 
       {!status?.installed && (
-        <InstallChoice root={root} mode={mode} standaloneRoot={standaloneRoot} busy={busy}
+        <InstallChoice root={root} inCollection={status?.inCollection !== false} mode={mode} standaloneRoot={standaloneRoot} busy={busy}
           confirmed={confirmReplacement} needsConfirmation={needsConfirmation} onMode={setMode}
           onChooseFolder={() => void chooseStandaloneRoot()} onConfirm={setConfirmReplacement} />
       )}

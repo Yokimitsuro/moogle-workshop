@@ -9,6 +9,7 @@ members = [
     "crates/adapter-unreal-pak",
     "crates/domain",
     "crates/external-tools",
+    "crates/extraction",
     "crates/formats-bar",
     "crates/formats-bbs-arc",
     "crates/formats-kh1-ard",
@@ -19,7 +20,9 @@ members = [
     "crates/formats-kh2-image",
     "crates/formats-kh2-spawnpoint",
     "crates/formats-pe",
+    "crates/formats-mom-bundle",
     "crates/formats-pc-package",
+    "crates/formats-unreal-pak",
     "crates/installation-pc",
     "crates/installed-ports",
     "crates/library",
@@ -50,6 +53,7 @@ authors = ["Moogle Workshop contributors"]
 publish = false
 
 [workspace.dependencies]
+aes = "0.8"
 clap = { version = "4", features = ["derive"] }
 dirs = "6"
 flate2 = "1"
@@ -61,6 +65,7 @@ semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
+sha1 = "0.10"
 sha2 = "0.10"
 thiserror = "2"
 tempfile = "3"

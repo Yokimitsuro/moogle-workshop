@@ -35,7 +35,8 @@ export async function downloadExternalSource(
 
 function classifyPreviewRepository(url: string): boolean {
   const path = new URL(url).pathname.toLowerCase();
-  return ![".khmod", ".pak", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch", ".days"]
+  return ![".khmod", ".pak", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch", ".days",
+    ".recoded"]
     .some((extension) => path.endsWith(extension));
 }
 

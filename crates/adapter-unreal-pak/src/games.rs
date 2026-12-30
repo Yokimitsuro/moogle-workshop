@@ -37,6 +37,12 @@ pub fn edition_for_game(id: &str) -> Option<&'static str> {
     find(id).map(|game| game.edition)
 }
 
+/// The folder where the game has its own files, which is also the first one of their paths.
+#[must_use]
+pub fn project_of(id: &str) -> Option<&'static str> {
+    find(id)?.paks.split('/').next()
+}
+
 /// A PAK file that this adapter installed. The files of the person are not.
 #[must_use]
 pub fn is_managed_install_path(path: &str) -> bool {

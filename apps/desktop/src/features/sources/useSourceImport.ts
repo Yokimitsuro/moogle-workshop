@@ -21,7 +21,13 @@ import { mustChooseGame, suggestedGames } from "./sourceGames";
 import { sourceImportState } from "./sourceImportState";
 
 const archiveExtensions = [".zip", ".kh1pcpatch", ".kh2pcpatch", ".compcpatch", ".bbspcpatch", ".dddpcpatch",
-  ".days"];
+  ".days", ".recoded"];
+
+function archiveLabel(path: string): string {
+  const name = path.toLowerCase();
+  if (name.endsWith(".days")) return "Mod de 358/2 Days";
+  return name.endsWith(".recoded") ? "Mod de Re:coded" : "Archivo de KHPCPatchManager";
+}
 
 export interface SourceState {
   /** What the player wrote or chose: a link or a file. */
@@ -175,8 +181,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     const found = await operation.run((run) => inspectLegacyArchiveSource(path, run));
     showFile(path, {
       kind: "legacy-archive",
-      label: isZip ? "Archivo ZIP del ordenador"
-        : path.toLowerCase().endsWith(".days") ? "Mod de 358/2 Days" : "Archivo de KHPCPatchManager",
+      label: isZip ? "Archivo ZIP del ordenador" : archiveLabel(path),
       readiness: "translator-required",
     }, { repository: found, games: suggestedGames(found, isPlayable) });
   }

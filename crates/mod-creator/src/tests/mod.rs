@@ -1,10 +1,11 @@
 mod folders;
 mod options;
 
-use moogle_adapter_pc::extraction_date;
 use moogle_domain::{AssetTarget, PatchAction};
+use moogle_extraction::extraction_date;
+use moogle_formats_unreal_pak::Pak;
 use moogle_mod_package::{ModManifest, ModPackage, PackageLimits};
-use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT, MELODY, MELODY_FILES};
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -39,6 +40,11 @@ const GAME: Installed = Installed(&[
     "00battle.bin",
     "remastered/obj/P_EX100.mdlx/-0.dds",
 ]);
+
+/// The mods of Melody of Memory need its files.
+fn needed_for(game: &str) -> Option<&'static dyn GameFiles> {
+    (game == MELODY).then_some(&GAME)
+}
 
 fn folder(files: &[&str]) -> TempDir {
     let folder = tempfile::tempdir().unwrap();
@@ -80,7 +86,16 @@ fn png() -> Vec<u8> {
 /// The mod, and what its list says.
 fn made(folder: &TempDir, game: &str, details: &ModDetails) -> (ModPackage, ModManifest) {
     let output = folder.path().join("made.khmod");
-    create(folder.path(), game, None, details, &output, &|_, _, _| true).unwrap();
+    let installed = needed_for(game);
+    create(
+        folder.path(),
+        game,
+        installed,
+        details,
+        &output,
+        &|_, _, _| true,
+    )
+    .unwrap();
     let package = ModPackage::open(output, &PackageLimits::default()).unwrap();
     package.verify_all().unwrap();
     let manifest = package.manifest().clone();
@@ -369,4 +384,109 @@ fn a_mod_does_not_have_the_name_of_the_game() {
     };
     assert_eq!(name_in("KINGDOM HEARTS II FINAL MIX"), "");
     assert_eq!(name_in("Halloween"), "Halloween");
+}
+
+#[test]
+fn the_files_of_an_unreal_game_go_in_a_new_pak() {
+    let folder = folder(&[
+        "KINGDOM HEARTS III/Content/Sora/hair.uasset",
+        "KINGDOM HEARTS III/Content/Sora/hair.uexp",
+        "KINGDOM HEARTS III/Content/Sora/hair.psd",
+        "KINGDOM HEARTS III/Content/Sora/shoes.uasset",
+        "own.pak",
+        "readme.txt",
+    ]);
+    for file in ["hair.uasset", "shoes.uasset"] {
+        let path = format!("KINGDOM HEARTS III/Content/Sora/{file}");
+        let file = fs::File::options()
+            .write(true)
+            .open(folder.path().join(&path))
+            .unwrap();
+        file.set_modified(extraction_date(&path)).unwrap();
+    }
+    let found = look(&folder, KH3, None);
+    let hair = [
+        "KINGDOM HEARTS III/Content/Sora/hair.uexp",
+        "KINGDOM HEARTS III/Content/Sora/hair.uasset",
+    ];
+    assert_eq!(found.part.files, [hair[0], "own.pak", hair[1]]);
+    assert_eq!(found.part.unchanged, 1);
+    assert_eq!(
+        found.part.left_out,
+        ["KINGDOM HEARTS III/Content/Sora/hair.psd", "readme.txt"]
+    );
+
+    let (package, manifest) = made(&folder, KH3, &details());
+    let operations = &manifest.variants[0].operations;
+    assert_eq!(operations.len(), 2);
+    let PatchAction::Add(content) = operations[1].action(&manifest.id) else {
+        panic!("a PAK is a new file");
+    };
+    let mut written = Vec::new();
+    package.copy_content_to(&content, &mut written).unwrap();
+    let pak = folder.path().join("again");
+    fs::write(&pak, written).unwrap();
+    let pak = Pak::open(&pak, None).unwrap();
+    let names: Vec<_> = pak.entries().iter().map(|entry| &entry.path).collect();
+    assert_eq!(names, hair);
+    let mut text = Vec::new();
+    pak.read(&pak.entries()[0], &mut text, &mut |_| true)
+        .unwrap();
+    assert_eq!(text, format!("contents of {}", hair[0]).as_bytes());
+}
+
+/// A game that writes its name in each file.
+struct Signed;
+
+impl GameFiles for Signed {
+    fn find(&self, path: &str) -> Option<String> {
+        (path == "Sead/song.bytes").then(|| path.to_owned())
+    }
+
+    fn compare(&self, files: &[(&str, &Path)], _: Progress<'_>) -> Option<Vec<bool>> {
+        Some(vec![false; files.len()])
+    }
+
+    fn encode(&self, path: &str, contents: Vec<u8>) -> Result<Vec<u8>, String> {
+        if path.ends_with("wrong") {
+            return Err("this is not the key of the game".into());
+        }
+        Ok([b"Melody ".to_vec(), contents].concat())
+    }
+}
+
+#[test]
+fn the_files_of_melody_of_memory_are_made_by_the_game() {
+    let folder = folder(&["assetbundles/scenes/title", "Sead/song.bytes", "readme.txt"]);
+    let output = folder.path().join("made.khmod");
+    let make = |game| {
+        let details = &details();
+        create(folder.path(), MELODY, game, details, &output, &|_, _, _| {
+            true
+        })
+    };
+    assert!(matches!(make(None), Err(Error::NeedsGame)));
+    let review = make(Some(&Signed)).unwrap();
+    assert_eq!(
+        review.part.files,
+        ["Sead/song.bytes", "AssetBundles/scenes/title"]
+    );
+    assert_eq!(review.part.unknown, ["AssetBundles/scenes/title"]);
+
+    let package = ModPackage::open(&output, &PackageLimits::default()).unwrap();
+    package.verify_all().unwrap();
+    let manifest = package.manifest();
+    let paths = changed_paths(manifest);
+    assert_eq!(paths[0], format!("{MELODY_FILES}/Sead/song.bytes"));
+    let action = manifest.variants[0].operations[0].action(&manifest.id);
+    let mut written = Vec::new();
+    package
+        .copy_content_to(action.content_refs()[0], &mut written)
+        .unwrap();
+    assert_eq!(written, b"Melody contents of Sead/song.bytes");
+    drop(package);
+
+    fs::write(folder.path().join("Sead/wrong"), "text").unwrap();
+    let error = make(Some(&Signed)).unwrap_err();
+    assert_eq!(error.to_string(), "this is not the key of the game");
 }

@@ -80,6 +80,10 @@
 .creator-fields label { display: grid; gap: 6px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
 .creator-description { grid-column: 1 / -1; }
 
+.creator-key { display: grid; gap: 6px; width: 100%; max-width: 560px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
+.creator-key small { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+.creator-key input,
 .creator-new-option input,
 .creator-fields input,
 .creator-fields textarea {
@@ -97,7 +101,7 @@
 }
 
 .creator-fields textarea { resize: vertical; }
-.creator-new-option input:focus, .creator-fields input:focus, .creator-fields textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
+.creator-key input:focus, .creator-new-option input:focus, .creator-fields input:focus, .creator-fields textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
 .creator-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .creator-outcome { max-width: 980px; }
 

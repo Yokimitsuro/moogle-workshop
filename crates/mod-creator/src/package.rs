@@ -154,14 +154,15 @@ fn add_part(
         Kind::Collection | Kind::Port => options(),
     };
     let mut operations = Vec::with_capacity(placed.files.len());
-    for file in &placed.files {
-        let source = format!("content/{folder}{}", file.target);
+    for file in contents.files_of(placed) {
+        let name = file.name();
+        let source = format!("content/{folder}{name}");
         archive.start_file(&source, options)?;
-        let (size, sha256) = copier.copy(file, archive)?;
+        let (size, sha256) = copier.copy(&file, archive)?;
         let (kind, path) = match game.kind {
-            Kind::Collection => ("replace", file.target.clone()),
+            Kind::Collection => ("replace", name.to_owned()),
             Kind::Port => {
-                let path = port_install_path(game.id, &about.name, &about.id, &file.target)?;
+                let path = port_install_path(game.id, &about.name, &about.id, name)?;
                 ("replace", path)
             }
             Kind::Unreal => ("add", format!("{TARGET_PREFIX}{sha256}.pak")),

@@ -1,6 +1,6 @@
 //! The games that can have a mod, and what is known about their files.
 
-use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT, MELODY};
 
 use std::path::Path;
 
@@ -15,6 +15,11 @@ pub trait GameFiles {
     /// Whether each file has the same contents as the one of the game with that path. Nothing if
     /// the person cancels.
     fn compare(&self, files: &[(&str, &Path)], progress: Progress<'_>) -> Option<Vec<bool>>;
+
+    /// The contents of a file of the mod, as the game needs them.
+    fn encode(&self, _path: &str, contents: Vec<u8>) -> std::result::Result<Vec<u8>, String> {
+        Ok(contents)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,5 +69,10 @@ impl Game {
 
     pub(crate) fn is_coded(&self) -> bool {
         self.id == CODED_PORT
+    }
+
+    /// Its files are encrypted, so they are not copied as they are.
+    pub(crate) fn is_melody(&self) -> bool {
+        self.id == MELODY
     }
 }

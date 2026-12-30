@@ -1,12 +1,18 @@
-//! What a mod can change in the PC ports of 358/2 Days and coded.
+//! What a mod can change in the games whose mods are loose files: the PC ports of 358/2 Days and
+//! coded, and Melody of Memory.
 
 pub const DAYS_PORT: &str = "kh-358-2-days-port";
 pub const CODED_PORT: &str = "kh-coded";
+pub const MELODY: &str = "kh-melody-of-memory";
 
 /// 358/2 Days has a folder for its mods. Each one is a folder inside.
 pub const DAYS_MODS: &str = "mods";
 /// The folders of coded that a mod can change.
 pub const CODED_FOLDERS: [&str; 5] = ["data", "fonts", "hd", "lang", "sd"];
+/// Where Melody of Memory has its files. The mods do not say this part.
+pub const MELODY_FILES: &str = "KINGDOM HEARTS Melody of Memory_Data/StreamingAssets";
+/// The folders of Melody of Memory that a mod can change.
+pub const MELODY_FOLDERS: [&str; 5] = ["AssetBundles", "Data", "Japan", "Sead", "World"];
 /// Where coded keeps the munny and the things that the player bought.
 const CODED_SAVED_GAME: &str = "sd/offline0.txt";
 const PROGRAMS: [&str; 15] = [
@@ -27,8 +33,8 @@ const MARK: &str = " (Moogle ";
 const MARK_DIGITS: usize = 4;
 
 #[must_use]
-pub fn is_port(game: &str) -> bool {
-    [DAYS_PORT, CODED_PORT].contains(&game)
+pub fn has_loose_files(game: &str) -> bool {
+    [DAYS_PORT, CODED_PORT, MELODY].contains(&game)
 }
 
 /// What to do with a file of a mod.
@@ -59,6 +65,18 @@ pub fn port_file(game: &str, file: &str) -> PortFile {
             _ => PortFile::Unused,
         };
     }
+    if game == MELODY {
+        return match folder {
+            Some(folder) if melody_folder(folder).is_some() => {
+                if is_program {
+                    PortFile::Program
+                } else {
+                    PortFile::Install
+                }
+            }
+            _ => PortFile::Unused,
+        };
+    }
     match folder {
         // The game only loads its libraries when the player allows them in its menu.
         Some("native") if extension == Some("dll") => PortFile::Install,
@@ -68,6 +86,13 @@ pub fn port_file(game: &str, file: &str) -> PortFile {
         None if matches!(extension, Some("ini" | "txt")) => PortFile::Install,
         None => PortFile::Unused,
     }
+}
+
+/// The name that Melody of Memory gives to one of its folders.
+#[must_use]
+pub fn melody_folder(name: &str) -> Option<&'static str> {
+    let mut folders = MELODY_FOLDERS.into_iter();
+    folders.find(|folder| folder.eq_ignore_ascii_case(name))
 }
 
 /// The folder of one of our mods in 358/2 Days. `number` keeps two mods apart.
@@ -100,6 +125,10 @@ mod tests {
             (CODED_PORT, "lang/run.EXE", PortFile::Program),
             (CODED_PORT, "settings.properties", PortFile::Unused),
             (CODED_PORT, "app/game.jar", PortFile::Unused),
+            (MELODY, "assetbundles/scenes/title", PortFile::Install),
+            (MELODY, "Sead/bgm/song.bytes", PortFile::Install),
+            (MELODY, "Sead/run.exe", PortFile::Program),
+            (MELODY, "readme.txt", PortFile::Unused),
             (DAYS_PORT, "mod.ini", PortFile::Install),
             (DAYS_PORT, "README.txt", PortFile::Unused),
             (DAYS_PORT, "preview.png", PortFile::Unused),

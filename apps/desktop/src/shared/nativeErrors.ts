@@ -44,6 +44,14 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("El archivo {file} del mod está dañado. Vuelve a descargar el mod.", { file: match[1] ?? "" })],
   [/^The files of the game have mods/i, () =>
     t("Este juego tiene mods puestos en sus archivos. Restaura los originales en Ajustes y vuelve a intentarlo.")],
+  [/^this is not a key/i, () => t("Eso no parece una clave. Cópiala entera, sin nada más.")],
+  [/^the files of the game need their key/i, () =>
+    t("Para estos archivos hace falta la clave del juego. Escríbela en «Prepara los archivos».")],
+  [/^this is not the key of the game/i, () => t("Esa clave no abre los archivos del juego. Comprueba que sea la suya.")],
+  [/^the files of the game cannot be read/i, () =>
+    t("No se pueden leer los archivos del juego. Compruébalos en Steam o en Epic y vuelve a intentarlo.")],
+  [/^the game must be installed to make its mods/i, () =>
+    t("Para crear mods de este juego tienes que tenerlo instalado, y debe aparecer en tu Biblioteca.")],
   [/^the folder has no files for this game/i, () => t("En esa carpeta no hay archivos para este juego.")],
   [/^the folder has too many files/i, () => t("Esa carpeta tiene demasiados archivos. Elige solo la del mod.")],
   [/^the folder has several mods/i, () => t("En esa carpeta hay varios mods. Elige la de uno solo.")],
@@ -89,7 +97,7 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^invalid Nintendo DS ROM: '(.+?)'/i, (match) =>
     t("{file} está dañado o no es una ROM de Nintendo DS. Cámbialo por una copia correcta.", { file: match[1] ?? "" })],
   [/^the ROM is damaged/i, () =>
-    t("{file} está dañado o no es una ROM de Nintendo DS. Cámbialo por una copia correcta.", { file: "days.nds" })],
+    t("Tu ROM está dañada o no es de Nintendo DS. Cámbiala por una copia correcta.")],
   [/^your ROM does not have the file '(.+)'/i, (match) =>
     t("Uno de los mods cambia el archivo {file}, que no está en tu ROM. Seguramente es para otra versión del juego.", { file: match[1] ?? "" })],
   [/^the mods of this profile do not fit/i, () =>

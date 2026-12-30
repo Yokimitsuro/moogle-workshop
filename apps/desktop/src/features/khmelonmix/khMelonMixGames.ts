@@ -24,7 +24,7 @@ export function isKhMelonMixGame(gameId: string | null): boolean {
 
 /** With mods, these games have a saved game for each profile. The emulator keeps it beside the ROM. */
 export function hasOwnSavedGame(profile: ProfileSummary | null): boolean {
-  return profile?.gameId === KH_DAYS_GAME_ID && profile.mods.some((mod) => mod.enabled);
+  return !!profile && isKhMelonMixGame(profile.gameId) && profile.mods.some((mod) => mod.enabled);
 }
 
 export function khMelonMixLaunchId(gameId: string): "days" | "recoded" | null {

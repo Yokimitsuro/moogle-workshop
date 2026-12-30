@@ -1,7 +1,7 @@
 //! Makes a mod from a folder of the person. It only reads that folder, except to add the folder of
 //! a new option.
 //!
-//! The mods made here replace whole files of one game.
+//! The mods made here replace whole files of one game. For the Unreal games, they go in a new PAK.
 
 mod contents;
 mod details;

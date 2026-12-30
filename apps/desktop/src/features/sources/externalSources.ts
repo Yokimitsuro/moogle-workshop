@@ -8,7 +8,8 @@ export type ExternalSourceKind =
   | "compcpatch"
   | "bbspcpatch"
   | "dddpcpatch"
-  | "days";
+  | "days"
+  | "recoded";
 
 export interface ExternalSourceReview {
   normalizedUrl: string;
@@ -19,7 +20,8 @@ export interface ExternalSourceReview {
 
 export function isLegacyArchiveKind(kind: ExternalSourceKind | null): boolean {
   return kind === "legacy-archive" || kind === "kh1pcpatch" || kind === "kh2pcpatch" ||
-    kind === "compcpatch" || kind === "bbspcpatch" || kind === "dddpcpatch" || kind === "days";
+    kind === "compcpatch" || kind === "bbspcpatch" || kind === "dddpcpatch" || kind === "days" ||
+    kind === "recoded";
 }
 
 /** A format hint is not proof that a downloaded file belongs to that game. */
@@ -31,6 +33,7 @@ export function gameHintForSource(kind: ExternalSourceKind): string | null {
     bbspcpatch: "kh-birth-by-sleep-final-mix",
     dddpcpatch: "kh-dream-drop-distance-hd",
     days: "kh-358-2-days-port",
+    recoded: "kh-recoded",
   };
   return hints[kind] ?? null;
 }
@@ -81,6 +84,11 @@ const sourceExtensions: Record<
   ".days": {
     kind: "days",
     label: "Mod de 358/2 Days",
+    readiness: "translator-required",
+  },
+  ".recoded": {
+    kind: "recoded",
+    label: "Mod de Re:coded",
     readiness: "translator-required",
   },
 };

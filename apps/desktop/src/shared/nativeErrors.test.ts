@@ -51,7 +51,7 @@ describe("native errors", () => {
     expect(explainError("your ROM does not have the file 'UI/ttl/ttl.p2' that a mod changes"))
       .toBe("Uno de los mods cambia el archivo UI/ttl/ttl.p2, que no está en tu ROM. Seguramente es para otra versión del juego.");
     expect(explainError("the mods of this profile do not fit in the game")).toContain("no caben en el juego");
-    expect(explainError("the ROM is damaged: a table ends too soon")).toContain("days.nds está dañado");
+    expect(explainError("the ROM is damaged: a table ends too soon")).toContain("Tu ROM está dañada");
     expect(explainError("Nintendo DS preparation cancelled")).toBe("Operación cancelada.");
     expect(explainError("Mod does not match this installation fingerprint.")).toContain("otra versión del juego");
   });

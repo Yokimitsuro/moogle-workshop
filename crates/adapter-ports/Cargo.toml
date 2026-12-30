@@ -10,6 +10,8 @@ publish.workspace = true
 fs2 = "=0.4.3"
 moogle-adapter-api = { path = "../adapter-api" }
 moogle-domain = { path = "../domain" }
+moogle-extraction = { path = "../extraction" }
+moogle-formats-mom-bundle = { path = "../formats-mom-bundle" }
 moogle-installation-pc = { path = "../installation-pc" }
 moogle-parallel = { path = "../parallel" }
 moogle-product-catalog = { path = "../product-catalog" }

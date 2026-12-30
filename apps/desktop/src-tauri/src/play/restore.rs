@@ -1,5 +1,5 @@
 use moogle_adapter_ports::{Choices, DaysMods, game_at};
-use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use moogle_product_catalog::DAYS_PORT;
 use moogle_transaction::{
     FileInstaller, InstallControl, InstallEvent, StagedBuild, TransactionState,
 };
@@ -11,7 +11,7 @@ use super::{Explain, Result};
 /// The record of the installed profile. Other programs can also write some of its files.
 fn open_installer(root: &Path) -> Result<Option<FileInstaller>> {
     let mut installer = moogle_adapter_pc::open_installer(root).explain()?;
-    if game_at(root) == Some(CODED_PORT)
+    if game_at(root).is_some_and(|game| game != DAYS_PORT)
         && let Some(installer) = &mut installer
     {
         installer.set_shared_files(moogle_adapter_ports::shared_file);

@@ -239,11 +239,11 @@ mod tests {
     }
 
     #[test]
-    fn only_melody_of_memory_cannot_install_mods() {
+    fn every_installed_game_can_have_mods() {
         for game in moogle_product_catalog::KH_GAMES {
-            let expected = game.id != "kh-melody-of-memory";
-            assert_eq!(can_install_mods(game.id), expected, "{}", game.id);
+            assert!(can_install_mods(game.id), "{}", game.id);
         }
+        assert!(!can_install_mods("kh-missing-link"));
     }
 
     #[test]

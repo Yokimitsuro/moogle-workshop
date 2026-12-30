@@ -1,5 +1,6 @@
 //! Why a mod could not be installed.
 
+use moogle_formats_mom_bundle::Error as KeyError;
 use moogle_transaction::InstallError;
 use thiserror::Error;
 
@@ -22,6 +23,10 @@ pub enum Error {
         "You changed the folder '{0}' of the game. Move your changes to a folder of your own, delete that one and play again."
     )]
     Edited(String),
+    #[error("the files of the game need their key")]
+    NeedsKey,
+    #[error(transparent)]
+    Key(KeyError),
     #[error("another window is changing the mods of this game")]
     Busy,
     #[error("Port preparation cancelled")]

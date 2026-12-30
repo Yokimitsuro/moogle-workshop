@@ -95,8 +95,10 @@ fn the_folder_and_the_package_have_the_same_options() {
             Kind::Port => &[
                 "fonts/a.bin",
                 "hd/b.bin",
+                "Sead/c.bin",
                 "options/Azul/fonts/a.bin",
                 "options/Azul/hd/b.bin",
+                "options/Azul/Sead/c.bin",
             ],
             Kind::Collection => &[
                 "obj/a.bin",

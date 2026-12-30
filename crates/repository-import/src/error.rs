@@ -82,7 +82,7 @@ pub enum ImportError {
     #[error("The legacy ZIP archive contains an unsafe entry: {0}")]
     UnsafeArchiveEntry(String),
     #[error(
-        "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC) o de coded (PC)."
+        "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC), coded (PC) o Melody of Memory."
     )]
     InvalidArchiveLayout,
     #[error("The legacy ZIP archive contains duplicate or case-colliding paths: {0}")]

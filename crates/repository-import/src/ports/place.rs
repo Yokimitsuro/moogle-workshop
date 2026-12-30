@@ -1,6 +1,9 @@
 //! Says where each file of a mod goes in the folder of its game.
 
-use moogle_product_catalog::{DAYS_MODS, DAYS_PORT, PortFile, days_mod_folder, is_port, port_file};
+use moogle_product_catalog::{
+    DAYS_MODS, DAYS_PORT, MELODY, MELODY_FILES, PortFile, days_mod_folder, has_loose_files,
+    melody_folder, port_file,
+};
 use sha2::{Digest, Sha256};
 
 use crate::error::ImportError;
@@ -17,7 +20,7 @@ pub(crate) fn place(
     id: &str,
     assets: &mut [NativeAsset],
 ) -> Result<(), ImportError> {
-    if !is_port(game) {
+    if !has_loose_files(game) {
         return Ok(());
     }
     for asset in assets {
@@ -39,11 +42,14 @@ pub fn install_path(game: &str, title: &str, id: &str, file: &str) -> Result<Str
     if !file.is_ascii() || file.contains(['<', '>', '"', '|', '?', '*']) {
         return Err(ImportError::UnsafePath(file.to_owned()));
     }
-    Ok(if game == DAYS_PORT {
-        format!("{DAYS_MODS}/{}/{file}", mod_folder(title, id))
-    } else {
-        let (first, rest) = file.split_once('/').unwrap_or(("", file));
-        format!("{}/{rest}", first.to_ascii_lowercase())
+    let (first, rest) = file.split_once('/').unwrap_or(("", file));
+    Ok(match game {
+        DAYS_PORT => format!("{DAYS_MODS}/{}/{file}", mod_folder(title, id)),
+        MELODY => {
+            let folder = melody_folder(first).unwrap_or(first);
+            format!("{MELODY_FILES}/{folder}/{rest}")
+        }
+        _ => format!("{}/{rest}", first.to_ascii_lowercase()),
     })
 }
 
@@ -90,6 +96,19 @@ fn plain(letter: char) -> char {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moogle_product_catalog::CODED_PORT;
+
+    #[test]
+    fn each_game_has_its_folders() {
+        let place = |game, file| install_path(game, "Aqua", "external.one", file).unwrap();
+        assert_eq!(place(CODED_PORT, "SD/A1.TXT"), "sd/A1.TXT");
+        assert_eq!(
+            place(MELODY, "assetbundles/scenes/title"),
+            format!("{MELODY_FILES}/AssetBundles/scenes/title")
+        );
+        assert!(place(DAYS_PORT, "mod.ini").starts_with("mods/Aqua (Moogle "));
+        assert!(install_path(MELODY, "Aqua", "external.one", "readme.txt").is_err());
+    }
 
     #[test]
     fn a_folder_has_the_name_of_the_mod_and_our_mark() {

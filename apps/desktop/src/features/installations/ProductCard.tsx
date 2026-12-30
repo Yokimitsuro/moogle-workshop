@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
 import { gameStyle } from "../themes/themes";
 import { InstallationRow } from "./InstallationRow";
-import { canInstallMods, checkedInstallations, collectionMark } from "./products";
+import { checkedInstallations, collectionMark } from "./products";
 import type { ProductSlot } from "../../types";
 
 interface ProductCardProps {
@@ -23,7 +23,7 @@ export function ProductCard({
   onRestore,
   onManage,
 }: ProductCardProps) {
-  const installed = product.games.some(canInstallMods) ? checkedInstallations(product) : [];
+  const installed = checkedInstallations(product);
   const isInstalled = product.installations.length > 0;
   const isValidated = product.installations.some(
     (installation) => installation.validation.state === "validated",

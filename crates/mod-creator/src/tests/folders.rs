@@ -19,7 +19,7 @@ pub(super) fn save(
     let result = create_folder(
         folder.path(),
         game,
-        None,
+        needed_for(game),
         details,
         destination,
         &|_, _, _| true,
@@ -77,7 +77,7 @@ fn a_folder_changes_the_same_files_as_a_package() {
         };
         let files: &[&str] = match kind {
             Kind::Unreal => &["a_P.pak", "extra/B_P.PAK"],
-            Kind::Port => &["fonts/a.bin", "hd/b.bin", "graphics/c.bin"],
+            Kind::Port => &["fonts/a.bin", "hd/b.bin", "graphics/c.bin", "Sead/d.bin"],
             Kind::Collection => &["obj/a.bin", "remastered/obj/a.bin/-0.dds", "scripts/a.lua"],
         };
         let folder = folder(files);

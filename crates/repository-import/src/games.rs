@@ -1,6 +1,6 @@
 //! The game of a mod, and the collections that have several.
 
-use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT, DS_EDITION, MELODY, RECODED_DS};
 use std::collections::BTreeSet;
 
 use crate::error::ImportError;
@@ -28,6 +28,8 @@ pub(crate) fn map_game(game: &str) -> Result<(&'static str, &'static str), Impor
         "kh3" | "kh3-remind" => Ok(("kh3-remind", "pc-kh3-remind")),
         "khdays" | "kh-days" | "kh-358-2-days-port" => Ok((DAYS_PORT, "pc-days-port")),
         "khcoded" | "kh-coded" => Ok((CODED_PORT, "pc-coded-port")),
+        "khmom" | "kh-mom" | "kh-melody-of-memory" => Ok((MELODY, "pc-melody-of-memory")),
+        "khrecoded" | "kh-recoded" => Ok((RECODED_DS, DS_EDITION)),
         other => Err(ImportError::UnsupportedGame(other.to_owned())),
     }
 }
@@ -44,6 +46,7 @@ pub(crate) fn recipe_name(game: &str) -> Option<&'static str> {
         "kh3-remind" => "kh3",
         DAYS_PORT => "khdays",
         CODED_PORT => "khcoded",
+        MELODY => "khmom",
         _ => return None,
     })
 }

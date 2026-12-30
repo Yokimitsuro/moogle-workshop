@@ -10,7 +10,10 @@ publish.workspace = true
 fs2 = "=0.4.3"
 moogle-adapter-api = { path = "../adapter-api" }
 moogle-domain = { path = "../domain" }
+moogle-extraction = { path = "../extraction" }
+moogle-formats-unreal-pak = { path = "../formats-unreal-pak" }
 moogle-installation-pc = { path = "../installation-pc" }
+moogle-parallel = { path = "../parallel" }
 moogle-transaction = { path = "../transaction" }
 sha2.workspace = true
 tempfile.workspace = true

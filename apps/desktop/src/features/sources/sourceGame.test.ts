@@ -16,6 +16,7 @@ describe("source game hints", () => {
     expect(gameHintForSource("bbspcpatch")).toBe("kh-birth-by-sleep-final-mix");
     expect(gameHintForSource("dddpcpatch")).toBe("kh-dream-drop-distance-hd");
     expect(gameHintForSource("days")).toBe("kh-358-2-days-port");
+    expect(gameHintForSource("recoded")).toBe("kh-recoded");
     expect(gameHintForSource("unreal-pak")).toBeNull();
   });
 });

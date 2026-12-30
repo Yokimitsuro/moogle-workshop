@@ -49,7 +49,7 @@ pub(crate) fn translate_checkout(
         return Err(ImportError::MissingFiles);
     }
     let id = scoped_repository_id(url, game);
-    let ds_targets = manifest.is_for_ds.then(|| ds::targets(&assets));
+    let ds_targets = manifest.is_also_for_ds.then(|| ds::targets(&assets));
     place(game, &manifest.title, &id, &mut assets)?;
     let dependencies = translate_dependencies(
         manifest.dependencies.as_deref().unwrap_or_default(),

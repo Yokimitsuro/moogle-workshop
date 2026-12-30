@@ -1,8 +1,7 @@
-//! Mods of coded: files that take the place of the ones of the game.
+//! Mods of coded and of Melody of Memory: files that take the place of the ones of the game.
 
 use moogle_adapter_api::{ContentProvider, Observer};
 use moogle_domain::{ContentRef, Digest, InstallPath, InstallationId, PatchPlan, TransactionId};
-use moogle_product_catalog::{CODED_PORT, PortFile, port_file};
 use moogle_transaction::{
     FileInstaller, InstallControl, InstallEvent, SharedFile, StagedBuild, StagedChange,
 };
@@ -14,7 +13,7 @@ use crate::error::{Error, Result};
 use crate::files::{
     check_space, hash, in_parallel, install_path, installed_file, is_missing, node, write_new,
 };
-use crate::game::fingerprint;
+use crate::game::{fingerprint, is_mod_file};
 use crate::names::GameNames;
 
 /// An update of the game writes these files again. The new ones stay when the mods are removed.
@@ -23,7 +22,8 @@ pub fn shared_file(_: &str) -> Option<SharedFile> {
     Some(SharedFile::Settings)
 }
 
-pub struct CodedAdapter {
+pub struct LooseFilesAdapter {
+    game: String,
     root: PathBuf,
     id: InstallationId,
     fingerprint: String,
@@ -36,11 +36,17 @@ struct Change<'a> {
     original: Option<Digest>,
 }
 
-impl CodedAdapter {
+impl LooseFilesAdapter {
     /// Checks the folder of the game. It does not write anything.
-    pub fn open(root: &Path, id: InstallationId, observer: &mut Observer<'_>) -> Result<Self> {
+    pub fn open(
+        game: &str,
+        root: &Path,
+        id: InstallationId,
+        observer: &mut Observer<'_>,
+    ) -> Result<Self> {
         Ok(Self {
-            fingerprint: fingerprint(CODED_PORT, root, observer)?,
+            game: game.to_owned(),
+            fingerprint: fingerprint(game, root, observer)?,
             root: root.canonicalize()?,
             id,
         })
@@ -56,7 +62,7 @@ impl CodedAdapter {
         if plan.installation() != self.id {
             return Err(Error::Invalid("plan belongs to a different installation"));
         }
-        files_of(plan).map(|_| ())
+        files_of(&self.game, plan).map(|_| ())
     }
 
     /// Copies the files of the mods to a temporary folder inside `parent`.
@@ -78,7 +84,7 @@ impl CodedAdapter {
             changes.iter().map(|change| change.content.size).sum(),
         )?;
         let temporary = tempfile::Builder::new()
-            .prefix("moogle-coded-stage-")
+            .prefix("moogle-files-stage-")
             .tempdir_in(parent)?;
         let numbered = changes.iter().enumerate().collect::<Vec<_>>();
         let staged = in_parallel(
@@ -120,7 +126,7 @@ impl CodedAdapter {
         plan: &'a PatchPlan,
         observer: &mut Observer<'_>,
     ) -> Result<Vec<Change<'a>>> {
-        let mut files = files_of(plan)?;
+        let mut files = files_of(&self.game, plan)?;
         let mut names = GameNames::new(&self.root);
         for (path, _) in &mut files {
             *path = names.find(path)?;
@@ -158,11 +164,11 @@ impl CodedAdapter {
 }
 
 /// If two mods have the same file, the one that goes last in the plan wins.
-fn files_of(plan: &PatchPlan) -> Result<Vec<(InstallPath, &ContentRef)>> {
+fn files_of<'a>(game: &str, plan: &'a PatchPlan) -> Result<Vec<(InstallPath, &'a ContentRef)>> {
     let mut files = BTreeMap::new();
     for operation in plan.operations() {
         let (path, content) = installed_file(operation)?;
-        if port_file(CODED_PORT, path) != PortFile::Install {
+        if !is_mod_file(game, path) {
             return Err(Error::Unsupported(path.to_owned()));
         }
         let (path, key) = install_path(path)?;

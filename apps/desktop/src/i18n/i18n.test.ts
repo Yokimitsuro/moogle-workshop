@@ -18,7 +18,7 @@ const nativeMessages = new Set([
   "Los archivos que usa este mod no están en su repositorio. Mira en su página si hay que crearlos antes con un programa del autor.",
   "El repositorio no contiene mod.yml en su raíz",
   "Este archivo tiene varios mods. Extráelo e importa cada uno por separado.",
-  "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC) o de coded (PC).",
+  "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC), coded (PC) o Melody of Memory.",
   "Este mod incluye un programa (DLL). El juego solo lo usa si activas el código nativo en su página de mods.",
   "Este mod incluye programas. No se instalan.",
   "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.",

@@ -7,14 +7,13 @@ mod names;
 
 use moogle_adapter_api::Observer;
 use moogle_domain::VirtualPath;
-use moogle_formats_pc_package::{Bundle, PackageError, path_hash};
+use moogle_extraction::{Extracted, save_new};
+use moogle_formats_pc_package::{Bundle, PackageError};
 use moogle_parallel::{Failure, Stop};
 use std::collections::HashSet;
-use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::fs::File;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
-use tempfile::NamedTempFile;
 
 use crate::adapter::PcAdapter;
 use crate::error::{Error, Result};
@@ -48,27 +47,6 @@ pub fn extraction_size(game: &str) -> Option<ExtractionSize> {
         original: megabytes(original),
         remastered: megabytes(remastered),
     })
-}
-
-/// The date of an extracted file. Each name has its own one, so a file with another date was
-/// edited, or it is a copy of another file.
-#[must_use]
-pub fn extraction_date(path: &str) -> SystemTime {
-    /// 28 March 2002.
-    const FIRST: u64 = 1_017_273_600;
-    let digest = path_hash(&path.to_ascii_lowercase());
-    let number = u32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]]) % (1 << 26);
-    // Some disks only keep even seconds.
-    SystemTime::UNIX_EPOCH + Duration::from_secs(FIRST + u64::from(number) * 2)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Extracted {
-    /// Files that are now in the folder.
-    pub files: usize,
-    /// Files of the game that could not be extracted, almost always because nobody knows
-    /// their names.
-    pub missing: usize,
 }
 
 /// A file of the game, with its high-definition parts.
@@ -210,33 +188,11 @@ impl Output<'_> {
         target: &RouteTarget,
         package: &mut File,
     ) -> Result<()> {
-        let file = self.folder.join(path);
-        if file.exists() {
-            return Ok(());
-        }
-        let folder = file.parent().map_or_else(PathBuf::new, Path::to_owned);
-        fs::create_dir_all(&folder)?;
-        // The file appears only when it is complete.
-        let mut temporary = NamedTempFile::new_in(&folder)?;
-        let observer = &mut |_| !self.stop.requested();
-        copy_decoded_route(
-            bundle,
-            target,
-            package,
-            temporary.as_file_mut(),
-            "extracting-game",
-            observer,
-        )?;
-        // Without its date, the file is compared with the game later.
-        let _ = temporary.as_file().set_modified(extraction_date(path));
-        match temporary.persist_noclobber(&file) {
-            // Some disks cannot rename without replacing.
-            Err(error) if !file.exists() => {
-                error.file.persist(&file).map_err(|error| error.error)?;
-                Ok(())
-            }
-            _ => Ok(()),
-        }
+        save_new(self.folder, path, |file| {
+            let observer = &mut |_| !self.stop.requested();
+            copy_decoded_route(bundle, target, package, file, "extracting-game", observer)?;
+            Ok(())
+        })
     }
 }
 

@@ -3,7 +3,7 @@
 use moogle_domain::{EditionId, GameId, ProfileId};
 use moogle_library::{ModLibrary, PackageRecord};
 use moogle_product_catalog::{
-    DAYS_DS, DAYS_GAMES, DAYS_PORT, DS_EDITION, game_by_id, product_by_id,
+    DAYS_DS, DAYS_GAMES, DAYS_PORT, DS_EDITION, RECODED_DS, game_by_id, product_by_id,
 };
 use std::collections::BTreeSet;
 
@@ -105,8 +105,10 @@ fn only_choice<'a>(record: &'a PackageRecord, game: &'a GameId) -> Result<Option
 
 /// `None` when the mods of a game cannot be installed.
 fn name_and_edition(game: &str) -> Option<(&'static str, &'static str)> {
-    if game == DAYS_DS {
-        return Some(("KINGDOM HEARTS 358/2 Days", DS_EDITION));
+    match game {
+        DAYS_DS => return Some(("KINGDOM HEARTS 358/2 Days", DS_EDITION)),
+        RECODED_DS => return Some(("KINGDOM HEARTS Re:coded", DS_EDITION)),
+        _ => (),
     }
     let game = game_by_id(game).filter(|game| crate::play::can_install_mods(game.id))?;
     Some((game.display_name, product_by_id(game.product_id)?.edition))
@@ -255,8 +257,8 @@ mod tests {
 
     #[test]
     fn a_game_without_installable_mods_gets_no_profile() {
-        let mut package = record("author.melody");
-        package.variants[0].games = vec![GameId::new("kh-melody-of-memory").unwrap()];
+        let mut package = record("author.link");
+        package.variants[0].games = vec![GameId::new("kh-missing-link").unwrap()];
         package.variants[0].editions.clear();
         let mut library = ModLibrary::default();
         library.import_package(package.clone()).unwrap();
@@ -333,6 +335,17 @@ mod tests {
             prepare(&mut library, &package, &chosen, &|_| panic!("chosen")).unwrap();
             assert_eq!(games_with_mod(&library), expected);
         }
+    }
+
+    #[test]
+    fn a_mod_of_recoded_has_its_profile() {
+        let mut package = record("author.recoded");
+        package.variants[0].games = vec![GameId::new(RECODED_DS).unwrap()];
+        package.variants[0].editions = vec![EditionId::new(DS_EDITION).unwrap()];
+        let mut library = ModLibrary::default();
+        library.import_package(package.clone()).unwrap();
+        assert!(prepare_one(&mut library, &package).is_some());
+        assert_eq!(games_with_mod(&library)[0].0, RECODED_DS);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Playable titles, distinct from the installation products.
 
-use crate::ports::{CODED_PORT, DAYS_PORT};
+use crate::ports::{CODED_PORT, DAYS_PORT, MELODY};
 
 /// One game and its allowlisted executables relative to its collection root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +61,7 @@ pub const KH_GAMES: &[KhGame] = &[
         ],
     },
     KhGame {
-        id: "kh-melody-of-memory",
+        id: MELODY,
         product_id: "kh-mom",
         display_name: "KINGDOM HEARTS Melody of Memory",
         executable_candidates: &["KINGDOM HEARTS Melody of Memory.exe"],

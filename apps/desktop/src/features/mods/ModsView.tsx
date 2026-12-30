@@ -1,8 +1,6 @@
 import { Compass, Download, FileArchive, PackagePlus } from "lucide-react";
 import { t } from "../../i18n";
 import { GameFilter } from "../../shared/GameFilter";
-import { canInstallMods } from "../installations/products";
-import { KH_RECODED_GAME_ID } from "../khmelonmix/khMelonMixGames";
 import { folderModKey, folderModsGame } from "../profiles/folderMods";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { FolderMod, ProductSlot } from "../../types";
@@ -34,7 +32,6 @@ export function ModsView({
   onOpenCatalog: (gameId: string) => void;
   onShowProfiles: (gameId: string) => void;
 }) {
-  const isRecoded = selectedGame === KH_RECODED_GAME_ID;
   const visibleMods = modsForGame(profiles.mods, selectedGame);
   const visibleFolderMods = ["all", folderModsGame].includes(selectedGame) ? folderMods : [];
   const folderMod = visibleFolderMods.find((mod) => focusedMod === folderModKey(mod.folder))
@@ -99,27 +96,20 @@ export function ModsView({
       ) : (
         <div className="empty-state">
           <FileArchive size={34} aria-hidden="true" />
-          <strong>{isRecoded
-            ? t("Los mods de este juego llegarán más adelante.")
-            : !canInstallMods(selectedGame) ? t("Todavía no se pueden instalar mods en este juego.")
-            : selectedGame === "all" ? t("Aún no tienes mods") : t("No tienes mods para este juego")}</strong>
+          <strong>{selectedGame === "all" ? t("Aún no tienes mods") : t("No tienes mods para este juego")}</strong>
           <p>
-            {isRecoded
-              ? t("Puedes crear y elegir perfiles ahora; la instalación de mods se añadirá en una versión futura.")
-              : !canInstallMods(selectedGame)
-              ? t("Los mods de este juego traen su propio instalador. Búscalos en el catálogo y sigue las instrucciones de su página.")
-              : t("Busca uno en el catálogo, pega su enlace o elige un archivo que ya tengas en el ordenador.")}
+            {t("Busca uno en el catálogo, pega su enlace o elige un archivo que ya tengas en el ordenador.")}
           </p>
-          {!isRecoded && <div className="heading-actions">
+          <div className="heading-actions">
             <button className="secondary-button" type="button" onClick={() => onOpenCatalog(selectedGame)}>
               <Compass size={16} />
               {t("Ver el catálogo")}
             </button>
-            {canInstallMods(selectedGame) && <button className="primary-button" type="button" onClick={onAddMods}>
+            <button className="primary-button" type="button" onClick={onAddMods}>
               <PackagePlus size={16} />
               {t("Añadir mods")}
-            </button>}
-          </div>}
+            </button>
+          </div>
         </div>
       )}
     </section>

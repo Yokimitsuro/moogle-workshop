@@ -12,6 +12,8 @@ moogle-adapter-pc = { path = "../adapter-pc" }
 moogle-adapter-ports = { path = "../adapter-ports" }
 moogle-adapter-unreal-pak = { path = "../adapter-unreal-pak" }
 moogle-domain = { path = "../domain" }
+moogle-extraction = { path = "../extraction" }
+moogle-formats-unreal-pak = { path = "../formats-unreal-pak" }
 moogle-mod-package = { path = "../mod-package" }
 moogle-product-catalog = { path = "../product-catalog" }
 moogle-repository-import = { path = "../repository-import" }

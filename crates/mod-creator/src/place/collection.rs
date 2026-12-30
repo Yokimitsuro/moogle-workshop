@@ -5,22 +5,14 @@
 //! - Any of these inside the folder of the mod.
 //! - All the files of the game, with some of them changed.
 
-use moogle_adapter_pc::extraction_date;
+use moogle_extraction::extraction_date;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use super::{Placed, code, is_valid};
+use super::{MAX_WRAPPERS, Placed, code, ends_with_one_of, is_note, is_valid};
 use crate::folder::FolderFile;
 use crate::game::GameFiles;
 
-/// How many folders can be around the ones of the game.
-const MAX_WRAPPERS: usize = 3;
-/// What an author keeps next to the files of the mod.
-const NOT_GAME_FILES: [&str; 32] = [
-    "7z", "bak", "bat", "blend", "blend1", "cmd", "csv", "docx", "exe", "fbx", "gltf", "glb",
-    "htm", "html", "json", "khmod", "kra", "lnk", "md", "pdf", "ps1", "psd", "py", "rar", "rtf",
-    "tmp", "txt", "url", "xcf", "yaml", "yml", "zip",
-];
 const PICTURES: [&str; 4] = ["jpeg", "jpg", "png", "webp"];
 
 pub(super) fn place(files: &[FolderFile], installed: Option<&dyn GameFiles>) -> Placed {
@@ -110,12 +102,5 @@ fn script_in_its_folder(target: String) -> String {
 
 /// Notes, projects of other programs and the pictures of the mod.
 fn is_for_the_author(target: &str) -> bool {
-    let extension = target
-        .rsplit_once('.')
-        .map(|(_, extension)| extension.to_ascii_lowercase());
-    extension.is_some_and(|extension| {
-        let is_loose = !target.contains('/');
-        NOT_GAME_FILES.contains(&extension.as_str())
-            || is_loose && PICTURES.contains(&extension.as_str())
-    })
+    is_note(target) || !target.contains('/') && ends_with_one_of(target, &PICTURES)
 }

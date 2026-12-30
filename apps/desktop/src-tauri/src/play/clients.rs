@@ -1,3 +1,5 @@
+#[cfg(any(windows, target_os = "linux"))]
+use moogle_product_catalog::MELODY;
 use std::path::Path;
 
 use super::Result;
@@ -13,7 +15,8 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
     {
         let programs = moogle_process_memory::running_programs()
             .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
-        if let Some(port) = moogle_adapter_ports::game_at(root) {
+        let port = moogle_adapter_ports::game_at(root).filter(|game| *game != MELODY);
+        if let Some(port) = port {
             return require_closed_port(&programs, port);
         }
         let steam_owned = matches!(

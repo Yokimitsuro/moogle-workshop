@@ -1,4 +1,4 @@
-//! Mods of the PC ports. They have no recipe: their folders say what they change.
+//! Mods that are loose files. They have no recipe: their folders say what they change.
 
 mod layout;
 mod place;
@@ -24,7 +24,7 @@ const PROGRAMS_LEFT_OUT: &str = "Este mod incluye programas. No se instalan.";
 const SAVED_GAME_LEFT_OUT: &str =
     "Este mod incluye un archivo de tu partida. No se instala, para no perder la tuya.";
 
-/// Reads a mod of the ports. `None` when it has a recipe, or when it is something else.
+/// Reads a mod of these games. `None` when it has a recipe, or when it is something else.
 pub(crate) fn read_manifest(root: &Path) -> Result<Option<LegacyManifest>, ImportError> {
     match read_repository_file(root, "mod.yml", MAX_MANIFEST_BYTES) {
         Ok(bytes) => return project::read(root, &bytes),

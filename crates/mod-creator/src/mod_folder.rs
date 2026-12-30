@@ -8,12 +8,11 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use crate::Progress;
-use crate::contents::{Contents, Copier};
+use crate::contents::{Contents, Copier, PackedFile};
 use crate::details::ModDetails;
 use crate::error::{Error, Result};
 use crate::game::GameFiles;
 use crate::options::OPTIONS;
-use crate::place::Placed;
 use crate::review::FolderReview;
 
 /// It must also be valid with letters that take several bytes.
@@ -55,17 +54,14 @@ pub fn create_folder(
 
 fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Result<()> {
     let mut copier = contents.copier(progress);
-    write_part(folder, &contents.found.always, &mut copier)?;
+    let files = contents.files_of(&contents.found.always);
+    write_part(folder, &files, &mut copier)?;
     let mut options = Vec::new();
     for option in contents.found.used_options() {
         let inside = format!("{OPTIONS}/{}", option.name);
-        write_part(&folder.join(&inside), &option.placed, &mut copier)?;
-        options.push(NewOption {
-            key: &option.id,
-            title: &option.name,
-            folder: inside,
-            files: targets(&option.placed),
-        });
+        let files = contents.files_of(&option.placed);
+        write_part(&folder.join(&inside), &files, &mut copier)?;
+        options.push((option, inside, files));
     }
     let mut logo = None;
     if let Some(picture) = &contents.picture {
@@ -79,15 +75,23 @@ fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Resu
         description: contents.about.description.as_deref(),
         game: contents.game.id,
         logo: logo.as_deref(),
-        files: targets(&contents.found.always),
-        options,
+        files: names(&files),
+        options: options
+            .iter()
+            .map(|(option, folder, files)| NewOption {
+                key: &option.id,
+                title: &option.name,
+                folder: folder.clone(),
+                files: names(files),
+            })
+            .collect(),
     };
     Ok(write_recipe(folder, &recipe)?)
 }
 
-fn write_part(folder: &Path, placed: &Placed, copier: &mut Copier<'_>) -> Result<()> {
-    for file in &placed.files {
-        let path = folder.join(&file.target);
+fn write_part(folder: &Path, files: &[PackedFile<'_>], copier: &mut Copier<'_>) -> Result<()> {
+    for file in files {
+        let path = folder.join(file.name());
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -96,9 +100,8 @@ fn write_part(folder: &Path, placed: &Placed, copier: &mut Copier<'_>) -> Result
     Ok(())
 }
 
-fn targets(placed: &Placed) -> Vec<&str> {
-    let files = placed.files.iter();
-    files.map(|file| file.target.as_str()).collect()
+fn names<'a>(files: &'a [PackedFile<'_>]) -> Vec<&'a str> {
+    files.iter().map(PackedFile::name).collect()
 }
 
 /// The name of the mod, without the letters that Windows does not accept.

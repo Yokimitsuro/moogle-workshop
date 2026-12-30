@@ -9,8 +9,8 @@ import { KH_DAYS_GAME_ID, KH_RECODED_GAME_ID } from "./khMelonMixGames";
 const nothing = () => undefined;
 const status = { installed: true, romDirectory: "C:/ROMs", daysAvailable: true, recodedAvailable: true } as KhMelonMixStatus;
 
-function profile(enabled: boolean): ProfileSummary {
-  return { id: "days", name: "Days", productId: "khmelonmix", edition: "khmelonmix-ds", gameId: KH_DAYS_GAME_ID,
+function profile(enabled: boolean, gameId = KH_DAYS_GAME_ID): ProfileSummary {
+  return { id: "days", name: "Days", productId: "khmelonmix", edition: "khmelonmix-ds", gameId,
     installation: null, folderMods: {}, mods: [{ id: "friend", version: "1.0.0", name: "Playable friend",
       variantId: "ds", enabled, priority: 0, options: [] }] };
 }
@@ -22,7 +22,7 @@ function game(gameId: string, selected: ProfileSummary | null = null, launching:
 }
 
 function card(shown: ProfileSummary) {
-  return renderToStaticMarkup(<ProfileCard profile={shown} packages={[]} folderMods={[]} active modsSupported
+  return renderToStaticMarkup(<ProfileCard profile={shown} packages={[]} folderMods={[]} active
     busy={false} launching={false} canPlay installationChoice={null} onAddMods={nothing} onPlay={nothing}
     onActivate={nothing} onToggle={nothing} onToggleOption={nothing} onToggleFolderMod={nothing} onMove={nothing}
     onRename={nothing} onDelete={nothing} onRemoveMod={nothing} />);
@@ -31,10 +31,9 @@ function card(shown: ProfileSummary) {
 describe("the Nintendo DS games of the library", () => {
   beforeEach(() => setLocalePreference("en"));
 
-  it("offer mods only for the game that can use them", () => {
+  it("offer mods", () => {
     expect(game(KH_DAYS_GAME_ID)).toContain("</svg>Mods</button>");
-    expect(game(KH_DAYS_GAME_ID)).not.toContain("Mods coming later");
-    expect(game(KH_RECODED_GAME_ID)).toContain("Mods coming later");
+    expect(game(KH_RECODED_GAME_ID)).toContain("</svg>Mods</button>");
   });
 
   it("say when the mods are being prepared", () => {
@@ -47,6 +46,7 @@ describe("the Nintendo DS games of the library", () => {
 
   it("have another saved game when they are played with mods", () => {
     expect(card(profile(true))).toContain("this profile has its own saved game");
+    expect(card(profile(true, KH_RECODED_GAME_ID))).toContain("this profile has its own saved game");
     expect(card(profile(false))).not.toContain("its own saved game");
   });
 });

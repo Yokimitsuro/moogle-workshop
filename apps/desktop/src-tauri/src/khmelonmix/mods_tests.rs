@@ -1,4 +1,4 @@
-//! Profiles of 358/2 Days with mods, on a made-up ROM.
+//! Profiles of the DS games with mods, on a made-up ROM.
 
 use moogle_domain::{EditionId, GameId, ProfileId};
 use moogle_library::ModLibrary;
@@ -44,8 +44,12 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// The profile has a mod for `a.bin`, already turned on.
     fn new() -> Self {
+        Self::of(DAYS_DS)
+    }
+
+    /// The profile has a mod for `a.bin`, already turned on.
+    fn of(game: &str) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let folder = |name: &str| {
             let folder = temp.path().join(name);
@@ -57,14 +61,14 @@ impl Fixture {
         folder("emulator");
         let storage = Storage::open(folder("data"), folder("cache"));
         let package = temp.path().join("mod.khmod");
-        write_mod(&package, b"modded");
+        write_mod(&package, game, b"modded");
         let record =
             package_record(&ModPackage::open(&package, &PackageLimits::default()).unwrap());
         let mut library = ModLibrary::default();
         library.import_package(record.clone()).unwrap();
         let edition = EditionId::new(DS_EDITION).unwrap();
-        let game = GameId::new(DAYS_DS).unwrap();
-        let profile = library.create_game_profile("Days", edition, game).unwrap();
+        let game = GameId::new(game).unwrap();
+        let profile = library.create_game_profile("Mods", edition, game).unwrap();
         library
             .append_mod(profile, record.key.clone(), "ds")
             .unwrap();
@@ -94,17 +98,17 @@ impl Fixture {
     }
 }
 
-fn write_mod(path: &std::path::Path, content: &[u8]) {
+fn write_mod(path: &std::path::Path, game: &str, content: &[u8]) {
     let manifest = format!(
         r#"format_version = 1
-id = "author.days"
-name = "Days mod"
+id = "author.mod"
+name = "A mod"
 version = "1.0.0"
 authors = ["Author"]
 
 [[variants]]
 id = "ds"
-games = ["{DAYS_DS}"]
+games = ["{game}"]
 editions = ["{DS_EDITION}"]
 
 [[variants.operations]]
@@ -145,6 +149,15 @@ fn a_profile_with_mods_plays_a_copy_with_its_own_saved_game() {
     assert_eq!(fs::read(&save).unwrap(), b"profile");
     let original = f.original().with_extension("sav");
     assert_eq!(fs::read(original).unwrap(), b"player");
+}
+
+#[test]
+fn recoded_also_plays_with_mods() {
+    let f = Fixture::of(RECODED_DS);
+    let copy = f.play(RECODED_DS).unwrap();
+    assert_eq!(&fs::read(&copy).unwrap()[0x800..0x806], b"modded");
+    let name = copy.file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with("recoded-"));
 }
 
 #[test]

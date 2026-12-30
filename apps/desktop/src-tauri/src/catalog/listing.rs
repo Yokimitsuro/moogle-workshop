@@ -1,12 +1,14 @@
 //! The mods of the catalog.
 
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
 use serde::Serialize;
 
 use super::Result;
 use crate::github::search::{Found, Listed};
 
-/// The mods of these games are only folders, without a `mod.yml`.
-const FOLDER_GAMES: [&str; 2] = ["kh-358-2-days-port", "kh-coded"];
+/// The mods of these games are only folders, without a `mod.yml`. The ones of Melody of Memory
+/// can be too, but most of them only have an installer.
+const FOLDER_GAMES: [&str; 2] = [DAYS_PORT, CODED_PORT];
 const MOD_TOPIC: &str = "moogle-workshop";
 
 /// The topics to look for and how many pages to ask for at once.
@@ -79,7 +81,7 @@ mod tests {
     fn the_interface_receives_what_each_card_shows() {
         let catalog = catalog(&[
             repository("Sora/Camera", &["kh1", MOD_TOPIC]),
-            repository("Sora/Songs", &["khmom", MOD_TOPIC]),
+            repository("Sora/Cards", &["khml", MOD_TOPIC]),
         ]);
         assert_eq!(
             serde_json::to_value(&catalog.mods[0]).unwrap(),
@@ -94,8 +96,12 @@ mod tests {
 
     #[test]
     fn the_mods_that_are_only_folders_do_not_need_a_recipe() {
-        let catalog = catalog(&[repository("Sora/Days", &["khdays", MOD_TOPIC])]);
+        let catalog = catalog(&[
+            repository("Sora/Days", &["khdays", MOD_TOPIC]),
+            repository("Sora/Songs", &["khmom", MOD_TOPIC]),
+        ]);
         assert!(!catalog.needs_recipe("sora/days"));
+        assert!(catalog.needs_recipe("Sora/Songs"));
         assert!(catalog.needs_recipe("Sora/Other"));
     }
 

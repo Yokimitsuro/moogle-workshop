@@ -3,7 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { invokeImport, type ImportOperation } from "../features/sources/importOperation";
 import { t } from "../i18n";
 import type {
-  CreatedMod, ExtractedGame, ExtractionSize, ModDestination, ModDetails, ModFolderReview, ModIcon, ModOptionReview,
+  CreatedMod, ExtractedGame, ExtractionInfo, ModDestination, ModDetails, ModFolderReview, ModIcon, ModOptionReview,
 } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
@@ -12,6 +12,8 @@ export interface ModFolderSource {
   folder: string;
   game: string;
   root: string | null;
+  /** For the games that are encrypted. It is never saved. */
+  key: string | null;
 }
 
 export async function chooseModFolder(): Promise<string | null> {
@@ -27,13 +29,13 @@ export async function chooseExtractionFolder(): Promise<string | null> {
 }
 
 /** Null when the game cannot be extracted. */
-export async function extractionSize(game: string): Promise<ExtractionSize | null> {
-  return isDesktopRuntime() ? invoke<ExtractionSize | null>("extraction_size", { game }) : null;
+export async function extractionInfo(game: string): Promise<ExtractionInfo | null> {
+  return isDesktopRuntime() ? invoke<ExtractionInfo | null>("extraction_info", { game }) : null;
 }
 
 /** Puts the files of the game in a new folder inside `destination`. */
 export async function extractGame(
-  extraction: { game: string; root: string; destination: string; withRemastered: boolean },
+  extraction: { game: string; root: string; destination: string; withRemastered: boolean; key: string | null },
   operation: ImportOperation,
 ): Promise<ExtractedGame> {
   return invokeImport<ExtractedGame>("extract_game", extraction, operation);

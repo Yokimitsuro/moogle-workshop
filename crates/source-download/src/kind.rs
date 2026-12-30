@@ -11,12 +11,13 @@ pub enum SourceKind {
     ComPcPatch,
     BbsPcPatch,
     DddPcPatch,
-    /// A mod of Kingdom Hearts DS Project Editor.
+    /// The mods of Kingdom Hearts DS Project Editor. Each game has its own extension.
     DaysProject,
+    RecodedProject,
 }
 
 impl SourceKind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Khmod,
         Self::UnrealPak,
         Self::Kh1PcPatch,
@@ -25,6 +26,7 @@ impl SourceKind {
         Self::BbsPcPatch,
         Self::DddPcPatch,
         Self::DaysProject,
+        Self::RecodedProject,
     ];
 
     #[must_use]
@@ -38,6 +40,7 @@ impl SourceKind {
             Self::BbsPcPatch => "bbspcpatch",
             Self::DddPcPatch => "dddpcpatch",
             Self::DaysProject => "days",
+            Self::RecodedProject => "recoded",
         }
     }
 

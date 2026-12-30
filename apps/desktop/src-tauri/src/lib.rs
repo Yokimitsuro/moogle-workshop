@@ -118,7 +118,7 @@ pub fn run() {
             creator::add_mod_option,
             creator::read_mod_icon,
             creator::create_mod,
-            creator::extraction::extraction_size,
+            creator::extraction::extraction_info,
             creator::extraction::extract_game,
             creator::extraction::open_files_folder,
             library::remove_mod_package,

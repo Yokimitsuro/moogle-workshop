@@ -9,6 +9,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "aes"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b169f7a6d4742236a0a00c541b845991d0ac43e546831af1249753ab4c3aa3a0"
+dependencies = [
+ "cfg-if",
+ "cipher",
+ "cpufeatures 0.2.17",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -356,6 +367,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-padding"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8894febbff9f758034a5b8e12d87918f56dfc64a8e1fe757d65e29041538d93"
+dependencies = [
+ "generic-array",
+]
+
+[[package]]
 name = "block2"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -512,6 +532,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cbc"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26b52a9543ae338f279b96b0b9fed9c8093744685043739079ce85cd58f289a6"
+dependencies = [
+ "cipher",
+]
+
+[[package]]
 name = "cc"
 version = "1.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -583,6 +612,16 @@ dependencies = [
  "num-traits",
  "serde",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "cipher"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad"
+dependencies = [
+ "crypto-common 0.1.7",
+ "inout",
 ]
 
 [[package]]
@@ -940,6 +979,7 @@ checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer 0.10.4",
  "crypto-common 0.1.7",
+ "subtle",
 ]
 
 [[package]]
@@ -1735,6 +1775,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hmac"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
+dependencies = [
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "html5ever"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2030,6 +2079,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a588916bfdfd92e71cacef98a63d9b1f0d74d6599980d11894290e7ddefffcf7"
 dependencies = [
  "cfb",
+]
+
+[[package]]
+name = "inout"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
+dependencies = [
+ "block-padding",
+ "generic-array",
 ]
 
 [[package]]
@@ -2565,6 +2624,7 @@ dependencies = [
  "moogle-adapter-api",
  "moogle-domain",
  "moogle-external-tools",
+ "moogle-extraction",
  "moogle-formats-bar",
  "moogle-formats-bbs-arc",
  "moogle-formats-kh1-ard",
@@ -2594,6 +2654,8 @@ dependencies = [
  "fs2",
  "moogle-adapter-api",
  "moogle-domain",
+ "moogle-extraction",
+ "moogle-formats-mom-bundle",
  "moogle-installation-pc",
  "moogle-parallel",
  "moogle-product-catalog",
@@ -2610,7 +2672,10 @@ dependencies = [
  "fs2",
  "moogle-adapter-api",
  "moogle-domain",
+ "moogle-extraction",
+ "moogle-formats-unreal-pak",
  "moogle-installation-pc",
+ "moogle-parallel",
  "moogle-transaction",
  "sha2",
  "tempfile",
@@ -2635,6 +2700,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "zip",
+]
+
+[[package]]
+name = "moogle-extraction"
+version = "0.1.0"
+dependencies = [
+ "md-5",
+ "tempfile",
 ]
 
 [[package]]
@@ -2716,6 +2789,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-formats-mom-bundle"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "cbc",
+ "hmac",
+ "pbkdf2",
+ "sha1",
+ "sha2",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "moogle-formats-pc-package"
 version = "0.1.0"
 dependencies = [
@@ -2730,6 +2816,18 @@ dependencies = [
 name = "moogle-formats-pe"
 version = "0.1.0"
 dependencies = [
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "moogle-formats-unreal-pak"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "flate2",
+ "sha1",
+ "tempfile",
  "thiserror 2.0.20",
 ]
 
@@ -2793,6 +2891,8 @@ dependencies = [
  "moogle-adapter-ports",
  "moogle-adapter-unreal-pak",
  "moogle-domain",
+ "moogle-extraction",
+ "moogle-formats-unreal-pak",
  "moogle-mod-package",
  "moogle-product-catalog",
  "moogle-repository-import",
@@ -2995,14 +3095,18 @@ dependencies = [
  "base64 0.22.1",
  "dirs",
  "fs2",
+ "moogle-adapter-api",
  "moogle-adapter-ds",
  "moogle-adapter-pc",
  "moogle-adapter-ports",
  "moogle-adapter-unreal-pak",
  "moogle-domain",
  "moogle-external-tools",
+ "moogle-extraction",
  "moogle-formats-bbs-arc",
+ "moogle-formats-mom-bundle",
  "moogle-formats-pc-package",
+ "moogle-formats-unreal-pak",
  "moogle-installation-pc",
  "moogle-installed-ports",
  "moogle-library",
@@ -3472,6 +3576,16 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "pbkdf2"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
+dependencies = [
+ "digest 0.10.7",
+ "hmac",
 ]
 
 [[package]]
@@ -4397,6 +4511,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "170fb83ab34de17dc69aa7c67482b22218ddb85da56546f9bd6b929e32a05930"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]

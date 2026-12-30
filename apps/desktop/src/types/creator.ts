@@ -38,11 +38,14 @@ export interface ModFolderReview extends ModPartReview {
   compared: "yes" | "no" | "notNeeded";
 }
 
-/** What a game takes once it is extracted, in bytes. */
-export interface ExtractionSize {
-  original: number;
-  /** The high-definition pictures and sounds. */
-  remastered: number;
+/** What the player must know before extracting a game. */
+export interface ExtractionInfo {
+  /** What the files take, in bytes. Nobody knows it before reading some games. */
+  original: number | null;
+  /** The high-definition pictures and sounds, when they are optional. */
+  remastered: number | null;
+  /** The game is encrypted, and only the player can have the key. */
+  key: "aes" | "password" | null;
 }
 
 export interface ExtractedGame {

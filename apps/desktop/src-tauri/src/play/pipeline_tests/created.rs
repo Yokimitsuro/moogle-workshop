@@ -3,10 +3,12 @@
 use moogle_adapter_pc::KH1_GAME;
 use moogle_adapter_unreal_pak::KH3_GAME;
 use moogle_domain::{EditionId, GameId};
+use moogle_formats_mom_bundle::{Password, decrypt, encrypt};
+use moogle_formats_unreal_pak::Pak;
 use moogle_library::ModLibrary;
 use moogle_mod_creator::{ModDetails, create, create_folder};
 use moogle_mod_package::{ModPackage, PackageLimits};
-use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
+use moogle_product_catalog::{CODED_PORT, DAYS_PORT, MELODY, MELODY_FILES};
 use moogle_profile_planner::package_record;
 use moogle_repository_import::inspect_legacy_archive_with_progress;
 use std::fs::{self, File};
@@ -15,6 +17,7 @@ use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 
 use super::fixture::{Fixture, pe};
+use crate::creator::installed::{Installed, Place};
 use crate::library::storage::PreparedFolders;
 use crate::play::apply::{Preparation, Request};
 use crate::play::jobs::Job;
@@ -41,15 +44,12 @@ fn as_folder(files: &Path, game: &str, details: &ModDetails, place: &Path) -> Pa
     let place = place.join("recipe");
     fs::create_dir(&place).unwrap();
     let made = create_folder(files, game, None, details, &place, &|_, _, _| true);
-    let (review, folder) = made.unwrap();
+    let (_, folder) = made.unwrap();
     let zip = place.join("mod.zip");
     let mut archive = zip::ZipWriter::new(File::create(&zip).unwrap());
-    let options = review.options.iter().flat_map(|option| {
-        let files = option.part.files.iter();
-        files.map(|file| format!("options/{}/{file}", option.name))
-    });
-    let files = review.part.files.iter().cloned().chain(options);
-    for file in files.chain(["mod.yml".to_owned()]) {
+    let mut files = Vec::new();
+    list(&folder, "", &mut files);
+    for file in files {
         let contents = fs::read(folder.join(&file)).unwrap();
         archive
             .start_file(file, SimpleFileOptions::default())
@@ -59,6 +59,18 @@ fn as_folder(files: &Path, game: &str, details: &ModDetails, place: &Path) -> Pa
     archive.finish().unwrap();
     let found = inspect_legacy_archive_with_progress(&zip, &place, &|_, _, _| {}).unwrap();
     found.finish(&place, None).unwrap().package_path
+}
+
+fn list(root: &Path, folder: &str, files: &mut Vec<String>) {
+    for entry in fs::read_dir(root.join(folder)).unwrap() {
+        let entry = entry.unwrap();
+        let path = format!("{folder}{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            list(root, &format!("{path}/"), files);
+        } else {
+            files.push(path);
+        }
+    }
 }
 
 /// Plays with a mod of one file and returns the files that changed in the game.
@@ -90,20 +102,35 @@ fn prepare_files(
 ) -> Preparation {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("My mod");
-    let stage = temp.path().join("stage");
-    fs::create_dir(&stage).unwrap();
     for (file, contents) in files {
         write(&folder, file, contents.as_bytes());
     }
-    let details = ModDetails {
+    let output = make(&folder, game, &details(), temp.path());
+    play_package(game, edition, root, &output, options)
+}
+
+fn details() -> ModDetails {
+    ModDetails {
         name: "My mod".into(),
         author: "Player".into(),
         version: "1".into(),
         description: String::new(),
         icon: None,
-    };
-    let output = make(&folder, game, &details, temp.path());
-    let record = package_record(&ModPackage::open(&output, &PackageLimits::default()).unwrap());
+    }
+}
+
+/// Adds a mod to a profile, turns on some of its options and presses Play.
+fn play_package(
+    game: &str,
+    edition: &str,
+    root: &Path,
+    package: &Path,
+    options: &[&str],
+) -> Preparation {
+    let temp = tempfile::tempdir().unwrap();
+    let stage = temp.path().join("stage");
+    fs::create_dir(&stage).unwrap();
+    let record = package_record(&ModPackage::open(package, &PackageLimits::default()).unwrap());
     let key = record.key.clone();
     let variant = record.variants[0].id.clone();
     let enabled = record.variants[0].options.iter();
@@ -173,7 +200,7 @@ fn a_file_that_the_collection_does_not_have_needs_panacea() {
 }
 
 #[test]
-fn a_created_mod_reaches_the_ports() {
+fn a_created_mod_reaches_the_games_with_loose_files() {
     for (game, file, make) in [
         (CODED_PORT, "SD/A1.TXT", as_package as Maker),
         (CODED_PORT, "SD/A1.TXT", as_folder),
@@ -209,6 +236,78 @@ fn a_created_mod_installs_its_paks() {
         let installed = fs::read(root.join(&changed[0])).unwrap();
         assert_eq!(installed, b"a file of the player");
     }
+}
+
+#[test]
+fn the_files_of_an_unreal_game_are_installed_in_a_pak() {
+    let edition = moogle_adapter_unreal_pak::edition_for_game(KH3_GAME).unwrap();
+    for make in [as_package, as_folder] {
+        let game_folder = tempfile::tempdir().unwrap();
+        let root = game_folder.path();
+        let game = "KINGDOM HEARTS III";
+        fs::create_dir_all(root.join(game).join("Content/Paks")).unwrap();
+        let program = format!("{game}/Binaries/Win64/{game}.exe");
+        write(root, &program, &pe());
+        let file = format!("{game}/Content/Sora/hair.uasset");
+        let changed = play_with(KH3_GAME, edition, root, &file, make);
+        assert_eq!(changed.len(), 1);
+        let pak = Pak::open(&root.join(&changed[0]), None).unwrap();
+        let mut contents = Vec::new();
+        let entry = &pak.entries()[0];
+        assert_eq!(entry.path, file);
+        pak.read(entry, &mut contents, &mut |_| true).unwrap();
+        assert_eq!(contents, b"a file of the player");
+    }
+}
+
+#[test]
+fn the_files_of_melody_of_memory_are_encrypted_again() {
+    let key = "a secret";
+    let password = Password::parse(key).unwrap();
+    let game_folder = tempfile::tempdir().unwrap();
+    let root = game_folder.path();
+    write(
+        root,
+        moogle_adapter_ports::program_of(MELODY).unwrap(),
+        &pe(),
+    );
+    let title = "AssetBundles/scenes/title";
+    let target = format!("{MELODY_FILES}/{title}");
+    let original = encrypt(b"UnityFS\0title".to_vec(), &password);
+    write(root, &target, &original);
+
+    let made = tempfile::tempdir().unwrap();
+    let make = |place: Place<'_>, output: &Path| {
+        let files = made.path().join("My mod");
+        write(&files, title, b"UnityFS\0my title");
+        let details = details();
+        let installed = Installed::open(MELODY, place, &|_, _, _| true).unwrap();
+        installed.with_files(|installed| {
+            create(&files, MELODY, installed, &details, output, &|_, _, _| true)
+        })
+    };
+    let place = Place {
+        root: Some(root),
+        key: None,
+    };
+    let output = made.path().join("made.khmod");
+    let error = make(place, &output).unwrap_err();
+    assert_eq!(error.to_string(), "the files of the game need their key");
+    let place = Place {
+        key: Some(key),
+        ..place
+    };
+    make(place, &output).unwrap();
+
+    let edition = moogle_adapter_ports::edition_for_game(MELODY).unwrap();
+    let prepared = play_package(MELODY, edition, root, &output, &[]);
+    assert!(matches!(prepared, Preparation::Ready));
+    assert_eq!(changed(root).len(), 1);
+    let installed = fs::read(root.join(&target)).unwrap();
+    assert_eq!(decrypt(installed, &password).unwrap(), b"UnityFS\0my title");
+    let job = Job::new("test".into(), true);
+    crate::play::restore::restore_originals_for_job(root, &job).unwrap();
+    assert_eq!(fs::read(root.join(&target)).unwrap(), original);
 }
 
 /// The contents of the files that a mod with options leaves in the game.

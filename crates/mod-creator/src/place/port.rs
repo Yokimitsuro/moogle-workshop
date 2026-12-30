@@ -1,14 +1,19 @@
-//! The mods of the PC ports of 358/2 Days and coded.
+//! The mods of the games with loose files.
 
-use moogle_product_catalog::{PortFile, port_file};
+use moogle_extraction::extraction_date;
+use moogle_product_catalog::{PortFile, melody_folder, port_file};
 use moogle_repository_import::{ImportError, find_port_mod};
 
 use super::{Placed, is_valid};
 use crate::error::{Error, Result};
 use crate::folder::FolderFile;
-use crate::game::Game;
+use crate::game::{Game, GameFiles};
 
-pub(super) fn place(game: &Game, files: &[FolderFile]) -> Result<Placed> {
+pub(super) fn place(
+    game: &Game,
+    files: &[FolderFile],
+    installed: Option<&dyn GameFiles>,
+) -> Result<Placed> {
     let folder = folder_of_the_mod(game, files)?;
     let mut placed = Placed::default();
     for file in files {
@@ -19,13 +24,19 @@ pub(super) fn place(game: &Game, files: &[FolderFile]) -> Result<Placed> {
             placed.leave_out(file);
             continue;
         };
-        if game.is_coded() {
-            // The game is in Windows, and there the capital letters of its folders do not matter.
-            let (folder, inside) = target.split_once('/').unwrap_or(("", target));
-            let target = format!("{}/{inside}", folder.to_ascii_lowercase());
-            placed.add(file, target);
+        // The games are for Windows, where the capital letters of their folders do not matter.
+        let (folder, inside) = target.split_once('/').unwrap_or(("", target));
+        let target = if game.is_coded() {
+            format!("{}/{inside}", folder.to_ascii_lowercase())
+        } else if game.is_melody() {
+            format!("{}/{inside}", melody_folder(folder).unwrap_or(folder))
         } else {
-            placed.add(file, target.to_owned());
+            target.to_owned()
+        };
+        if file.modified == Some(extraction_date(&target)) {
+            placed.unchanged += 1;
+        } else {
+            placed.add_known(file, target, installed);
         }
     }
     Ok(placed)

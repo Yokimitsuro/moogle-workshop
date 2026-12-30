@@ -1,6 +1,6 @@
 //! Describes a repository before the user decides to import it.
 
-use moogle_product_catalog::{DAYS_DS, is_port};
+use moogle_product_catalog::{DAYS_DS, has_loose_files};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -118,7 +118,7 @@ pub(crate) fn prepare_checkout(
     let files = manifest.target_paths().into_iter().collect::<BTreeSet<_>>();
     // The ports run the scripts of their mods with their own limits.
     let detected = manifest.game.as_deref().and_then(known_game);
-    let is_for_port = detected.is_some_and(is_port);
+    let is_for_port = detected.is_some_and(has_loose_files);
     if !is_for_port && files.iter().any(|target| privileged_target(target)) {
         warnings.push("Incluye scripts o binarios. Se importan solo como contenido inerte; no se ejecutan ni se instalan automáticamente.".to_owned());
     }
@@ -132,7 +132,7 @@ pub(crate) fn prepare_checkout(
         );
     }
     let detected_game = detected.filter(|_| !is_collection).map(str::to_owned);
-    let other_games = manifest.is_for_ds.then(|| DAYS_DS.to_owned());
+    let other_games = manifest.is_also_for_ds.then(|| DAYS_DS.to_owned());
     let review = RepositoryReview {
         token: format!(
             "{:x}",

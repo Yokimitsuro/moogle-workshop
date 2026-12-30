@@ -4,7 +4,7 @@ use moogle_adapter_ds::{ModdedGame, Rom, is_saved_game};
 use moogle_domain::{InstallationId, ProfileId};
 use moogle_library::{ModLibrary, ModProfile};
 use moogle_mod_package::PackageLimits;
-use moogle_product_catalog::{DAYS_DS, DS_EDITION};
+use moogle_product_catalog::{DAYS_DS, DS_EDITION, RECODED_DS};
 use moogle_profile_planner::prepare_profile_plan_with_progress;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,9 +53,6 @@ pub(super) fn prepare(
     if !profile.mods.iter().any(|entry| entry.enabled) {
         return Ok(played.original.to_owned());
     }
-    if played.game != DAYS_DS {
-        return Err("Installing mods for this game is not supported yet.".into());
-    }
     storage.require_folder()?;
     let planned = prepare_profile_plan_with_progress(
         library,
@@ -73,7 +70,7 @@ pub(super) fn prepare(
         .packages
         .check_installation(&rom.fingerprint())
         .map_err(|error| error.to_string())?;
-    let game = modded_game(storage, profile.id);
+    let game = modded_game(storage, played.game, profile.id);
     let copy = game
         .prepare(&rom, &outcome.plan, &planned.packages, &mut |event| {
             job.report(event.phase, event.completed, event.total)
@@ -100,8 +97,13 @@ fn find_profile<'a>(library: &'a ModLibrary, played: &Played<'_>) -> Result<&'a 
     Ok(profile)
 }
 
-fn modded_game(storage: &Storage, profile: ProfileId) -> ModdedGame {
-    ModdedGame::new(storage.ds_games(), format!("days-{profile}"))
+fn modded_game(storage: &Storage, game: &str, profile: ProfileId) -> ModdedGame {
+    let name = if game == RECODED_DS {
+        "recoded"
+    } else {
+        "days"
+    };
+    ModdedGame::new(storage.ds_games(), format!("{name}-{profile}"))
 }
 
 /// The folder that the player chose in the emulator for the saved games. Usually there is none,
@@ -127,8 +129,10 @@ fn settings_file(emulator: &Path) -> Option<PathBuf> {
 /// Deletes the copy of the ROM of a deleted profile. Its saved game stays in the folder.
 pub(crate) fn forget_profile(app: &tauri::AppHandle, profile: ProfileId) {
     if let Ok(storage) = Storage::read(app) {
-        // If it cannot be deleted, it only takes up space.
-        let _ = modded_game(&storage, profile).remove_copy();
+        for game in [DAYS_DS, RECODED_DS] {
+            // If it cannot be deleted, it only takes up space.
+            let _ = modded_game(&storage, game, profile).remove_copy();
+        }
     }
 }
 

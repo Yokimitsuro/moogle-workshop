@@ -6,7 +6,7 @@ import { LibraryGameCard } from "../library/LibraryGameCard";
 import { ModsView } from "../mods/ModsView";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { InstallationChoice } from "../profiles/InstallationChoice";
-import { canInstallMods, checkedInstallations, hasProfiles, moddableProducts, profileInstallation } from "./products";
+import { checkedInstallations, profileInstallation } from "./products";
 import { ProductCard } from "./ProductCard";
 
 const installation = { store: "Epic", version: "1.0", root: "D:\\Games\\KH_MoM",
@@ -31,42 +31,26 @@ function mods(gameId: string) {
     onOpenCatalog={nothing} onShowProfiles={nothing} />);
 }
 
-describe("a game whose mods cannot be installed", () => {
+describe("every game", () => {
   beforeEach(() => setLocalePreference("en"));
 
-  it("can be played, but it has no profiles", () => {
-    expect(gameCard(kh3)).toContain("game-profile-picker");
-    const card = gameCard(melody);
-    expect(card).not.toContain("game-profile-picker");
-    expect(card).toContain("Ready to play · Epic");
-    expect(card).toContain(">Play</button>");
-    expect(moddableProducts([kh3, melody])).toEqual([kh3]);
-  });
-
-  it("has nothing to restore", () => {
-    const card = (product: ProductSlot) => renderToStaticMarkup(<ProductCard product={product} busy={false}
+  it("has profiles, and its files can be restored", () => {
+    const productCard = (product: ProductSlot) => renderToStaticMarkup(<ProductCard product={product} busy={false}
       onSelect={nothing} onForget={nothing} onRestore={nothing} onManage={nothing} />);
-    expect(card(kh3)).toContain("Restore originals");
-    expect(card(melody)).not.toContain("Restore originals");
-    expect(card(melody)).toContain("Choose folder");
+    for (const product of [kh3, melody]) {
+      expect(gameCard(product)).toContain("game-profile-picker");
+      expect(gameCard(product)).toContain("Ready to play · Epic");
+      expect(productCard(product)).toContain("Restore originals");
+    }
     // The name of the game is already the title.
-    expect(card(melody).match(/Melody of Memory/g)).toHaveLength(1);
+    expect(productCard(melody).match(/Melody of Memory/g)).toHaveLength(1);
   });
 
-  it("can have mods in 358/2 Days for DS, but not yet in Re:coded", () => {
-    expect(mods("kh-358-2-days").match(/Add mods/g)).toHaveLength(2);
-    expect(mods("kh-recoded")).toContain("will come later");
-    expect(mods("kh-recoded").match(/Add mods/g)).toHaveLength(1);
-    expect(["kh-358-2-days", "kh-recoded", "kh-melody-of-memory"].map(canInstallMods)).toEqual([true, false, false]);
-    expect(["kh-358-2-days", "kh-recoded", "kh-melody-of-memory"].map(hasProfiles)).toEqual([true, true, false]);
-  });
-
-  it("sends the player to the catalog", () => {
-    expect(mods("kh3-remind").match(/Add mods/g)).toHaveLength(2);
-    const view = mods("kh-melody-of-memory");
-    expect(view).toContain("bring their own installer");
-    expect(view).toContain("lucide-compass");
-    expect(view.match(/Add mods/g)).toHaveLength(1);
+  it("accepts mods, from a file or from the catalog", () => {
+    for (const game of ["kh3-remind", "kh-melody-of-memory", "kh-358-2-days", "kh-recoded"]) {
+      expect(mods(game).match(/Add mods/g)).toHaveLength(2);
+      expect(mods(game)).toContain("lucide-compass");
+    }
   });
 });
 

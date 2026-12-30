@@ -1,6 +1,6 @@
 //! Finds the folder of a mod, and the game that uses those folders.
 
-use moogle_product_catalog::{CODED_FOLDERS, CODED_PORT, DAYS_PORT};
+use moogle_product_catalog::{CODED_FOLDERS, CODED_PORT, DAYS_PORT, MELODY};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::ImportError;
@@ -39,7 +39,7 @@ const DAYS_GAME_FOLDERS: [&str; 16] = [
     "ttl", "ui", "_unnamed",
 ];
 
-/// Where a mod is among some files, and which port it is for.
+/// Where a mod is among some files, and which game it is for.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Layout {
     pub game: &'static str,
@@ -55,7 +55,7 @@ impl Layout {
     }
 }
 
-/// `None` when the files are not a mod of the ports.
+/// `None` when the files are not a mod of these games.
 pub fn find(files: &[impl AsRef<str>]) -> Result<Option<Layout>, ImportError> {
     for level in 0..=MAX_WRAPPERS {
         let mut folders = BTreeMap::<&str, Vec<&str>>::new();
@@ -104,6 +104,9 @@ fn game_of(files: &[&str]) -> Option<&'static str> {
     if has("hd") || has("sd") || (has("lang") && only(&CODED_FOLDERS)) {
         return Some(CODED_PORT);
     }
+    if has("assetbundles") || has("sead") {
+        return Some(MELODY);
+    }
     let is_clear = folders
         .iter()
         .any(|name| !COMMON_FOLDERS.contains(&name.as_str()));
@@ -142,6 +145,18 @@ mod tests {
             found(&["Ventus/sd/A0000001.TXT", "Ventus/leeme.txt"]),
             coded
         );
+        for folder in [
+            "",
+            "Aqua/",
+            "KINGDOM HEARTS Melody of Memory_Data/StreamingAssets/",
+        ] {
+            let melody = Some((MELODY, folder.to_owned()));
+            assert_eq!(
+                found(&[&format!("{folder}AssetBundles/scenes/title")]),
+                melody
+            );
+            assert_eq!(found(&[&format!("{folder}Sead/bgm/song.bytes")]), melody);
+        }
     }
 
     #[test]

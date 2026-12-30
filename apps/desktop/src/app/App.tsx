@@ -3,7 +3,7 @@ import { useControllerNavigation } from "../controller/useControllerNavigation";
 import { ModCatalog } from "../features/catalog/ModCatalog";
 import { CreateModView } from "../features/creator/CreateModView";
 import { useModCreator } from "../features/creator/useModCreator";
-import { hasProfiles, moddableProducts, preferredInstallation } from "../features/installations/products";
+import { preferredInstallation } from "../features/installations/products";
 import { useInstallations } from "../features/installations/useInstallations";
 import { useKhMelonMix } from "../features/khmelonmix/useKhMelonMix";
 import { LibraryView } from "../features/library/LibraryView";
@@ -152,12 +152,12 @@ export default function App() {
             />}
             {activeView === "source" && <SourceView
               source={source}
-              products={moddableProducts(products)}
+              products={products}
               onShowMods={() => openView("mods")}
             />}
             {activeView === "create" && <CreateModView
               creator={creator}
-              products={moddableProducts(products)}
+              products={products}
               onShowMods={() => openView("mods")}
             />}
             {activeView === "tools" && <ToolsView
@@ -181,12 +181,12 @@ export default function App() {
               onShowProfiles={navigation.openProfiles}
             />}
             {activeView === "profiles" && <ProfilesView
-              products={moddableProducts(products)}
+              products={products}
               melonMixGames={melonMix.games}
               profiles={profiles}
               folderMods={folderMods}
               launch={launch}
-              selectedGame={hasProfiles(navigation.selectedGame) ? navigation.selectedGame : "all"}
+              selectedGame={navigation.selectedGame}
               onSelectGame={navigation.setSelectedGame}
               choosingGame={navigation.choosingProfileGame}
               onChoosingGame={navigation.setChoosingProfileGame}

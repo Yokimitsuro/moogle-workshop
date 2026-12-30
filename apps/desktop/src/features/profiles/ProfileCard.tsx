@@ -19,7 +19,6 @@ export function ProfileCard({
   packages,
   folderMods,
   active,
-  modsSupported,
   onAddMods,
   busy,
   launching,
@@ -40,7 +39,6 @@ export function ProfileCard({
   /** The ones that the player put in the folder of the game. */
   folderMods: FolderMod[];
   active: boolean;
-  modsSupported: boolean;
   onAddMods: () => void;
   busy: boolean;
   launching: boolean;
@@ -118,9 +116,8 @@ export function ProfileCard({
             {t("Jugar")}
           </button>
           <button type="button" className="secondary-button"
-            disabled={busy || !profile.gameId || !modsSupported}
-            title={modsSupported ? t("Añadir mods") : t("Los mods de este juego llegarán más adelante.")}
-            onClick={onAddMods}><Plus size={15} />{modsSupported ? t("Añadir mods") : t("Mods próximamente")}</button>
+            disabled={busy || !profile.gameId}
+            onClick={onAddMods}><Plus size={15} />{t("Añadir mods")}</button>
           <span className="profile-tools">
             <button type="button" className="icon-button" disabled={busy}
               aria-label={t("Renombrar") + ": " + profile.name} title={t("Renombrar")}
@@ -150,11 +147,7 @@ export function ProfileCard({
         </div>}
       </div>
       {installationChoice}
-      {!modsSupported ? (
-        <p className="profile-empty-copy">
-          {t("Los mods de este juego llegarán más adelante.")}
-        </p>
-      ) : allMods.length ? (
+      {allMods.length ? (
         <div className="profile-mod-list">
           <p className="profile-order-hint">{t("Si dos mods cambian lo mismo, gana el que esté más arriba.")}</p>
           {allMods.map((listed, index) => {

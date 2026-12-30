@@ -1,7 +1,7 @@
-//! The mods of Kingdom Hearts DS Project Editor (`.days`). They replace files of the DS game.
-//! The PC port also reads them, from the `files` folder of a mod.
+//! The mods of Kingdom Hearts DS Project Editor (`.days` and `.recoded`). They replace files of a
+//! DS game. The PC port of 358/2 Days also reads its own, from the `files` folder of a mod.
 
-use moogle_product_catalog::{DAYS_PORT, clean_text, decode_text};
+use moogle_product_catalog::{DAYS_PORT, RECODED_DS, clean_text, decode_text};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -10,8 +10,9 @@ use crate::files::{hash_file, name_on_disk, repository_path, safe_virtual_path};
 use crate::limits::MAX_ASSETS;
 use crate::manifest::{Asset, LegacyManifest, check_yaml};
 
-/// The code of 358/2 Days. The last letter is the region.
+/// The codes of the games. The last letter, which is not here, is the region.
 const DAYS_CODE: &str = "YKG";
+const RECODED_CODE: &str = "BK9";
 /// Where the port reads the files of the DS game that a mod replaces.
 pub(crate) const GAME_FILES: &str = "files/";
 const OTHER_REGION: &str =
@@ -51,7 +52,8 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
     check_yaml(text.as_bytes())?;
     let project: Project =
         serde_yaml_ng::from_str(&text).map_err(|error| ImportError::Manifest(error.to_string()))?;
-    if !code.starts_with(DAYS_CODE) {
+    let is_days = code.starts_with(DAYS_CODE);
+    if !is_days && !code.starts_with(RECODED_CODE) {
         let name = project
             .game_name
             .as_deref()
@@ -69,11 +71,12 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
         original_author: project.author.and_then(|text| clean_text(&text, 256)),
         description: project.description.and_then(|text| clean_text(&text, 4096)),
         logo: project.icon.filter(|icon| safe_virtual_path(icon).is_ok()),
-        game: Some(DAYS_PORT.to_owned()),
-        is_for_ds: true,
+        game: Some(if is_days { DAYS_PORT } else { RECODED_DS }.to_owned()),
+        is_also_for_ds: is_days,
         ..LegacyManifest::default()
     };
-    if !code.ends_with('P') {
+    // The files of Re:coded are the same in Europe and in America.
+    if is_days && !code.ends_with('P') {
         manifest.notes.push(OTHER_REGION.to_owned());
     }
     for file in &project.assets {
@@ -100,7 +103,11 @@ pub(super) fn read(root: &Path, bytes: &[u8]) -> Result<Option<LegacyManifest>, 
         {
             return Err(ImportError::Damaged(path));
         }
-        let target = format!("{GAME_FILES}{inside}");
+        let target = if is_days {
+            format!("{GAME_FILES}{inside}")
+        } else {
+            inside.to_owned()
+        };
         manifest.assets.push(Asset::copy(target, source));
     }
     if manifest.assets.is_empty() {

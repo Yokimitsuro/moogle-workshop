@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import {
   addModOption, chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModFolderDestination, chooseModIcon, createMod,
-  extractGame, extractionSize, openFilesFolder, reviewModFolder, type ModFolderSource,
+  extractGame, extractionInfo, openFilesFolder, reviewModFolder, type ModFolderSource,
 } from "../../api/creator";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
-import type { ExtractedGame, ExtractionSize, ModDestination, ModDetails, ProductSlot } from "../../types";
+import type { ExtractedGame, ExtractionInfo, ModDestination, ModDetails, ProductSlot } from "../../types";
 import { preferredInstallation } from "../installations/products";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ImportedMod } from "../sources/ImportedProfile";
@@ -23,8 +23,10 @@ export function useModCreator({ products, profiles, run }: {
   run: ImportOperationRunner;
 }) {
   const [draft, setDraft] = useState<ModDraft>(emptyDraft);
-  /** What the chosen game takes. Null when it cannot be extracted. */
-  const [size, setSize] = useState<ExtractionSize | null>(null);
+  /** Null when the chosen game cannot be extracted. */
+  const [info, setInfo] = useState<ExtractionInfo | null>(null);
+  /** The key of an encrypted game. It only lives here, and it is forgotten with the game. */
+  const [key, setKey] = useState("");
   const [withRemastered, setWithRemastered] = useState(true);
   const [extracted, setExtracted] = useState<ExtractedGame | null>(null);
   const [working, setWorking] = useState(false);
@@ -51,7 +53,7 @@ export function useModCreator({ products, profiles, run }: {
   }
 
   function sourceOf(folder: string, game: string): ModFolderSource {
-    return { folder, game, root: rootOf(game) };
+    return { folder, game, root: rootOf(game), key: key.trim() || null };
   }
 
   async function look(folder: string, game: string) {
@@ -68,12 +70,13 @@ export function useModCreator({ products, profiles, run }: {
     chosenGame.current = game;
     const { author, folders } = loadMemory();
     setDraft({ ...emptyDraft, game, author: draft.author || author, folder: folders[game] ?? null });
-    setSize(null);
+    setInfo(null);
+    setKey("");
     setExtracted(null);
     setError(null);
     setResult(null);
-    extractionSize(game)
-      .then((next) => { if (chosenGame.current === game) setSize(next); })
+    extractionInfo(game)
+      .then((next) => { if (chosenGame.current === game) setInfo(next); })
       .catch((reason: unknown) => setError(errorText(reason)));
   }
 
@@ -85,7 +88,7 @@ export function useModCreator({ products, profiles, run }: {
       const destination = await chooseExtractionFolder();
       if (!destination) return;
       const done = await run(
-        (operation) => extractGame({ game, root, destination, withRemastered }, operation),
+        (operation) => extractGame({ game, root, destination, withRemastered, key: key.trim() || null }, operation),
         t("Extracción cancelada. Si vuelves a extraer el juego en la misma carpeta, seguirá por donde iba."),
       );
       rememberFolder(game, done.folder);
@@ -180,7 +183,9 @@ export function useModCreator({ products, profiles, run }: {
 
   return {
     draft,
-    extraction: size && { size, installed: rootOf(draft.game) !== null, withRemastered, setWithRemastered, extract },
+    extraction: info && {
+      info, installed: rootOf(draft.game) !== null, withRemastered, setWithRemastered, key, setKey, extract,
+    },
     extracted,
     working,
     error,
@@ -202,3 +207,6 @@ export function useModCreator({ products, profiles, run }: {
 }
 
 export type ModCreator = ReturnType<typeof useModCreator>;
+
+/** How the chosen game is extracted. */
+export type Extraction = NonNullable<ModCreator["extraction"]>;

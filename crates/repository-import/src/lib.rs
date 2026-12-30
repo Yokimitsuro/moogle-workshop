@@ -1,7 +1,7 @@
 //! Imports the mods of public repositories and ZIP files.
 //!
-//! A mod has a `mod.yml` with its changes, except the ones of the PC ports, whose folders are
-//! enough. Nothing of a mod is run.
+//! A mod has a `mod.yml` with its changes, except the ones of the PC ports and Melody of Memory,
+//! whose folders are enough. Nothing of a mod is run.
 
 mod address;
 mod archive;

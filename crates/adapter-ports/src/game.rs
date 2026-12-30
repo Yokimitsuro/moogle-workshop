@@ -1,10 +1,10 @@
-//! The two games, and what identifies each one.
+//! The games, and what identifies each one.
 
 use moogle_adapter_api::Observer;
 use moogle_installation_pc::validate_game_executable;
 use moogle_product_catalog::{
-    CODED_PORT, DAYS_MODS, DAYS_PORT, KH_PRODUCTS, KhGame, KhProduct, PortFile, game_by_id,
-    is_days_mod_folder, is_port, port_file,
+    CODED_PORT, DAYS_MODS, DAYS_PORT, KH_PRODUCTS, KhGame, KhProduct, MELODY, MELODY_FILES,
+    PortFile, game_by_id, has_loose_files, is_days_mod_folder, port_file,
 };
 use std::path::Path;
 
@@ -13,29 +13,29 @@ use crate::error::{Error, Result};
 use crate::files::hash;
 
 fn find(id: &str) -> Option<(&'static KhGame, &'static KhProduct)> {
-    let game = game_by_id(id).filter(|game| is_port(game.id))?;
+    let game = game_by_id(id).filter(|game| has_loose_files(game.id))?;
     let product = KH_PRODUCTS
         .iter()
         .find(|product| product.id == game.product_id)?;
     Some((game, product))
 }
 
-/// The edition of a game, or nothing if it is not one of these ports.
+/// The edition of a game, or nothing if its mods are not loose files.
 #[must_use]
 pub fn edition_for_game(id: &str) -> Option<&'static str> {
     find(id).map(|(_, product)| product.edition)
 }
 
-/// The name of the program of a port.
+/// The name of the program of a game.
 #[must_use]
 pub fn program_of(id: &str) -> Option<&'static str> {
     find(id)?.0.executable_candidates.first().copied()
 }
 
-/// The port that is in a folder, if there is one.
+/// The game that is in a folder, if it is one of these.
 #[must_use]
 pub fn game_at(root: &Path) -> Option<&'static str> {
-    [DAYS_PORT, CODED_PORT]
+    [DAYS_PORT, CODED_PORT, MELODY]
         .into_iter()
         .find(|id| program_of(id).is_some_and(|program| root.join(program).is_file()))
 }
@@ -57,5 +57,19 @@ pub fn is_managed_install_path(path: &str) -> bool {
     if let Some((DAYS_MODS | WORKSPACE, folder)) = path.split_once('/') {
         return is_days_mod_folder(folder);
     }
-    path == ORDER || port_file(CODED_PORT, &path) == PortFile::Install
+    path == ORDER || is_mod_file(CODED_PORT, &path) || is_mod_file(MELODY, &path)
+}
+
+/// Whether a mod can change this file of the game. The path is from the folder of the game.
+pub(crate) fn is_mod_file(game: &str, path: &str) -> bool {
+    let inside = if game == MELODY {
+        let folder = path.get(..MELODY_FILES.len()).unwrap_or_default();
+        if !folder.eq_ignore_ascii_case(MELODY_FILES) {
+            return false;
+        }
+        path[MELODY_FILES.len()..].strip_prefix('/')
+    } else {
+        Some(path)
+    };
+    inside.is_some_and(|path| port_file(game, path) == PortFile::Install)
 }

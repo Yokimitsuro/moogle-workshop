@@ -104,7 +104,27 @@ fn a_project_replaces_the_files_of_the_game() {
 }
 
 #[test]
-fn a_project_must_be_complete_and_for_this_game() {
+fn a_project_of_recoded_is_only_for_the_ds_game() {
+    let hash = format!("{:x}", Sha256::digest(b"file"));
+    let recipe = project("BK9E", "root/ui/btl/btlui.p2", &hash);
+    let icon = synthetic_rgba_png();
+    let entries: [(&str, &[u8]); 3] = [
+        ("mod.yml", recipe.as_bytes()),
+        ("Icon.png", &icon),
+        ("root/ui/btl/btlui.p2", b"file"),
+    ];
+    let download = Download::new("outfit.recoded", &entries);
+    let prepared = download.review().unwrap();
+    let review = prepared.review();
+    assert_eq!(review.detected_game.as_deref(), Some("kh-recoded"));
+    assert!(review.can_import && review.other_games.is_empty());
+    assert!(review.warnings.is_empty(), "{:?}", review.warnings);
+    let expected = ("kh-recoded".to_owned(), vec!["ui/btl/btlui.p2".to_owned()]);
+    assert_eq!(download.games(), [expected]);
+}
+
+#[test]
+fn a_project_must_be_complete_and_for_these_games() {
     let hash = format!("{:x}", Sha256::digest(b"file"));
     let review = |recipe: &str| {
         let entries: [(&str, &[u8]); 2] = [
@@ -120,7 +140,7 @@ fn a_project_must_be_complete_and_for_this_game() {
         review(&missing),
         Err(ImportError::MissingSource(_))
     ));
-    let other = project("BK9P", "root/UI/cm/cm.p2", &hash);
+    let other = project("ABCP", "root/UI/cm/cm.p2", &hash);
     assert!(matches!(
         review(&other),
         Err(ImportError::OtherDsGame(name)) if name == "Test Game"

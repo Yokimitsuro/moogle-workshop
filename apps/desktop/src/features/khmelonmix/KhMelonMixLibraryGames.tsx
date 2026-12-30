@@ -3,7 +3,6 @@ import { t } from "../../i18n";
 import type { KhMelonMixStatus, ProfileSummary } from "../../types";
 import { GameProfilePicker } from "../profiles/GameProfilePicker";
 import { gameStyle } from "../themes/themes";
-import { canInstallMods } from "../installations/products";
 import { hasOwnSavedGame, KH_DAYS_GAME_ID, KH_RECODED_GAME_ID } from "./khMelonMixGames";
 
 export function KhMelonMixLibraryGames({ status, profiles, selectedGame, selectedProfile,
@@ -50,16 +49,9 @@ export function KhMelonMixLibraryGames({ status, profiles, selectedGame, selecte
               selected={selectedProfile(game.id)} disabled={launchingGame !== null}
               onSelect={(id) => onSelectProfile(game.id, id)} />
             <div className="library-game-actions ds-game-actions">
-              {canInstallMods(game.id) ? (
-                <button type="button" className="secondary-button" onClick={() => onShowMods(game.id)}>
-                  <Boxes size={16} />Mods
-                </button>
-              ) : (
-                <button type="button" className="secondary-button" disabled
-                  title={t("Los mods de este juego llegarán más adelante.")}>
-                  <Boxes size={16} />{t("Mods próximamente")}
-                </button>
-              )}
+              <button type="button" className="secondary-button" onClick={() => onShowMods(game.id)}>
+                <Boxes size={16} />Mods
+              </button>
               <button type="button" className="play-button" disabled={launchingGame !== null}
                 onClick={() => onPlay(game.id, selectedProfile(game.id)?.id ?? null)}>
                 {launchingGame === game.id ? <RefreshCw className="spinning" size={16} /> : <Play size={16} fill="currentColor" />}

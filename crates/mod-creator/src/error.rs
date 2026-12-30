@@ -1,5 +1,6 @@
 //! Everything that can go wrong when a mod is made.
 
+use moogle_formats_unreal_pak::Error as PakError;
 use moogle_mod_package::PackageError;
 use moogle_repository_import::ImportError;
 use std::io;
@@ -27,6 +28,10 @@ pub enum Error {
     InsideFiles,
     #[error("the name of the option '{0}' cannot be used")]
     OptionName(String),
+    #[error("the game must be installed to make its mods")]
+    NeedsGame,
+    #[error("{0}")]
+    Game(String),
     #[error("the mod needs a name and an author")]
     MissingText,
     #[error("the version is not a number")]
@@ -41,6 +46,8 @@ pub enum Error {
     Unreadable(String, io::Error),
     #[error(transparent)]
     Place(#[from] ImportError),
+    #[error(transparent)]
+    Pak(PakError),
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]

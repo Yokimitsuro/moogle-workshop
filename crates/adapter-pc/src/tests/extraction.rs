@@ -1,9 +1,10 @@
+use moogle_extraction::{Extracted, extraction_date};
 use std::fs;
 use std::path::Path;
 
 use super::fixture::{Fixture, fixture_pair, packages, plaintext_pair_with_bar};
 use crate::games::{DDD_GAME, KH1_GAME};
-use crate::{Error, Extracted, edition_for_game, extraction_date, extraction_size};
+use crate::{Error, edition_for_game, extraction_size};
 
 const NAME: &str = "voice/event/al/al_001.vset";
 const PART: &str = "remastered/voice/event/al/al_001.vset/voice.bin";
@@ -109,12 +110,6 @@ fn a_file_that_cannot_be_read_does_not_stop_the_others() {
             missing: 3
         }
     );
-}
-
-#[test]
-fn each_name_has_its_own_date() {
-    assert_eq!(extraction_date("obj/A.mdlx"), extraction_date("OBJ/a.mdlx"));
-    assert_ne!(extraction_date("obj/A.mdlx"), extraction_date("obj/B.mdlx"));
 }
 
 #[test]

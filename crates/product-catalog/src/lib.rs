@@ -9,8 +9,8 @@ pub use ds::{DAYS_DS, DAYS_GAMES, DS_EDITION, DS_PRODUCT, RECODED_DS, is_ds_game
 pub use games::{KH_GAMES, KhGame, game_by_id};
 pub use mod_ini::{MAX_MOD_INI_BYTES, MOD_INI, ModIni};
 pub use ports::{
-    CODED_FOLDERS, CODED_PORT, DAYS_MODS, DAYS_PORT, PortFile, days_mod_folder, is_days_mod_folder,
-    is_port, port_file,
+    CODED_FOLDERS, CODED_PORT, DAYS_MODS, DAYS_PORT, MELODY, MELODY_FILES, PortFile,
+    days_mod_folder, has_loose_files, is_days_mod_folder, melody_folder, port_file,
 };
 pub use text::{clean_text, decode_text};
 
@@ -46,7 +46,7 @@ const KH_2_8_GAMES: &[&str] = &["kh-dream-drop-distance-hd", "kh-0.2-birth-by-sl
 
 const KH_3_GAMES: &[&str] = &["kh3-remind"];
 
-const KH_MOM_GAMES: &[&str] = &["kh-melody-of-memory"];
+const KH_MOM_GAMES: &[&str] = &[MELODY];
 
 const KH_DAYS_PORT_GAMES: &[&str] = &["kh-358-2-days-port"];
 

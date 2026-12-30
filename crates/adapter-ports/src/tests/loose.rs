@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::{File, plan, program, read, snapshot, write};
-use crate::{CodedAdapter, Error, PreparedFiles, game_at, is_managed_install_path, shared_file};
+use crate::{
+    Error, LooseFilesAdapter, PreparedFiles, game_at, is_managed_install_path, shared_file,
+};
 
 struct Game {
     _temp: TempDir,
@@ -35,7 +37,7 @@ impl Game {
 
     fn prepare(&self, files: &[File<'_>]) -> Result<PreparedFiles, Error> {
         let (plan, content) = plan(self.id, files);
-        CodedAdapter::open(&self.root, self.id, &mut |_| true)?.prepare(
+        LooseFilesAdapter::open("kh-coded", &self.root, self.id, &mut |_| true)?.prepare(
             &plan,
             &content,
             &self.stage,
@@ -160,6 +162,7 @@ fn only_the_files_of_the_mods_are_ours() {
         "sd\\A0000001.TXT",
         "lang/es/text.txt",
         "mods/Cloud (Moogle 00C1)",
+        "KINGDOM HEARTS Melody of Memory_Data\\StreamingAssets\\AssetBundles\\scenes\\title",
     ] {
         assert!(is_managed_install_path(path), "{path}");
     }
@@ -170,6 +173,9 @@ fn only_the_files_of_the_mods_are_ours() {
         "KH coded.exe",
         "sd/OFFLINE0.TXT",
         "Image/en/bbs_first.pkg",
+        "AssetBundles/scenes/title",
+        "KINGDOM HEARTS Melody of Memory_Data/Plugins/x86_64/a.dll",
+        "KINGDOM HEARTS Melody of Memory_Data/StreamingAssets/Sead/run.exe",
     ] {
         assert!(!is_managed_install_path(path), "{path}");
     }

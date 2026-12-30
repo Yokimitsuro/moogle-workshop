@@ -207,6 +207,7 @@ fn inspect_archive_url(
             | SourceKind::BbsPcPatch
             | SourceKind::DddPcPatch
             | SourceKind::DaysProject
+            | SourceKind::RecodedProject
     ) {
         return Err("The URL is not a recognized mod archive.".into());
     }

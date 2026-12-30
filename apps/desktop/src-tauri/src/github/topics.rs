@@ -3,10 +3,7 @@
 use std::collections::BTreeSet;
 
 /// Games whose mods cannot be added here yet.
-const WITHOUT_MODS: [(&str, &str); 5] = [
-    ("khmom", "kh-melody-of-memory"),
-    ("khrecoded", "kh-recoded"),
-    ("kh-recoded", "kh-recoded"),
+const WITHOUT_MODS: [(&str, &str); 2] = [
     ("khml", "kh-missing-link"),
     ("missing-link", "kh-missing-link"),
 ];
@@ -46,10 +43,10 @@ mod tests {
             (&["recom"], "kh-re-chain-of-memories", true),
             (&["kh02"], "kh-0.2-birth-by-sleep", true),
             (&["kh3"], "kh3-remind", true),
-            (&["khmom"], "kh-melody-of-memory", false),
+            (&["khmom"], "kh-melody-of-memory", true),
             (&["khdays"], "kh-358-2-days-port", true),
             (&["kh-coded"], "kh-coded", true),
-            (&["kh-recoded"], "kh-recoded", false),
+            (&["khrecoded"], "kh-recoded", true),
             (&["khml", "missing-link"], "kh-missing-link", false),
             (&["missing-link"], "kh-missing-link", false),
         ] {
@@ -58,7 +55,7 @@ mod tests {
             assert_eq!(games.all, BTreeSet::from([game]));
             assert_eq!(games.accept_mods, accepts_mods, "{topics:?}");
         }
-        assert!(games_of(&["kh2".into(), "khmom".into()]).accept_mods);
+        assert!(games_of(&["kh2".into(), "khml".into()]).accept_mods);
         assert_eq!(games_of(&["other".into()]), Games::default());
     }
 }

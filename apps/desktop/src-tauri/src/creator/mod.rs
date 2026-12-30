@@ -1,7 +1,7 @@
 //! Makes mods from a folder of the player. The game is only read.
 
 pub(crate) mod extraction;
-mod installed;
+pub(crate) mod installed;
 
 use moogle_mod_creator::{
     Error, FolderReview, GameFiles, ModDetails, ModIcon, OptionReview, Progress, add_option,
@@ -18,18 +18,20 @@ use crate::host::display_path;
 use crate::imports::jobs::{CANCELLED, Job};
 use crate::imports::{publish_created, session};
 use crate::library::summary::ModSummary;
-use installed::{Compared, Installed};
+use installed::{Compared, Installed, Place};
 
 const NO_SPACE: &str = "not enough free space";
 
 /// The files of the player, and the game that they are for.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Source {
     folder: PathBuf,
     game: String,
     /// Where the game is, if it is installed.
     root: Option<PathBuf>,
+    /// For the games that are encrypted. It is only used now, and it is never saved.
+    key: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -162,7 +164,11 @@ fn make<T>(
     work: impl FnOnce(Option<&dyn GameFiles>, Progress<'_>) -> Result<(FolderReview, T), Error>,
 ) -> Result<(Review, T), String> {
     let progress = progress_of(job);
-    let installed = Installed::open(&source.game, source.root.as_deref(), &progress);
+    let place = Place {
+        root: source.root.as_deref(),
+        key: source.key.as_deref(),
+    };
+    let installed = Installed::open(&source.game, place, &progress)?;
     job.check()?;
     let made = installed.with_files(|files| work(files, &progress));
     let (folder, made) = made.map_err(|error| text_of(&error))?;

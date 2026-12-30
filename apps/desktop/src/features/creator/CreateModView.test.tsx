@@ -30,8 +30,8 @@ const reviewed = (changes: Partial<ModFolderReview>) =>
   view({ game: "kh-coded", folder: "C:\\Ventus", review: { ...review, ...changes } });
 
 const extraction: ModCreator["extraction"] = {
-  size: { original: 9_600_000_000, remastered: 35_800_000_000 }, installed: true, withRemastered: true,
-  setWithRemastered: nothing, extract: nothing,
+  info: { original: 9_600_000_000, remastered: 35_800_000_000, key: null }, installed: true, withRemastered: true,
+  setWithRemastered: nothing, key: "", setKey: nothing, extract: nothing,
 };
 const kh2 = { game: "kh2-final-mix", folder: "D:\\KINGDOM HEARTS II FINAL MIX" };
 
@@ -41,7 +41,8 @@ describe("the page to create a mod", () => {
   it("asks for the game before the folder", () => {
     expect(view({})).toContain("Choose the game");
     expect(view({})).not.toContain("Choose folder");
-    expect(view({ game: "kh3-remind" })).toContain("your .pak files");
+    expect(view({ game: "kh3-remind" })).toContain("the .pak files you already have");
+    expect(view({ game: "kh-melody-of-memory" })).toContain("AssetBundles, Data, Japan");
     expect(view({ game: "kh2-final-mix" })).toContain("remastered");
     expect(view({ game: "kh2-final-mix" })).not.toContain("Save .khmod");
   });
@@ -53,7 +54,27 @@ describe("the page to create a mod", () => {
     expect(view(game, { extraction })).toContain("about 45 GB");
     const small = { ...extraction, withRemastered: false } as ModCreator["extraction"];
     expect(view(game, { extraction: small })).toContain("about 9.6 GB");
-    expect(view({ game: "kh3-remind" })).not.toContain("Extract game");
+    expect(view(game, { extraction })).not.toContain("Key");
+    expect(view({ game: "kh-coded" })).not.toContain("Extract game");
+  });
+
+  it("asks for the key of the games that are encrypted", () => {
+    const encrypted = (key: "aes" | "password", typed: string) => ({
+      ...extraction, info: { original: null, remastered: null, key }, key: typed,
+    }) as ModCreator["extraction"];
+    const extract = /disabled=""[^>]*>(?:<svg.*?<\/svg>)?Extract game/;
+    const html = view({ game: "kh3-remind" }, { extraction: encrypted("aes", " ") });
+    expect(html).toContain("AES key of the game");
+    expect(html).toContain("It is not saved.");
+    expect(html).toContain("takes many GB");
+    expect(html).not.toContain("HD images");
+    expect(html).toMatch(extract);
+    expect(view({ game: "kh3-remind" }, { extraction: encrypted("aes", "00") })).not.toMatch(extract);
+    // Only the changes of Melody of Memory are encrypted again.
+    const files = { folder: "D:\\Files" };
+    expect(view({ game: "kh-melody-of-memory", ...files }, { extraction: encrypted("password", "") }))
+      .toContain("Key of the game");
+    expect(view({ game: "kh3-remind", ...files }, { extraction: encrypted("aes", "") })).not.toContain("AES key");
   });
 
   it("does not extract a game that is not installed", () => {
@@ -147,6 +168,8 @@ describe("the page to create a mod", () => {
     expect(view({}, { error: "there is already a folder with the name of the mod" })).toContain("There is already a folder");
     expect(view({}, { error: "the new folder would be inside the files of the mod" })).toContain("outside the folder with your files");
     expect(view({}, { error: "the name of the option 'a?' cannot be used" })).toContain("“a?” cannot be used");
+    expect(view({}, { error: "this is not the key of the game" })).toContain("does not open the files of the game");
+    expect(view({}, { error: "the files of the game need their key" })).toContain("“Prepare the files”");
     expect(view({}, { error: "the folder has several mods" })).toContain("Choose the folder of only one.");
     expect(view({}, { error: "'b.pak' is the same PAK as another one" })).toContain("b.pak is the same as another .pak");
   });

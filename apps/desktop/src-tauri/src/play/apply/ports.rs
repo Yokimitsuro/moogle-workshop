@@ -1,6 +1,7 @@
-//! Profiles of the PC ports of 358/2 Days and coded. Their mods are loose files.
+//! Profiles of the games whose mods are loose files: the PC ports of 358/2 Days and coded, and
+//! Melody of Memory.
 
-use moogle_adapter_ports::{CodedAdapter, DaysMods, ModFolder, fingerprint, read_plan};
+use moogle_adapter_ports::{DaysMods, LooseFilesAdapter, ModFolder, fingerprint, read_plan};
 use moogle_domain::Digest;
 use moogle_product_catalog::DAYS_PORT;
 
@@ -17,7 +18,7 @@ pub(super) fn apply(
     if target.game == DAYS_PORT {
         apply_days(request, target, before_write)
     } else {
-        apply_coded(request, target, before_write)
+        apply_files(request, target, before_write)
     }
 }
 
@@ -87,15 +88,18 @@ fn review(
     }))
 }
 
-fn apply_coded(
+fn apply_files(
     request: &Request<'_>,
     target: &Target<'_>,
     before_write: &mut BeforeWrite<'_>,
 ) -> Result<Preparation> {
     let job = request.job;
-    let adapter = CodedAdapter::open(request.root, target.installation, &mut |event| {
-        job.build_event(event)
-    })
+    let adapter = LooseFilesAdapter::open(
+        target.game,
+        request.root,
+        target.installation,
+        &mut |event| job.build_event(event),
+    )
     .explain()?;
     let (plan, packages) = request.plan(target, adapter.fingerprint())?;
     let key = key_of(&(

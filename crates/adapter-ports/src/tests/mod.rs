@@ -1,7 +1,8 @@
-//! Both ports, on made-up game folders.
+//! All the games, on made-up folders.
 
-mod coded;
 mod days;
+mod loose;
+mod melody;
 
 use moogle_adapter_api::{AdapterError, ContentProvider};
 use moogle_domain::{

@@ -35,10 +35,18 @@ allows.
 
 5. What belongs to others
 
-   This license gives no rights over the work of others. The libraries that the software
-   uses, and the programs that it downloads, have their own licenses. Mods belong to
-   their authors, also when they are made with the software. The names and pictures of
-   KINGDOM HEARTS belong to Disney and Square Enix.
+   This license only covers Moogle Workshop, and gives no rights over the work of others.
+
+   - Mods and tools belong to the people who make them, also when they are made with the
+     software, listed in it or installed from it. The copyright owner of the software
+     claims no rights over them. Each one has the license that its author chose, and
+     sharing or changing it needs what that license, or its author, allows.
+   - Being listed in the software does not mean that a mod or a tool has been reviewed or
+     is recommended.
+   - The libraries that the software uses, and the programs that it downloads, have their
+     own licenses.
+   - KINGDOM HEARTS, its names, its pictures and the files of its games belong to Disney
+     and Square Enix, also when they are inside a mod.
 
 6. End of the license
 
@@ -49,6 +57,6 @@ allows.
 
    The software is provided "as is", without warranty of any kind. As far as the law
    allows, the copyright owner and the contributors are not liable for any damage that
-   comes from its use.
+   comes from its use, or from the mods and tools of others.
 
 Nothing here limits the rights that the law, or the terms of GitHub, give to anyone.

@@ -126,4 +126,6 @@ Queste pagine e le guide sono in inglese.
 È un progetto della comunità, senza alcun legame con Square Enix o Disney, a cui appartengono Kingdom
 Hearts e le immagini dei temi. Le mod nelle schermate sono di esempio.
 
+Le mod e gli strumenti appartengono a chi li crea, e ognuno ha la propria licenza.
+
 Per lo sviluppo sono stati usati strumenti di programmazione con IA.

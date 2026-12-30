@@ -54,3 +54,9 @@ windows:
 
 `download` is the name of a file in your last release, with `*` in the part that changes. `open` is the
 program inside the ZIP. [Tools to make mods](tools.md#let-players-install-it) explains everything else.
+
+## Your work is yours
+
+Being in the application gives us no rights over your mod or your tool. Add a `LICENSE` file to your
+repository to say what others can do with it, such as sharing it or using parts of it. Without one,
+they have to ask you.

@@ -124,4 +124,6 @@ Estas páginas e os guias estão em inglês.
 É um projeto da comunidade, sem ligação à Square Enix nem à Disney, a quem pertencem Kingdom Hearts e as
 imagens dos temas. Os mods das capturas são exemplos.
 
+Os mods e as ferramentas pertencem a quem os cria, e cada um tem a sua própria licença.
+
 No desenvolvimento foram usadas ferramentas de programação com IA.

@@ -134,4 +134,6 @@ Diese Seiten und die Anleitungen gibt es nur auf Englisch.
 Ein Projekt aus der Community, ohne Verbindung zu Square Enix oder Disney, denen Kingdom Hearts und
 die Bilder der Designs gehören. Die Mods auf den Bildern sind nur Beispiele.
 
+Mods und Tools gehören denen, die sie erstellen, und haben jeweils ihre eigene Lizenz.
+
 Bei der Entwicklung wurden KI-gestützte Programmierwerkzeuge verwendet.

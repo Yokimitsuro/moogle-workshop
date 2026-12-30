@@ -126,4 +126,6 @@ installed and updated from there, and the others take you to their page.
 A community project, not affiliated with or endorsed by Square Enix or Disney. Kingdom Hearts and
 the pictures of the themes belong to them. The mods in the screenshots are examples.
 
+Mods and tools belong to the people who make them, and each one has its own license.
+
 AI-assisted coding tools were used to help make this possible.

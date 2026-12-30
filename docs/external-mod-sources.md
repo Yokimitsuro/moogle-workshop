@@ -1,9 +1,5 @@
 # External mod sources
 
-Status: manual source classification, bounded staging, native package
-verification, legacy translation, and experimental transactional game
-adapters are implemented as described below.
-
 ## Product boundary
 
 A mod is downloaded only after the user provides or chooses a source and
@@ -16,9 +12,7 @@ network.
 ## Catalog
 
 The catalog lists GitHub repositories that carry the topic `moogle-workshop` and a game
-topic. Both are required. For now it also lists other repositories of mods that carry a
-game topic. The `wide-catalog` feature of the desktop crate controls this, and it is on
-by default. The game topic is any name the importer accepts in `mod.yml`: `kh1`, `kh2`,
+topic. Both are required. The game topic is any name the importer accepts in `mod.yml`: `kh1`, `kh2`,
 `recom`, `bbs`, `kh3d`, `kh02`, `kh3`, and `khdays` and `khcoded` for the PC ports. Games
 whose mods cannot be added yet have `khmom` (Melody of Memory) and `khrecoded`. Mods that
 already have `com` or `ddd` are listed too.

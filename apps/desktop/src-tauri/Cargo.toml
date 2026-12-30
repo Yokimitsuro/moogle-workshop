@@ -11,9 +11,9 @@ name = "moogle_workshop_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-default = ["custom-protocol", "wide-catalog"]
+default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
-# The catalog also lists the mods without our own topic. For now every build has it.
+# The catalog also lists the mods without our own topic. Published versions do not have it.
 wide-catalog = []
 
 [build-dependencies]
@@ -22,7 +22,6 @@ tauri-build = { version = "=2.6.3", features = [] }
 [dependencies]
 base64 = "0.22"
 fs2 = "=0.4.3"
-moogle-adapter-api = { path = "../../../crates/adapter-api" }
 moogle-adapter-ds = { path = "../../../crates/adapter-ds" }
 moogle-adapter-pc = { path = "../../../crates/adapter-pc" }
 moogle-adapter-ports = { path = "../../../crates/adapter-ports" }

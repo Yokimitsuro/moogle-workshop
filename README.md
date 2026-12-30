@@ -53,7 +53,7 @@ or Disney.
 | 358/2 Days | `.days` files, with [KHMelonMix](docs/khmelonmix-integration.md) and your own ROM |
 | Re:coded | Only starts the game, with KHMelonMix and your own ROM |
 
-The [compatibility matrix](docs/compatibility-matrix.md) has the details.
+See [what works in each game](docs/compatibility-matrix.md) for the details.
 
 ## Install
 
@@ -95,8 +95,6 @@ game.
 | `khdays` | 358/2 Days, PC port and DS |
 | `khcoded` | coded, PC port |
 | `khrecoded` | Re:coded |
-
-For now the catalog also shows other mods that have the topic of a game.
 
 With a `mod.yml` in the main folder, players can add the mod from the application.
 Without it, the catalog links to your page. The mods of the PC ports do not need it:
@@ -145,7 +143,8 @@ passes them also publishes a version; see
 | `apps/cli/` | A command-line tool for checks |
 | `docs/` | How each part works |
 
-Start with the [architecture](docs/architecture.md). Other useful pages:
+Start with the [architecture](docs/architecture.md). The
+[index of the documentation](docs/README.md) has every page. The most useful ones:
 
 - [How Play prepares a profile](docs/profile-play-workflow.md)
 - [How files are installed and restored](docs/filesystem-transactions.md)

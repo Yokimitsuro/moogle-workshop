@@ -139,6 +139,7 @@ fn a_game_starts_with_the_proton_chosen_in_heroic() {
     );
     let prefix = Some(deck.path("Prefixes/KH"));
     assert_eq!(variable(&command, "STEAM_COMPAT_DATA_PATH"), prefix);
+    assert_eq!(variable(&command, "SteamAppId"), Some("0".into()));
     assert_eq!(command.flatpak, None);
 
     deck.write("config/heroic/tools/runtimes/umu/umu_run.py", "");

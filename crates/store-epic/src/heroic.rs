@@ -222,6 +222,8 @@ pub fn heroic_command(
                 ("STEAM_COMPAT_DATA_PATH", prefix.into()),
                 // Proton only wants it to exist.
                 ("STEAM_COMPAT_CLIENT_INSTALL_PATH", OsString::new()),
+                // Some versions of Proton stop without a number for the game.
+                ("SteamAppId", "0".into()),
             ]);
             (program, vec![VERB.into()])
         }

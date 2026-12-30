@@ -48,6 +48,7 @@ export function ModsView({
       return { key, favorite: key, folder };
     }),
   ];
+  const hasMods = profiles.mods.length + folderMods.length > 0;
   const marked = all.filter((row) => favorites.isFavorite(row.favorite));
   const rows = onlyFavorites ? marked : putFirst(all, (row) => marked.includes(row));
   const detail = rows.find((row) => row.key === focusedMod)
@@ -82,7 +83,7 @@ export function ModsView({
 
       <GameFilter products={products} extraGames={melonMixGames}
         selected={selectedGame} onChange={onSelectGame}>
-        {all.length > 0 && <button type="button" aria-pressed={onlyFavorites} onClick={() => onOnlyFavorites(!onlyFavorites)}>
+        {hasMods && <button type="button" aria-pressed={onlyFavorites} onClick={() => onOnlyFavorites(!onlyFavorites)}>
           <Heart size={14} aria-hidden="true" />{t("Favoritos")} <small>{marked.length}</small>
         </button>}
       </GameFilter>

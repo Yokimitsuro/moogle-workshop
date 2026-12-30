@@ -125,4 +125,8 @@ describe("the favorite mods", () => {
     expect(only("kh2-final-mix")).toContain("You have no mods for this game");
     favorites.forEach((key) => toggleFavorite("mods", key));
   });
+
+  it("can be chosen in every game, also in one without mods", () => {
+    for (const game of ["all", "kh1-final-mix", "kh2-final-mix"]) expect(page(game)).toContain("</svg>Favorites <small>0");
+  });
 });

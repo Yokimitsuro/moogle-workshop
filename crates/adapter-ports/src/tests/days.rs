@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::{Content, File, plan, read, snapshot, write};
-use crate::{Choices, DaysMods, Error, OwnMod, read_plan};
+use crate::{Choices, DaysMods, Error, Listed, OwnMod, read_plan};
 
 const CLOUD: &str = "mods/Cloud (Moogle 00C1)";
 const PACK: &str = "mods/Pack (Moogle 00B2)";
@@ -69,10 +69,12 @@ impl Game {
 }
 
 fn chosen(choices: &[(&str, bool)]) -> Choices {
-    let choices = choices.iter();
-    choices
-        .map(|(name, is_on)| ((*name).to_owned(), *is_on))
-        .collect()
+    let enabled = choices.iter();
+    let enabled = enabled.map(|(name, is_on)| ((*name).to_owned(), *is_on));
+    Choices {
+        enabled: enabled.collect(),
+        order: Vec::new(),
+    }
 }
 
 fn cloud() -> [(&'static str, String, &'static [u8]); 2] {
@@ -124,7 +126,7 @@ fn changing_the_profile_only_moves_folders() {
         "Pack (Moogle 00B2) = on\nMine = on\nOther = off\n"
     );
 
-    game.mods().set_aside(&Choices::new()).unwrap();
+    game.mods().set_aside(&Choices::default()).unwrap();
     assert!(!game.exists(CLOUD) && !game.exists(PACK));
     assert_eq!(read(&game.root, ORDER), "Mine = on\nOther = off\n");
     assert_eq!(game.mods().installed().unwrap().len(), 2);
@@ -188,7 +190,7 @@ fn the_work_of_the_player_is_never_deleted() {
         assert_eq!(after, before);
 
         // Without its profile it waits with those changes, also if the mod is deleted.
-        game.prepare_and_install(&pack(), &Choices::new(), &|_| false)
+        game.prepare_and_install(&pack(), &Choices::default(), &|_| false)
             .unwrap();
         let waiting = CLOUD.replace("mods", WAITING);
         assert_eq!(read(&game.root, &format!("{waiting}/{file}")), bytes);
@@ -233,7 +235,7 @@ fn the_folders_of_deleted_and_renamed_mods_go_away() {
         "mods/Pack 2 (Moogle 00B2)/textures/b.png".to_owned(),
         &b"pack"[..],
     )];
-    game.prepare_and_install(&renamed, &Choices::new(), &|id| id == "mod.pack")
+    game.prepare_and_install(&renamed, &Choices::default(), &|id| id == "mod.pack")
         .unwrap();
     assert_eq!(
         game.mods().installed().unwrap(),
@@ -329,9 +331,9 @@ fn the_mods_of_the_player_are_listed_like_in_the_game() {
     assert_eq!(
         game.mods().own_mods().unwrap(),
         [
-            with_everything,
             own("Mine", "Mine", true),
             own("Other", "Other", false),
+            with_everything,
             own("Playable.days", "Playable", true),
         ]
     );
@@ -353,7 +355,7 @@ fn a_profile_can_turn_off_the_mods_of_the_player() {
         let own = game.mods().own_mods().unwrap().into_iter();
         own.map(|one| one.enabled).collect::<Vec<_>>()
     };
-    assert_eq!(enabled(&game), [true, true, false]);
+    assert_eq!(enabled(&game), [true, false, true]);
     game.play_with(&cloud(), &choices).unwrap();
     assert_eq!(read(&game.root, ORDER), list);
 
@@ -363,11 +365,11 @@ fn a_profile_can_turn_off_the_mods_of_the_player() {
         read(&game.root, ORDER),
         "Mine = off\nOther = off\nNew = on\n"
     );
-    assert_eq!(enabled(&game), [true, true, false]);
+    assert_eq!(enabled(&game), [true, false, true]);
     assert!(game.mods().installed().unwrap().contains(&ORDER.to_owned()));
 
     // Without a profile, everything is as the player had it. The files never changed.
-    game.mods().set_aside(&Choices::new()).unwrap();
+    game.mods().set_aside(&Choices::default()).unwrap();
     assert_eq!(
         read(&game.root, ORDER),
         "Mine = on\nOther = off\nNew = on\n"
@@ -376,6 +378,70 @@ fn a_profile_can_turn_off_the_mods_of_the_player() {
     let mut after = snapshot(&game.root);
     after.insert(ORDER.into(), before[ORDER].clone());
     assert_eq!(after, before);
+    assert!(!game.exists(WAITING));
+}
+
+/// The list of a profile: the mods with a dot are of the profile.
+fn ordered(list: &[&str]) -> Choices {
+    let order = list.iter().map(|name| match name.contains('.') {
+        true => Listed::Profile((*name).to_owned()),
+        false => Listed::Player((*name).to_owned()),
+    });
+    Choices {
+        order: order.collect(),
+        ..Choices::default()
+    }
+}
+
+#[test]
+fn a_profile_can_mix_its_mods_with_the_ones_of_the_player() {
+    let game = Game::new();
+    write(&game.root, "mods/Other/a.bin", b"other");
+    write(&game.root, "mods/New/a.bin", b"new");
+    let before = snapshot(&game.root);
+    let both = [&cloud()[..], &pack()[..]].concat();
+    let play = |list: &[&str]| {
+        game.prepare_and_install(&both, &ordered(list), &|_| true)
+            .unwrap();
+        read(&game.root, ORDER)
+    };
+    // The new mod has no place, so it goes last, like in the game.
+    let list = ["Other", "mod.pack", "Mine", "mod.cloud"];
+    let written = "Other = off\nPack (Moogle 00B2) = on\nMine = on\nCloud (Moogle 00C1) = on\n";
+    assert_eq!(play(&list), written);
+    assert_eq!(play(&list), written);
+    assert!(play(&["mod.pack", "mod.cloud", "New"]).starts_with("Pack"));
+    // The player still sees the first order.
+    let own = game.mods().own_mods().unwrap().into_iter();
+    let own = own.map(|one| one.folder).collect::<Vec<_>>();
+    assert_eq!(own, ["Mine", "Other", "New"]);
+    assert!(game.mods().installed().unwrap().contains(&ORDER.to_owned()));
+
+    // Without mods of the profile, and then without a profile.
+    game.mods().set_aside(&ordered(&["Other", "Mine"])).unwrap();
+    let without = "Other = off\nMine = on\nNew = on\n";
+    assert_eq!(read(&game.root, ORDER), without);
+    game.mods().set_aside(&Choices::default()).unwrap();
+    let first = "Mine = on\nOther = off\nNew = on\n";
+    assert_eq!(read(&game.root, ORDER), first);
+    play(&list);
+    game.mods().remove(&mut |_| true).unwrap();
+    let mut after = snapshot(&game.root);
+    assert_eq!(read(&game.root, ORDER), first);
+    after.insert(ORDER.into(), before[ORDER].clone());
+    assert_eq!(after, before);
+}
+
+#[test]
+fn an_order_that_the_player_changes_in_the_game_counts() {
+    let game = Game::new();
+    game.prepare_and_install(&cloud(), &ordered(&["Other", "Mine"]), &|_| true)
+        .unwrap();
+    write(&game.root, ORDER, b"Third = on\nMine = on\nOther = off\n");
+    game.mods().set_aside(&Choices::default()).unwrap();
+    let list = "Third = on\nMine = on\nOther = off\n";
+    assert_eq!(read(&game.root, ORDER), list);
+    game.mods().remove(&mut |_| true).unwrap();
     assert!(!game.exists(WAITING));
 }
 
@@ -395,10 +461,10 @@ fn what_the_player_changes_in_the_game_counts() {
     let game = Game::new();
     game.play_with(&[], &[("Mine", false)]).unwrap();
     write(&game.root, ORDER, b"Mine = on\nOther = off\n");
-    game.mods().set_aside(&Choices::new()).unwrap();
+    game.mods().set_aside(&Choices::default()).unwrap();
     assert_eq!(read(&game.root, ORDER), "Mine = on\nOther = off\n");
 
     write(&game.root, ORDER, b"Mine = off\nOther = off\n");
-    game.mods().set_aside(&Choices::new()).unwrap();
+    game.mods().set_aside(&Choices::default()).unwrap();
     assert_eq!(read(&game.root, ORDER), "Mine = off\nOther = off\n");
 }

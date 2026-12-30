@@ -7,8 +7,11 @@ use crate::error::LibraryError;
 use crate::library::ModLibrary;
 use crate::limits::MAX_MODS_PER_PROFILE;
 use crate::package::PackageKey;
-use crate::profile::{MoveDirection, ProfileMod, sort_profile_mods};
-use crate::validate::{check_count, find_variant, validate_variant_edition, validate_variant_game};
+use crate::profile::{ListedMod, MoveDirection, ProfileMod, sort_profile_mods};
+use crate::validate::{
+    check_count, find_variant, validate_folder_mods, validate_variant_edition,
+    validate_variant_game,
+};
 
 impl ModLibrary {
     /// Adds one disabled-by-default package selection to a profile.
@@ -54,12 +57,11 @@ impl ModLibrary {
         package_key: PackageKey,
         variant_id: impl Into<String>,
     ) -> Result<(), LibraryError> {
-        let mod_id = package_key.mod_id.clone();
+        let added = ListedMod::from(&package_key.mod_id);
+        let mut listed = self.profile(profile_id)?.listed_mods();
         self.assign_mod(profile_id, package_key, variant_id, 0)?;
-        self.move_mod(profile_id, &mod_id, MoveDirection::Last)?;
-        for (rank, selection) in self.profile_mut(profile_id)?.mods.iter_mut().enumerate() {
-            selection.priority = i32::try_from(rank).expect("profile size is bounded");
-        }
+        listed.push(added);
+        self.profile_mut(profile_id)?.arrange(&listed);
         Ok(())
     }
 
@@ -76,9 +78,7 @@ impl ModLibrary {
             .position(|selection| &selection.package.mod_id == mod_id)
             .ok_or_else(|| LibraryError::ModNotAssigned(mod_id.clone()))?;
         profile.mods.remove(index);
-        for (rank, selection) in profile.mods.iter_mut().enumerate() {
-            selection.priority = i32::try_from(rank).expect("profile size is bounded");
-        }
+        profile.arrange(&profile.listed_mods());
         Ok(())
     }
 
@@ -143,38 +143,51 @@ impl ModLibrary {
         Ok(())
     }
 
-    /// Moves an assigned mod by one slot or to an endpoint, preserving other mods' order.
-    /// Successful moves normalize priorities without changing selections or enabled flags.
+    /// Moves a mod by one slot or to an endpoint, preserving the order of the others.
+    /// `folders` are the mods of the folder of the game, in the order that the player sees.
+    /// Successful moves number the whole list again.
     pub fn move_mod(
         &mut self,
         profile_id: ProfileId,
-        mod_id: &ModId,
+        moved: impl Into<ListedMod>,
         direction: MoveDirection,
+        folders: &[String],
     ) -> Result<bool, LibraryError> {
+        validate_folder_mods(folders.iter())?;
         let profile = self.profile_mut(profile_id)?;
-        sort_profile_mods(profile);
-        let index = profile
-            .mods
-            .iter()
-            .position(|selection| &selection.package.mod_id == mod_id)
-            .ok_or_else(|| LibraryError::ModNotAssigned(mod_id.clone()))?;
-        let target = match direction {
-            MoveDirection::Earlier => index.checked_sub(1),
-            MoveDirection::Later => (index + 1 < profile.mods.len()).then_some(index + 1),
-            MoveDirection::First => (index > 0).then_some(0),
-            MoveDirection::Last => {
-                (index + 1 < profile.mods.len()).then_some(profile.mods.len() - 1)
+        let mut listed = profile.listed_mods();
+        // The ones that are not in the folder now would be steps that nobody sees.
+        listed.retain(|one| match one {
+            ListedMod::Package(_) => true,
+            ListedMod::Folder(folder) => folders.contains(folder),
+        });
+        for folder in folders {
+            let folder = ListedMod::Folder(folder.clone());
+            if !listed.contains(&folder) {
+                listed.push(folder);
             }
-        };
-        let Some(target) = target else {
-            return Ok(false);
-        };
-        let selection = profile.mods.remove(index);
-        profile.mods.insert(target, selection);
-        for (priority, selection) in profile.mods.iter_mut().enumerate() {
-            selection.priority =
-                i32::try_from(priority).expect("profile mod count is bounded below the i32 range");
         }
+        let moved = moved.into();
+        let index = listed.iter().position(|one| *one == moved);
+        let index = index.ok_or_else(|| match &moved {
+            ListedMod::Package(id) => LibraryError::ModNotAssigned(id.clone()),
+            ListedMod::Folder(_) => LibraryError::InvalidDisplayText {
+                field: "folder mod",
+            },
+        })?;
+        let last = listed.len() - 1;
+        let target = match direction {
+            MoveDirection::Earlier => index.saturating_sub(1),
+            MoveDirection::Later => last.min(index + 1),
+            MoveDirection::First => 0,
+            MoveDirection::Last => last,
+        };
+        if target == index {
+            return Ok(false);
+        }
+        let moved = listed.remove(index);
+        listed.insert(target, moved);
+        profile.arrange(&listed);
         Ok(true)
     }
 }

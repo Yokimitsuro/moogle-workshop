@@ -59,7 +59,8 @@ impl ModLibrary {
         for profile in &self.profiles {
             validate_text("profile name", &profile.name)?;
             validate_installation(profile.installation.as_deref())?;
-            validate_folder_mods(&profile.folder_mods)?;
+            validate_folder_mods(profile.folder_mods.keys())?;
+            validate_folder_mods(profile.folder_order.keys())?;
             check_count("profile mods", profile.mods.len(), MAX_MODS_PER_PROFILE)?;
             if !profile_ids.insert(profile.id) {
                 return Err(duplicate("profile", profile.id.to_string()));
@@ -143,9 +144,7 @@ impl ModLibrary {
                 .any(|selection| &selection.package == key)
             {
                 profile.mods.retain(|selection| &selection.package != key);
-                for (rank, selection) in profile.mods.iter_mut().enumerate() {
-                    selection.priority = i32::try_from(rank).expect("profile size is bounded");
-                }
+                profile.arrange(&profile.listed_mods());
             }
         }
         let removed = candidate.remove_package(key)?;

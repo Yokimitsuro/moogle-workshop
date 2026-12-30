@@ -1,5 +1,5 @@
 use moogle_domain::{Digest, EditionId, GameId, ModId, ProfileId};
-use moogle_library::ModLibrary;
+use moogle_library::{ListedMod, ModLibrary, MoveDirection};
 use moogle_mod_package::{MANIFEST_NAME, ModPackage, PackageLimits};
 use moogle_product_catalog::{CODED_PORT, DAYS_PORT};
 use moogle_profile_planner::package_record;
@@ -286,4 +286,35 @@ fn a_profile_says_which_mods_of_the_player_are_on() {
     restore_originals_for_job(&port.root, &port.job).unwrap();
     assert_eq!(port.read(ORDER), "Mine = on\nPack = on\n");
     assert!(port.installed().is_empty());
+}
+
+#[test]
+fn a_profile_says_the_order_of_all_the_mods() {
+    let mut port = Port::new(DAYS_PORT);
+    port.write("mods/Mine/files/ui/a.bin", b"mine");
+    port.write("mods/Pack/a.bin", b"pack");
+    port.write(ORDER, b"Mine = on\nPack = on\n");
+    let file = format!("{CLOUD}/files/ui/a.bin");
+    port.add("mod.cloud", &[(&file, b"cloud")]);
+    let first = |port: &mut Port, moved: ListedMod| {
+        let folders = ["Mine".to_owned(), "Pack".to_owned()];
+        port.library
+            .move_mod(port.profile, moved, MoveDirection::First, &folders)
+            .unwrap();
+        port.play(Some(port.profile));
+        port.read(ORDER)
+    };
+    let pack = || ListedMod::Folder("Pack".into());
+    let list = "Pack = on\nCloud (Moogle 00C1) = on\nMine = on\n";
+    assert_eq!(first(&mut port, pack()), list);
+    let list = "Mine = on\nPack = on\nCloud (Moogle 00C1) = on\n";
+    assert_eq!(first(&mut port, ListedMod::Folder("Mine".into())), list);
+    first(&mut port, pack());
+
+    // Also when all the mods of the profile are off.
+    port.enable("mod.cloud", false);
+    port.play(Some(port.profile));
+    assert_eq!(port.read(ORDER), "Pack = on\nMine = on\n");
+    port.play(None);
+    assert_eq!(port.read(ORDER), "Mine = on\nPack = on\n");
 }

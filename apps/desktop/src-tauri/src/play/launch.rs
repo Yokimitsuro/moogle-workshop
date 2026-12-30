@@ -172,7 +172,7 @@ pub(super) fn prepare_for_play(
         request.apply(before_write)?
     } else {
         before_write()?;
-        take_mods_out(request.root, &Choices::new(), request.job)?;
+        take_mods_out(request.root, &Choices::default(), request.job)?;
         Preparation::Ready
     };
     if matches!(prepared, Preparation::Ready) {

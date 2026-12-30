@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { reorderProfileMods, type ModMoveDirection } from "../features/profiles/modOrder";
+import { reorderProfileMods, type ModMoveDirection, type MovedMod } from "../features/profiles/modOrder";
 import { t } from "../i18n";
 import type { FolderMod, ModClash, ProfileProductId, ProfileState, ResolutionReport } from "../types";
 import { isDesktopRuntime } from "./runtime";
@@ -167,17 +167,19 @@ export async function setProfileModOptionEnabled(
   });
 }
 
+/** `folders` are the mods of the folder of the game, in the order that the player sees. */
 export async function moveProfileMod(
   profileId: string,
-  modId: string,
+  moved: MovedMod,
   direction: ModMoveDirection,
+  folders: string[],
 ): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
     const profiles = browserProfiles.profiles.map((profile) => {
-      if (profile.id !== profileId) return profile;
+      if (profile.id !== profileId || !("package" in moved)) return profile;
       return {
         ...profile,
-        mods: reorderProfileMods(profile.mods, modId, direction),
+        mods: reorderProfileMods(profile.mods, moved.package, direction),
       };
     });
     browserProfiles = { ...browserProfiles, profiles };
@@ -185,8 +187,9 @@ export async function moveProfileMod(
   }
   return invoke<ProfileState>("move_profile_mod", {
     profileId,
-    modId,
+    moved,
     direction,
+    folders,
   });
 }
 

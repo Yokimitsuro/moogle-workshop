@@ -5,9 +5,10 @@ import { gameLabels } from "../../shared/gameLabels";
 import { hasOwnSavedGame } from "../khmelonmix/khMelonMixGames";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
-import { FolderModList } from "./FolderModList";
+import { FolderModEntry } from "./FolderModEntry";
+import { listedMods } from "./folderMods";
 import { clashNotes } from "./modClashes";
-import type { ModMoveDirection } from "./modOrder";
+import type { ModMoveDirection, MovedMod } from "./modOrder";
 import { ProfileModEntry } from "./ProfileModEntry";
 import { ProfilePlanDetails } from "./preview/ProfilePlanDetails";
 import { useModClashes } from "./useModClashes";
@@ -50,7 +51,8 @@ export function ProfileCard({
   onToggle: (modId: string, enabled: boolean) => void;
   onToggleOption: (modId: string, optionId: string, enabled: boolean) => void;
   onToggleFolderMod: (folder: string, enabled: boolean) => void;
-  onMove: (modId: string, direction: ModMoveDirection) => void;
+  /** `folders` are the shown mods of the folder, in their order. */
+  onMove: (moved: MovedMod, direction: ModMoveDirection, folders: string[]) => void;
   onRename: (name: string) => void;
   onDelete: () => void;
   onRemoveMod: (modId: string) => void;
@@ -59,8 +61,8 @@ export function ProfileCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
   const ownSavedGame = hasOwnSavedGame(profile);
-  const allMods = [...profile.mods, ...folderMods];
-  const enabledCount = allMods.filter((mod) => mod.enabled).length;
+  const allMods = listedMods(profile, folderMods);
+  const enabledCount = [...profile.mods, ...folderMods].filter((mod) => mod.enabled).length;
   const clashes = useModClashes(profile, packages, busy);
   const profileCard = useRef<HTMLElement>(null);
   const removingMod = useRef<string | null>(null);
@@ -86,9 +88,9 @@ export function ProfileCard({
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [busy, profile.mods]);
-  function moveMod(button: HTMLButtonElement, modId: string, direction: ModMoveDirection) {
+  function moveMod(button: HTMLButtonElement, moved: MovedMod, direction: ModMoveDirection) {
     movedButton.current = button;
-    onMove(modId, direction);
+    onMove(moved, direction, allMods.flatMap((mod) => "folder" in mod ? [mod.folder.folder] : []));
   }
   return (
     <article ref={profileCard} className={"profile-card " + (active ? "active" : "")} style={gameStyle(profile.gameId ?? "")}
@@ -152,27 +154,37 @@ export function ProfileCard({
         <p className="profile-empty-copy">
           {t("Los mods de este juego llegarán más adelante.")}
         </p>
-      ) : profile.mods.length ? (
+      ) : allMods.length ? (
         <div className="profile-mod-list">
           <p className="profile-order-hint">{t("Si dos mods cambian lo mismo, gana el que esté más arriba.")}</p>
-          {profile.mods.map((mod, index) => (
-            <ProfileModEntry
+          {allMods.map((listed, index) => {
+            const place = { first: index === 0, last: index === allMods.length - 1, locked: busy || !profile.gameId };
+            if ("folder" in listed) {
+              const { folder: mod } = listed;
+              return <FolderModEntry key={"folder:" + mod.folder} mod={mod} {...place}
+                onMove={(button, direction) => moveMod(button, { folder: mod.folder }, direction)}
+                onToggle={() => onToggleFolderMod(mod.folder, !mod.enabled)} />;
+            }
+            const { package: mod } = listed;
+            return <ProfileModEntry
               key={mod.id}
               mod={mod}
               pack={packages.find((item) => item.id === mod.id && item.version === mod.version)}
               clashes={clashNotes(mod.id, clashes, profile.mods)}
-              first={index === 0}
-              last={index === profile.mods.length - 1}
               busy={busy}
-              locked={busy || !profile.gameId}
-              onMove={(button, direction) => moveMod(button, mod.id, direction)}
+              {...place}
+              onMove={(button, direction) => moveMod(button, { package: mod.id }, direction)}
               onToggle={() => onToggle(mod.id, !mod.enabled)}
               onToggleOption={(optionId, enabled) => onToggleOption(mod.id, optionId, enabled)}
               onRemove={() => { removingMod.current = mod.id; onRemoveMod(mod.id); }}
-            />
-          ))}
+            />;
+          })}
+          {folderMods.length > 0 && <p className="profile-order-hint">
+            <strong>{t("En la carpeta del juego")}</strong>{" "}
+            {t("Los pusiste tú. Aquí eliges cuáles usa este perfil; sus archivos no cambian.")}
+          </p>}
         </div>
-      ) : !folderMods.length && (
+      ) : (
         <p className="profile-empty-copy">
           {t("Todavía no tiene mods. Pulsa Añadir mods para elegirlos.")}
         </p>
@@ -180,7 +192,6 @@ export function ProfileCard({
       {ownSavedGame && <p className="profile-saved-game">
         {t("Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.")}
       </p>}
-      <FolderModList mods={folderMods} locked={busy} onToggle={onToggleFolderMod} />
       <ProfilePlanDetails profile={profile} packages={packages} busy={busy} />
     </article>
   );

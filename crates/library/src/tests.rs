@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::error::LibraryError;
 use crate::library::ModLibrary;
 use crate::package::{PackageKey, PackageOption, PackageRecord, PackageVariant};
-use crate::profile::MoveDirection;
+use crate::profile::{ListedMod, MoveDirection};
 use crate::releases::ReplacedReleases;
 
 fn package_path(name: &str) -> PathBuf {
@@ -428,6 +428,7 @@ fn moving_mods_normalizes_priorities_and_stops_at_boundaries() {
                 profile,
                 &ModId::new("second.mod").expect("valid id"),
                 MoveDirection::Earlier,
+                &[],
             )
             .expect("move second")
     );
@@ -445,6 +446,7 @@ fn moving_mods_normalizes_priorities_and_stops_at_boundaries() {
                 profile,
                 &ModId::new("second.mod").expect("valid id"),
                 MoveDirection::Earlier,
+                &[],
             )
             .expect("boundary is a no-op")
     );
@@ -454,6 +456,7 @@ fn moving_mods_normalizes_priorities_and_stops_at_boundaries() {
                 profile,
                 &ModId::new("second.mod").expect("valid id"),
                 MoveDirection::Later,
+                &[],
             )
             .expect("move second back")
     );
@@ -471,6 +474,7 @@ fn moving_mods_normalizes_priorities_and_stops_at_boundaries() {
                 profile,
                 &ModId::new("second.mod").expect("valid id"),
                 MoveDirection::Later,
+                &[],
             )
             .expect("last boundary is a no-op")
     );
@@ -533,7 +537,7 @@ fn endpoint_moves_preserve_other_mods_and_enabled_flags() {
     library.set_mod_enabled(profile, &first, false).unwrap();
     assert!(
         library
-            .move_mod(profile, &last, MoveDirection::First)
+            .move_mod(profile, &last, MoveDirection::First, &[])
             .unwrap()
     );
     assert_eq!(
@@ -546,12 +550,12 @@ fn endpoint_moves_preserve_other_mods_and_enabled_flags() {
     );
     assert!(
         !library
-            .move_mod(profile, &last, MoveDirection::First)
+            .move_mod(profile, &last, MoveDirection::First, &[])
             .unwrap()
     );
     assert!(
         library
-            .move_mod(profile, &first, MoveDirection::Last)
+            .move_mod(profile, &first, MoveDirection::Last, &[])
             .unwrap()
     );
     assert_eq!(
@@ -564,7 +568,7 @@ fn endpoint_moves_preserve_other_mods_and_enabled_flags() {
     );
     assert!(
         !library
-            .move_mod(profile, &first, MoveDirection::Last)
+            .move_mod(profile, &first, MoveDirection::Last, &[])
             .unwrap()
     );
     assert_eq!(
@@ -627,6 +631,80 @@ fn a_profile_remembers_which_mods_of_the_folder_it_uses() {
     let choices = choices.iter().map(|(name, on)| (name.as_str(), *on));
     assert!(choices.eq([("Cloud", true), ("HD PACK", false)]));
     library.validate().unwrap();
+}
+
+#[test]
+fn the_mods_of_the_folder_have_a_place_in_the_list() {
+    let edition = EditionId::new("pc-days-port").unwrap();
+    let mut library = ModLibrary::default();
+    let profile = library.create_profile("Days", edition.clone()).unwrap();
+    let add = |library: &mut ModLibrary, id: &str| {
+        let record = package(id, Version::new(1, 0, 0), edition.as_str());
+        let key = record.key.clone();
+        library.import_package(record).unwrap();
+        library.append_mod(profile, key, "default").unwrap();
+    };
+    add(&mut library, "a.mod");
+    add(&mut library, "b.mod");
+    let folders = ["Cloud".to_owned(), "HD PACK".to_owned()];
+    let shown = |library: &ModLibrary| {
+        let listed = library.profiles[0].listed_mods().into_iter();
+        let names = listed.map(|one| match one {
+            ListedMod::Package(id) => id.to_string(),
+            ListedMod::Folder(folder) => folder,
+        });
+        names.collect::<Vec<_>>()
+    };
+    let pack = || ListedMod::Folder("HD PACK".into());
+
+    // Until something moves, they are after the others without a place.
+    assert_eq!(shown(&library), ["a.mod", "b.mod"]);
+    let step = |library: &mut ModLibrary, moved: ListedMod, direction| {
+        library
+            .move_mod(profile, moved, direction, &folders)
+            .unwrap()
+    };
+    assert!(step(&mut library, pack(), MoveDirection::First));
+    assert_eq!(shown(&library), ["HD PACK", "a.mod", "b.mod", "Cloud"]);
+    let first = ListedMod::from(&ModId::new("a.mod").unwrap());
+    assert!(step(&mut library, first.clone(), MoveDirection::Later));
+    assert!(step(&mut library, pack(), MoveDirection::Later));
+    assert_eq!(shown(&library), ["b.mod", "HD PACK", "a.mod", "Cloud"]);
+    assert!(step(&mut library, pack(), MoveDirection::Later));
+
+    // Adding and removing other mods does not lose it.
+    add(&mut library, "c.mod");
+    assert_eq!(
+        shown(&library),
+        ["b.mod", "a.mod", "HD PACK", "Cloud", "c.mod"]
+    );
+    library
+        .unassign_mod(profile, &ModId::new("a.mod").unwrap())
+        .unwrap();
+    assert_eq!(shown(&library), ["b.mod", "HD PACK", "Cloud", "c.mod"]);
+    library.validate().unwrap();
+
+    // A mod that is not in the folder now loses its place.
+    let only = &folders[..1];
+    library
+        .move_mod(
+            profile,
+            ListedMod::Folder("Cloud".into()),
+            MoveDirection::First,
+            only,
+        )
+        .unwrap();
+    assert_eq!(shown(&library), ["Cloud", "b.mod", "c.mod"]);
+    assert!(
+        library
+            .move_mod(profile, pack(), MoveDirection::First, only)
+            .is_err()
+    );
+    assert!(
+        library
+            .move_mod(profile, first, MoveDirection::First, only)
+            .is_err()
+    );
 }
 
 /// A library with the version 1 of a mod in two profiles, and a version 2 that no profile has.

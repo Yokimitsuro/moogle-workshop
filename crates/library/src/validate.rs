@@ -1,7 +1,7 @@
 //! Checks that a library makes sense.
 
 use moogle_domain::{EditionId, GameId};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::error::LibraryError;
@@ -187,9 +187,11 @@ pub(crate) fn validate_installation(folder: Option<&Path>) -> Result<(), Library
 }
 
 /// They are written in the list of the game, one for each line.
-pub(crate) fn validate_folder_mods(choices: &BTreeMap<String, bool>) -> Result<(), LibraryError> {
-    check_count("folder mods", choices.len(), MAX_MODS_PER_PROFILE)?;
-    for folder in choices.keys() {
+pub(crate) fn validate_folder_mods<'a>(
+    folders: impl ExactSizeIterator<Item = &'a String>,
+) -> Result<(), LibraryError> {
+    check_count("folder mods", folders.len(), MAX_MODS_PER_PROFILE)?;
+    for folder in folders {
         let is_name = !folder.trim().is_empty() && !folder.contains(['/', '\\']);
         if !is_name || folder.len() > MAX_PATH_BYTES || folder.contains(char::is_control) {
             return Err(LibraryError::InvalidDisplayText {

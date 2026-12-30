@@ -26,6 +26,8 @@ export interface ProfileSummary {
   mods: ProfileModSummary[];
   /** Mods of the folder of the game that this profile turns on or off. */
   folderMods?: Record<string, boolean>;
+  /** The place of those mods in the list, with the same numbers as the priority of `mods`. */
+  folderOrder?: Record<string, number>;
 }
 
 /** A mod that the player put in the folder of the game. */

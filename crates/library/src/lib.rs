@@ -18,5 +18,5 @@ pub use limits::LIBRARY_SCHEMA_VERSION;
 pub use package::{
     PackageConflict, PackageDependency, PackageKey, PackageOption, PackageRecord, PackageVariant,
 };
-pub use profile::{ModProfile, MoveDirection, ProfileMod};
+pub use profile::{ListedMod, ModProfile, MoveDirection, ProfileMod};
 pub use releases::ReplacedReleases;

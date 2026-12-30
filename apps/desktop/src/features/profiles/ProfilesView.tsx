@@ -138,9 +138,9 @@ export function ProfilesView({
                   setProfileFolderModEnabled(profile.id, folder, enabled),
                 )
               }
-              onMove={(modId, direction) =>
+              onMove={(moved, direction, folders) =>
                 void profiles.change(() =>
-                  moveProfileMod(profile.id, modId, direction),
+                  moveProfileMod(profile.id, moved, direction, folders),
                 )
               }
             />;

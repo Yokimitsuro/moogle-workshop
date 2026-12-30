@@ -110,6 +110,7 @@ fn top_rank_applies_last_and_moving_to_top_changes_precedence() {
             profile,
             &ModId::new("bottom.mod").unwrap(),
             moogle_library::MoveDirection::First,
+            &[],
         )
         .unwrap();
     let report = ProfileResolver::resolve(&library, profile).unwrap();

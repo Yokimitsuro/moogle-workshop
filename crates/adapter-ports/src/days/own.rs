@@ -1,7 +1,7 @@
 //! The mods that the player put in the folder of the game. Their files are never changed: a
-//! profile only says which ones are on.
+//! profile only says which ones are on and in which order.
 //!
-//! How each one was before is written down, so the choice of a profile does not stay when
+//! How everything was before is written down, so the choice of a profile does not stay when
 //! another one is played.
 
 use moogle_product_catalog::{MAX_MOD_INI_BYTES, MOD_INI, ModIni, is_days_mod_folder};
@@ -10,13 +10,36 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
 
-use super::DaysMods;
 use super::order::{self, ORDER, States, Wanted};
+use super::player_order::PlayerOrder;
 use super::workspace::{WORKSPACE, Workspace};
+use super::{DaysMods, ModFolder};
 use crate::error::Result;
 
-/// Which mods a profile turns on or off. The ones that are not here stay as the player has them.
-pub type Choices = BTreeMap<String, bool>;
+/// What a profile wants of the mods of the player.
+#[derive(Debug, Clone, Default)]
+pub struct Choices {
+    /// Which ones are on or off. The others stay as the player has them.
+    pub enabled: BTreeMap<String, bool>,
+    /// The list of the profile, from the top. The mods that are not here go last.
+    pub order: Vec<Listed>,
+}
+
+/// A mod in the list of a profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listed {
+    /// One of the profile, by its identity.
+    Profile(String),
+    /// One of the player, by the name of its folder.
+    Player(String),
+}
+
+impl Choices {
+    pub(super) fn is_empty(&self) -> bool {
+        let is_ours = |one: &Listed| matches!(one, Listed::Profile(_));
+        self.enabled.is_empty() && self.order.iter().all(is_ours)
+    }
+}
 
 const BEFORE: &str = "before.ini";
 const PROJECT: &str = ".days";
@@ -35,11 +58,15 @@ pub struct OwnMod {
 }
 
 impl DaysMods {
-    /// The mods of the player, in the order that the game gives them.
+    /// The mods of the player, in the order that they have without a profile.
     pub fn own_mods(&self) -> Result<Vec<OwnMod>> {
-        let listed = order::states(&order::read(&self.root.join(ORDER))?);
+        let list = order::read(&self.root.join(ORDER))?;
+        let listed = order::states(&list);
         let before = before(&self.root)?;
-        let mods = own_names(&self.mods)?.into_iter().map(|folder| {
+        let present = own_names(&self.mods)?;
+        let names = PlayerOrder::read(&self.root)?.names(&order::names(&list), &present);
+        let names = names.into_iter().filter(|name| present.contains(name));
+        let mods = names.map(|folder| {
             let about = about(&self.mods.join(&folder));
             let stem = folder.strip_suffix(PROJECT).unwrap_or(&folder);
             OwnMod {
@@ -53,43 +80,85 @@ impl DaysMods {
         Ok(mods.collect())
     }
 
-    /// Writes the order of our mods and which ones of the player are on.
+    /// Writes the order of all the mods, and which ones of the player are on.
     pub(super) fn set_order(
         &self,
         workspace: &Workspace,
-        ours: &[&str],
+        ours: &[ModFolder],
         choices: &Choices,
     ) -> Result<()> {
-        let listed = order::states(&order::read(&self.root.join(ORDER))?);
-        let old = before(&self.root)?;
-        let mut names = own_names(&self.mods)?;
-        // A folder that is not there now can come back.
-        let gone = old.keys().filter(|name| listed.contains_key(*name));
-        let gone = gone.filter(|name| !names.contains(name)).cloned();
-        names.extend(gone.collect::<Vec<_>>());
+        let list = order::read(&self.root.join(ORDER))?;
+        let listed = order::states(&list);
+        let present = own_names(&self.mods)?;
+        let old_order = PlayerOrder::read(&self.root)?;
+        // Also the ones that are not in the folder now, because they can come back.
+        let player = old_order.names(&order::names(&list), &present);
+        let names = mixed(ours, &player, &choices.order);
+        let is_player = |name: &&String| player.contains(name);
+        let wanted_order = names.iter().filter(is_player).cloned().collect::<Vec<_>>();
+        let new_order = if wanted_order == player {
+            PlayerOrder::default()
+        } else {
+            PlayerOrder::new(player.clone(), vec![wanted_order])
+        };
 
+        let old = before(&self.root)?;
         let mut new = States::new();
-        let own = names.into_iter().map(|name| {
+        let mods = names.into_iter().map(|name| {
+            if !player.contains(&name) {
+                return (name, true);
+            }
             let is_on = as_the_player_has_it(&name, &listed, &old);
-            let wanted = choices.get(&name).copied().unwrap_or(is_on);
+            let wanted = choices.enabled.get(&name).copied().unwrap_or(is_on);
             if wanted != is_on {
                 new.insert(name.clone(), is_on);
             }
             (name, wanted)
         });
-        let own = own.collect::<Vec<_>>();
+        let mods = mods.collect();
         // If the application is closed halfway, nothing of the old list has been forgotten.
         let mut both = old.clone();
         both.extend(new.clone());
+        let both_orders = old_order.or(&player, &new_order);
         write_before(workspace, &old, &both)?;
-        order::update(&self.root, &Wanted { ours, own: &own })?;
-        write_before(workspace, &both, &new)
+        both_orders.save(workspace, &old_order)?;
+        order::update(&self.root, &Wanted { mods, present })?;
+        write_before(workspace, &both, &new)?;
+        new_order.save(workspace, &both_orders)
     }
 
-    /// Whether a profile changed which mods of the player are on.
+    /// Whether a profile changed something of the mods of the player.
     pub(super) fn has_choices(&self) -> Result<bool> {
-        Ok(!before(&self.root)?.is_empty())
+        Ok(!before(&self.root)?.is_empty() || !PlayerOrder::read(&self.root)?.is_empty())
     }
+}
+
+/// All the names from the top. The dependencies decide the order of our mods, so each mod of
+/// the player goes after the last one that the profile has above it.
+fn mixed(ours: &[ModFolder], player: &[String], order: &[Listed]) -> Vec<String> {
+    let mut above = 0;
+    let mut places = Vec::<(usize, &String)>::new();
+    for one in order {
+        match one {
+            Listed::Profile(id) => {
+                let index = ours.iter().position(|one| one.id == *id);
+                above = index.map_or(above, |index| above.max(index + 1));
+            }
+            Listed::Player(folder) if player.contains(folder) => places.push((above, folder)),
+            Listed::Player(_) => {}
+        }
+    }
+    let is_placed = |name: &String| order.contains(&Listed::Player(name.clone()));
+    let others = player.iter().filter(|name| !is_placed(name));
+    places.extend(others.map(|name| (ours.len(), name)));
+
+    let mut names = Vec::with_capacity(ours.len() + player.len());
+    for index in 0..=ours.len() {
+        let here = places.iter().filter(|(place, _)| *place == index);
+        names.extend(here.map(|(_, name)| (*name).clone()));
+        names.extend(ours.get(index).map(|one| one.name.clone()));
+    }
+    names
 }
 
 /// If the list does not say what we wrote, the player changed it later, and that counts.

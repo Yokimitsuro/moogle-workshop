@@ -26,6 +26,8 @@ struct ProfileSummary {
     mods: Vec<ProfileModSummary>,
     /// The mods of the folder of the game that this profile turns on or off.
     folder_mods: BTreeMap<String, bool>,
+    /// The place of the ones that have it, with the same numbers as the priority of `mods`.
+    folder_order: BTreeMap<String, i32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,6 +129,7 @@ pub(crate) fn profile_state(library: &ModLibrary) -> ProfileState {
                     })
                     .collect(),
                 folder_mods: profile.folder_mods.clone(),
+                folder_order: profile.folder_order.clone(),
             })
             .collect(),
     }

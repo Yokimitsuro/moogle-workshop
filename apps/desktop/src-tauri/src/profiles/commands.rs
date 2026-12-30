@@ -1,7 +1,8 @@
 use moogle_domain::{EditionId, GameId, ModId, ProfileId};
-use moogle_library::MoveDirection;
+use moogle_library::{ListedMod, MoveDirection};
 use moogle_product_catalog::{DS_EDITION, game_by_id, is_ds_game, product_by_id};
 use moogle_profile_resolver::{ProfileResolver, ResolutionReport};
+use serde::Deserialize;
 use std::path::PathBuf;
 use tauri::Manager;
 
@@ -238,17 +239,32 @@ pub(crate) fn set_profile_mod_option_enabled(
     Ok(profile_state(&library))
 }
 
+/// The mod that the player moves in the list of a profile.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum MovedMod {
+    Package(String),
+    Folder(String),
+}
+
+/// `folders` are the mods of the folder of the game, in the order that the player sees.
 #[tauri::command(async)]
 pub(crate) fn move_profile_mod(
     app: tauri::AppHandle,
     profile_id: String,
-    mod_id: String,
+    moved: MovedMod,
     direction: String,
+    folders: Vec<String>,
 ) -> Result<ProfileState, String> {
     let profile_id = profile_id
         .parse::<ProfileId>()
         .map_err(|error| error.to_string())?;
-    let mod_id = ModId::new(mod_id).map_err(|error| error.to_string())?;
+    let moved = match moved {
+        MovedMod::Package(id) => {
+            ListedMod::Package(ModId::new(id).map_err(|error| error.to_string())?)
+        }
+        MovedMod::Folder(folder) => ListedMod::Folder(folder),
+    };
     let direction = match direction.as_str() {
         "earlier" => MoveDirection::Earlier,
         "later" => MoveDirection::Later,
@@ -261,7 +277,7 @@ pub(crate) fn move_profile_mod(
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     library
-        .move_mod(profile_id, &mod_id, direction)
+        .move_mod(profile_id, moved, direction, &folders)
         .map_err(|error| error.to_string())?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))

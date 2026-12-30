@@ -1,12 +1,14 @@
 //! Mods of 358/2 Days: a folder for each one, in the `mods` folder of the game.
 //!
 //! The folders of the profiles that are not in use wait next to `mods`, so changing the profile
-//! only moves folders. The folders of the player are never touched, only turned on or off.
+//! only moves folders. The folders of the player are never touched: a profile only turns them
+//! on or off and gives them an order.
 
 mod folder;
 mod order;
 mod own;
 mod plan;
+mod player_order;
 mod record;
 mod switch;
 mod workspace;
@@ -20,7 +22,7 @@ use tempfile::TempDir;
 use self::folder::{State, build, discardable, inspect, our_folders};
 pub(crate) use self::order::ORDER;
 use self::order::Wanted;
-pub use self::own::{Choices, OwnMod};
+pub use self::own::{Choices, Listed, OwnMod};
 pub use self::plan::{ModFolder, read_plan};
 use self::record::Record;
 use self::switch::Moves;
@@ -112,7 +114,7 @@ impl DaysMods {
 
     /// Leaves in the game only the mods of a profile. If something fails, it goes back.
     ///
-    /// `choices` turns the mods of the player on or off. `is_in_library` says which of ours are
+    /// `choices` is what the profile says of the mods of the player. `is_in_library` says which of ours are
     /// still in use. The folders of the others are deleted.
     pub fn install(
         &self,
@@ -125,7 +127,7 @@ impl DaysMods {
         let mut moves = Moves::new(replaced.path());
         let result = self
             .switch(prepared, &mut moves)
-            .and_then(|()| self.set_order(workspace, &names(&prepared.mods), choices));
+            .and_then(|()| self.set_order(workspace, &prepared.mods, choices));
         if let Err(error) = result {
             moves.undo();
             return Err(error);
@@ -176,11 +178,7 @@ impl DaysMods {
 
     /// Takes our mods out of the list of the game.
     fn forget_order(&self) -> Result<()> {
-        let nothing = Wanted {
-            ours: &[],
-            own: &[],
-        };
-        order::update(&self.root, &nothing)
+        order::update(&self.root, &Wanted::default())
     }
 
     /// Deletes everything that this application has in the game.
@@ -202,7 +200,7 @@ impl DaysMods {
                 }
             }
             deleted.close()?;
-            self.set_order(&workspace, &[], &Choices::new())?;
+            self.set_order(&workspace, &[], &Choices::default())?;
             workspace.delete()?;
         }
         self.forget_order()
@@ -231,8 +229,4 @@ fn forget_waiting(workspace: &Workspace, is_unused: impl Fn(&str) -> bool) -> Re
         }
     }
     Ok(())
-}
-
-fn names(mods: &[ModFolder]) -> Vec<&str> {
-    mods.iter().map(|one| one.name.as_str()).collect()
 }

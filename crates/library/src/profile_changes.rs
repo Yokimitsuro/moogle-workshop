@@ -29,6 +29,7 @@ impl ModLibrary {
             installation: None,
             mods: Vec::new(),
             folder_mods: BTreeMap::new(),
+            folder_order: BTreeMap::new(),
         });
         self.active_profile = Some(id);
         Ok(id)
@@ -78,7 +79,7 @@ impl ModLibrary {
     ) -> Result<(), LibraryError> {
         let mut choices = self.profile(id)?.folder_mods.clone();
         choices.insert(folder, enabled);
-        validate_folder_mods(&choices)?;
+        validate_folder_mods(choices.keys())?;
         self.profile_mut(id)?.folder_mods = choices;
         Ok(())
     }

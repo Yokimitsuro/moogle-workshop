@@ -5,9 +5,9 @@ mod pc;
 mod ports;
 mod unreal;
 
-use moogle_adapter_ports::Choices;
+use moogle_adapter_ports::{Choices, Listed};
 use moogle_domain::{InstallationId, PatchPlan, ProfileId};
-use moogle_library::ModLibrary;
+use moogle_library::{ListedMod, ModLibrary, ModProfile};
 use moogle_mod_package::PackageLimits;
 use moogle_profile_planner::{ProfilePackages, prepare_profile_plan_with_progress};
 use serde::Serialize;
@@ -66,9 +66,20 @@ struct Target<'a> {
     game: &'a str,
     edition: &'a str,
     profile: ProfileId,
-    /// Which mods of the player are on, for the games that have a folder for them.
+    /// What to do with the mods of the player, for the games that have a folder for them.
     folder_mods: &'a Choices,
     installation: InstallationId,
+}
+
+fn folder_mods(profile: &ModProfile) -> Choices {
+    let listed = profile.listed_mods().into_iter().map(|one| match one {
+        ListedMod::Package(id) => Listed::Profile(id.to_string()),
+        ListedMod::Folder(folder) => Listed::Player(folder),
+    });
+    Choices {
+        enabled: profile.folder_mods.clone(),
+        order: listed.collect(),
+    }
 }
 
 impl Request<'_> {
@@ -99,14 +110,14 @@ impl Request<'_> {
         }
         if !profile.mods.iter().any(|entry| entry.enabled) {
             before_write()?;
-            take_mods_out(self.root, &profile.folder_mods, self.job)?;
+            take_mods_out(self.root, &folder_mods(profile), self.job)?;
             return Ok(Preparation::Ready);
         }
         let target = Target {
             game,
             edition,
             profile: profile.id,
-            folder_mods: &profile.folder_mods,
+            folder_mods: &folder_mods(profile),
             installation: install::installation_id(self.root)?,
         };
         if unreal.is_some() {

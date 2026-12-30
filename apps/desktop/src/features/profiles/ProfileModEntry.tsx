@@ -1,17 +1,11 @@
-import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Trash2, TriangleAlert } from "lucide-react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import { ModArtwork } from "../mods/ModArtwork";
 import type { ClashNote } from "./modClashes";
 import type { ModMoveDirection } from "./modOrder";
 import { ModSwitch } from "./ModSwitch";
+import { PriorityControls } from "./PriorityControls";
 import type { ModSummary, ProfileModSummary } from "../../types";
-
-const moves = [
-  { direction: "earlier", label: "Subir {name} una posición", icon: ArrowUp, size: 14, atEnd: false },
-  { direction: "first", label: "Llevar {name} al principio", icon: ChevronsUp, size: 16, atEnd: false },
-  { direction: "later", label: "Bajar {name} una posición", icon: ArrowDown, size: 14, atEnd: true },
-  { direction: "last", label: "Llevar {name} al final", icon: ChevronsDown, size: 16, atEnd: true },
-] as const;
 
 /** Mods read from Git carry a generated version that means nothing to people. */
 function isGitVersion(version: string): boolean {
@@ -38,20 +32,7 @@ export function ProfileModEntry({
   return (
     <div className={"profile-mod-entry " + (mod.enabled ? "" : "off")}>
     <div className="profile-mod-row">
-      <div className="priority-controls" role="group" aria-label={t("Orden de prioridad de {name}", { name: mod.name })}>
-        {moves.map(({ direction, label, icon: Icon, size, atEnd }) => (
-          <button
-            type="button"
-            key={direction}
-            disabled={locked || (atEnd ? last : first)}
-            onClick={(event) => onMove(event.currentTarget, direction)}
-            aria-label={t(label, { name: mod.name })}
-            title={t(label, { name: mod.name })}
-          >
-            <Icon size={size} />
-          </button>
-        ))}
-      </div>
+      <PriorityControls name={mod.name} first={first} last={last} locked={locked} onMove={onMove} />
       <ModArtwork mod={pack} />
       <div className="profile-mod-copy">
         <strong title={mod.name}>{mod.name}</strong>

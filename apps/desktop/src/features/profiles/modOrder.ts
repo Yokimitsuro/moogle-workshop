@@ -1,5 +1,8 @@
 export type ModMoveDirection = "earlier" | "later" | "first" | "last";
 
+/** A mod of the profile by its id, or one of the folder of the game by its name there. */
+export type MovedMod = { package: string } | { folder: string };
+
 /** Browser-preview equivalent of the core's stable move and priority normalization. */
 export function reorderProfileMods<T extends { id: string; priority: number }>(
   mods: readonly T[], modId: string, direction: ModMoveDirection,

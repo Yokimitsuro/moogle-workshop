@@ -71,6 +71,17 @@ fn the_folder_that_has_everything_is_left_out() {
     assert!(matches!(error, ToolError::MissingProgram(_)));
 }
 
+/// Some programs of Windows write the folders of a ZIP like this.
+#[test]
+fn a_zip_can_have_windows_folders() {
+    let files = [("My Tool\\Tool.exe", "tool"), ("My Tool\\data\\a.txt", "")];
+    let (temp, unpacked) = unzip(&files, Some("Tool.exe")).unwrap();
+    assert_eq!(unpacked.program.as_deref(), Some("Tool.exe"));
+    let folder = temp.path().join("files");
+    assert_eq!(fs::read_to_string(folder.join("Tool.exe")).unwrap(), "tool");
+    assert!(folder.join("data/a.txt").is_file());
+}
+
 #[test]
 fn without_a_clear_program_the_folder_is_opened() {
     let several = [("a.exe", ""), ("b.exe", ""), ("readme.txt", "")];

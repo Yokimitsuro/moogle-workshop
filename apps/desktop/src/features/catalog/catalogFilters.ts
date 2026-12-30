@@ -14,9 +14,10 @@ export const catalogGames = [
   "kh-coded",
   "kh-recoded",
   "kh-melody-of-memory",
+  "kh-missing-link",
 ];
 
-export const gameTags = "kh1, kh2, recom, bbs, kh3d, kh02, kh3, khmom, khdays, khcoded, khrecoded";
+export const gameTags = "kh1, kh2, recom, bbs, kh3d, kh02, kh3, khmom, khdays, khcoded, khrecoded, khml";
 
 export interface RepositoryFilters { game: string; query: string; order: "recent" | "popular" }
 export interface CatalogFilters extends RepositoryFilters { source: "github" | "nexus" }

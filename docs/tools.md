@@ -10,7 +10,7 @@ Add two kinds of topics to your GitHub repository:
 
 - `moogle-workshop-tool`;
 - one for each game that it works with, with [the same names](../README.md#show-your-mod-in-the-catalog)
-  as the mods: `kh1`, `bbs`…
+  as the mods: `kh1`, `bbs`… With several, it is found in all of them.
 
 That is enough to be in the list, with a link to your page. An `icon.png` in the main folder
 is its picture.

@@ -3,10 +3,12 @@
 use std::collections::BTreeSet;
 
 /// Games whose mods cannot be added here yet.
-const WITHOUT_MODS: [(&str, &str); 3] = [
+const WITHOUT_MODS: [(&str, &str); 5] = [
     ("khmom", "kh-melody-of-memory"),
     ("khrecoded", "kh-recoded"),
     ("kh-recoded", "kh-recoded"),
+    ("khml", "kh-missing-link"),
+    ("missing-link", "kh-missing-link"),
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -48,6 +50,8 @@ mod tests {
             (&["khdays"], "kh-358-2-days-port", true),
             (&["kh-coded"], "kh-coded", true),
             (&["kh-recoded"], "kh-recoded", false),
+            (&["khml", "missing-link"], "kh-missing-link", false),
+            (&["missing-link"], "kh-missing-link", false),
         ] {
             let topics: Vec<_> = topics.iter().copied().map(str::to_owned).collect();
             let games = games_of(&topics);

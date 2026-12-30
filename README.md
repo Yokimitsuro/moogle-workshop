@@ -103,6 +103,7 @@ game.
 | `khdays` | 358/2 Days, PC port and DS |
 | `khcoded` | coded, PC port |
 | `khrecoded` | Re:coded |
+| `khml` | Missing-Link |
 
 With a `mod.yml` in the main folder, players can add the mod from the application.
 Without it, the catalog links to your page. The mods of the PC ports do not need it:

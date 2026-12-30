@@ -10,6 +10,7 @@ export const gameLabels: Record<string, string> = {
   "kh-358-2-days": "KINGDOM HEARTS 358/2 Days",
   "kh-recoded": "KINGDOM HEARTS Re:coded",
   "kh-melody-of-memory": "KINGDOM HEARTS Melody of Memory",
+  "kh-missing-link": "KINGDOM HEARTS Missing-Link",
   "kh-358-2-days-port": "KINGDOM HEARTS 358/2 Days (PC)",
   "kh-coded": "KINGDOM HEARTS coded (PC)",
 };
@@ -25,6 +26,7 @@ export const shortGameLabels: Record<string, string> = {
   "kh-358-2-days": "Days",
   "kh-recoded": "Re:coded",
   "kh-melody-of-memory": "MoM",
+  "kh-missing-link": "Missing-Link",
   "kh-358-2-days-port": "Days PC",
   "kh-coded": "coded",
 };

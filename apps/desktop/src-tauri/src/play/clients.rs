@@ -1,5 +1,3 @@
-#[cfg(any(windows, target_os = "linux"))]
-use moogle_product_catalog::MELODY;
 use std::path::Path;
 
 use super::Result;
@@ -7,7 +5,8 @@ use super::Result;
 #[cfg(any(windows, target_os = "linux", test))]
 const NO_PROGRAMS: &str = "No process information available; installation is blocked.";
 
-/// The ports have their own folder, so only their own program matters. For the others,
+/// The ports have their own folder, so only their own program matters. Melody of Memory is the
+/// same, because the Epic launcher has to be open to start it. For the others,
 /// games must be closed. Steam may stay open; the Epic launcher may too when
 /// Steam's manifest proves that `root` belongs to Steam.
 pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
@@ -15,8 +14,7 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
     {
         let programs = moogle_process_memory::running_programs()
             .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
-        let port = moogle_adapter_ports::game_at(root).filter(|game| *game != MELODY);
-        if let Some(port) = port {
+        if let Some(port) = moogle_adapter_ports::game_at(root) {
             return require_closed_port(&programs, port);
         }
         let steam_owned = matches!(

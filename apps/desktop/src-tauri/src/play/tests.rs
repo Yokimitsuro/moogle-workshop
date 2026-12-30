@@ -31,7 +31,7 @@ fn process_gate_is_conservative_and_fails_closed() {
 }
 
 #[test]
-fn only_its_own_program_blocks_a_port() {
+fn only_its_own_program_blocks_a_game_with_loose_files() {
     let check = |names: &[&str], game| {
         let names = names.iter().map(|name| (*name).to_owned());
         require_closed_port(&names.collect::<Vec<_>>(), game)
@@ -45,6 +45,7 @@ fn only_its_own_program_blocks_a_port() {
     for (game, program) in [
         ("kh-358-2-days-port", "KHDAYS-native.exe"),
         ("kh-coded", "kh coded.exe"),
+        ("kh-melody-of-memory", "KINGDOM HEARTS Melody of Memory.exe"),
     ] {
         assert!(check(&others, game).is_ok());
         assert!(check(&["explorer.exe", program], game).is_err());

@@ -86,7 +86,8 @@ when the profile changes, when playing without mods, or from Settings.
 
 It works like coded: the files of a mod replace the ones in
 `KINGDOM HEARTS Melody of Memory_Data/StreamingAssets`, and the originals come back. The
-game and the Epic launcher must be closed.
+game must be closed, but the Epic launcher can stay open: it starts the game, because the game
+checks the account of the player.
 
 Most of the files of `AssetBundles` are [encrypted](formats/mom-bundle.md). The game expects each
 one as it was, so a mod must have it encrypted too. **Create mods** does it with the key that the

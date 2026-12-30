@@ -4,6 +4,7 @@ use moogle_adapter_pc::lua_backend;
 use moogle_adapter_ports::Choices;
 use moogle_domain::{ProfileId, TransactionId};
 use moogle_library::ModProfile;
+use moogle_product_catalog::MELODY;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::Manager as _;
@@ -50,14 +51,8 @@ pub async fn run_profile_launch(
         let executable =
             moogle_installation_pc::validate_game_executable(&product_id, &game_id, root)?;
         ensure_launchable(root)?;
-        if profile_id.is_none() && !can_install_mods(&game_id) {
-            // Its folder does not change, so the store can stay open.
-            hand_off(&job)?;
-            open_unchanged_game(&app, root, executable)?;
-            return Ok(Preparation::Ready);
-        }
         // Before any change: a game that cannot be started is left as it is.
-        let game = Game::find(&app, root, executable)?;
+        let starter = Starter::find(&app, &game_id, root, executable)?;
         let library_write = app.state::<LibraryWrite>();
         let _guard = library_write.lock().explain()?;
         let library = app_library_store(&app)?.load().explain()?;
@@ -101,7 +96,7 @@ pub async fn run_profile_launch(
         before_write()?;
         ensure_launchable(root)?;
         hand_off(&job)?;
-        game.start()?;
+        starter.start(&app)?;
         Ok(Preparation::Ready)
     })
     .await
@@ -121,13 +116,30 @@ fn hand_off(job: &Job) -> Result<()> {
     Ok(())
 }
 
-/// Epic starts the games that it installed, because it checks the account of the player.
-fn open_unchanged_game(app: &tauri::AppHandle, root: &Path, executable: PathBuf) -> Result<()> {
-    let limits = moogle_store_epic::DiscoveryLimits::default();
-    let installed = moogle_store_epic::discover_epic_auto(current_host(), &[], &limits);
-    match moogle_store_epic::launch_address(&installed, root) {
-        Some(address) => app.opener().open_url(address, None::<&str>).explain(),
-        None => Game::find(app, root, executable)?.start(),
+/// Who starts a game.
+enum Starter {
+    Program(Game),
+    /// Its address in the store. Melody of Memory checks the account of the player with Epic.
+    Store(String),
+}
+
+impl Starter {
+    fn find(app: &tauri::AppHandle, id: &str, root: &Path, executable: PathBuf) -> Result<Self> {
+        if id == MELODY {
+            let limits = moogle_store_epic::DiscoveryLimits::default();
+            let installed = moogle_store_epic::discover_epic_auto(current_host(), &[], &limits);
+            if let Some(address) = moogle_store_epic::launch_address(&installed, root) {
+                return Ok(Self::Store(address));
+            }
+        }
+        Game::find(app, root, executable).map(Self::Program)
+    }
+
+    fn start(&self, app: &tauri::AppHandle) -> Result<()> {
+        match self {
+            Self::Program(game) => game.start(),
+            Self::Store(address) => app.opener().open_url(address, None::<&str>).explain(),
+        }
     }
 }
 

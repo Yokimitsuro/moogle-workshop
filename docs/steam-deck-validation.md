@@ -37,7 +37,8 @@ Heroic installs the games of Epic on Linux. The application reads, from its fold
 
 Proton starts with umu (the one of the system, or the one that Heroic downloads), or
 directly when the player turned umu off. Heroic can be closed. Without a prefix, the player
-is asked to open the collection once from Heroic.
+is asked to open the collection once from Heroic. Melody of Memory checks the account of the
+player, so Heroic starts it.
 
 ### Common to all of them
 

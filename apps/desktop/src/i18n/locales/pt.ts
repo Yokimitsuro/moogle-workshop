@@ -121,8 +121,6 @@ export const portuguese: Record<string, string> = {
   "Ajustes": "Definições",
   "Navegación principal": "Navegação principal",
   "Mando conectado": "Comando ligado",
-  "Volver a detectar instalaciones": "Detetar instalações novamente",
-  "Volver a detectar": "Detetar novamente",
   "Juegos individuales": "Jogos individuais",
   "Tus juegos": "Os teus jogos",
   "Instalaciones": "Instalações",

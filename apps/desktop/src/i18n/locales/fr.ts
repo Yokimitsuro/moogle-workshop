@@ -121,8 +121,6 @@ export const french: Record<string, string> = {
   "Ajustes": "Paramètres",
   "Navegación principal": "Navigation principale",
   "Mando conectado": "Manette connectée",
-  "Volver a detectar instalaciones": "Détecter à nouveau les installations",
-  "Volver a detectar": "Détecter à nouveau",
   "Juegos individuales": "Jeux individuels",
   "Tus juegos": "Vos jeux",
   "Instalaciones": "Installations",

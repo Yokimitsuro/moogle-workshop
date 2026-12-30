@@ -122,8 +122,6 @@ export const english: Record<string, string> = {
   "Ajustes": "Settings",
   "Navegación principal": "Main navigation",
   "Mando conectado": "Controller connected",
-  "Volver a detectar instalaciones": "Scan installations again",
-  "Volver a detectar": "Scan again",
   "Juegos individuales": "Individual games",
   "Tus juegos": "Your games",
   "Instalaciones": "Installations",

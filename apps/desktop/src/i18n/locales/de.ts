@@ -121,8 +121,6 @@ export const german: Record<string, string> = {
   "Ajustes": "Einstellungen",
   "Navegación principal": "Hauptnavigation",
   "Mando conectado": "Controller verbunden",
-  "Volver a detectar instalaciones": "Installationen erneut suchen",
-  "Volver a detectar": "Erneut suchen",
   "Juegos individuales": "Einzelne Spiele",
   "Tus juegos": "Deine Spiele",
   "Instalaciones": "Installationen",

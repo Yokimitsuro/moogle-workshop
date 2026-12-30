@@ -121,8 +121,6 @@ export const italian: Record<string, string> = {
   "Ajustes": "Impostazioni",
   "Navegación principal": "Navigazione principale",
   "Mando conectado": "Controller connesso",
-  "Volver a detectar instalaciones": "Rileva nuovamente le installazioni",
-  "Volver a detectar": "Rileva di nuovo",
   "Juegos individuales": "Giochi singoli",
   "Tus juegos": "I tuoi giochi",
   "Instalaciones": "Installazioni",

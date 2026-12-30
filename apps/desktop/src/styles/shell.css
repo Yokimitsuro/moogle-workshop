@@ -126,8 +126,6 @@ html[data-theme-art="wide"] .workspace {
   to { border-bottom-color: rgb(var(--accent-rgb) / 0.22); }
 }
 
-.topbar-actions { display: flex; align-items: center; gap: 10px; }
-
 .controller-badge {
   display: inline-flex;
   min-height: 32px;

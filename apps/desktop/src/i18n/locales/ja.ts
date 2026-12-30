@@ -121,8 +121,6 @@ export const japanese: Record<string, string> = {
   "Ajustes": "設定",
   "Navegación principal": "メインナビゲーション",
   "Mando conectado": "コントローラー接続済み",
-  "Volver a detectar instalaciones": "インストールを再検出",
-  "Volver a detectar": "再検出",
   "Juegos individuales": "個別のゲーム",
   "Tus juegos": "マイゲーム",
   "Instalaciones": "インストール",

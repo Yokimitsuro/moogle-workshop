@@ -103,11 +103,7 @@ export default function App() {
       />
 
       <main className="workspace">
-        <Topbar
-          controllerConnected={controllerConnected}
-          detecting={installations.loading}
-          onDetect={() => void installations.refresh()}
-        >
+        <Topbar controllerConnected={controllerConnected}>
           <GlobalSearch
             products={products}
             mods={profiles.mods}

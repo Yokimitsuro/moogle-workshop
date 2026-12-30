@@ -2683,6 +2683,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-crossover"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "moogle-domain",
+ "tempfile",
+]
+
+[[package]]
 name = "moogle-domain"
 version = "0.1.0"
 dependencies = [
@@ -3035,6 +3044,7 @@ name = "moogle-store-epic"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "moogle-crossover",
  "moogle-domain",
  "moogle-product-catalog",
  "serde",
@@ -3049,6 +3059,7 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "keyvalues-serde",
+ "moogle-crossover",
  "moogle-domain",
  "moogle-product-catalog",
  "serde",
@@ -3100,6 +3111,7 @@ dependencies = [
  "moogle-adapter-pc",
  "moogle-adapter-ports",
  "moogle-adapter-unreal-pak",
+ "moogle-crossover",
  "moogle-domain",
  "moogle-external-tools",
  "moogle-extraction",

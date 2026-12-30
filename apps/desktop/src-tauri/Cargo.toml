@@ -61,6 +61,9 @@ tauri-plugin-updater = "=2.10.1"
 toml.workspace = true
 zip.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+moogle-crossover = { path = "../../../crates/crossover" }
+
 [lints]
 workspace = true
 

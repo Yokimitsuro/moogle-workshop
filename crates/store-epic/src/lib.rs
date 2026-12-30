@@ -6,7 +6,7 @@ mod launch;
 mod manifest;
 mod report;
 
-pub use discovery::{discover_epic, discover_epic_auto, system_epic_manifests};
+pub use discovery::{discover_epic, discover_epic_auto, epic_list, system_epic_manifests};
 pub use heroic::{HeroicError, heroic_command};
 pub use launch::launch_address;
 pub use report::{DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport, EpicProductInstallation};

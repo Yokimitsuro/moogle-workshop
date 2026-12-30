@@ -1,5 +1,6 @@
 //! Looks for the collections in the folders of Steam.
 
+use moogle_crossover::real_path;
 use moogle_domain::HostPlatform;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -93,14 +94,15 @@ fn enqueue_linked_libraries(
     match parse_library_folders(&manifest_path, limits.max_library_manifest_bytes) {
         Ok(folders) => {
             for folder in folders.into_values() {
-                let library = PathBuf::from(&folder.path);
-                if folder.path.len() > 4096 || !library.is_absolute() {
+                let written = Some(folder.path).filter(|path| path.len() <= 4096);
+                let Some(library) = written.and_then(|path| real_path(&manifest_path, &path))
+                else {
                     warnings.push(DiscoveryWarning {
                         path: manifest_path.clone(),
                         message: "Steam library path is not a bounded absolute path".to_owned(),
                     });
                     continue;
-                }
+                };
                 let candidate = library.join("steamapps");
                 if candidate.is_dir() {
                     pending.push_back(candidate);

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 dirs.workspace = true
 keyvalues-serde.workspace = true
+moogle-crossover = { path = "../crossover" }
 moogle-domain = { path = "../domain" }
 moogle-product-catalog = { path = "../product-catalog" }
 serde.workspace = true

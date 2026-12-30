@@ -318,8 +318,7 @@ export const italian: Record<string, string> = {
   "Todavía no se pueden instalar mods en este juego.": "Non è ancora possibile installare mod per questo gioco.",
   "Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.": "Apri questa raccolta una volta da Steam, così prepara Proton. Poi chiudila e riprova.",
   "Abre Steam antes de jugar. En Linux los juegos lo necesitan.": "Apri Steam prima di giocare. Su Linux i giochi ne hanno bisogno.",
-  "Proton no ha podido abrir el juego. Los detalles están en: {file}": "Proton non è riuscito ad aprire il gioco. I dettagli sono in: {file}",
-  "Todavía no se puede jugar desde macOS.": "Non è ancora possibile giocare da macOS.",
+  "{program} no ha podido abrir el juego. Los detalles están en: {file}": "{program} non è riuscito ad aprire il gioco. I dettagli sono in: {file}",
   "KHMelonMix ya no está en su carpeta: {folder}. Si la moviste o le cambiaste el nombre, devuélvela a ese sitio. Si no la tienes, pulsa Instalar KHMelonMix.": "KHMelonMix non è più nella sua cartella: {folder}. Se l’hai spostata o rinominata, rimettila lì. Se non ce l’hai più, premi Installa KHMelonMix.",
   "Otro programa ha cambiado este archivo. Por seguridad no se puede continuar: {file}": "Un altro programma ha modificato questo file. Per sicurezza non è possibile continuare: {file}",
   "Operación cancelada.": "Operazione annullata.",
@@ -615,4 +614,7 @@ export const italian: Record<string, string> = {
   "Sigue los pasos del instalador. Cuando termine, el juego aparecerá aquí.": "Segui i passaggi del programma di installazione. Al termine, il gioco apparirà qui.",
   "Si ya lo tienes, elige su carpeta. Si no, consíguelo aquí. Necesitas tu propia copia del juego de Nintendo DS.": "Se ce l'hai già, scegli la sua cartella. Altrimenti ottienilo qui. Ti serve la tua copia del gioco per Nintendo DS.",
   "El instalador ya está abierto.": "Il programma di installazione è già aperto.",
+  "Abre el Steam de CrossOver antes de jugar. Los juegos lo necesitan.": "Apri lo Steam di CrossOver prima di giocare. I giochi ne hanno bisogno.",
+  "En Mac solo se pueden abrir los juegos instalados con CrossOver o con Heroic.": "Su Mac si possono aprire solo i giochi installati con CrossOver o con Heroic.",
+  "No se encuentra CrossOver. Tiene que estar en la carpeta Aplicaciones.": "CrossOver non è stato trovato. Deve essere nella cartella Applicazioni.",
 };

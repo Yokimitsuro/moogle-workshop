@@ -1,4 +1,5 @@
 use crate::{DiscoveryLimits, SteamDiscoveryReport, discover_steam};
+use moogle_crossover::Bottle;
 use moogle_domain::HostPlatform;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ pub fn discover_steam_auto(
     limits: &DiscoveryLimits,
 ) -> SteamDiscoveryReport {
     let mut roots = system_steam_roots(&host);
+    roots.extend(Bottle::all(&host).iter().flat_map(steam_folders));
     roots.extend(additional_roots.iter().cloned());
     roots = deduplicate_roots(&host, roots);
     discover_steam(host, &roots, limits)
@@ -61,14 +63,18 @@ fn roots_from_hints(
                 roots.push(home.join(".var/app/com.valvesoftware.Steam/data/Steam"));
             }
         }
-        HostPlatform::MacOs => {
-            if let Some(home) = home {
-                roots.push(home.join("Library/Application Support/Steam"));
-            }
-        }
-        HostPlatform::Other(_) => {}
+        // Steam for Mac does not have these games. The one for Windows can be in a bottle.
+        HostPlatform::MacOs | HostPlatform::Other(_) => {}
     }
     deduplicate_roots(host, roots)
+}
+
+/// Where Steam can be in a bottle of CrossOver.
+#[must_use]
+pub fn steam_folders(bottle: &Bottle) -> Vec<PathBuf> {
+    ["Program Files (x86)/Steam", "Program Files/Steam"]
+        .map(|folder| bottle.disk().join(folder))
+        .into()
 }
 
 fn deduplicate_roots(host: &HostPlatform, roots: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -148,23 +154,6 @@ mod tests {
                 PathBuf::from("/home/tester/.var/app/com.valvesoftware.Steam/.local/share/Steam"),
                 PathBuf::from("/home/tester/.var/app/com.valvesoftware.Steam/data/Steam"),
             ]
-        );
-    }
-
-    #[test]
-    fn macos_uses_the_official_application_support_location() {
-        let roots = roots_from_hints(
-            &HostPlatform::MacOs,
-            Some(Path::new("/Users/tester")),
-            None,
-            None,
-            &[],
-        );
-        assert_eq!(
-            roots,
-            vec![PathBuf::from(
-                "/Users/tester/Library/Application Support/Steam"
-            )]
         );
     }
 

@@ -81,15 +81,20 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^Open this collection once from Steam/i, () =>
     t("Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.")],
   [/^Open Steam before playing/i, () => t("Abre Steam antes de jugar. En Linux los juegos lo necesitan.")],
+  [/^Open the Steam of CrossOver/i, () =>
+    t("Abre el Steam de CrossOver antes de jugar. Los juegos lo necesitan.")],
   [/^Open this collection once from Heroic/i, () =>
     t("Abre esta colección una vez desde Heroic para que prepare Wine. Después ciérrala y vuelve a intentarlo.")],
   [/^The Wine settings of this collection cannot be read/i, () =>
     t("No se pueden leer los ajustes de esta colección en Heroic. Ábrelos allí, elige una versión de Wine o Proton y vuelve a intentarlo.")],
   [/^Only the games of Steam and Heroic can be started on Linux/i, () =>
     t("En Linux solo se pueden abrir los juegos instalados con Steam o con Heroic.")],
-  [/^Proton could not start the game\. Details: (.+)$/i, (match) =>
-    t("Proton no ha podido abrir el juego. Los detalles están en: {file}", { file: match[1] ?? "" })],
-  [/on macOS is not supported yet/i, () => t("Todavía no se puede jugar desde macOS.")],
+  [/^Only the games of CrossOver and Heroic can be started on a Mac/i, () =>
+    t("En Mac solo se pueden abrir los juegos instalados con CrossOver o con Heroic.")],
+  [/^CrossOver is missing/i, () =>
+    t("No se encuentra CrossOver. Tiene que estar en la carpeta Aplicaciones.")],
+  [/^(Proton|Wine) could not start the game\. Details: (.+)$/i, (match) =>
+    t("{program} no ha podido abrir el juego. Los detalles están en: {file}", { program: match[1] ?? "", file: match[2] ?? "" })],
   [/^KHMelonMix is missing from '(.+)'$/i, (match) =>
     t("KHMelonMix ya no está en su carpeta: {folder}. Si la moviste o le cambiaste el nombre, devuélvela a ese sitio. Si no la tienes, pulsa Instalar KHMelonMix.", { folder: match[1] ?? "" })],
   [/^invalid ROM directory/i, () =>

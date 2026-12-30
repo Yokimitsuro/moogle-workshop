@@ -184,3 +184,24 @@ fn keeps_one_slot_when_stale_libraries_contain_the_same_product() {
             .contains("duplicate Steam installation")
     );
 }
+
+/// The Steam of a bottle writes the paths of its own Windows.
+#[test]
+fn finds_the_collections_of_the_steam_of_a_bottle() {
+    let temp = TempDir::new().unwrap();
+    let disk = temp.path().join("Bottles/Steam/drive_c");
+    let library = disk.join("Games/Library");
+    let game = library.join("steamapps/common/KH");
+    fs::create_dir_all(&game).unwrap();
+    let bottle = moogle_crossover::Bottle::around(&game).unwrap();
+    let steam = moogle_store_steam::steam_folders(&bottle);
+    let written = [r"C:\Program Files (x86)\Steam", r"C:\Games\Library"].map(PathBuf::from);
+    write_library_folders(&steam[0].join("steamapps"), &written);
+    write_app_manifest(&library.join("steamapps"), "2552430", "2552430", "KH", "1");
+
+    let limits = DiscoveryLimits::default();
+    let report = discover_steam(HostPlatform::MacOs, &steam, &limits);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let found = report.installations[0].root.canonicalize().unwrap();
+    assert_eq!(found, game.canonicalize().unwrap());
+}

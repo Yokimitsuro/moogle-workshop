@@ -14,5 +14,5 @@ pub use proton::{ProtonError, proton_command};
 pub use report::{
     DiscoveryLimits, DiscoveryWarning, SteamDiscoveryReport, SteamProductInstallation,
 };
-pub use roots::discover_steam_auto;
+pub use roots::{discover_steam_auto, steam_folders};
 pub use update_guard::ensure_installation_idle;

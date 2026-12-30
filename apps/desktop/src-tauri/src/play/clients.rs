@@ -2,7 +2,6 @@ use std::path::Path;
 
 use super::Result;
 
-#[cfg(any(windows, target_os = "linux", test))]
 const NO_PROGRAMS: &str = "No process information available; installation is blocked.";
 
 /// The ports have their own folder, so only their own program matters. Melody of Memory is the
@@ -10,27 +9,24 @@ const NO_PROGRAMS: &str = "No process information available; installation is blo
 /// games must be closed. Steam may stay open; the Epic launcher may too when
 /// Steam's manifest proves that `root` belongs to Steam.
 pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
-    #[cfg(any(windows, target_os = "linux"))]
-    {
-        let programs = moogle_process_memory::running_programs()
-            .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
-        if let Some(port) = moogle_adapter_ports::game_at(root) {
-            return require_closed_port(&programs, port);
-        }
-        let steam_owned = matches!(
-            moogle_store_steam::ensure_installation_idle(root),
-            Ok(Some(_))
-        );
-        require_closed_games(&programs, steam_owned)
+    let programs = running()?;
+    if let Some(port) = moogle_adapter_ports::game_at(root) {
+        return require_closed_port(&programs, port);
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    {
-        let _ = root;
-        Err("Installing mods on macOS is not supported yet.".into())
-    }
+    let steam_owned = matches!(
+        moogle_store_steam::ensure_installation_idle(root),
+        Ok(Some(_))
+    );
+    require_closed_games(&programs, steam_owned)
 }
 
-/// The same for a folder of KHMelonMix. On a Mac it is the only program with mods.
+fn running() -> Result<Vec<String>> {
+    moogle_process_memory::running_programs()
+        .map_err(|error| format!("Could not verify that the game is stopped: {error}"))
+}
+
+/// The same for a folder of KHMelonMix. On a Mac its program has another name, and the other
+/// games never use its folder.
 pub(crate) fn require_closed_emulator(root: &Path) -> Result<()> {
     #[cfg(not(target_os = "macos"))]
     {
@@ -39,16 +35,13 @@ pub(crate) fn require_closed_emulator(root: &Path) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         let _ = root;
-        let programs = moogle_process_memory::running_programs()
-            .map_err(|error| format!("Could not verify that the game is stopped: {error}"))?;
-        if programs.iter().any(|name| name == "melonDS") {
+        if running()?.iter().any(|name| name == "melonDS") {
             return Err(close_first("KHMelonMix"));
         }
         Ok(())
     }
 }
 
-#[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn require_closed_port(programs: &[String], game: &str) -> Result<()> {
     if programs.is_empty() {
         return Err(NO_PROGRAMS.into());
@@ -69,7 +62,6 @@ fn close_first(program: &str) -> String {
     )
 }
 
-#[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Result<()> {
     if programs.is_empty() {
         return Err(NO_PROGRAMS.into());
@@ -77,8 +69,7 @@ pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Re
     for name in programs {
         let name = name.to_ascii_lowercase();
         if name.starts_with("kingdom hearts")
-            || (!steam_owned
-                && (name.starts_with("epicgames") || name.starts_with("epicwebhelper")))
+            || (!steam_owned && is_epic(&name))
             || name.starts_with("kh_")
             || ["melonmix.exe", "melonmix.appimage", "melonmix"].contains(&name.as_str())
         {
@@ -86,4 +77,10 @@ pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Re
         }
     }
     Ok(())
+}
+
+/// The launcher of Epic for Mac does not have these games, so it can stay open.
+fn is_epic(name: &str) -> bool {
+    let is_windows = !cfg!(target_os = "macos") || name.ends_with(".exe");
+    is_windows && (name.starts_with("epicgames") || name.starts_with("epicwebhelper"))
 }

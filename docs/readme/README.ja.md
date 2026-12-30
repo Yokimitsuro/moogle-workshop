@@ -24,7 +24,7 @@
 
 - **Windows：** 認識されないアプリだという警告が出たら、*詳細情報*、*実行*の順に押してください。インストーラーなしの`.exe`は専用のフォルダーに置き、名前は変えないでください。
 - **LinuxとSteam Deck：** ファイルに実行の許可を与えて開いてください。Steamのゲームと、[Heroic](https://heroicgameslauncher.com/)に入れたEpicのゲームで使えます。MODを使う前に、各コレクションをSteamかHeroicから一度起動しておいてください。実際のSteam Deckではまだ試していません。
-- **macOS：** 今のところ、DS版のゲームでしか使えません。
+- **macOS：** [CrossOver](https://www.codeweavers.com/crossover)に入れたSteamとEpicのゲームと、Heroicに入れたEpicのゲームで使えます。MODを使う前に、各コレクションをそこから一度起動しておいてください。[実際のゲームではまだ試していません](../mac.md)。試した方は、[結果を教えてください](https://github.com/Yokimitsuro/moogle-workshop/issues)。
 
 ## 使い方
 

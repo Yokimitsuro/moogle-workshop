@@ -4,10 +4,12 @@
 use std::path::{Component, Path};
 
 /// The loader of Wine and Wine itself can come before the Windows program.
+#[cfg(any(target_os = "linux", test))]
 const WINE_ARGUMENTS: usize = 3;
 
 /// The program as it is written, for example `Z:\games\game.exe` or `/usr/bin/steam`.
 /// `None` for the tasks of the system, which have no command line.
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn program(command_line: &[u8]) -> Option<String> {
     let mut arguments = command_line
         .split(|byte| *byte == 0)
@@ -20,6 +22,18 @@ pub(super) fn program(command_line: &[u8]) -> Option<String> {
     }
     let windows = arguments.find(|argument| is_windows(argument));
     Some(windows.unwrap_or(first).into_owned())
+}
+
+/// The Windows program in a text with the loader of Wine and all the arguments.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn behind_loader(text: &str) -> Option<&str> {
+    const PROGRAM: &str = ".exe";
+    let lowercase = text.to_ascii_lowercase();
+    let mut ends = lowercase
+        .match_indices(PROGRAM)
+        .map(|(start, _)| start + PROGRAM.len());
+    let is_end = |end: &usize| matches!(lowercase.as_bytes().get(*end), None | Some(b' '));
+    text.get(..ends.find(is_end)?)
 }
 
 pub(super) fn file_name(program: &str) -> &str {
@@ -77,6 +91,17 @@ mod tests {
         let steam = line(&["/home/deck/.local/share/Steam/ubuntu12_32/steam", "-silent"]);
         assert_eq!(file_name(&program(&steam).unwrap()), "steam");
         assert_eq!(program(b""), None);
+    }
+
+    #[test]
+    fn a_game_is_found_in_a_text_with_its_arguments() {
+        let line = format!("/Wine/bin/wine64-preloader /Wine/bin/wine64 {GAME} -windowed a.exe");
+        let program = behind_loader(&line).unwrap();
+        assert_eq!(file_name(program), "KINGDOM HEARTS II FINAL MIX.exe");
+        let other = Path::new("/steamapps/common/KH/Kingdom Hearts II Final Mix.exe");
+        assert!(is_same(program, other));
+        assert_eq!(behind_loader("/Wine/bin/wineserver"), None);
+        assert_eq!(behind_loader("/Wine/bin/wine a.exercise"), None);
     }
 
     #[test]

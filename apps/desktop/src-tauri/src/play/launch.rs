@@ -129,6 +129,11 @@ impl Starter {
             let limits = moogle_store_epic::DiscoveryLimits::default();
             let installed = moogle_store_epic::discover_epic_auto(current_host(), &[], &limits);
             if let Some(address) = moogle_store_epic::launch_address(&installed, root) {
+                // On a Mac the launcher of Epic with this game is inside CrossOver.
+                #[cfg(target_os = "macos")]
+                if !address.starts_with("heroic:") {
+                    return Game::in_launcher(app, root, executable, &address).map(Self::Program);
+                }
                 return Ok(Self::Store(address));
             }
         }

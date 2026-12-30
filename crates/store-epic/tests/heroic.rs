@@ -200,3 +200,43 @@ fn a_collection_that_is_not_ready_is_explained() {
     );
     assert_eq!(other, Err(HeroicError::NotFromHeroic));
 }
+
+#[test]
+fn on_a_mac_a_game_starts_with_crossover_or_the_wine_of_apple() {
+    let deck = Deck::new("config/heroic");
+    let game = deck.root.join(GAME);
+    let wine = deck.path("proton/proton");
+    let crossover = json!({ "bin": wine, "name": "CrossOver", "type": "crossover" });
+    deck.settings(json!({ "wineVersion": crossover, "wineCrossoverBottle": "KH" }));
+    let command = deck.command().unwrap();
+    assert_eq!(command.program, wine);
+    assert_eq!(command.arguments, [game.as_os_str()]);
+    assert_eq!(command.variables, [("CX_BOTTLE", "KH".into())]);
+
+    // The bottle can be the usual one of Heroic.
+    deck.settings(json!({ "wineVersion": crossover }));
+    assert_eq!(deck.command(), Err(HeroicError::NotPrepared));
+    let usual = json!({ "wineCrossoverBottle": "Heroic", "enableMsync": true });
+    deck.write_heroic("config.json", &json!({ "defaultSettings": usual }));
+    let command = deck.command().unwrap();
+    assert_eq!(command.variables, [("CX_BOTTLE", "Heroic".into())]);
+
+    deck.settings(json!({
+        "winePrefix": deck.path("Prefixes/KH"),
+        "wineVersion": { "bin": wine, "name": "Toolkit", "type": "toolkit" },
+        "enableEsync": false,
+        "advertiseAvxForRosetta": true,
+    }));
+    let command = deck.command().unwrap();
+    assert_eq!(command.arguments, [game]);
+    assert_eq!(
+        variable(&command, "WINEPREFIX"),
+        Some(deck.path("Prefixes/KH"))
+    );
+    assert_eq!(variable(&command, "WINEMSYNC"), Some("1".into()));
+    assert_eq!(variable(&command, "WINEESYNC"), None);
+    assert_eq!(
+        variable(&command, "ROSETTA_ADVERTISE_AVX"),
+        Some("1".into())
+    );
+}

@@ -42,9 +42,14 @@ describe("native errors", () => {
       .toContain("Steam o con Heroic");
     expect(explainError("Proton could not start the game. Details: /home/deck/last-game.log"))
       .toBe("Proton no ha podido abrir el juego. Los detalles están en: /home/deck/last-game.log");
-    for (const message of ["Starting games on macOS is not supported yet.", "Installing mods on macOS is not supported yet."]) {
-      expect(explainError(message)).toBe("Todavía no se puede jugar desde macOS.");
-    }
+  });
+  it("tells the player what is missing on a Mac", () => {
+    setLocalePreference("es");
+    expect(explainError("Open the Steam of CrossOver before playing. The games need it.")).toContain("Abre el Steam de CrossOver");
+    expect(explainError("Only the games of CrossOver and Heroic can be started on a Mac")).toContain("CrossOver o con Heroic");
+    expect(explainError("CrossOver is missing from the applications")).toContain("carpeta Aplicaciones");
+    expect(explainError("Wine could not start the game. Details: /Users/sora/last-game.log"))
+      .toBe("Wine no ha podido abrir el juego. Los detalles están en: /Users/sora/last-game.log");
   });
   it("explains why a Nintendo DS game cannot be played with mods", () => {
     setLocalePreference("es");

@@ -31,6 +31,7 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
 - [How files are installed and restored](filesystem-transactions.md)
 - [Lua scripts and DLL files](lua-backend-integration.md)
 - [Linux and Steam Deck](steam-deck-validation.md)
+- [Games on a Mac](mac.md)
 
 ## Games
 

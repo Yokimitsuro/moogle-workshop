@@ -3,22 +3,20 @@
 Everything is still experimental: the tests cover it with invented files, and only a few
 games have been tried by playing.
 
-| Game | Windows | Linux and Steam Deck | Tried in the real game |
-|---|---|---|---|
-| Kingdom Hearts Final Mix | Steam, Epic | Steam, Epic with Heroic | Started with mods, Steam on Windows |
-| Re:Chain of Memories | Steam, Epic | Steam, Epic with Heroic | Not yet |
-| Kingdom Hearts II Final Mix | Steam, Epic | Steam, Epic with Heroic | Not yet |
-| Birth by Sleep Final Mix | Steam, Epic | Steam, Epic with Heroic | Started with mods, Steam on Windows |
-| Dream Drop Distance HD | Steam, Epic | Steam, Epic with Heroic | Not yet |
-| 0.2 Birth by Sleep | Steam, Epic | Steam, Epic with Heroic | Not yet |
-| Kingdom Hearts III + Re Mind | Steam, Epic | Steam, Epic with Heroic | Not yet |
-| Melody of Memory | Epic | Epic with Heroic | Its files were extracted, and mods were made with invented ones |
-| 358/2 Days, PC port | Its own installer | No | Mods installed and removed on a copy |
-| coded, PC port | Its own installer | No | Mods installed and removed on a copy |
-| 358/2 Days, DS | With KHMelonMix | With KHMelonMix | Started with a mod, up to the title screen |
-| Re:coded, DS | With KHMelonMix | With KHMelonMix | A mod put in a copy of the ROM, not played |
-
-On macOS only the DS versions work, with KHMelonMix.
+| Game | Windows | Linux and Steam Deck | macOS | Tried in the real game |
+|---|---|---|---|---|
+| Kingdom Hearts Final Mix | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Started with mods, Steam on Windows |
+| Re:Chain of Memories | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Not yet |
+| Kingdom Hearts II Final Mix | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Not yet |
+| Birth by Sleep Final Mix | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Started with mods, Steam on Windows |
+| Dream Drop Distance HD | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Not yet |
+| 0.2 Birth by Sleep | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Not yet |
+| Kingdom Hearts III + Re Mind | Steam, Epic | Steam, Epic with Heroic | Steam and Epic with CrossOver, Epic with Heroic | Not yet |
+| Melody of Memory | Epic | Epic with Heroic | Epic with CrossOver or Heroic | Its files were extracted, and mods were made with invented ones |
+| 358/2 Days, PC port | Its own installer | No | No | Mods installed and removed on a copy |
+| coded, PC port | Its own installer | No | No | Mods installed and removed on a copy |
+| 358/2 Days, DS | With KHMelonMix | With KHMelonMix | With KHMelonMix | Started with a mod, up to the title screen |
+| Re:coded, DS | With KHMelonMix | With KHMelonMix | With KHMelonMix | A mod put in a copy of the ROM, not played |
 
 The PS2, PSP and 3DS versions are not supported. The collections of videos and the closed
 online and mobile games are not either.
@@ -58,6 +56,6 @@ files, which go [in a copy of the ROM](khmelonmix-integration.md).
 - Changes that no format page describes. The application says so when the mod is added, or
   before playing, and never leaves a change out in silence.
 - Mods that only come with their own installer. The catalog links to their page.
-- On Linux: the PC ports, which only exist for Windows, and KHMelonMix inside the collection.
-  Nothing has been tried on a real Steam Deck; see
-  [Linux and Steam Deck](steam-deck-validation.md).
+- On Linux and macOS: the PC ports, which only exist for Windows, and KHMelonMix inside the
+  collection. Nothing has been tried on a real Steam Deck, or with the real games on a Mac; see
+  [Linux and Steam Deck](steam-deck-validation.md) and [on a Mac](mac.md).

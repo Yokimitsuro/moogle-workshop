@@ -1,5 +1,5 @@
-//! On Linux, Heroic installs the games of Epic. It has a list of them, and the Wine or Proton
-//! that the player chose for each one.
+//! On Linux and Mac, Heroic installs the games of Epic. It has a list of them, and what the
+//! player chose to run each one: Wine, Proton or CrossOver.
 
 use moogle_domain::{Flatpak, GameCommand, HostPlatform};
 use moogle_product_catalog::product_by_epic_namespace;
@@ -29,7 +29,7 @@ const UMU_GAME: &str = "umu-0";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum HeroicError {
-    #[error("Only the games of Steam and Heroic can be started on Linux")]
+    #[error("This collection is not from Heroic")]
     NotFromHeroic,
     #[error("Open this collection once from Heroic, so that Heroic prepares Wine")]
     NotPrepared,
@@ -39,15 +39,14 @@ pub enum HeroicError {
 
 /// Where Heroic keeps its settings: from a package or an AppImage, and from Flatpak.
 pub(crate) fn heroic_folders(host: &HostPlatform) -> Vec<PathBuf> {
-    if !matches!(host, HostPlatform::Linux) {
-        return Vec::new();
-    }
     let flatpak = |home: PathBuf| home.join(".var/app").join(FLATPAK).join("config/heroic");
+    let flatpak = match host {
+        HostPlatform::Linux => dirs::home_dir().map(flatpak),
+        HostPlatform::MacOs => None,
+        HostPlatform::Windows | HostPlatform::Other(_) => return Vec::new(),
+    };
     let package = dirs::config_dir().map(|config| config.join("heroic"));
-    package
-        .into_iter()
-        .chain(dirs::home_dir().map(flatpak))
-        .collect()
+    package.into_iter().chain(flatpak).collect()
 }
 
 #[derive(Deserialize)]
@@ -140,6 +139,12 @@ pub(crate) fn is_plain(name: &str) -> bool {
 struct Settings {
     wine_prefix: Option<String>,
     wine_version: Option<WineVersion>,
+    wine_crossover_bottle: Option<String>,
+    /// Two ways of making Wine faster. The second one is only for Mac.
+    enable_esync: Option<bool>,
+    enable_msync: Option<bool>,
+    /// Some games need it on the Macs with an Apple processor.
+    advertise_avx_for_rosetta: Option<bool>,
     #[serde(rename = "disableUMU")]
     disable_umu: bool,
 }
@@ -179,23 +184,30 @@ pub fn heroic_command(
         Some(own) => serde_json::from_value(own).map_err(unreadable)?,
         None => Settings::default(),
     };
-    let prefix = own
-        .wine_prefix
-        .map(PathBuf::from)
-        .filter(|prefix| prefix.is_absolute() && prefix.is_dir())
-        .ok_or(HeroicError::NotPrepared)?;
-    let wine = match own.wine_version {
-        Some(wine) => wine,
-        None => read_settings::<GlobalSettings>(&heroic.join("config.json"))?
-            .default_settings
-            .wine_version
-            .ok_or(HeroicError::NotPrepared)?,
-    };
+    let usual = read_settings::<GlobalSettings>(&heroic.join("config.json"))?.default_settings;
+    let wine = own.wine_version.or(usual.wine_version);
+    let wine = wine.ok_or(HeroicError::NotPrepared)?;
     // Some versions of Heroic write it between quotes.
     let program = PathBuf::from(wine.bin.trim_matches(['\'', '"']));
     if !program.is_absolute() || !program.is_file() {
         return Err(HeroicError::NotPrepared);
     }
+    let game = game.as_os_str().to_owned();
+    if wine.kind == "crossover" {
+        let bottle = own.wine_crossover_bottle.or(usual.wine_crossover_bottle);
+        let bottle = bottle.filter(|bottle| !bottle.is_empty());
+        return Ok(GameCommand {
+            program,
+            arguments: vec![game],
+            variables: vec![("CX_BOTTLE", bottle.ok_or(HeroicError::NotPrepared)?.into())],
+            flatpak: None,
+        });
+    }
+    let prefix = own
+        .wine_prefix
+        .map(PathBuf::from)
+        .filter(|prefix| prefix.is_absolute() && prefix.is_dir())
+        .ok_or(HeroicError::NotPrepared)?;
 
     let is_flatpak = heroic.components().any(|part| part.as_os_str() == FLATPAK);
     let umu = (!own.disable_umu)
@@ -206,7 +218,22 @@ pub fn heroic_command(
         ("STEAM_COMPAT_INSTALL_PATH", root.into()),
     ];
     let (program, mut arguments) = match (wine.kind.as_str(), umu) {
-        ("wine", _) => (program, Vec::new()),
+        // The second one is the Wine that Apple prepares.
+        ("wine" | "toolkit", _) => {
+            // They must be the same as the last time, or Wine does not start.
+            let avx = own.advertise_avx_for_rosetta;
+            let options = [
+                ("WINEESYNC", own.enable_esync.or(usual.enable_esync)),
+                ("WINEMSYNC", own.enable_msync.or(usual.enable_msync)),
+                (
+                    "ROSETTA_ADVERTISE_AVX",
+                    avx.or(usual.advertise_avx_for_rosetta),
+                ),
+            ];
+            let enabled = options.iter().filter(|(_, value)| *value == Some(true));
+            variables.extend(enabled.map(|(name, _)| (*name, "1".into())));
+            (program, Vec::new())
+        }
         ("proton", Some(umu)) => {
             let proton = program.parent().ok_or(HeroicError::NotPrepared)?;
             variables.extend([
@@ -229,7 +256,7 @@ pub fn heroic_command(
         }
         (other, _) => return Err(HeroicError::Unreadable(other.into())),
     };
-    arguments.push(game.into());
+    arguments.push(game);
     Ok(GameCommand {
         program,
         arguments,

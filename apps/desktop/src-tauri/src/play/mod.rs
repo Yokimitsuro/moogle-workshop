@@ -4,7 +4,6 @@ mod apply;
 pub(crate) mod approved_code;
 mod clients;
 pub(crate) mod commands;
-#[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod game_exit;
 mod jobs;
 pub(crate) mod launch;

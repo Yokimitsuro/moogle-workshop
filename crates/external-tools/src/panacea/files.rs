@@ -1,11 +1,11 @@
 //! The files of the Panacea release that the application installs.
 
-/// The games load this file when they start. With Proton `DBGHELP.dll` breaks the `imagehlp.dll`
-/// of Wine, which needs the complete one, so Panacea takes the place of another file.
-pub const RUNTIME_DESTINATION: &str = if cfg!(target_os = "linux") {
-    "version.dll"
-} else {
+/// The games load this file when they start. Outside Windows `DBGHELP.dll` breaks the
+/// `imagehlp.dll` of Wine, which needs the complete one, so Panacea takes the place of another.
+pub const RUNTIME_DESTINATION: &str = if cfg!(windows) {
     "DBGHELP.dll"
+} else {
+    "version.dll"
 };
 
 pub(super) struct File {

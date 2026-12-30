@@ -173,3 +173,28 @@ fn the_launcher_only_starts_the_folder_that_it_installed() {
         assert_eq!(address(name, &game), None, "{name}");
     }
 }
+
+/// The launcher of a bottle writes the paths of its own Windows.
+#[test]
+fn finds_the_collections_of_the_launcher_of_a_bottle() {
+    let temp = TempDir::new().unwrap();
+    let disk = temp.path().join("Bottles/Epic Games/drive_c");
+    let game = disk.join("Program Files/Epic Games/KH_1.5_2.5");
+    fs::create_dir_all(&game).unwrap();
+    let bottle = moogle_crossover::Bottle::around(&game).unwrap();
+    let list = moogle_store_epic::epic_list(&bottle);
+    let folder = list.parent().unwrap();
+    fs::create_dir_all(folder).unwrap();
+    let written = Path::new(r"C:\Program Files\Epic Games\KH_1.5_2.5");
+    write_manifest(
+        folder,
+        "LauncherInstalled.dat",
+        vec![epic_entry(0, written, "1.0.0.10_WW")],
+    );
+
+    let limits = DiscoveryLimits::default();
+    let report = discover_epic(HostPlatform::MacOs, &[list], &[], &limits);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let found = report.installations[0].root.canonicalize().unwrap();
+    assert_eq!(found, game.canonicalize().unwrap());
+}

@@ -29,11 +29,12 @@ The discovery API first checks conventional current-user Steam locations:
 - the registered Steam client path and `Program Files` defaults on Windows;
 - `~/.local/share/Steam`, `~/.steam/steam`, and the folders of Steam from Flatpak on
   Linux;
-- `~/Library/Application Support/Steam` on macOS.
+- the Windows folders of Steam in each bottle of CrossOver on macOS, because the Steam for
+  Mac does not have these games: see [Games on a Mac](mac.md).
 
 These defaults are documented by Steam Support for the
 [Windows library](https://help.steampowered.com/en/faqs/view/4578-18A7-C819-8620)
-and [current-user data locations on Windows, Linux, and macOS](https://help.steampowered.com/en/faqs/view/68D2-35AB-09A9-7678).
+and [current-user data locations on Windows and Linux](https://help.steampowered.com/en/faqs/view/68D2-35AB-09A9-7678).
 
 It also accepts explicit Steam roots, library roots, or `steamapps` directories
 as fallbacks. It may follow additional existing libraries declared by a bounded
@@ -93,6 +94,9 @@ fields. Duplicate entries remain one product slot and emit a warning.
 On Linux the games of Epic are installed with Heroic. Discovery reads its list of installed
 games and, for each one, the namespace that Epic gives it, with the same limits. See
 [Linux and Steam Deck](steam-deck-validation.md).
+
+On a Mac it reads the list of Heroic too, and the one of the launcher in each bottle of
+CrossOver. See [Games on a Mac](mac.md).
 
 The official product pages establish the Epic products:
 

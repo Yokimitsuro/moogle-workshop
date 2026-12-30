@@ -54,7 +54,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    A stalled network read can delay cancellation until the timeout. Only a
    verified complete archive enters the application cache; partial downloads do
    not block retries. The DLL is not bundled or executed by the manager.
-5. In standalone mode, stage `DBGHELP.dll` (`DINPUT8.dll` on Linux), an independently generated
+5. In standalone mode, stage `DBGHELP.dll` (`DINPUT8.dll` on Linux and macOS), an independently generated
    `LuaBackend.toml` and `.moogle-lua-kh1/profile.lua` in the same transaction as
    affected HED/PKG pairs.
    The directory name is retained for compatibility with already journaled KH1
@@ -70,7 +70,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    for each Lua file and 256 MiB in total. A DLL or Lua file that the manager did
    not install there stops the profile. Other files can stay, because a module may
    save its own settings; they are not removed with the profile.
-6. A structurally valid existing Panacea `DBGHELP.dll` (`version.dll` on Linux) and
+6. A structurally valid existing Panacea `DBGHELP.dll` (`version.dll` on Linux and macOS) and
    `panacea_settings.txt` with exactly one non-empty `mod_path` can be reused for
    native plugins and data overlays. Lua profiles additionally require a valid
    `LuaBackend.dll`.
@@ -150,7 +150,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    again before staging and at transaction preflight. A changed file revokes
    approval. Profile switches preserve the first journaled originals, not our DLL.
    The notice explains that the loader/configuration is shared by the collection.
-   `DINPUT8.dll` (`DBGHELP.dll` on Linux), links and unknown owned-directory entries still
+   `DINPUT8.dll` (`DBGHELP.dll` on Linux and macOS), links and unknown owned-directory entries still
    block replacement; these require their original installer's removal workflow.
    `lua54.dll` is only a library that other loaders leave there: it is never read or changed.
 11. Turning mods off, choosing no profile and pressing Play restores owned files,

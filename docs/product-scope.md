@@ -26,7 +26,8 @@ The first product is the Mod Manager. Editors, converters, extractors, research 
 - Optionally install and directly launch the pinned Windows build described by
   the [KHMelonMix integration](khmelonmix-integration.md). User-owned ROMs stay
   outside the collection and are never copied or uploaded.
-- Operate on Windows, Linux, and Steam Deck, including supported Proton installations.
+- Operate on Windows, Linux, and Steam Deck, including supported Proton installations, and on
+  a Mac with CrossOver or Heroic.
 
 ## Deferred capabilities
 

@@ -21,21 +21,21 @@ pub const SCRIPT_DIR: &str = ".moogle-lua-kh1";
 /// LuaBackend looks for the modules in this folder, next to the scripts.
 pub(super) const MODULE_DIR: &str = ".moogle-lua-kh1/io_packages";
 pub const PANACEA_MOD_DIR: &str = ".moogle-panacea";
-/// LuaBackend without Panacea. See `RUNTIME_DESTINATION` for the name that Proton needs.
-pub const LUA_RUNTIME: &str = if cfg!(target_os = "linux") {
-    "DINPUT8.dll"
-} else {
+/// LuaBackend without Panacea. See `RUNTIME_DESTINATION` for the name that Wine needs.
+pub const LUA_RUNTIME: &str = if cfg!(windows) {
     "DBGHELP.dll"
+} else {
+    "DINPUT8.dll"
 };
 pub const PANACEA_RUNTIME: &str = moogle_external_tools::panacea::RUNTIME_DESTINATION;
 /// Makes Wine load these files from the game folder instead of its own ones.
 pub const WINE_OVERRIDES: &str = "version,dinput8,LuaBackend=n,b";
 /// The loader of another program. Two at the same time do not work. `lua54.dll` is not a
 /// loader, only a library that some of them leave in the game.
-pub const OTHER_LOADER: &str = if cfg!(target_os = "linux") {
-    "DBGHELP.dll"
-} else {
+pub const OTHER_LOADER: &str = if cfg!(windows) {
     "DINPUT8.dll"
+} else {
+    "DBGHELP.dll"
 };
 pub const OWNED_FILES: [&str; 3] = [
     LUA_RUNTIME,

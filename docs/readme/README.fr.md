@@ -33,7 +33,10 @@ Ensuite, l'application vous prévient quand une nouvelle version sort et se met 
   Steam et avec les jeux Epic que vous avez dans [Heroic](https://heroicgameslauncher.com/). Avant
   d'utiliser des mods, lancez chaque compilation au moins une fois depuis là-bas. Il n'a pas encore
   été essayé sur un vrai Steam Deck.
-- **macOS :** pour l'instant, il ne sert que pour les jeux DS.
+- **macOS :** il fonctionne avec les jeux Steam et Epic que vous avez dans
+  [CrossOver](https://www.codeweavers.com/crossover), et avec les jeux Epic que vous avez dans
+  Heroic. Avant d'utiliser des mods, lancez chaque collection depuis là au moins une fois. Il [n'a pas
+  encore été essayé avec les vrais jeux](../mac.md) : si vous l'essayez, [dites-nous ce que ça donne](https://github.com/Yokimitsuro/moogle-workshop/issues).
 
 ## Comment ça marche
 
@@ -74,7 +77,7 @@ Ensuite, l'application vous prévient quand une nouvelle version sort et se met 
 | **358/2 Days** et **Re:coded**, les jeux DS | Oui, avec KHMelonMix et votre propre ROM |
 | **Melody of Memory** | Oui |
 
-KHMelonMix est un émulateur. Vous pouvez l'installer depuis les **Réglages**, tout comme le port de
+KHMelonMix est un émulateur. Vous pouvez l'installer depuis les **Paramètres**, tout comme le port de
 358/2 Days. Aucune ROM n'est jamais téléchargée.
 
 ## Questions fréquentes

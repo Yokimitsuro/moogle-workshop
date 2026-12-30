@@ -32,7 +32,10 @@ Da lì in poi, l'applicazione ti avvisa quando esce una nuova versione e si aggi
 - **Linux e Steam Deck:** rendi eseguibile il file e aprilo. Funziona con i tuoi giochi di Steam e con
   quelli di Epic che hai su [Heroic](https://heroicgameslauncher.com/). Prima di usare le mod, avvia
   ogni raccolta da lì almeno una volta. Non è ancora stato provato su uno Steam Deck vero.
-- **macOS:** per ora serve solo per i giochi per DS.
+- **macOS:** funziona con i giochi di Steam e di Epic che hai in
+  [CrossOver](https://www.codeweavers.com/crossover), e con quelli di Epic che hai su Heroic. Prima
+  di usare le mod, avvia ogni raccolta da lì almeno una volta. [Non è ancora stato provato con i giochi
+  veri](../mac.md): se lo provi, [raccontaci com'è andata](https://github.com/Yokimitsuro/moogle-workshop/issues).
 
 ## Come si usa
 

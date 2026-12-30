@@ -1,12 +1,13 @@
 //! Reads the file where the Epic launcher keeps its games.
 
+use moogle_crossover::real_path;
 use moogle_domain::{DetectionEvidence, HostPlatform};
 use moogle_product_catalog::KhProduct;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use thiserror::Error;
 
 use crate::report::{DiscoveryLimits, EpicProductInstallation};
@@ -122,10 +123,8 @@ pub(crate) fn inspect_entry(
     if entry.install_location.is_empty() || entry.install_location.len() > 4096 {
         return Err(MetadataError::UnsafeInstallLocation);
     }
-    let root = PathBuf::from(&entry.install_location);
-    if !root.is_absolute() {
-        return Err(MetadataError::UnsafeInstallLocation);
-    }
+    let root = real_path(manifest_path, &entry.install_location)
+        .ok_or(MetadataError::UnsafeInstallLocation)?;
     if !root.is_dir() {
         return Err(MetadataError::MissingInstallLocation);
     }

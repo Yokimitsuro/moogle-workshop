@@ -24,15 +24,15 @@ Committed/incomplete journals are the source of truth, independent of profile
 selection metadata. An installed snapshot is not changed by editing its profile.
 The UI does not claim that an Active selection is the installed snapshot.
 
-Windows and Linux can change the game: a fixed system process listing requires
-games to be closed. Steam is checked through its installation manifest rather
+The list of running programs of the system is read before changing a game, and the
+games must be closed. Steam is checked through its installation manifest rather
 than blanket client-process blocking. The Epic launcher blocks an installation
 unless that Steam manifest proves that Steam owns it.
 These checks repeat before commit and replacements. They are cooperative gates,
 not exclusion against another program starting at an arbitrary instant.
-Keep updates stopped for the whole operation. On macOS nothing is written.
-Linux has not been tried with real games yet; see
-[Steam Deck validation](steam-deck-validation.md).
+Keep updates stopped for the whole operation. Linux and macOS have not been tried
+with real games yet; see [Linux and Steam Deck](steam-deck-validation.md) and
+[Games on a Mac](mac.md).
 
 Staging uses the application cache outside the game directory. A work folder left by
 an interrupted preparation is deleted at the first start after 24 hours. Staging may consume

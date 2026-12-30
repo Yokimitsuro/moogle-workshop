@@ -34,7 +34,10 @@ clic.
   de Steam y con los de Epic que tengas en [Heroic](https://heroicgameslauncher.com/). Antes de
   usar mods, abre cada colección desde allí al menos una vez. Aún no se ha probado en una Steam
   Deck de verdad.
-- **macOS:** de momento solo sirve para los juegos de DS.
+- **macOS:** funciona con los juegos de Steam y Epic que tengas en
+  [CrossOver](https://www.codeweavers.com/crossover), y con los de Epic que tengas en Heroic. Antes
+  de usar mods, abre cada colección desde ahí al menos una vez. [Todavía no se ha probado con los
+  juegos de verdad](../mac.md): si lo pruebas, [cuéntanos qué tal](https://github.com/Yokimitsuro/moogle-workshop/issues).
 
 ## Cómo se usa
 

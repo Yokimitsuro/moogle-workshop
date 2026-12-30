@@ -1,4 +1,4 @@
-//! How a game is started on Linux.
+//! How a game of Windows is started on Linux and Mac.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

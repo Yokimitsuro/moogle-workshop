@@ -318,8 +318,7 @@ export const japanese: Record<string, string> = {
   "Todavía no se pueden instalar mods en este juego.": "このゲームにはまだMODをインストールできません。",
   "Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.": "Steamからこのコレクションを一度起動して、Protonを準備してください。その後ゲームを閉じて、もう一度お試しください。",
   "Abre Steam antes de jugar. En Linux los juegos lo necesitan.": "プレイする前にSteamを起動してください。Linuxではゲームに必要です。",
-  "Proton no ha podido abrir el juego. Los detalles están en: {file}": "Protonでゲームを起動できませんでした。詳細：{file}",
-  "Todavía no se puede jugar desde macOS.": "macOSではまだプレイできません。",
+  "{program} no ha podido abrir el juego. Los detalles están en: {file}": "{program}でゲームを起動できませんでした。詳細：{file}",
   "KHMelonMix ya no está en su carpeta: {folder}. Si la moviste o le cambiaste el nombre, devuélvela a ese sitio. Si no la tienes, pulsa Instalar KHMelonMix.": "KHMelonMixが元のフォルダーにありません：{folder}。移動または名前を変更した場合は、元の場所に戻してください。手元にない場合は「KHMelonMix をインストール」を押してください。",
   "Otro programa ha cambiado este archivo. Por seguridad no se puede continuar: {file}": "別のプログラムがこのファイルを変更しました。安全のため続行できません：{file}",
   "Operación cancelada.": "操作をキャンセルしました。",
@@ -615,4 +614,7 @@ export const japanese: Record<string, string> = {
   "Sigue los pasos del instalador. Cuando termine, el juego aparecerá aquí.": "インストーラーの手順に従ってください。完了すると、ゲームがここに表示されます。",
   "Si ya lo tienes, elige su carpeta. Si no, consíguelo aquí. Necesitas tu propia copia del juego de Nintendo DS.": "すでにお持ちの場合は、フォルダーを選んでください。お持ちでない場合は、ここから入手できます。ニンテンドーDS版のゲームをご自身で用意する必要があります。",
   "El instalador ya está abierto.": "インストーラーはすでに開いています。",
+  "Abre el Steam de CrossOver antes de jugar. Los juegos lo necesitan.": "プレイする前にCrossOverのSteamを起動してください。ゲームに必要です。",
+  "En Mac solo se pueden abrir los juegos instalados con CrossOver o con Heroic.": "Macでは、CrossOverまたはHeroicでインストールしたゲームだけを起動できます。",
+  "No se encuentra CrossOver. Tiene que estar en la carpeta Aplicaciones.": "CrossOverが見つかりません。「アプリケーション」フォルダーに置く必要があります。",
 };

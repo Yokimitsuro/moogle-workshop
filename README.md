@@ -33,7 +33,10 @@ From then on, the application tells you when there is a new version, and updates
   Steam games, and with the Epic ones that you have in [Heroic](https://heroicgameslauncher.com/).
   Open each collection there at least once before using mods. It hasn't been tried on a real Steam
   Deck yet.
-- **macOS:** for now, it's only useful for the DS games.
+- **macOS:** it works with the Steam and Epic games that you have in
+  [CrossOver](https://www.codeweavers.com/crossover), and with the Epic ones that you have in
+  Heroic. Open each collection there at least once before using mods. It [hasn't been tried with
+  the real games yet](docs/mac.md): if you try it, [tell us how it goes](https://github.com/Yokimitsuro/moogle-workshop/issues).
 
 ## How to use it
 

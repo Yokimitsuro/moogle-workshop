@@ -2,7 +2,7 @@
 //! Normally the collection launcher closes it, but here the game starts without it.
 //! A small helper does it, so it also works with the application closed.
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use moogle_process_memory::Program;
 use moogle_process_memory::{end_program, programs, runs_from};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ const GAME_NAME: &str = "KINGDOM HEARTS";
 const WATCH: Duration = Duration::from_secs(15);
 const INTERVAL: Duration = Duration::from_millis(200);
 
-/// `process` is the program that was started: the game, or Proton. Playing does not depend
+/// `process` is the program that was started: the game, or Wine. Playing does not depend
 /// on the helper, so a failure to start it is ignored.
 pub(crate) fn watch(process: u32, game: &Path) {
     if !game.with_file_name(LOADING_SCREEN).is_file() {
@@ -61,18 +61,20 @@ fn wait_for_exit(process: u32, _: &Path) {
     moogle_process_memory::wait_for_exit(process);
 }
 
-/// Proton does not end while the loading screen is open, so this looks for the game itself.
-#[cfg(target_os = "linux")]
-fn wait_for_exit(proton: u32, game: &Path) {
+/// Wine does not end while the loading screen is open, so this looks for the game itself.
+#[cfg(unix)]
+fn wait_for_exit(wine: u32, game: &Path) {
     const PAUSE: Duration = Duration::from_secs(1);
-    let is_running = |running: &[Program]| running.iter().any(|one| runs_from(one.pid, game));
+    let name = game.file_name().unwrap_or_default();
+    let is_game = |one: &Program| name.eq_ignore_ascii_case(&one.name) && runs_from(one.pid, game);
+    let is_running = |running: &[Program]| running.iter().any(is_game);
     let list = || programs().unwrap_or_default();
     loop {
         let running = list();
         if is_running(&running) {
             break;
         }
-        if !running.iter().any(|one| one.pid == proton) {
+        if !running.iter().any(|one| one.pid == wine) {
             return;
         }
         std::thread::sleep(PAUSE);
@@ -138,7 +140,7 @@ mod tests {
             let mut command = Command::new(program);
             #[cfg(windows)]
             std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             command.arg("60");
             Self(
                 command

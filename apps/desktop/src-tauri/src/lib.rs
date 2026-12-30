@@ -23,7 +23,6 @@ use tauri::Manager;
 use library::store::LibraryWrite;
 
 pub fn run_worker_if_requested() -> bool {
-    #[cfg(any(windows, target_os = "linux"))]
     if play::game_exit::run_worker_if_requested() {
         return true;
     }

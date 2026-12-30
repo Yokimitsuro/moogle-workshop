@@ -1,6 +1,6 @@
 //! The running programs. Reading the list does not need access to them.
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 mod command_line;
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
@@ -17,7 +17,7 @@ mod windows;
 #[cfg(target_os = "linux")]
 pub use linux::{end_program, programs, runs_from};
 #[cfg(target_os = "macos")]
-pub use macos::programs;
+pub use macos::{end_program, programs, runs_from};
 #[cfg(windows)]
 pub use open::open_program;
 #[cfg(windows)]
@@ -51,7 +51,6 @@ mod tests {
         assert!(names.len() > 5);
     }
 
-    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_program_is_not_ended_when_its_path_is_another() {
         let own = std::process::id();

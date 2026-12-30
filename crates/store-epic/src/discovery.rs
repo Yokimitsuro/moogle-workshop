@@ -1,5 +1,6 @@
 //! Looks for the collections in the lists of the Epic launcher and of Heroic.
 
+use moogle_crossover::Bottle;
 use moogle_domain::HostPlatform;
 use moogle_product_catalog::product_by_epic_namespace;
 use std::collections::BTreeMap;
@@ -11,21 +12,23 @@ use crate::report::{
     DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport, EpicProductInstallation,
 };
 
-/// Where the launcher keeps its list of games. It only exists for Windows.
+const LIST: &str = "Epic/UnrealEngineLauncher/LauncherInstalled.dat";
+
+/// Where the launcher keeps its list of games. It is a program for Windows, so on a Mac it can
+/// be in the bottles of CrossOver.
 #[must_use]
 pub fn system_epic_manifests(host: &HostPlatform) -> Vec<PathBuf> {
-    if !matches!(host, HostPlatform::Windows) {
-        return Vec::new();
+    if matches!(host, HostPlatform::Windows) {
+        let data = std::env::var_os("ProgramData").map(PathBuf::from);
+        return data.into_iter().map(|data| data.join(LIST)).collect();
     }
-    std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .map(|root| {
-            root.join("Epic")
-                .join("UnrealEngineLauncher")
-                .join("LauncherInstalled.dat")
-        })
-        .into_iter()
-        .collect()
+    Bottle::all(host).iter().map(epic_list).collect()
+}
+
+/// The list of the launcher that is in a bottle.
+#[must_use]
+pub fn epic_list(bottle: &Bottle) -> PathBuf {
+    bottle.disk().join("ProgramData").join(LIST)
 }
 
 /// Finds the collections in the lists of this computer, and in other ones.

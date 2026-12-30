@@ -34,7 +34,10 @@ mit einem Klick.
   Steam-Spielen und mit den Epic-Spielen, die du in [Heroic](https://heroicgameslauncher.com/)
   hast. Starte jede Sammlung mindestens einmal von dort, bevor du Mods benutzt. Auf einem echten
   Steam Deck wurde es noch nicht ausprobiert.
-- **macOS:** Vorerst nur für die DS-Spiele zu gebrauchen.
+- **macOS:** Das klappt mit den Steam- und Epic-Spielen, die du in
+  [CrossOver](https://www.codeweavers.com/crossover) hast, und mit den Epic-Spielen in Heroic.
+  Starte jede Sammlung dort mindestens einmal, bevor du Mods benutzt. [Mit den echten Spielen wurde
+  es noch nicht ausprobiert](../mac.md): Wenn du es versuchst, [erzähl uns, wie es läuft](https://github.com/Yokimitsuro/moogle-workshop/issues).
 
 ## So funktioniert's
 

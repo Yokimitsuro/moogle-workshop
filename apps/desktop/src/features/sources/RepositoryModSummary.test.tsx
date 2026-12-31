@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { setLocalePreference } from "../../i18n";
 import { RepositoryModSummary } from "./RepositoryModSummary";
 import type { RepositoryReview } from "../../types";
 
@@ -9,7 +10,7 @@ const review: RepositoryReview = {
   description: "Changes the menu colours.", icon: null, previews: [preview],
   declaredGame: "kh1", detectedGame: "kh1-final-mix", otherGames: [], commit: "a".repeat(40),
   isCollection: false, supportedGames: [], importableGames: [], disabledOptionalAssets: 0,
-  files: [], scripts: [], scriptsTruncated: false, warnings: [], dependencies: [], canImport: true,
+  files: [], scripts: [], scriptsTruncated: false, warnings: [], dependencies: [], canImport: true, downloadSize: 0,
 };
 describe("repository confirmation summary", () => {
   it("shows the name, author, description and separate preview before import", () => {
@@ -19,6 +20,12 @@ describe("repository confirmation summary", () => {
     expect(html).toContain("Changes the menu colours.");
     expect(html).toContain(preview);
     expect(html.match(/<img /g)).toHaveLength(1); // No preview-as-icon fallback.
+  });
+  it("says how much is downloaded when it is added", () => {
+    setLocalePreference("en");
+    expect(renderToStaticMarkup(<RepositoryModSummary review={review} />)).not.toContain("Download:");
+    const large = renderToStaticMarkup(<RepositoryModSummary review={{ ...review, downloadSize: 7_400_000_000 }} />);
+    expect(large).toContain("Download: 7,400 MB");
   });
   it("keeps author content as text, not active markup", () => {
     const html = renderToStaticMarkup(<RepositoryModSummary review={{ ...review, description: "<script>attack()</script>" }} />);

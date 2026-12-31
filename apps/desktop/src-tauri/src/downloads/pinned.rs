@@ -1,14 +1,10 @@
 //! Downloads a file that is always the same, and keeps a copy.
 
+use moogle_source_download::{GitHub, is_github};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
-use std::time::Duration;
-
-use super::client::{client, is_github};
-
-const TIMEOUT: Duration = Duration::from_secs(120);
 
 pub struct Spec<'a> {
     pub url: &'a str,
@@ -69,10 +65,8 @@ fn read_cached(
 }
 
 fn download(spec: &Spec<'_>, progress: &mut Progress<'_>) -> Result<Vec<u8>, String> {
-    let mut response = client(TIMEOUT)?
-        .get(spec.url)
-        .send()
-        .and_then(|response| response.error_for_status())
+    let mut response = GitHub::default()
+        .get(spec.url, 0)
         .map_err(|error| error.to_string())?;
     if response
         .content_length()

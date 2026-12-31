@@ -1,10 +1,11 @@
 //! The mods of Kingdom Hearts III and 0.2 are PAK files. The game loads them next to its own, so
-//! they replace nothing.
+//! they replace nothing. Only the videos are loose files.
 
-use moogle_adapter_unreal_pak::{TARGET_PREFIX, edition_for_game};
+use moogle_adapter_unreal_pak::{TARGET_PREFIX, edition_for_game, movie_path};
 
 use super::sources::Sources;
 use crate::error::ImportError;
+use crate::files::is_pak;
 use crate::manifest::{NativeAction, NativeAsset};
 
 /// Other games stay as they are.
@@ -13,18 +14,18 @@ pub(super) fn place(game: &str, assets: &mut [NativeAsset]) -> Result<(), Import
         return Ok(());
     }
     for asset in assets {
-        asset.action = match &asset.action {
-            NativeAction::Copy(source) if asset.package.is_none() && is_pak(source) => {
-                NativeAction::AddPak(source.clone())
-            }
-            _ => return Err(ImportError::NotForThisGame(asset.target.clone())),
+        let NativeAction::Copy(source) = &asset.action else {
+            return Err(ImportError::NotForThisGame(asset.target.clone()));
         };
+        if asset.package.is_none() && is_pak(source) {
+            asset.action = NativeAction::AddPak(source.clone());
+        } else {
+            asset.target = movie_path(game, &asset.target)
+                .filter(|_| asset.package.is_none())
+                .ok_or_else(|| ImportError::NotForThisGame(asset.target.clone()))?;
+        }
     }
     Ok(())
-}
-
-pub(super) fn is_pak(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".pak")
 }
 
 /// Its digest is its name, so two mods with the same file share it.

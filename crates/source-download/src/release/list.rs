@@ -1,8 +1,9 @@
 //! What GitHub says of the last version of a repository.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use crate::error::ToolError;
+use super::ReleaseError;
+use super::github::repository_name;
 
 pub const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_VERSION: usize = 120;
@@ -13,7 +14,7 @@ pub struct Release {
     files: Vec<ReleaseFile>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleaseFile {
     pub name: String,
     /// The name that the page shows, when it is another one.
@@ -27,6 +28,8 @@ pub struct ReleaseFile {
 #[derive(Deserialize)]
 struct Answer {
     tag_name: String,
+    /// The page of the version.
+    html_url: String,
     #[serde(default)]
     assets: Vec<Asset>,
 }
@@ -41,13 +44,25 @@ struct Asset {
 }
 
 impl Release {
-    pub fn read(json: &[u8]) -> Result<Self, ToolError> {
-        let answer: Answer =
-            serde_json::from_slice(json).map_err(|error| ToolError::Release(error.to_string()))?;
+    pub fn read(json: &[u8]) -> Result<Self, ReleaseError> {
+        let answer: Answer = serde_json::from_slice(json)
+            .map_err(|error| ReleaseError::Answer(error.to_string()))?;
         if answer.tag_name.is_empty() || answer.tag_name.len() > MAX_VERSION {
-            return Err(ToolError::Release("invalid version".into()));
+            return Err(ReleaseError::Answer("invalid version".into()));
         }
-        let files = answer.assets.into_iter().map(|asset| ReleaseFile {
+        let repository = answer
+            .html_url
+            .split_once("/releases/")
+            .and_then(|(repository, _)| repository_name(repository))
+            .ok_or_else(|| ReleaseError::Answer("invalid address".into()))?;
+        // All the files must be of the same repository.
+        let place = format!("https://github.com/{repository}/releases/download/").to_lowercase();
+        let is_there = |asset: &Asset| {
+            let url = asset.browser_download_url.to_lowercase();
+            url.starts_with(&place) && !url.contains("/../")
+        };
+        let assets = answer.assets.into_iter().filter(is_there);
+        let files = assets.map(|asset| ReleaseFile {
             name: asset.name,
             label: asset.label,
             size: asset.size,
@@ -63,21 +78,29 @@ impl Release {
     }
 
     /// The only file with a name like `pattern`.
-    pub fn file(&self, pattern: &str) -> Result<&ReleaseFile, ToolError> {
-        let mut found = self.files.iter().filter(|file| file.is_called(pattern));
-        let file = found
-            .next()
-            .ok_or_else(|| ToolError::MissingFile(pattern.to_owned()))?;
-        if found.next().is_some() {
-            return Err(ToolError::SeveralFiles(pattern.to_owned()));
+    pub fn file(&self, pattern: &str) -> Result<&ReleaseFile, ReleaseError> {
+        match self.files(pattern)?.as_slice() {
+            [file] => Ok(file),
+            _ => Err(ReleaseError::SeveralFiles(pattern.to_owned())),
         }
-        if !moogle_domain::is_portable_name(&file.name) {
-            return Err(ToolError::UnsafeName(file.name.clone()));
+    }
+
+    /// All the files with a name like `pattern`. There is at least one.
+    pub fn files(&self, pattern: &str) -> Result<Vec<&ReleaseFile>, ReleaseError> {
+        let found = self.files.iter().filter(|file| file.is_called(pattern));
+        let found: Vec<_> = found.collect();
+        if found.is_empty() {
+            return Err(ReleaseError::MissingFile(pattern.to_owned()));
         }
-        if file.size == 0 || file.size > MAX_DOWNLOAD_BYTES {
-            return Err(ToolError::TooLarge);
+        for file in &found {
+            if !moogle_domain::is_portable_name(&file.name) {
+                return Err(ReleaseError::UnsafeName(file.name.clone()));
+            }
+            if file.size == 0 || file.size > MAX_DOWNLOAD_BYTES {
+                return Err(ReleaseError::TooLarge);
+            }
         }
-        Ok(file)
+        Ok(found)
     }
 }
 
@@ -140,11 +163,14 @@ mod tests {
     #[test]
     fn only_one_file_can_match() {
         let release = Release::read(
-            br#"{"tag_name":"v1.2","other":1,"assets":[
-                {"name":"Tool-win.zip","size":10,"digest":"sha256:AB","browser_download_url":"https://github.com/a"},
-                {"name":"Tool-linux.zip","size":10,"digest":null,"browser_download_url":"https://github.com/b"},
-                {"name":"Tool.x64.exe","label":"Tool (x64).exe","size":10,"digest":null,"browser_download_url":"https://github.com/d"},
-                {"name":"Huge.zip","size":99999999999,"digest":null,"browser_download_url":"https://github.com/c"}]}"#,
+            br#"{"tag_name":"v1.2","html_url":"https://github.com/Aqua/Tool/releases/tag/v1.2","other":1,"assets":[
+                {"name":"Tool-win.zip","size":10,"digest":"sha256:AB","browser_download_url":"https://github.com/Aqua/Tool/releases/download/v1.2/a"},
+                {"name":"Tool-linux.zip","size":10,"digest":null,"browser_download_url":"https://github.com/aqua/tool/releases/download/v1.2/b"},
+                {"name":"Tool.x64.exe","label":"Tool (x64).exe","size":10,"digest":null,"browser_download_url":"https://github.com/Aqua/Tool/releases/download/v1.2/d"},
+                {"name":"Stolen.zip","size":10,"digest":null,"browser_download_url":"https://github.com/Riku/Tool/releases/download/v1.2/e"},
+                {"name":"Escaped.zip","size":10,"digest":null,"browser_download_url":"https://github.com/Aqua/Tool/releases/download/../../../../Riku/f"},
+                {"name":"Outside.zip","size":10,"digest":null,"browser_download_url":"https://example.com/Aqua/Tool/releases/download/v1.2/g"},
+                {"name":"Huge.zip","size":99999999999,"digest":null,"browser_download_url":"https://github.com/Aqua/Tool/releases/download/v1.2/c"}]}"#,
         )
         .unwrap();
         assert_eq!(release.version, "v1.2");
@@ -156,10 +182,16 @@ mod tests {
         for name in ["Tool (x64).exe", "Tool.x64.exe", "Tool*.exe"] {
             assert_eq!(release.file(name).unwrap().name, "Tool.x64.exe", "{name}");
         }
+        assert_eq!(release.files("Tool-*.zip").unwrap().len(), 2);
         let error = |pattern| release.file(pattern).unwrap_err();
-        assert!(matches!(error("Tool-*.zip"), ToolError::SeveralFiles(_)));
-        assert!(matches!(error("Other.zip"), ToolError::MissingFile(_)));
-        assert!(matches!(error("Huge.zip"), ToolError::TooLarge));
+        assert!(matches!(error("Tool-*.zip"), ReleaseError::SeveralFiles(_)));
+        for name in ["Other.zip", "Stolen.zip", "Escaped.zip", "Outside.zip"] {
+            assert!(
+                matches!(error(name), ReleaseError::MissingFile(_)),
+                "{name}"
+            );
+        }
+        assert!(matches!(error("Huge.zip"), ReleaseError::TooLarge));
         assert!(Release::read(br#"{"message":"Not Found"}"#).is_err());
     }
 }

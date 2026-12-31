@@ -85,7 +85,7 @@ impl Write for PakWriter<'_> {
 }
 
 /// Copies a file of a mod, and checks its size and digest.
-pub(crate) fn copy_pak(
+pub(crate) fn copy_file(
     provider: &dyn ContentProvider,
     content: &ContentRef,
     output: &mut dyn Write,

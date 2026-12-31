@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ModArtwork } from "../mods/ModArtwork";
 import { RasterImage } from "../mods/RasterImage";
 import { artworkThumbnail } from "../../shared/artworkThumbnail";
+import { transferSize } from "../../shared/transferSize";
 import type { RepositoryReview } from "../../types";
 import { t } from "../../i18n";
 import "./repository-summary.css";
@@ -28,6 +29,9 @@ export function RepositoryModSummary({ review }: { review: RepositoryReview }) {
         <div>
           <h3>{review.title}</h3>
           {review.author?.trim() && <p className="repository-mod-author">{review.author}</p>}
+          {review.downloadSize > 0 && <p className="repository-mod-author">
+            {t("Descarga: {size}", { size: transferSize(review.downloadSize) })}
+          </p>}
         </div>
       </header>
       <div className="repository-mod-description" tabIndex={0}>

@@ -2,10 +2,30 @@
 
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, ErrorKind, Read};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+use std::time::Duration;
 
 use crate::error::ImportError;
+
+/// Windows does not rename what an antivirus is reading, so it tries again.
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    let mut attempts = 0;
+    loop {
+        match fs::rename(from, to) {
+            Err(error) if error.kind() == ErrorKind::PermissionDenied && attempts < 60 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// The PAK files are the mods of the Unreal games.
+pub(crate) fn is_pak(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".pak")
+}
 
 pub(crate) fn repository_path(root: &Path, name: &str) -> PathBuf {
     root.join(name.replace('/', MAIN_SEPARATOR_STR))

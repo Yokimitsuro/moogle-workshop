@@ -1,7 +1,8 @@
+use moogle_adapter_pc::lua_backend;
 use moogle_adapter_ports::{Choices, DaysMods, game_at};
 use moogle_product_catalog::DAYS_PORT;
 use moogle_transaction::{
-    FileInstaller, InstallControl, InstallEvent, StagedBuild, TransactionState,
+    FileInstaller, InstallControl, InstallEvent, SharedFile, StagedBuild, TransactionState,
 };
 use std::path::Path;
 
@@ -10,13 +11,21 @@ use super::{Explain, Result};
 
 /// The record of the installed profile. Other programs can also write some of its files.
 fn open_installer(root: &Path) -> Result<Option<FileInstaller>> {
-    let mut installer = moogle_adapter_pc::open_installer(root).explain()?;
-    if game_at(root).is_some_and(|game| game != DAYS_PORT)
-        && let Some(installer) = &mut installer
-    {
-        installer.set_shared_files(moogle_adapter_ports::shared_file);
+    let mut installer = FileInstaller::open_existing(root).explain()?;
+    if let Some(installer) = &mut installer {
+        let has_loose_files = game_at(root).is_some_and(|game| game != DAYS_PORT);
+        installer.set_shared_files(if has_loose_files {
+            moogle_adapter_ports::shared_file
+        } else {
+            shared_file
+        });
     }
     Ok(installer)
+}
+
+/// Dream Drop Distance and 0.2 are in the same folder.
+fn shared_file(path: &str) -> Option<SharedFile> {
+    lua_backend::shared_file(path).or_else(|| moogle_adapter_unreal_pak::shared_file(path))
 }
 
 /// Leaves the game without the mods of a profile. `folder_mods` are the choices for the mods that

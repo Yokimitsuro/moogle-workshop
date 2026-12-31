@@ -17,6 +17,7 @@ mod ports;
 mod prepared;
 mod presentation;
 mod recipe;
+mod release;
 mod review;
 mod script_review;
 #[cfg(test)]
@@ -31,6 +32,7 @@ pub use identity::package_id_prefix;
 pub use ports::{Layout as PortMod, find as find_port_mod, install_path as port_install_path};
 pub use prepared::{DetachedRepository, ImportProgress, PreparedRepository, RepositoryImport};
 pub use recipe::{NewOption, NewRecipe, write_recipe};
+pub use release::{ReleaseDownload, version_mark};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;
 pub use update::inspect_new_version;

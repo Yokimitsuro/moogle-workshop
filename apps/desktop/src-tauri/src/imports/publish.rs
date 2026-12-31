@@ -4,7 +4,7 @@ use moogle_product_catalog::is_ds_game;
 use moogle_profile_planner::package_record;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::Manager as _;
@@ -194,7 +194,7 @@ fn are_verified(artifacts: &[Artifact]) -> Result<bool, String> {
     Ok(verified)
 }
 
-/// Copies the files to their final folder, and checks each copy.
+/// Brings the files to their final folder, and checks each one.
 fn stage(
     job: &Job,
     staging: &Path,
@@ -235,9 +235,7 @@ fn stage(
             "{}-{}-{index}.{extension}",
             artifact.sha256, job.id
         ));
-        let mut temporary =
-            NamedTempFile::new_in(destination).map_err(|error| error.to_string())?;
-        copy_checked(&path, &mut temporary, &artifact, &mut advance)?;
+        let temporary = bring(&path, destination, &artifact, &mut advance)?;
         temporary
             .as_file()
             .sync_all()
@@ -250,6 +248,28 @@ fn stage(
     }
     job.progress("copying", total, Some(total));
     Ok(staged)
+}
+
+/// Moves a file, or copies it when it is in another disk.
+fn bring(
+    source: &Path,
+    folder: &Path,
+    artifact: &Artifact,
+    advance: &mut dyn FnMut(u64) -> Result<(), String>,
+) -> Result<NamedTempFile, String> {
+    let mut temporary = NamedTempFile::new_in(folder).map_err(|error| error.to_string())?;
+    let (empty, path) = temporary.into_parts();
+    // Windows does not replace an open file.
+    drop(empty);
+    let moved = fs::rename(source, &path).is_ok();
+    let file = File::options().read(true).write(true).open(&path);
+    temporary = NamedTempFile::from_parts(file.map_err(|error| error.to_string())?, path);
+    if moved {
+        copy_checked(temporary.path(), &mut io::sink(), artifact, advance)?;
+    } else {
+        copy_checked(source, &mut temporary, artifact, advance)?;
+    }
+    Ok(temporary)
 }
 
 fn copy_checked(

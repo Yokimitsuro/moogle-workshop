@@ -12,6 +12,7 @@ mod maps;
 mod nested;
 mod platforms;
 mod ports;
+mod releases;
 mod repositories;
 mod tables;
 mod updates;

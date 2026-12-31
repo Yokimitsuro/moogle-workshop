@@ -3008,6 +3008,9 @@ name = "moogle-repository-import"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "crc32fast",
+ "flate2",
+ "fs2",
  "git2",
  "moogle-adapter-unreal-pak",
  "moogle-domain",
@@ -3021,6 +3024,7 @@ dependencies = [
  "moogle-source-download",
  "png 0.18.1",
  "serde",
+ "serde_json",
  "serde_yaml_ng",
  "sha2",
  "tempfile",
@@ -3034,7 +3038,11 @@ dependencies = [
 name = "moogle-source-download"
 version = "0.1.0"
 dependencies = [
+ "moogle-domain",
+ "percent-encoding",
  "reqwest",
+ "serde",
+ "serde_json",
  "sha2",
  "tempfile",
  "thiserror 2.0.20",

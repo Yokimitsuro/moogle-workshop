@@ -1,6 +1,7 @@
 //! Mods with a `mod.yml` that is not complete or has mistakes.
 
 use moogle_domain::{AssetTarget, PatchAction};
+use moogle_source_download::GitHub;
 use tempfile::TempDir;
 use url::Url;
 
@@ -17,7 +18,8 @@ fn review(url: &str, files: &[(&str, &str)]) -> Result<RepositoryReview, ImportE
         std::fs::write(checkout.path().join(name), text).unwrap();
     }
     let url = Url::parse(url).unwrap();
-    prepare_checkout(checkout, url, "0123456789abcdef".into(), &|_, _, _| {})
+    let commit = "0123456789abcdef".into();
+    prepare_checkout(checkout, url, commit, &GitHub::default(), &|_, _, _| {})
         .map(|prepared| prepared.review().clone())
 }
 

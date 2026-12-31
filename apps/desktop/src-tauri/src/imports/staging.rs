@@ -8,6 +8,8 @@ use tempfile::TempDir;
 use crate::library::storage::Storage;
 
 pub(super) const STALE_STAGING_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long a download that was not finished can wait to go on.
+const DOWNLOAD_AGE: Duration = Duration::from_secs(4 * 24 * 60 * 60);
 
 /// A folder for the files of one job. It is deleted when this is dropped.
 pub(crate) fn session(app: &tauri::AppHandle) -> Result<TempDir, String> {
@@ -27,6 +29,17 @@ pub(super) fn is_owned_staging_name(name: &str) -> bool {
         && name[4..].bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
+/// The large files of a mod, which stay there until all of them are complete.
+pub(super) fn is_download_name(name: &str) -> bool {
+    name.strip_prefix("download-")
+        .is_some_and(|key| key.len() == 16 && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+/// Forgets all the downloads that were not finished.
+pub(crate) fn remove_downloads(root: &Path) -> Result<usize, String> {
+    cleanup_stale_staging_root(root, SystemTime::now(), Duration::ZERO, is_download_name)
+}
+
 /// Work folder of one profile preparation. Closing Windows or a crash halfway leaves it behind
 /// with several gigabytes inside.
 pub(super) fn is_owned_install_staging_name(name: &str) -> bool {
@@ -42,6 +55,7 @@ pub(super) fn is_owned_install_staging_name(name: &str) -> bool {
 pub(super) fn cleanup_stale_staging_root(
     root: &Path,
     now: SystemTime,
+    age: Duration,
     is_owned: fn(&str) -> bool,
 ) -> Result<usize, String> {
     let metadata = match fs::symlink_metadata(root) {
@@ -74,7 +88,7 @@ pub(super) fn cleanup_stale_staging_root(
             continue;
         }
         let modified = metadata.modified().map_err(|error| error.to_string())?;
-        if now.duration_since(modified).unwrap_or_default() < STALE_STAGING_AGE {
+        if now.duration_since(modified).unwrap_or_default() < age {
             continue;
         }
         fs::remove_dir_all(&path).map_err(|error| error.to_string())?;
@@ -91,7 +105,9 @@ pub fn cleanup_stale_staging(app: &tauri::AppHandle) -> Result<usize, String> {
         .app_cache_dir()
         .map_err(|error| error.to_string())?
         .join("pc-hd-staging");
-    let imports = cleanup_stale_staging_root(&imports, now, is_owned_staging_name);
-    let installs = cleanup_stale_staging_root(&installs, now, is_owned_install_staging_name);
-    Ok(imports? + installs?)
+    let clean = |root, age, is_owned| cleanup_stale_staging_root(root, now, age, is_owned);
+    let downloads = clean(&imports, DOWNLOAD_AGE, is_download_name);
+    let imports = clean(&imports, STALE_STAGING_AGE, is_owned_staging_name);
+    let installs = clean(&installs, STALE_STAGING_AGE, is_owned_install_staging_name);
+    Ok(downloads? + imports? + installs?)
 }

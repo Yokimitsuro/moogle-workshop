@@ -100,6 +100,22 @@ fn pe() -> Vec<u8> {
     bytes
 }
 
+const MOVIES: &str = "KINGDOM HEARTS 0.2 Birth by Sleep/Content/CriMovie/main";
+
+/// A mod with a video.
+fn movie(id: &str, target: &str, bytes: &[u8]) -> PatchOperation {
+    let mut operation = operation(id, bytes);
+    operation.target = AssetTarget::Path(VirtualPath::new(target).unwrap());
+    operation.action = PatchAction::Replace(operation.action.content_refs()[0].clone());
+    operation
+}
+
+fn provider(files: &[&[u8]]) -> Provider {
+    let digest = |bytes: &[u8]| Digest::new(Sha256::digest(bytes).into());
+    let files = files.iter().map(|bytes| (digest(bytes), bytes.to_vec()));
+    Provider(files.collect())
+}
+
 fn operation(id: &str, bytes: &[u8]) -> PatchOperation {
     let digest = Digest::new(Sha256::digest(bytes).into());
     let content = ContentRef {
@@ -229,5 +245,69 @@ fn snapshot_scope_accepts_only_adapter_owned_names() {
         "other/~mods/Moogle_000000_test_abcd_P.pak",
     ] {
         assert!(!is_managed_install_path(path), "accepted {path}");
+    }
+}
+
+#[test]
+fn the_videos_take_the_place_of_the_ones_of_the_game() {
+    let fixture = Fixture::new(BBS_02_GAME);
+    let folder = fixture.root.join(MOVIES);
+    fs::create_dir_all(folder.join("DT")).unwrap();
+    fs::write(folder.join("DT/Opening.usm"), b"original").unwrap();
+    fs::write(folder.join("same.usm"), b"same").unwrap();
+    let operations = vec![
+        movie("test.low", &format!("{MOVIES}/dt/opening.usm"), b"low"),
+        operation("test.voices", b"voices"),
+        movie("test.high", &format!("{MOVIES}/dt/opening.usm"), b"high"),
+        movie("test.high", &format!("{MOVIES}/same.usm"), b"same"),
+        movie("test.high", &format!("{MOVIES}/new.usm"), b"new"),
+    ];
+    let plan = PatchPlan::new(fixture.id, operations).unwrap();
+    let provider = provider(&[b"low", b"high", b"voices", b"same", b"new"]);
+    let prepared = fixture
+        .adapter()
+        .prepare(&plan, &provider, &fixture.stage, &mut |_| true)
+        .unwrap();
+    assert_eq!(prepared.build().changes.len(), 3);
+    let transaction = prepared
+        .install(&mut |_| true, &mut |_| InstallControl::Continue)
+        .unwrap();
+    let read = |name: &str| fs::read(folder.join(name)).ok();
+    assert_eq!(read("DT/Opening.usm").unwrap(), b"high");
+    assert_eq!(read("new.usm").unwrap(), b"new");
+    // Two names with other letters are two files in Linux.
+    assert_eq!(fs::read_dir(folder.join("DT")).unwrap().count(), 1);
+
+    // The store wrote the new video again, with its own.
+    fs::write(folder.join("new.usm"), b"from the store").unwrap();
+    let mut installer = FileInstaller::open_existing(&fixture.root)
+        .unwrap()
+        .unwrap();
+    installer.set_shared_files(shared_file);
+    installer
+        .rollback(transaction, &mut |_| InstallControl::Continue)
+        .unwrap();
+    assert_eq!(read("DT/Opening.usm").unwrap(), b"original");
+    assert_eq!(read("new.usm").unwrap(), b"from the store");
+    let mods = "KINGDOM HEARTS 0.2 Birth by Sleep/Content/Paks/~mods";
+    let mods = fs::read_dir(fixture.root.join(mods));
+    assert_eq!(mods.into_iter().flatten().count(), 0);
+}
+
+#[test]
+fn other_loose_files_are_not_installed() {
+    let fixture = Fixture::new(BBS_02_GAME);
+    for target in [
+        "CriMovie/main/a.usm",
+        "KINGDOM HEARTS 0.2 Birth by Sleep/Content/CriMovie/main/a.exe",
+        "KINGDOM HEARTS 0.2 Birth by Sleep/Binaries/Win64/a.usm",
+        "KINGDOM HEARTS III/Content/CriMovie/main/a.usm",
+    ] {
+        let plan = PatchPlan::new(fixture.id, vec![movie("test", target, b"a")]).unwrap();
+        let adapter = fixture.adapter();
+        assert!(
+            adapter.validate_plan(&plan, &mut |_| true).is_err(),
+            "accepted {target}"
+        );
     }
 }

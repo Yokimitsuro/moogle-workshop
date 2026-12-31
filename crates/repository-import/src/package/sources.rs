@@ -6,9 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::format::PackageContent;
-use super::paks::is_pak;
 use crate::error::ImportError;
-use crate::files::{hash_file, repository_path, safe_virtual_path};
+use crate::files::{hash_file, is_pak, repository_path, safe_virtual_path};
 use crate::limits::{MAX_SOURCE_BYTES, MAX_TOTAL_BYTES};
 use crate::manifest::{NativeAction, NativeAsset};
 use crate::prepared::ImportProgress;

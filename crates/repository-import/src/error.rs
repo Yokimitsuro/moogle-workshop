@@ -69,6 +69,18 @@ pub enum ImportError {
     UnsupportedGame(String),
     #[error("No se pudo descargar el mod: {0}")]
     Download(#[from] moogle_source_download::DownloadError),
+    #[error(transparent)]
+    Release(#[from] moogle_source_download::ReleaseError),
+    #[error("this mod downloads its files from GitHub: add it with the link of its repository")]
+    OnlyFromGitHub,
+    #[error("mod.yml: 'download' needs the game of the mod in 'game'")]
+    DownloadNeedsGame,
+    #[error("mod.yml: this game also needs the changes of the mod in 'assets'")]
+    DownloadNeedsAssets,
+    #[error("the download '{0}' has nothing for this game")]
+    NothingForThisGame(String),
+    #[error("not enough free space: need {required} bytes")]
+    NoSpace { required: u64 },
     #[error("No se pudo leer el mod instalado: {0}")]
     Package(#[from] moogle_mod_package::PackageError),
     #[error("Error al leer o crear el paquete: {0}")]

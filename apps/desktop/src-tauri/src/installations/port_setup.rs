@@ -54,7 +54,7 @@ pub(crate) fn fetch(
         .file(setup.file)
         .map_err(|error| error.to_string())?;
     let output = folder.join(&file.name);
-    download(setup.repository, file, &output, &|done, total| {
+    download(file, &output, &|done, total| {
         progress("downloading", done, Some(total));
     })?;
     mark_as_downloaded(&output, &file.url);

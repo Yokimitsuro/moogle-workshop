@@ -71,6 +71,8 @@ result. Mods that came as a file are not checked.
 - A mod of a repository keeps the address and the commit that was downloaded. The server
   is asked for its last commit with the first request that `git` makes, and only the start
   of the answer is read. Nothing is downloaded and nothing about the user is sent.
+- If the files of the mod are in a [release](external-mod-sources.md#files-of-a-release), GitHub is
+  also asked for the name of the last one.
 - Each repository is asked once. A server that does not answer is ignored until the next
   time. If the repository changed its name, the redirection is followed inside the same
   server, also to download it. The mod keeps its identifier.

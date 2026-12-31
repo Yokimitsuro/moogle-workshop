@@ -132,15 +132,22 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Cierra {program} y vuelve a intentarlo.", { program: match[1] ?? "" })],
   [/^invalid tool\.yml: (.+)$/is, (match) =>
     t("El tool.yml de esta herramienta tiene un error. Avisa a su autor: {detail}", { detail: match[1] ?? "" })],
-  [/^the last version of this tool has several files '(.+)'$/i, (match) =>
+  [/^the last version has several files '(.+)'$/i, (match) =>
     t("Su última versión tiene varios archivos {file} y no se sabe cuál usar. Mira en su página.", { file: match[1] ?? "" })],
-  [/^(?:the last version of this tool has no file|the download of this tool has no program) '(.+)'$/i, (match) =>
+  [/^(?:the last version has no file|the download of this tool has no program) '(.+)'$/i, (match) =>
     t("Su autor no ha publicado bien esta versión: falta {file}. Mira en su página.", { file: match[1] ?? "" })],
   [/^the ZIP of this tool/i, () => t("El ZIP de esta herramienta no es válido. Mira en su página.")],
-  [/^the download of this tool is too large/i, () => t("Esta herramienta ocupa demasiado. Descárgala desde su página.")],
-  [/^The download of the tool is damaged/i, () => t("La descarga ha llegado dañada. Vuelve a intentarlo.")],
+  [/^the download (?:of this tool )?is too large/i, () => t("La descarga ocupa demasiado. Mira en su página.")],
+  [/^the download is damaged/i, () => t("La descarga ha llegado dañada. Vuelve a intentarlo.")],
+  [/^this mod downloads its files from GitHub/i, () =>
+    t("Este mod descarga sus archivos de GitHub. Añádelo con el enlace de su página, no con un archivo.")],
+  [/^mod\.yml: 'download' needs the game/i, () => t("A su mod.yml le falta decir de qué juego es. Avisa a su autor.")],
+  [/^mod\.yml: this game also needs the changes/i, () =>
+    t("A su mod.yml le falta decir qué archivos del juego cambia. Avisa a su autor.")],
+  [/^the download '(.+)' has nothing for this game$/i, (match) =>
+    t("En {file} no hay nada que sirva para este juego. Avisa a su autor.", { file: match[1] ?? "" })],
   [/^The installer is already open/i, () => t("El instalador ya está abierto.")],
-  [/^This tool has no published version yet/i, () => t("Su autor todavía no ha publicado ninguna versión.")],
+  [/^this repository has no published version yet/i, () => t("Su autor todavía no ha publicado ninguna versión.")],
   [/^GitHub download limit reached/i, () =>
     t("GitHub solo permite unas pocas descargas por hora. Vuelve a intentarlo dentro de un rato.")],
   [/^This tool (?:has no version for this system|cannot be installed from here)/i, () =>

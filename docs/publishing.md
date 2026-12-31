@@ -35,6 +35,8 @@ appear.
 - Without it, the catalog links to your page.
 - The mods of the PC ports do not need it: the folders are enough, as
   [their page](ports-adapter.md) explains.
+- Files of more than 100 MB go in a release, and the `mod.yml` names them. See
+  [Large files](making-mods.md#large-files).
 - An `icon.png` in the main folder is the picture of the mod.
 
 ## Tools

@@ -1,9 +1,10 @@
 import { getModCatalog, openNexusMods } from "../../api/catalog";
 import { t } from "../../i18n";
 import type { CatalogMod, ModSummary } from "../../types";
-import { gameTags, type CatalogFilters } from "./catalogFilters";
+import type { CatalogFilters } from "./catalogFilters";
 import { GitHubCatalog } from "./GitHubCatalog";
 import { NexusCatalog } from "./NexusCatalog";
+import { PublishingHelp } from "./PublishingHelp";
 import { RefreshButton } from "./RepositorySearch";
 import { useRepositoryList } from "./useRepositoryList";
 
@@ -40,14 +41,7 @@ export function ModCatalog({ library, busy, filters, onFilters, onAdd, onAddFile
             openNexusMods(game, filters.query).catch((reason: unknown) => onError(String(reason)));
           }} />
       : <>
-        <details className="catalog-help">
-          <summary>{t("¿Quieres que tu mod salga aquí?")}</summary>
-          <div>
-            <p>{t("Añade a tu repositorio de GitHub la etiqueta moogle-workshop y la de su juego.")}</p>
-            <p>{t("Etiquetas de los juegos: {tags}.", { tags: gameTags })}</p>
-            <p>{t("Con un mod.yml se puede añadir desde aquí; sin él, sale con un enlace a su página. Con un icon.png tendrá imagen.")}</p>
-          </div>
-        </details>
+        <PublishingHelp />
         <GitHubCatalog catalog={catalog} library={library} busy={busy} filters={filters} onFilters={onFilters} onAdd={onAdd} />
       </>}
   </section>;

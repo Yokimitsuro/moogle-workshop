@@ -1,7 +1,10 @@
 //! What the adapters of all the games have in common.
 
+mod names;
+
 use moogle_domain::ContentRef;
 pub use moogle_parallel::Failure;
+pub use names::GameNames;
 use std::io::Write;
 use thiserror::Error;
 

@@ -6,12 +6,10 @@
 use moogle_domain::InstallPath;
 use std::collections::HashMap;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use crate::error::{Error, Result};
-
-pub(crate) struct GameNames<'a> {
+pub struct GameNames<'a> {
     root: &'a Path,
     folders: HashMap<PathBuf, Folder>,
 }
@@ -20,7 +18,8 @@ pub(crate) struct GameNames<'a> {
 type Folder = HashMap<String, Vec<String>>;
 
 impl<'a> GameNames<'a> {
-    pub(crate) fn new(root: &'a Path) -> Self {
+    #[must_use]
+    pub fn new(root: &'a Path) -> Self {
         Self {
             root,
             folders: HashMap::new(),
@@ -29,10 +28,10 @@ impl<'a> GameNames<'a> {
 
     /// The path with the capital letters of the game. The names that the game does not have stay
     /// as they are, and the next files use them too.
-    pub(crate) fn find(&mut self, path: &InstallPath) -> Result<InstallPath> {
+    pub fn find(&mut self, path: &InstallPath) -> io::Result<InstallPath> {
         let mut found = PathBuf::new();
         for name in path.as_path() {
-            let name = name.to_str().ok_or(Error::Invalid("a file name"))?;
+            let name = name.to_str().ok_or(ErrorKind::InvalidInput)?;
             if !self.folders.contains_key(&found) {
                 let folder = read_folder(&self.root.join(&found))?;
                 self.folders.insert(found.clone(), folder);
@@ -46,11 +45,11 @@ impl<'a> GameNames<'a> {
             let is_there = same.iter().any(|other| other == name);
             found.push(if is_there { name } else { &same[0] });
         }
-        InstallPath::new(found).map_err(|_| Error::Invalid("a file name"))
+        InstallPath::new(found).map_err(|_| ErrorKind::InvalidInput.into())
     }
 }
 
-fn read_folder(path: &Path) -> Result<Folder> {
+fn read_folder(path: &Path) -> io::Result<Folder> {
     let entries = match fs::read_dir(path) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Folder::new()),
         entries => entries?,

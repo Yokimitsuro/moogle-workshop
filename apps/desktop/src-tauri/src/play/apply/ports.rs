@@ -2,10 +2,9 @@
 //! Melody of Memory.
 
 use moogle_adapter_ports::{DaysMods, LooseFilesAdapter, ModFolder, fingerprint, read_plan};
-use moogle_domain::Digest;
 use moogle_product_catalog::DAYS_PORT;
 
-use super::install::{find_installed, install, key_of, restore_previous};
+use super::install::{install, is_installed, key_of, restore_previous};
 use super::{BeforeWrite, Preparation, Request, Target};
 use crate::play::approved_code::{ExternalCode, Review, mod_libraries};
 use crate::play::{Explain, Result};
@@ -109,7 +108,7 @@ fn apply_files(
         target.game,
         plan.operations(),
     ))?;
-    if is_installed(request, key)? {
+    if is_installed(request, key, moogle_adapter_ports::shared_file)? {
         before_write()?;
         return Ok(Preparation::Ready);
     }
@@ -127,20 +126,4 @@ fn apply_files(
         })?;
     }
     Ok(Preparation::Ready)
-}
-
-/// The game has this profile, and nothing changed its files. An update of the game does.
-fn is_installed(request: &Request<'_>, key: Digest) -> Result<bool> {
-    let job = request.job;
-    let Some((mut installer, id)) = find_installed(request.root, key)? else {
-        return Ok(false);
-    };
-    installer.set_shared_files(moogle_adapter_ports::shared_file);
-    let (entries, total) = installer.estimated_verify_work(id).explain()?;
-    job.begin_work(entries, total);
-    let inspection = installer
-        .inspect_committed(id, &mut |event| job.event(event))
-        .explain()?;
-    job.report_terminal("verified");
-    Ok(inspection.intact)
 }

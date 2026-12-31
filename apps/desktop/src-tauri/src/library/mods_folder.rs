@@ -13,6 +13,7 @@ use super::package_copies::remove_unused;
 use super::storage::Storage;
 use super::store::{LibraryWrite, app_library_store};
 use crate::imports::jobs::Job;
+use crate::imports::remove_downloads;
 use crate::khmelonmix::copy_saved_games;
 use crate::system::folders::{ChosenFolder, check_folder};
 use crate::system::host::display_path;
@@ -167,6 +168,7 @@ impl Copies {
         // The folders stay if they have something else.
         let _ = fs::remove_dir(current.ds_games());
         let _ = fs::remove_dir(current.packages());
+        let _ = remove_downloads(&current.import_staging());
         let _ = fs::remove_dir(current.import_staging());
         let _ =
             moogle_adapter_pc::lua_backend::keep_active_profile_caches(&current.prepared().current);

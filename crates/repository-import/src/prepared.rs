@@ -1,5 +1,6 @@
 //! A reviewed repository, ready to become a package.
 
+use moogle_source_download::GitHub;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -10,6 +11,7 @@ use url::Url;
 use crate::error::ImportError;
 use crate::files::read_repository_file;
 use crate::package::translate_checkout;
+use crate::release::{Fetcher, PAUSE, ReleaseDownload, clear};
 use crate::review::RepositoryReview;
 use crate::script_review::MAX_SCRIPT_BYTES;
 
@@ -29,6 +31,7 @@ pub struct PreparedRepository {
     pub(super) url: Url,
     pub(super) commit: String,
     pub(super) review: RepositoryReview,
+    pub(super) release: Option<ReleaseDownload>,
 }
 
 /// The same, in a folder that another process deletes. It must not come from the
@@ -39,12 +42,41 @@ pub struct DetachedRepository {
     pub url: String,
     pub commit: String,
     pub review: RepositoryReview,
+    /// The files that are not in the repository.
+    #[serde(default)]
+    pub release: Option<ReleaseDownload>,
 }
 
 /// Receives the stage, what is done and the total, when it is known.
 pub type ImportProgress<'a> = &'a dyn Fn(&str, u64, Option<u64>);
 
 impl DetachedRepository {
+    /// Brings the files of the release, which [`Self::finish`] needs. They stay in `downloads`
+    /// until all of them are complete, and those of the `installed` packages are used again.
+    pub fn download(
+        &self,
+        downloads: &Path,
+        installed: &[PathBuf],
+        progress: ImportProgress<'_>,
+    ) -> Result<(), ImportError> {
+        let Some(release) = &self.release else {
+            return Ok(());
+        };
+        let fetcher = Fetcher {
+            source: &GitHub::default(),
+            pause: PAUSE,
+            downloads,
+            installed,
+            progress,
+        };
+        fetcher.fetch(release, &self.checkout)
+    }
+
+    /// Deletes what [`Self::download`] brought, once it is in the package.
+    pub fn forget_download(&self) -> Result<(), ImportError> {
+        clear(&self.checkout)
+    }
+
     /// The contents of a script, which must be the same as in the review.
     pub fn reviewed_script(&self, index: usize) -> Result<Vec<u8>, ImportError> {
         let script = self
@@ -90,6 +122,7 @@ impl PreparedRepository {
             url: self.url.to_string(),
             commit: self.commit,
             review: self.review,
+            release: self.release,
         }
     }
 

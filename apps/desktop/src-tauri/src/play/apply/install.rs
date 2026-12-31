@@ -2,7 +2,7 @@
 
 use moogle_domain::{Digest, InstallationId, TransactionId};
 use moogle_transaction::{
-    FileInstaller, InstallControl, InstallEvent, StagedBuild, TransactionState,
+    FileInstaller, InstallControl, InstallEvent, SharedFiles, StagedBuild, TransactionState,
 };
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -71,6 +71,27 @@ pub(super) fn verify(installer: &FileInstaller, id: TransactionId, job: &Job) ->
         .explain()?;
     job.report_terminal("verified");
     Ok(())
+}
+
+/// Whether the game has the profile with this key, and nothing changed its files. An update of the
+/// game does, and then they are installed again.
+pub(super) fn is_installed(
+    request: &Request<'_>,
+    key: Digest,
+    shared_files: SharedFiles,
+) -> Result<bool> {
+    let job = request.job;
+    let Some((mut installer, id)) = find_installed(request.root, key)? else {
+        return Ok(false);
+    };
+    installer.set_shared_files(shared_files);
+    let (entries, total) = installer.estimated_verify_work(id).explain()?;
+    job.begin_work(entries, total);
+    let inspection = installer
+        .inspect_committed(id, &mut |event| job.event(event))
+        .explain()?;
+    job.report_terminal("verified");
+    Ok(inspection.intact)
 }
 
 /// The new files are always made from the original ones.

@@ -23,5 +23,5 @@ pub use operations::{
 };
 pub(crate) use publish::publish_created;
 pub use staging::cleanup_stale_staging;
-pub(crate) use staging::session;
+pub(crate) use staging::{remove_downloads, session};
 pub(crate) use worker::worker;

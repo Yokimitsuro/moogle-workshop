@@ -1,6 +1,7 @@
 //! Describes a repository before the user decides to import it.
 
 use moogle_product_catalog::{DAYS_DS, has_loose_files};
+use moogle_source_download::Releases;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -10,10 +11,11 @@ use url::Url;
 
 use crate::error::ImportError;
 use crate::games::{known_game, select_collection_game, validate_collection_scope};
-use crate::manifest::{Asset, LegacyDependency, LegacyManifest, read_manifest};
+use crate::manifest::{Asset, LegacyDependency, LegacyManifest, NativeAsset, read_manifest};
 use crate::package::{leave_out, place};
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
+use crate::release::{ReleaseDownload, choose, clear, needs_recipe};
 use crate::script_review::{self, ScriptReview};
 
 /// What the user sees before importing a repository.
@@ -48,6 +50,9 @@ pub struct RepositoryReview {
     #[serde(default)]
     pub dependencies: Vec<RepositoryDependencyReview>,
     pub can_import: bool,
+    /// What is left to download, in bytes.
+    #[serde(default)]
+    pub download_size: u64,
     pub scripts: Vec<ScriptReview>,
     pub scripts_truncated: bool,
     pub files: Vec<String>,
@@ -65,10 +70,17 @@ pub(crate) fn prepare_checkout(
     checkout: TempDir,
     url: Url,
     commit: String,
+    releases: &dyn Releases,
     progress: ImportProgress<'_>,
 ) -> Result<PreparedRepository, ImportError> {
     progress("reviewing", 0, None);
+    clear(checkout.path())?;
     let manifest = read_manifest(checkout.path(), &url)?;
+    let release = if manifest.download.is_empty() {
+        None
+    } else {
+        Some(choose(releases, &url, &manifest)?)
+    };
     let collection_games = validate_collection_scope(&manifest)?;
     let is_collection = collection_games.is_some();
     let mut warnings = manifest.notes.clone();
@@ -82,6 +94,7 @@ pub(crate) fn prepare_checkout(
     let supported_games = collection_games.unwrap_or_default();
     let mut reviewer = Reviewer {
         root: checkout.path(),
+        waits_for_files: release.is_some(),
         has_missing_files: false,
         warnings: &mut warnings,
     };
@@ -115,7 +128,10 @@ pub(crate) fn prepare_checkout(
             "{disabled_optional_assets} optional collection asset(s) remain disabled by default."
         ));
     }
-    let files = manifest.target_paths().into_iter().collect::<BTreeSet<_>>();
+    let mut files = manifest.target_paths().into_iter().collect::<BTreeSet<_>>();
+    if let Some(release) = &release {
+        files.extend(release.names().map(str::to_owned));
+    }
     // The ports run the scripts of their mods with their own limits.
     let detected = manifest.game.as_deref().and_then(known_game);
     let is_for_port = detected.is_some_and(has_loose_files);
@@ -154,6 +170,7 @@ pub(crate) fn prepare_checkout(
         warnings,
         dependencies,
         can_import,
+        download_size: release.as_ref().map_or(0, ReleaseDownload::size),
         scripts,
         scripts_truncated,
         files: files.into_iter().collect(),
@@ -163,12 +180,15 @@ pub(crate) fn prepare_checkout(
         url,
         commit,
         review,
+        release,
     })
 }
 
 /// Finds out which parts of a recipe can be imported.
 struct Reviewer<'a> {
     root: &'a Path,
+    /// The files of the release are not here yet.
+    waits_for_files: bool,
     has_missing_files: bool,
     warnings: &'a mut Vec<String>,
 }
@@ -208,23 +228,38 @@ impl Reviewer<'_> {
     }
 
     fn check_assets(&mut self, manifest: &LegacyManifest) -> Result<(), ImportError> {
-        self.has_missing_files |= check_assets(self.root, manifest)?;
+        if !self.waits_for_files {
+            self.has_missing_files |= check_assets(self.root, manifest)?;
+            return Ok(());
+        }
+        if !manifest.assets.is_empty() {
+            return supported_assets(manifest).map(|_| ());
+        }
+        let game = manifest.game.as_deref().and_then(known_game);
+        if needs_recipe(game.ok_or(ImportError::DownloadNeedsGame)?) {
+            return Err(ImportError::DownloadNeedsAssets);
+        }
         Ok(())
     }
 }
 
 /// Checks that the changes of a recipe can be made. Returns whether any of its files is missing.
 pub(crate) fn check_assets(root: &Path, manifest: &LegacyManifest) -> Result<bool, ImportError> {
-    let mut assets = manifest.native_assets()?;
-    if let Some(game) = manifest.game.as_deref().and_then(known_game) {
-        // Only to know whether that game accepts them.
-        place(game, "", "", &mut assets.clone())?;
-    }
+    let mut assets = supported_assets(manifest)?;
     let has_missing_files = leave_out(root, &mut assets);
     if assets.is_empty() {
         return Err(ImportError::MissingFiles);
     }
     Ok(has_missing_files)
+}
+
+fn supported_assets(manifest: &LegacyManifest) -> Result<Vec<NativeAsset>, ImportError> {
+    let assets = manifest.native_assets()?;
+    if let Some(game) = manifest.game.as_deref().and_then(known_game) {
+        // Only to know whether that game accepts them.
+        place(game, "", "", &mut assets.clone())?;
+    }
+    Ok(assets)
 }
 
 fn shorten(text: &str, limit: usize) -> String {

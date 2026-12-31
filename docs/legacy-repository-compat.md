@@ -32,6 +32,8 @@ Supported fields:
 
 - `title`, `originalAuthor`, `description`, and `game`. Without a title, the name of the
   repository is used;
+- `download`, the name of a file of the last release or a list of them, each one also as
+  `{file: name, option: part}`. See [files of a release](external-mod-sources.md#files-of-a-release);
 - an empty or null `dependencies` value, or a bounded list of required
   `{name: owner/repository}` GitHub dependencies. Each dependency is mapped to
   the same game-scoped package identity with an unrestricted version range.

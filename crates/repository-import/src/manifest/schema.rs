@@ -31,6 +31,10 @@ pub(crate) struct LegacyManifest {
     pub dependencies: Option<Vec<LegacyDependency>>,
     #[serde(default)]
     pub preferences: Vec<Preference>,
+    /// The large files, which are not in the repository.
+    #[serde(default, deserialize_with = "downloads")]
+    pub download: Vec<Download>,
+    #[serde(default)]
     pub assets: Vec<Asset>,
     /// What the player should know before importing it.
     #[serde(skip)]
@@ -47,6 +51,37 @@ impl LegacyManifest {
         let mut names = Vec::new();
         sources.for_each(|source| source.add_file_names(&mut names));
         names.into_iter().chain(self.logo.as_deref())
+    }
+}
+
+/// Files of the last release of the repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Download {
+    /// Their name. A `*` is any text, such as the version.
+    pub file: String,
+    /// The name of a part that the player can turn on.
+    pub option: Option<String>,
+}
+
+/// The name of a file, or a list. In the list, each one can also be `file` and `option`.
+fn downloads<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Download>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Part {
+        file: String,
+        #[serde(default)]
+        option: Option<String>,
+    }
+    let one = |value| match value {
+        Value::String(file) => Ok(Download { file, option: None }),
+        value => serde_yaml_ng::from_value(value)
+            .map(|Part { file, option }| Download { file, option })
+            .map_err(|error| D::Error::custom(format!("download: {error}"))),
+    };
+    match Value::deserialize(deserializer)? {
+        Value::Null => Ok(Vec::new()),
+        Value::Sequence(values) => values.into_iter().map(one).collect(),
+        value => Ok(vec![one(value)?]),
     }
 }
 
@@ -117,6 +152,9 @@ pub(crate) struct Asset {
     pub _index: Option<u32>,
     #[serde(default, rename = "type")]
     pub _kind: Option<String>,
+    /// The part of the download with its files, when the player can turn it on.
+    #[serde(skip)]
+    pub part: Option<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

@@ -108,6 +108,26 @@ allowlisted 0.2 or KH3 `Content/Paks/~mods` directory. See the
 `.utoc`/`.ucas` containers are a separate future format and are not silently
 treated as KH3 `.pak` mods.
 
+## Files of a release
+
+A `mod.yml` can name files of the last release of its repository in `download`. They only come from
+that repository, which must be on GitHub. [How to make a mod](making-mods.md#large-files) has the
+examples.
+
+- The review only asks for the list of files. It shows how much they take, and they are downloaded when
+  the player adds the mod.
+- A `.zip` is never saved. Its list of files is at its end, so that part is read first and every name,
+  size and path is checked. Then each file is read from its place and written where it goes.
+- If the connection is lost, the download goes on from the same byte. After six failures in a row it
+  stops. The complete files, and the part of a `.pak`, wait for four days in case the player tries again.
+- A file that the installed version already has is not downloaded: it is found by its size and its
+  checksum.
+- GitHub gives the SHA-256 of each file. A `.pak` that does not match is deleted.
+- The version of the mod has a mark of the release and another one of its files, so a new release is a new
+  version even if the repository did not change.
+- Without `assets`, each file goes to the place that its path says. This only works in the games whose
+  mods are PAK or loose files. A part with `option` is an optional group of the package.
+
 ## Compatibility pipeline
 
 ```text

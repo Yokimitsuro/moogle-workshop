@@ -1,5 +1,6 @@
 //! Mods that come as a ZIP file.
 
+use moogle_source_download::{GitHub, ReleaseFile};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -20,6 +21,43 @@ use crate::limits::{
 use crate::ports;
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::review::prepare_checkout;
+
+/// What the list of a ZIP says of a file or a folder.
+pub(crate) struct Entry {
+    pub name: String,
+    pub is_folder: bool,
+    pub index: usize,
+    pub size: u64,
+    pub compressed_size: u64,
+    /// The files outside a ZIP do not have it.
+    pub crc32: Option<u32>,
+    /// Its first byte in the ZIP.
+    pub start: u64,
+}
+
+impl Entry {
+    /// A file that is not in a ZIP.
+    pub fn whole(file: &ReleaseFile) -> Self {
+        Self {
+            name: file.name.clone(),
+            is_folder: false,
+            index: 0,
+            size: file.size,
+            compressed_size: file.size,
+            crc32: None,
+            start: 0,
+        }
+    }
+
+    /// Whether both can have the same contents.
+    pub fn is_like(&self, other: &Self) -> bool {
+        let same_checksum = match (self.crc32, other.crc32) {
+            (Some(one), Some(other)) => one == other,
+            _ => true,
+        };
+        !self.is_folder && self.size == other.size && same_checksum
+    }
+}
 
 /// Extracts a ZIP into a temporary folder and reviews its `mod.yml`.
 pub fn inspect_legacy_archive_with_progress(
@@ -51,7 +89,7 @@ pub fn inspect_legacy_archive_with_progress(
     extract_legacy_archive(source, name, checkout.path(), progress)?;
     let url = Url::parse(&format!("https://{ARCHIVE_HOST}/{digest}"))
         .map_err(|error| ImportError::InvalidUrl(error.to_string()))?;
-    prepare_checkout(checkout, url, digest, progress)
+    prepare_checkout(checkout, url, digest, &GitHub::default(), progress)
 }
 
 fn hash_archive(file: &mut File) -> Result<String, ImportError> {
@@ -128,8 +166,9 @@ fn extract_legacy_archive(
     };
     let total = entries.len() as u64;
     progress("extracting", 0, Some(total));
-    for (index, (name, is_folder)) in entries.iter().enumerate() {
-        let path = name
+    for (index, entry) in entries.iter().enumerate() {
+        let path = entry
+            .name
             .strip_prefix(folder)
             .ok_or(ImportError::InvalidArchiveLayout)?
             .trim_start_matches('/');
@@ -139,19 +178,20 @@ fn extract_legacy_archive(
             path
         };
         let output = repository_path(&destination, path);
-        if *is_folder || path.is_empty() {
+        if entry.is_folder || path.is_empty() {
             fs::create_dir_all(&output)?;
         } else {
-            extract_file(archive.by_index(index)?, name, &output)?;
+            extract_file(archive.by_index(index)?, &entry.name, &output)?;
         }
         progress("extracting", index as u64 + 1, Some(total));
     }
     Ok(())
 }
 
-/// The name of every entry and whether it is a folder. Fails when any of them is
-/// unsafe or too large, before anything is written.
-fn checked_entries(archive: &mut ZipArchive<File>) -> Result<Vec<(String, bool)>, ImportError> {
+/// Everything that a ZIP has. Fails when anything is unsafe or too large, before it is written.
+pub(crate) fn checked_entries(
+    archive: &mut ZipArchive<impl Read + Seek>,
+) -> Result<Vec<Entry>, ImportError> {
     if archive.is_empty() || archive.len() > MAX_ARCHIVE_ENTRIES {
         return Err(ImportError::TooLarge);
     }
@@ -159,7 +199,8 @@ fn checked_entries(archive: &mut ZipArchive<File>) -> Result<Vec<(String, bool)>
     let mut unique = BTreeSet::new();
     let mut total_size = 0_u64;
     for index in 0..archive.len() {
-        let entry = archive.by_index(index)?;
+        // What the files have inside is not read here.
+        let entry = archive.by_index_raw(index)?;
         let name = normalized_archive_name(entry.name())?;
         if !unique.insert(name.to_lowercase()) {
             return Err(ImportError::ArchivePathCollision(name));
@@ -182,16 +223,24 @@ fn checked_entries(archive: &mut ZipArchive<File>) -> Result<Vec<(String, bool)>
         {
             return Err(ImportError::TooLarge);
         }
-        entries.push((name, entry.is_dir()));
+        entries.push(Entry {
+            name,
+            is_folder: entry.is_dir(),
+            index,
+            size: entry.size(),
+            compressed_size: entry.compressed_size(),
+            crc32: Some(entry.crc32()),
+            start: entry.header_start(),
+        });
     }
     Ok(entries)
 }
 
 /// Where to extract a mod of the PC ports, which has no `mod.yml`. The name of its folder is the
 /// name of the mod.
-fn port_folder(entries: &[(String, bool)], name: Option<&str>) -> Result<String, ImportError> {
-    let files = entries.iter().filter(|(_, is_folder)| !is_folder);
-    let files = files.map(|(name, _)| name).collect::<Vec<_>>();
+fn port_folder(entries: &[Entry], name: Option<&str>) -> Result<String, ImportError> {
+    let files = entries.iter().filter(|entry| !entry.is_folder);
+    let files = files.map(|entry| &entry.name).collect::<Vec<_>>();
     let layout = ports::find(&files)?.ok_or(ImportError::InvalidArchiveLayout)?;
     let has_name = !layout.folder.is_empty();
     let name = name.filter(|name| {
@@ -202,10 +251,10 @@ fn port_folder(entries: &[(String, bool)], name: Option<&str>) -> Result<String,
 
 /// The folder that has everything, or an empty text when there is none. `None` when there is no
 /// `mod.yml`.
-fn mod_folder(entries: &[(String, bool)]) -> Result<Option<&str>, ImportError> {
-    let mut manifests = entries.iter().filter_map(|(name, is_folder)| {
-        let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
-        (!is_folder && file.eq_ignore_ascii_case("mod.yml")).then_some(folder)
+fn mod_folder(entries: &[Entry]) -> Result<Option<&str>, ImportError> {
+    let mut manifests = entries.iter().filter_map(|entry| {
+        let (folder, file) = entry.name.rsplit_once('/').unwrap_or(("", &entry.name));
+        (!entry.is_folder && file.eq_ignore_ascii_case("mod.yml")).then_some(folder)
     });
     let folder = match (manifests.next(), manifests.next()) {
         (Some(folder), None) => folder,
@@ -216,7 +265,8 @@ fn mod_folder(entries: &[(String, bool)]) -> Result<Option<&str>, ImportError> {
         name.strip_prefix(folder)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
-    if folder.contains('/') || (!folder.is_empty() && !entries.iter().all(|(name, _)| inside(name)))
+    if folder.contains('/')
+        || (!folder.is_empty() && !entries.iter().all(|entry| inside(&entry.name)))
     {
         return Err(ImportError::InvalidArchiveLayout);
     }

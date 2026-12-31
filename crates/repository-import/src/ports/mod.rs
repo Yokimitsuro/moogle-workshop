@@ -13,6 +13,7 @@ use crate::error::ImportError;
 use crate::files::{read_repository_file, safe_virtual_path};
 use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
 use crate::manifest::{Asset, LegacyManifest};
+pub(crate) use layout::files_for;
 pub use layout::{Layout, find};
 pub use place::install_path;
 pub(crate) use place::place;
@@ -88,7 +89,7 @@ fn is_icon(target: &str) -> bool {
 }
 
 /// Every file of a folder. The hidden ones, such as `.git`, are not part of the mod.
-fn list_files(
+pub(crate) fn list_files(
     root: &Path,
     folder: &str,
     depth: usize,

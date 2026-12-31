@@ -5,12 +5,6 @@ pub enum ToolError {
     /// Its author has to correct the `tool.yml`.
     #[error("invalid tool.yml: {0}")]
     Recipe(String),
-    #[error("unexpected answer about the last version: {0}")]
-    Release(String),
-    #[error("the last version of this tool has no file '{0}'")]
-    MissingFile(String),
-    #[error("the last version of this tool has several files '{0}'")]
-    SeveralFiles(String),
     #[error("the download of this tool is too large")]
     TooLarge,
     #[error("not enough free space for this tool")]

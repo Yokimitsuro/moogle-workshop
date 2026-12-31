@@ -15,4 +15,4 @@ pub(crate) use actions::{
 };
 pub(crate) use motionset::LegacyMotionsetType;
 pub(crate) use parse::{check_yaml, parse, read_manifest};
-pub(crate) use schema::{Asset, LegacyDependency, LegacyManifest};
+pub(crate) use schema::{Asset, LegacyDependency, LegacyManifest, Source};

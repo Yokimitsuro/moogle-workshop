@@ -10,7 +10,6 @@ mod files;
 mod game;
 mod loose;
 mod melody;
-mod names;
 #[cfg(test)]
 mod tests;
 

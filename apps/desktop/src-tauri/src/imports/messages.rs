@@ -39,6 +39,7 @@ pub(crate) enum Request {
         directory: PathBuf,
         game: Option<String>,
         kind: String,
+        installed: InstalledMods,
     },
     /// The last version of a repository that is already a mod.
     Update {
@@ -73,7 +74,7 @@ pub(crate) enum Request {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Output {
-    Review(DetachedRepository),
+    Review(Box<DetachedRepository>),
     PakReview(crate::imports::unreal_pak::PakSourceReview),
     Artifact(Artifact),
     Artifacts(Vec<Artifact>),

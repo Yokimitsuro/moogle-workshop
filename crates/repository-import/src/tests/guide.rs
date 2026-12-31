@@ -1,6 +1,7 @@
 //! The examples of `docs/making-mods.md` must work.
 
 use super::fixture::Repository;
+use super::releases::{Mod, zip};
 
 const GUIDE: &str = include_str!("../../../../docs/making-mods.md");
 
@@ -17,13 +18,40 @@ fn shown(name: &str) -> Option<&'static str> {
     })
 }
 
+/// The files of these examples are in a release.
+fn with_release(recipe: &str) {
+    let words = recipe.split_whitespace();
+    let mut example = Mod::new(recipe);
+    for name in words.filter(|word| word.ends_with(".pak") || word.ends_with(".zip")) {
+        let contents = if name.ends_with(".pak") {
+            b"pak".to_vec()
+        } else {
+            zip(&[
+                ("mod.ini", b"name=Roxas"),
+                ("Sead/a.bytes", b"song"),
+                ("obj/P_EX100.mdlx", b"model"),
+            ])
+        };
+        example = example.publish(&name.replace('*', "1"), &contents);
+    }
+    let package = example.package();
+    let variant = &package.manifest().variants[0];
+    assert!(!variant.operations.is_empty(), "{recipe}");
+    let has_options = recipe.contains("option:");
+    assert_eq!(variant.optional_groups.len(), usize::from(has_options));
+}
+
 #[test]
 fn every_example_of_the_guide_can_be_added() {
     let recipes: Vec<_> = examples()
         .filter(|example| example.starts_with("title:"))
         .collect();
-    assert_eq!(recipes.len(), 7);
+    assert_eq!(recipes.len(), 11);
     for recipe in recipes {
+        if recipe.contains("\ndownload:") {
+            with_release(recipe);
+            continue;
+        }
         let names = recipe
             .lines()
             .filter_map(|line| line.trim_start().strip_prefix("- name: "));

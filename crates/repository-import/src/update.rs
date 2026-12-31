@@ -3,7 +3,7 @@
 
 use git2::{ObjectType, Oid, Repository, TreeWalkMode, TreeWalkResult};
 use moogle_mod_package::{ModPackage, PackageLimits};
-use moogle_source_download::{DownloadError, LastVersion};
+use moogle_source_download::{DownloadError, GitHub, LastVersion};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -78,7 +78,8 @@ fn inspect_changes(
     let (checkout, work) = (folder("repository-")?, folder("update-")?);
     let version = LastVersion::find(url.as_str())?;
     build(&version, installed, work.path(), checkout.path(), progress)?;
-    prepare_checkout(checkout, url, version.commit().to_owned(), progress)
+    let commit = version.commit().to_owned();
+    prepare_checkout(checkout, url, commit, &GitHub::default(), progress)
 }
 
 /// Leaves in `folder` the files that the mod uses. `work` is for temporary files.

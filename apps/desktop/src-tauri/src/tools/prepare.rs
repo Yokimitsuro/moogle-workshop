@@ -56,10 +56,12 @@ fn last_version(
     let build = system.and_then(|system| Some((system, recipe.build(system)?)));
     let (system, build) = build.ok_or("This tool has no version for this system")?;
     let release = last_release(repository)?;
-    let file = release.file(&build.download).map_err(text)?;
+    let file = release
+        .file(&build.download)
+        .map_err(|error| error.to_string())?;
 
     let downloaded = folder.join("download");
-    download(repository, file, &downloaded, &|done, total| {
+    download(file, &downloaded, &|done, total| {
         progress("downloading", done, Some(total));
     })?;
     let files = ToolFolder::files_in(folder);

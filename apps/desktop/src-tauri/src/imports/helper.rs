@@ -81,7 +81,7 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
         Request::Inspect { url, directory } => {
             let repository = inspect_repository_with_progress(&url, &directory, progress)
                 .map_err(|error| error.to_string())?;
-            Ok(Output::Review(repository.detach()))
+            Ok(Output::Review(Box::new(repository.detach())))
         }
         Request::InspectArchive { path, directory } => inspect_archive(&path, &directory, progress),
         Request::InspectArchiveUrl { url, directory } => {
@@ -120,14 +120,9 @@ fn run(request: Request, progress: &Progress<'_>) -> Result<Output, String> {
             directory,
             game,
             kind,
+            installed,
         } => Ok(Output::Artifacts(import_repository_graph(
-            repository,
-            &directory,
-            game,
-            &[],
-            progress,
-            &verify,
-            &kind,
+            repository, &directory, game, &installed, progress, &verify, &kind,
         )?)),
         Request::Update {
             url,
@@ -183,7 +178,7 @@ fn inspect_archive(
 ) -> Result<Output, String> {
     let repository = inspect_legacy_archive_with_progress(path, directory, progress)
         .map_err(|error| error.to_string())?;
-    Ok(Output::Review(repository.detach()))
+    Ok(Output::Review(Box::new(repository.detach())))
 }
 
 fn download(

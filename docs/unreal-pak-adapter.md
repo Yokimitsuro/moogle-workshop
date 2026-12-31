@@ -20,11 +20,17 @@ and participates in normal profile assignment, ordering, and dependency checks.
 
 ## Installation boundary
 
-The adapter accepts only native targets of the form
-`unreal-pak/<sha256>.pak`. The action must be `add`, its package source must end
-in `.pak`, and its size and digest must match the target. Every other operation
-fails before the current profile is restored or the game installation is
-modified.
+The adapter accepts native targets of the form `unreal-pak/<sha256>.pak`. The
+action must be `add`, its package source must end in `.pak`, and its size and
+digest must match the target.
+
+It also accepts the videos, which are not inside the PAK files: `.usm` and `.mp4`
+files in `Content/CriMovie` and `Content/Movies` of the game. They replace the ones
+of the game, which come back when the profile is taken out. If the store writes one of
+them again, that one stays, and playing with the profile installs the mod again.
+
+Every other operation fails before the current profile is restored or the game
+installation is modified.
 
 Managed files are written only below one of these allowlisted directories:
 

@@ -1,6 +1,6 @@
 //! Mods of coded and of Melody of Memory: files that take the place of the ones of the game.
 
-use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
+use moogle_adapter_api::{ContentProvider, GameNames, Observer, in_parallel};
 use moogle_domain::{ContentRef, Digest, InstallPath, InstallationId, PatchPlan, TransactionId};
 use moogle_transaction::{
     FileInstaller, InstallControl, InstallEvent, SharedFile, StagedBuild, StagedChange,
@@ -12,7 +12,6 @@ use tempfile::TempDir;
 use crate::error::{Error, Result};
 use crate::files::{check_space, hash, install_path, installed_file, is_missing, node, write_new};
 use crate::game::{fingerprint, is_mod_file};
-use crate::names::GameNames;
 
 /// An update of the game writes these files again. The new ones stay when the mods are removed.
 #[must_use]

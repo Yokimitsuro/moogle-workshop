@@ -12,8 +12,8 @@ use super::dependencies::{copies_of, import_repository_graph_with};
 use super::jobs::{CANCELLED, begin_commit, request_cancellation};
 use super::publish::{Purpose, add_to_library, stage_local_package};
 use super::staging::{
-    STALE_STAGING_AGE, cleanup_stale_staging_root, is_owned_install_staging_name,
-    is_owned_staging_name,
+    STALE_STAGING_AGE, cleanup_stale_staging_root, is_download_name, is_owned_install_staging_name,
+    is_owned_staging_name, remove_downloads,
 };
 use crate::library::store::open_local_package;
 use crate::profiles::fixture;
@@ -31,7 +31,13 @@ fn stale_staging_cleanup_is_scoped_to_owned_old_directories() {
     let after_retention = SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1);
 
     assert_eq!(
-        cleanup_stale_staging_root(root.path(), after_retention, is_owned_staging_name).unwrap(),
+        cleanup_stale_staging_root(
+            root.path(),
+            after_retention,
+            STALE_STAGING_AGE,
+            is_owned_staging_name
+        )
+        .unwrap(),
         1
     );
     assert!(!old.exists());
@@ -46,7 +52,13 @@ fn stale_staging_cleanup_preserves_recent_jobs() {
     fs::write(recent.join("payload.bin"), b"recent").unwrap();
 
     assert_eq!(
-        cleanup_stale_staging_root(root.path(), SystemTime::now(), is_owned_staging_name).unwrap(),
+        cleanup_stale_staging_root(
+            root.path(),
+            SystemTime::now(),
+            STALE_STAGING_AGE,
+            is_owned_staging_name
+        )
+        .unwrap(),
         0
     );
     assert!(recent.exists());
@@ -60,8 +72,15 @@ fn an_interrupted_preparation_does_not_keep_its_work_folder_forever() {
     fs::create_dir_all(&interrupted).unwrap();
     fs::create_dir_all(&runtime_cache).unwrap();
     fs::write(interrupted.join("5.pkg"), b"rebuilt package").unwrap();
-    let clean =
-        |now| cleanup_stale_staging_root(root.path(), now, is_owned_install_staging_name).unwrap();
+    let clean = |now| {
+        cleanup_stale_staging_root(
+            root.path(),
+            now,
+            STALE_STAGING_AGE,
+            is_owned_install_staging_name,
+        )
+        .unwrap()
+    };
 
     assert_eq!(clean(SystemTime::now()), 0);
     assert!(interrupted.exists());
@@ -94,6 +113,20 @@ fn staging_cleanup_rejects_non_owned_names() {
     assert!(is_owned_staging_name("job-Ab12cd"));
 }
 
+#[test]
+fn the_downloads_that_were_not_finished_can_be_forgotten() {
+    let root = tempfile::tempdir().unwrap();
+    let download = root.path().join("download-0123456789abcdef");
+    let job = root.path().join("job-Ab12cd");
+    fs::create_dir_all(download.join("files")).unwrap();
+    fs::create_dir_all(&job).unwrap();
+    assert_eq!(remove_downloads(root.path()).unwrap(), 1);
+    assert!(!download.exists() && job.exists());
+    for name in ["download-", "download-0123", "download-0123456789abcdeg"] {
+        assert!(!is_download_name(name), "accepted {name}");
+    }
+}
+
 fn write_repository(root: &Path, dependencies: &[&str]) {
     fs::create_dir_all(root).unwrap();
     fs::write(root.join("source.bin"), b"fixture").unwrap();
@@ -122,7 +155,9 @@ fn detached_repository(checkout: &Path, name: &str, dependencies: &[&str]) -> De
         checkout: checkout.to_owned(),
         url: format!("https://github.com/{name}"),
         commit: "0123456789abcdef0123456789abcdef01234567".into(),
+        release: None,
         review: RepositoryReview {
+            download_size: 0,
             token: name.replace('/', "-"),
             title: "Dependency fixture".into(),
             author: None,
@@ -243,6 +278,7 @@ fn dependency_graph_is_verified_in_dependency_first_order_without_network() {
         detached_repository(&root_checkout, "owner/root", &["owner/child"]),
         &temp.path().join("staging"),
         None,
+        &[],
         &|_, _, _| {},
         &verify_fixture,
         &load,
@@ -283,6 +319,7 @@ fn dependency_cycle_fails_before_any_artifact_can_be_published() {
         detached_repository(&root_checkout, "owner/root", &["owner/child"]),
         &temp.path().join("staging"),
         None,
+        &[],
         &|_, _, _| {},
         &verify_fixture,
         &load,

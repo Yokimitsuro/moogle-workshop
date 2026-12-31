@@ -1,3 +1,4 @@
+use moogle_library::ModLibrary;
 use moogle_repository_import::{DetachedRepository, RepositoryReview};
 use moogle_source_download::SourceKind;
 use std::path::{Path, PathBuf};
@@ -6,7 +7,7 @@ use tempfile::TempDir;
 
 use super::commands::ExternalDownloadResponse;
 use super::jobs::{Job, Pending, PendingReview};
-use super::messages::{LuaCheck, Output, Request};
+use super::messages::{InstalledMods, LuaCheck, Output, Request};
 use super::publish::{Purpose, publish, publish_many};
 use super::staging::session;
 use super::worker::worker;
@@ -63,7 +64,7 @@ pub fn inspect(app: tauri::AppHandle, id: String, url: String) -> Result<Reposit
     else {
         return Err("Unexpected worker result".into());
     };
-    retain_review(&app, &job, directory, repository, "git-repository")
+    retain_review(&app, &job, directory, *repository, "git-repository")
 }
 
 pub fn inspect_archive(
@@ -87,7 +88,7 @@ pub fn inspect_archive(
     else {
         return Err("Unexpected worker result".into());
     };
-    retain_review(&app, &job, directory, repository, "legacy-archive")
+    retain_review(&app, &job, directory, *repository, "legacy-archive")
 }
 
 fn is_archive_path(path: &Path) -> bool {
@@ -116,7 +117,7 @@ pub fn inspect_archive_url(
     else {
         return Err("Unexpected worker result".into());
     };
-    retain_review(&app, &job, directory, repository, "legacy-archive")
+    retain_review(&app, &job, directory, *repository, "legacy-archive")
 }
 
 pub fn inspect_pak(
@@ -188,6 +189,8 @@ pub fn import(
     repository.review.previews.clear();
     repository.review.scripts.clear();
     repository.review.warnings.clear();
+    let library = app_library_store(&app)?.load();
+    let installed = installed_mods(&library.map_err(|error| error.to_string())?);
     let directory = session(&app)?;
     let Output::Artifacts(artifacts) = worker(
         &job,
@@ -196,6 +199,7 @@ pub fn import(
             directory: directory.path().to_owned(),
             game,
             kind,
+            installed,
         },
     )?
     else {
@@ -217,6 +221,14 @@ pub fn import(
     Ok(result)
 }
 
+/// The mods that came from a repository. What did not change is not downloaded again.
+fn installed_mods(library: &ModLibrary) -> InstalledMods {
+    let mods = library.packages.iter();
+    mods.filter(|record| is_from_repository(record))
+        .map(|record| (record.key.mod_id.to_string(), record.path.clone()))
+        .collect()
+}
+
 /// Brings the last version of a mod, and of the ones that it needs, to the profiles that have it.
 pub fn update(
     app: tauri::AppHandle,
@@ -232,11 +244,7 @@ pub fn update(
     let origin = record
         .and_then(origin_of)
         .ok_or("This mod did not come from a repository")?;
-    let installed = library.packages.iter();
-    let installed = installed.filter(|record| is_from_repository(record));
-    let installed = installed
-        .map(|record| (record.key.mod_id.to_string(), record.path.clone()))
-        .collect();
+    let installed = installed_mods(&library);
     let directory = session(&app)?;
     let Output::Artifacts(artifacts) = worker(
         &job,

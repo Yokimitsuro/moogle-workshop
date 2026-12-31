@@ -1,15 +1,16 @@
-//! Adds the PAK files of a profile to a game.
+//! Puts the PAK files and the videos of a profile in a game.
 
 use fs2::available_space;
-use moogle_adapter_api::{ContentProvider, Observer};
+use moogle_adapter_api::{ContentProvider, GameNames, Observer};
 use moogle_domain::{ContentRef, Digest, InstallPath, InstallationId, PatchPlan};
 use moogle_installation_pc::validate_game_executable;
 use moogle_transaction::{StagedBuild, StagedChange};
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::io::{check, check_folders, copy_pak, hash};
+use crate::io::{check, check_folders, copy_file, hash};
 use crate::prepared::{Executable, PreparedUnrealPakBuild};
 use crate::{games, plan};
 
@@ -75,7 +76,8 @@ impl UnrealPakAdapter {
     }
 
     pub fn validate_plan(&self, plan: &PatchPlan, observer: &mut Observer<'_>) -> Result<()> {
-        let total = plan::paks(plan, self.id)?.len() as u64;
+        let files = plan::files(self.game, plan, self.id)?;
+        let total = (files.paks.len() + files.movies.len()) as u64;
         for done in 1..=total {
             check(observer, "validating-paks", done, total)?;
         }
@@ -90,37 +92,31 @@ impl UnrealPakAdapter {
         parent: &Path,
         observer: &mut Observer<'_>,
     ) -> Result<PreparedUnrealPakBuild> {
-        let paks = plan::paks(plan, self.id)?;
+        let files = plan::files(self.game, plan, self.id)?;
         self.check_game(observer)?;
         let parent = parent.canonicalize()?;
         if parent.starts_with(&self.root) || self.root.starts_with(&parent) {
             return Err(Error::Invalid("staging must be outside the installation"));
         }
-        check_space(&parent, &paks)?;
+        let new = self.changes(&files, observer)?;
+        check_space(&parent, &new)?;
         let temporary = tempfile::Builder::new()
             .prefix(&format!("moogle-{}-pak-stage-", self.game))
             .tempdir_in(parent)?;
-        let mut changes = Vec::with_capacity(paks.len());
-        let total = paks.len() as u64;
-        for (index, pak) in paks.into_iter().enumerate() {
+        let mut changes = Vec::with_capacity(new.len());
+        let total = new.len() as u64;
+        for (index, change) in new.into_iter().enumerate() {
             check(observer, "staging-paks", index as u64, total)?;
-            let name = format!("{index:04}.pak");
+            let name = format!("{index:04}.bin");
             let mut output = File::create_new(temporary.path().join(&name))?;
-            copy_pak(content, pak, &mut output, observer)?;
+            copy_file(content, change.content, &mut output, observer)?;
             output.sync_all()?;
-            drop(output);
-            let destination = self.destination(index, pak)?;
-            if self.root.join(destination.as_path()).try_exists()? {
-                return Err(Error::Invalid(
-                    "managed PAK destination already exists outside the active snapshot",
-                ));
-            }
             changes.push(StagedChange {
-                destination,
+                destination: change.destination,
                 staged_path: InstallPath::new(name)
                     .map_err(|_| Error::Invalid("staged PAK path"))?,
-                new_digest: pak.digest,
-                original_digest: None,
+                new_digest: change.content.digest,
+                original_digest: change.original,
             });
         }
         check(observer, "staging-paks", total, total)?;
@@ -138,6 +134,52 @@ impl UnrealPakAdapter {
         };
         prepared.validate(prepared.build(), observer)?;
         Ok(prepared)
+    }
+
+    /// The place of each file. The videos that the game already has are left out.
+    fn changes<'a>(
+        &self,
+        files: &plan::Files<'a>,
+        observer: &mut Observer<'_>,
+    ) -> Result<Vec<Change<'a>>> {
+        let mut changes = Vec::new();
+        for (index, pak) in files.paks.iter().enumerate() {
+            let destination = self.destination(index, pak)?;
+            if self.root.join(destination.as_path()).try_exists()? {
+                return Err(Error::Invalid(
+                    "managed PAK destination already exists outside the active snapshot",
+                ));
+            }
+            changes.push(Change {
+                destination,
+                content: pak,
+                original: None,
+            });
+        }
+        let mut names = GameNames::new(&self.root);
+        for (path, content) in &files.movies {
+            let destination = names.find(path)?;
+            let original = self.movie(&destination, observer)?;
+            if original != Some(content.digest) {
+                changes.push(Change {
+                    destination,
+                    content,
+                    original,
+                });
+            }
+        }
+        Ok(changes)
+    }
+
+    /// The digest of a video of the game, if it has it.
+    fn movie(&self, path: &InstallPath, observer: &mut Observer<'_>) -> Result<Option<Digest>> {
+        let path = self.root.join(path.as_path());
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => hash(&path, "checking", observer).map(Some),
+            Ok(_) => Err(Error::Invalid("a video of the game is not a regular file")),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// The name starts with the position, because Unreal loads the files in that order.
@@ -161,10 +203,17 @@ impl UnrealPakAdapter {
     }
 }
 
-fn check_space(folder: &Path, paks: &[&ContentRef]) -> Result<()> {
-    let required = paks.iter().try_fold(STAGING_MARGIN, |total, pak| {
+/// A file of the profile, and the one that the game has in that place.
+struct Change<'a> {
+    destination: InstallPath,
+    content: &'a ContentRef,
+    original: Option<Digest>,
+}
+
+fn check_space(folder: &Path, changes: &[Change<'_>]) -> Result<()> {
+    let required = changes.iter().try_fold(STAGING_MARGIN, |total, change| {
         total
-            .checked_add(pak.size)
+            .checked_add(change.content.size)
             .ok_or(Error::Invalid("staging size"))
     })?;
     let available = available_space(folder)?;

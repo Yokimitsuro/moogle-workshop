@@ -3,13 +3,15 @@ use moogle_adapter_unreal_pak::{
 };
 use moogle_domain::{EditionId, GameId, ProfileId};
 use moogle_library::ModLibrary;
-use moogle_mod_package::{ModPackage, PackageLimits};
+use moogle_mod_package::{MANIFEST_NAME, ModPackage, PackageLimits};
 use moogle_profile_planner::package_record;
 use moogle_transaction::FileInstaller;
 use sha2::{Digest as _, Sha256};
 use std::fs;
+use std::io::Write as _;
 use std::path::PathBuf;
 use tempfile::TempDir;
+use zip::write::SimpleFileOptions;
 
 use super::fixture::pe;
 use crate::library::storage::PreparedFolders;
@@ -107,6 +109,51 @@ impl UnrealFixture {
         }
     }
 
+    /// A mod that replaces a video.
+    fn add_movie(&mut self, target: &str, bytes: &[u8]) {
+        let manifest = format!(
+            r#"format_version = 4
+id = "test.movie"
+name = "Movie"
+version = "1.0.0"
+authors = ["Tests"]
+[[variants]]
+id = "default"
+games = ["{game}"]
+editions = ["{edition}"]
+[[variants.operations]]
+kind = "replace"
+target = {{ path = "{target}" }}
+source = "content/movie.usm"
+size = {size}
+sha256 = "{digest:x}"
+"#,
+            game = self.game,
+            edition = unreal_edition_for_game(self.game).unwrap(),
+            size = bytes.len(),
+            digest = Sha256::digest(bytes),
+        );
+        let path = self._temp.path().join("movie.khmod");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        for (name, contents) in [
+            (MANIFEST_NAME, manifest.as_bytes()),
+            ("content/movie.usm", bytes),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(contents).unwrap();
+        }
+        zip.finish().unwrap();
+        let package = ModPackage::open(path, &PackageLimits::default()).unwrap();
+        let record = package_record(&package);
+        let key = record.key.clone();
+        self.library.import_package(record).unwrap();
+        let (library, profile) = (&mut self.library, self.profile);
+        library
+            .assign_mod(profile, key.clone(), "default", 2)
+            .unwrap();
+        library.set_mod_enabled(profile, &key.mod_id, true).unwrap();
+    }
+
     fn play(&self, profile: Option<ProfileId>) {
         let request = Request {
             library: &self.library,
@@ -156,4 +203,30 @@ fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
         );
         assert!(!installed.exists());
     }
+}
+
+#[test]
+fn a_video_comes_back_after_checking_the_game_in_its_store() {
+    let mut fixture = UnrealFixture::new(BBS_02_GAME);
+    let target = "KINGDOM HEARTS 0.2 Birth by Sleep/Content/CriMovie/main/dt/a.usm";
+    let movie = fixture.root.join(target);
+    fs::create_dir_all(movie.parent().unwrap()).unwrap();
+    fs::write(&movie, b"original").unwrap();
+    fixture.add_movie(target, b"voices");
+
+    fixture.play(Some(fixture.profile));
+    assert_eq!(fs::read(&movie).unwrap(), b"voices");
+    assert_eq!(
+        status(&fixture.root).unwrap().transactions[0].files.len(),
+        2
+    );
+
+    fs::write(&movie, b"original").unwrap();
+    fixture.play(Some(fixture.profile));
+    assert_eq!(fs::read(&movie).unwrap(), b"voices");
+
+    fs::write(&movie, b"new version of the game").unwrap();
+    fixture.play(None);
+    assert_eq!(fs::read(&movie).unwrap(), b"new version of the game");
+    assert!(status(&fixture.root).unwrap().transactions.is_empty());
 }

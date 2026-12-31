@@ -7,6 +7,8 @@ mod merge;
 mod options;
 mod patches;
 
+pub(super) use options::MAX_OPTION_NAME;
+
 use std::collections::BTreeMap;
 
 use super::actions::{NativeAction, NativeAsset};

@@ -9,6 +9,7 @@ programs that you use to edit each kind of file. In **Tools** there are some mad
 - [Options](#options)
 - [A file or a folder](#a-file-or-a-folder)
 - [Writing the mod.yml by hand](#writing-the-modyml-by-hand)
+- [Large files](#large-files)
 - [Lua scripts and DLL files](#lua-scripts-and-dll-files)
 - [Trying it, sharing it and updating it](#trying-it-sharing-it-and-updating-it)
 - [If something does not work](#if-something-does-not-work)
@@ -141,6 +142,7 @@ assets:
 | `title`, `originalAuthor`, `description` | What the player sees |
 | `game` | `kh1`, `recom`, `kh2`, `bbs`, `kh3d`, `kh02`, `kh3`, `khmom`, `khdays` or `khcoded` |
 | `logo` | The icon. Without it, `icon.png` is used |
+| `download` | The large files, which are in a [release](#large-files) |
 | `assets` | The changes, in order |
 | `name`, in a change | The file of the game |
 | `method` | What to do with it. `copy` puts your file there |
@@ -309,6 +311,82 @@ assets:
 ```
 
 [Compatibility with `mod.yml`](legacy-repository-compat.md) lists every method and field.
+
+## Large files
+
+GitHub does not accept files over 100 MB in a repository, but a release can have files of up to 2 GB
+each. Put them there and write their names in `download`. The player only presses **Add**: the
+application downloads them and puts each one in its place.
+
+1. In your repository, open **Releases** and press **Draft a new release**.
+2. Drop your files there and publish it.
+3. Add a `mod.yml` to the main folder of the repository.
+
+In 0.2 and Kingdom Hearts III, the file is a `.pak`:
+
+```yaml
+title: Spanish voices
+originalAuthor: Your name
+game: kh3
+download: SpanishVoices.pak
+```
+
+In the PC ports and in Melody of Memory, it is a `.zip` with the folders that you would put in the game.
+See [where the files go](#where-the-files-go).
+
+```yaml
+title: Another Roxas
+originalAuthor: Your name
+game: khdays
+download: AnotherRoxas.zip
+```
+
+Those games need nothing else, because the files already say where they go. In 0.2 and Kingdom Hearts III,
+a `.zip` can also have several `.pak` files and the videos of `CriMovie` and `Movies`, in those folders.
+
+### Several files, and parts to choose
+
+`download` can also be a list. The files with an `option` are a part that the player turns on in the
+profile. They are downloaded with the rest.
+
+```yaml
+title: Songs in Spanish
+originalAuthor: Your name
+game: khmom
+download:
+- Voices-*.zip
+- file: Songs.zip
+  option: Songs too
+```
+
+- `*` is any text, such as the version or the number of a part.
+- To split a mod of more than 2 GB, make several normal ZIP files, each one with some of the files. The
+  volumes that other programs make, such as `.z01` or `.part1.rar`, cannot be read.
+
+### In the other games
+
+The five games of the HD collections also need the changes in `assets`. The files of a `.zip` are named as
+if they were in the repository:
+
+```yaml
+title: Halloween Sora in HD
+originalAuthor: Your name
+game: kh2
+download: HalloweenSora.zip
+assets:
+- name: obj/P_EX100.mdlx
+  method: copy
+  source:
+  - name: obj/P_EX100.mdlx
+```
+
+### New versions
+
+Publish another release each time that the files change. The players who have the mod get a notice, and
+only the files that are different are downloaded.
+
+If a download is cut off, it goes on from there. After closing the application, the files that were
+complete are kept. One huge file inside a `.zip` starts again, so upload a large `.pak` as it is.
 
 ## Lua scripts and DLL files
 

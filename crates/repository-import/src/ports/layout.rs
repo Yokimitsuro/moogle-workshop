@@ -1,6 +1,6 @@
 //! Finds the folder of a mod, and the game that uses those folders.
 
-use moogle_product_catalog::{CODED_FOLDERS, CODED_PORT, DAYS_PORT, MELODY};
+use moogle_product_catalog::{CODED_FOLDERS, CODED_PORT, DAYS_PORT, MELODY, PortFile, port_file};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::ImportError;
@@ -74,6 +74,40 @@ pub fn find(files: &[impl AsRef<str>]) -> Result<Option<Layout>, ImportError> {
             (Some(layout), None) => return Ok(Some(layout)),
             (Some(_), Some(_)) => return Err(ImportError::SeveralMods),
             _ => (),
+        }
+    }
+    Ok(None)
+}
+
+/// The files that a game reads, each one with its path inside the mod. The game is known, so a mod
+/// with only one folder is also found.
+pub(crate) fn files_for(game: &str, files: &[&str]) -> Result<Vec<(String, String)>, ImportError> {
+    let folder = match find(files)? {
+        Some(layout) if layout.game == game => layout.folder,
+        // A mod of 358/2 Days can have any folder, so these are all its files.
+        _ if game == DAYS_PORT => String::new(),
+        _ => folder_with_files(game, files)?.unwrap_or_default(),
+    };
+    let inside = files.iter().filter_map(|file| {
+        let inside = file.strip_prefix(folder.as_str())?;
+        let is_used = port_file(game, inside) == PortFile::Install;
+        is_used.then(|| (inside.to_owned(), (*file).to_owned()))
+    });
+    Ok(inside.collect())
+}
+
+/// The first folder that has something for the game.
+fn folder_with_files(game: &str, files: &[&str]) -> Result<Option<String>, ImportError> {
+    for level in 0..=MAX_WRAPPERS {
+        let used = files.iter().filter_map(|file| {
+            let (folder, inside) = split(file, level)?;
+            (port_file(game, inside) == PortFile::Install).then_some(folder)
+        });
+        let folders = used.collect::<BTreeSet<_>>();
+        match folders.len() {
+            0 => (),
+            1 => return Ok(folders.first().map(|folder| (*folder).to_owned())),
+            _ => return Err(ImportError::SeveralMods),
         }
     }
     Ok(None)
@@ -171,6 +205,35 @@ mod tests {
         ] {
             assert_eq!(found(files), None, "{files:?}");
         }
+    }
+
+    #[test]
+    fn a_known_game_needs_fewer_folders() {
+        let inside = |game, files: &[&str]| {
+            let found = files_for(game, files).unwrap();
+            found
+                .into_iter()
+                .map(|(inside, _)| inside)
+                .collect::<Vec<_>>()
+        };
+        // The `Data` folder alone could be of any game.
+        for folder in ["", "Songs/", "KINGDOM HEARTS/StreamingAssets/"] {
+            let files = [format!("{folder}Data/a.bin"), "readme.txt".into()];
+            let files: Vec<_> = files.iter().map(String::as_str).collect();
+            assert_eq!(inside(MELODY, &files), ["Data/a.bin"], "{folder}");
+            assert_eq!(inside(CODED_PORT, &files), ["Data/a.bin"], "{folder}");
+        }
+        assert_eq!(
+            inside(DAYS_PORT, &["Cloud/mod.ini", "Cloud/data/a.bin"]),
+            ["mod.ini", "data/a.bin"]
+        );
+        assert_eq!(inside(DAYS_PORT, &["data/a.bin"]), ["data/a.bin"]);
+        assert!(inside(MELODY, &["readme.txt", "setup.exe"]).is_empty());
+        let several = ["One/Data/a.bin", "Two/Data/a.bin"];
+        assert!(matches!(
+            files_for(MELODY, &several),
+            Err(ImportError::SeveralMods)
+        ));
     }
 
     #[test]

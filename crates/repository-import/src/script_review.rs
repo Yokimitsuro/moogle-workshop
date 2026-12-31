@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::error::ImportError;
-use crate::files::safe_virtual_path;
+use crate::files::{repository_path, safe_virtual_path};
 use crate::manifest::LegacyManifest;
 
 pub(crate) const MAX_SCRIPT_BYTES: u64 = 256 * 1024;
@@ -57,6 +57,10 @@ pub(super) fn inspect(
         let source = &asset.source[0].name;
         safe_virtual_path(source)?;
         let mut path = root.to_path_buf();
+        // It can be missing, or in the files that are downloaded later.
+        if !repository_path(root, source).exists() {
+            continue;
+        }
         for part in source.split('/') {
             path.push(part);
             if fs::symlink_metadata(&path)?.file_type().is_symlink() {

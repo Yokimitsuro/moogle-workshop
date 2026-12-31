@@ -2,8 +2,8 @@
 
 use moogle_library::PackageRecord;
 use moogle_repository_import::{
-    DetachedRepository, PreparedRepository, RepositoryDependencyReview, inspect_new_version,
-    package_id_prefix,
+    DetachedRepository, ImportError, PreparedRepository, RepositoryDependencyReview,
+    RepositoryImport, inspect_new_version, package_id_prefix,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -26,9 +26,11 @@ fn repository_key(url: &str) -> String {
 }
 
 struct DependencyGraph<'a> {
+    staging: &'a Path,
     checkouts: &'a Path,
     artifacts: &'a Path,
     game: &'a str,
+    installed: &'a [(String, PathBuf)],
     progress: &'a dyn Fn(&str, u64, Option<u64>),
     verify: &'a dyn Fn(String) -> Result<PackageRecord, String>,
     load: &'a RepositoryLoader<'a>,
@@ -92,8 +94,8 @@ impl DependencyGraph<'_> {
         expected_id: Option<&str>,
         depth: usize,
     ) -> Result<Artifact, String> {
-        let imported = repository
-            .finish(self.artifacts, Some(self.game), self.progress)
+        let imported = self
+            .package(repository)
             .map_err(|error| error.to_string())?;
         let record = (self.verify)(display_path(&imported.package_path))?;
         let actual_id = record.key.mod_id.as_str();
@@ -119,6 +121,19 @@ impl DependencyGraph<'_> {
             size: imported.package_size,
             record: Some(record),
         })
+    }
+
+    fn package(&self, repository: &DetachedRepository) -> Result<RepositoryImport, ImportError> {
+        let copies = copies_of(&repository.url, self.installed);
+        // Next to the folder of this job, because they can need several days.
+        let downloads = self.staging.parent().unwrap_or(self.staging);
+        repository.download(downloads, &copies, self.progress)?;
+        let imported = repository.finish(self.artifacts, Some(self.game), self.progress)?;
+        if !repository.review.is_collection {
+            // The other mods of a collection still need them.
+            repository.forget_download()?;
+        }
+        Ok(imported)
     }
 
     fn visit_dependency(
@@ -191,6 +206,7 @@ pub(super) fn import_repository_graph(
         repository,
         directory,
         selected_game,
+        installed,
         progress,
         verify,
         &load,
@@ -198,10 +214,12 @@ pub(super) fn import_repository_graph(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn import_repository_graph_with(
     repository: DetachedRepository,
     directory: &Path,
     selected_game: Option<String>,
+    installed: &[(String, PathBuf)],
     progress: &dyn Fn(&str, u64, Option<u64>),
     verify: &dyn Fn(String) -> Result<PackageRecord, String>,
     load: &RepositoryLoader<'_>,
@@ -215,9 +233,11 @@ pub(super) fn import_repository_graph_with(
     fs::create_dir_all(&checkouts).map_err(|error| error.to_string())?;
     fs::create_dir_all(&artifacts).map_err(|error| error.to_string())?;
     let mut graph = DependencyGraph {
+        staging: directory,
         checkouts: &checkouts,
         artifacts: &artifacts,
         game: &game,
+        installed,
         progress,
         verify,
         load,

@@ -1,8 +1,8 @@
-//! Profiles of the Unreal games: each mod is a file that is added to the game.
+//! Profiles of the Unreal games: files that are added to the game, and videos that replace its own.
 
 use moogle_adapter_unreal_pak::UnrealPakAdapter;
 
-use super::install::{find_installed, install, key_of, restore_previous, verify};
+use super::install::{install, is_installed, key_of, restore_previous};
 use super::{BeforeWrite, Preparation, Request, Target};
 use crate::play::{Explain, Result};
 
@@ -32,8 +32,7 @@ pub(super) fn apply(
         adapter.executable_digest(),
         plan.operations(),
     ))?;
-    if let Some((installer, id)) = find_installed(request.root, key)? {
-        verify(&installer, id, job)?;
+    if is_installed(request, key, moogle_adapter_unreal_pak::shared_file)? {
         before_write()?;
         return Ok(Preparation::Ready);
     }
@@ -51,8 +50,11 @@ pub(super) fn apply(
             job.build_event(event)
         })
         .explain()?;
-    install(request, key, built.build(), before_write, |observer| {
-        built.install(&mut |event| job.build_event(event), observer)
-    })?;
+    // The game can already have all the videos.
+    if !built.build().changes.is_empty() {
+        install(request, key, built.build(), before_write, |observer| {
+            built.install(&mut |event| job.build_event(event), observer)
+        })?;
+    }
     Ok(Preparation::Ready)
 }

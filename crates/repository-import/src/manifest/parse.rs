@@ -8,19 +8,22 @@ use std::io::{self, Read};
 use std::path::Path;
 use url::Url;
 
+use super::convert::MAX_OPTION_NAME;
 use super::motionset::LegacyMotionsetType;
-use super::schema::{Asset, LegacyDependency, LegacyManifest, Source};
+use super::schema::{Asset, Download, LegacyDependency, LegacyManifest, Source};
 use crate::error::ImportError;
 use crate::files::{name_on_disk, safe_virtual_path, validate_text};
 use crate::identity::ARCHIVE_HOST;
 use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
 use crate::ports;
+use crate::release::Fetched;
 
 const MAX_DEPTH: usize = 32;
 const MAX_VALUES: usize = 500_000;
 const MAX_DEPENDENCIES: usize = 1_024;
 const MAX_COLLECTION_GAMES: usize = 32;
 const MAX_PREFERENCES: usize = 256;
+const MAX_DOWNLOADS: usize = 64;
 
 /// Reads the `mod.yml` of the repository at `url`, which was downloaded to `root`.
 ///
@@ -51,12 +54,12 @@ pub(crate) fn read_manifest(root: &Path, url: &Url) -> Result<LegacyManifest, Im
     if manifest.title.is_empty() {
         manifest.title = repository_name(url).to_owned();
     }
-    for source in manifest
-        .assets
-        .iter_mut()
-        .flat_map(|asset| &mut asset.source)
-    {
+    let sources = manifest.assets.iter_mut();
+    for source in sources.flat_map(|asset| &mut asset.source) {
         find_file(root, source);
+    }
+    if let Some(fetched) = Fetched::read(root)? {
+        fetched.complete(root, &mut manifest)?;
     }
     Ok(manifest)
 }
@@ -106,8 +109,14 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     if let Some(dependencies) = &mut manifest.dependencies {
         normalize_dependencies(dependencies)?;
     }
-    if manifest.assets.is_empty()
-        || manifest.assets.len() > MAX_ASSETS
+    if manifest.assets.is_empty() && manifest.download.is_empty() {
+        return Err(ImportError::Manifest("missing field `assets`".into()));
+    }
+    for download in &mut manifest.download {
+        check_download(download)?;
+    }
+    if manifest.assets.len() > MAX_ASSETS
+        || manifest.download.len() > MAX_DOWNLOADS
         || manifest.collection_games.len() > MAX_COLLECTION_GAMES
         || manifest.preferences.len() > MAX_PREFERENCES
     {
@@ -220,6 +229,18 @@ fn normalize_dependency_name(name: &str) -> Result<String, ImportError> {
         ));
     }
     Ok(format!("{owner}/{repository}"))
+}
+
+fn check_download(download: &mut Download) -> Result<(), ImportError> {
+    validate_text("download", &download.file)?;
+    if let Some(option) = &mut download.option {
+        *option = option.trim().to_owned();
+        validate_text("option", option)?;
+        if option.chars().count() > MAX_OPTION_NAME {
+            return Err(ImportError::Manifest("the option field is too long".into()));
+        }
+    }
+    Ok(())
 }
 
 fn normalize_asset(asset: &mut Asset) -> Result<(), ImportError> {

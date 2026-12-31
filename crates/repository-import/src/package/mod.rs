@@ -25,6 +25,7 @@ use crate::limits::MAX_MANIFEST_BYTES;
 pub(super) use crate::manifest::{LegacyManifest, NativeAsset, read_manifest};
 use crate::ports;
 use crate::prepared::{ImportProgress, RepositoryImport};
+use crate::release::Fetched;
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
@@ -39,6 +40,10 @@ pub(crate) fn translate_checkout(
     progress: ImportProgress<'_>,
 ) -> Result<RepositoryImport, ImportError> {
     let manifest = read_manifest(root, url)?;
+    let fetched = Fetched::read(root)?;
+    if !manifest.download.is_empty() && fetched.is_none() {
+        return Err(ImportError::MissingFiles);
+    }
     let (game, edition) = resolve_manifest_game(&manifest, selected_game)?;
     let manifest = select_collection_game(manifest, game)?;
     let root = root.canonicalize()?;
@@ -69,12 +74,15 @@ pub(crate) fn translate_checkout(
     if let Some(targets) = ds_targets {
         variants.push(ds::variant(assets.clone(), targets, &sources));
     }
-    let short_commit = &commit[..commit.len().min(12)];
+    let mut build = commit[..commit.len().min(12)].to_owned();
+    if let Some(fetched) = &fetched {
+        build = format!("{build}.{}", fetched.mark);
+    }
     let toml = toml::to_string(&PackageManifest {
         format_version: operations::format_version(&assets),
         id: id.clone(),
         name: manifest.title.clone(),
-        version: format!("0.0.0+git.{short_commit}"),
+        version: format!("0.0.0+git.{build}"),
         authors: vec![author(&manifest)],
         description: Some(description(&manifest, url, commit, game)),
         dependencies,
@@ -83,7 +91,7 @@ pub(crate) fn translate_checkout(
     if toml.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(ImportError::ManifestTooLarge);
     }
-    let output = packages_dir.join(format!("{id}-{short_commit}-recipe{RECIPE_REVISION}.khmod"));
+    let output = packages_dir.join(format!("{id}-{build}-recipe{RECIPE_REVISION}.khmod"));
     let reused = output.exists();
     if !reused {
         let logo = manifest.logo.as_deref();

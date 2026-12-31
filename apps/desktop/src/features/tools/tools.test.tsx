@@ -86,8 +86,8 @@ describe("the card of a tool", () => {
   it("explains in plain words what went wrong", () => {
     expect(explainError("close the tool 'Model Editor' first")).toBe("Close Model Editor and try again.");
     expect(explainError("invalid tool.yml: windows: missing field `download` at line 3")).toContain("missing field");
-    expect(explainError("the last version of this tool has no file 'Editor-*.zip'")).toContain("Editor-*.zip is missing");
-    expect(explainError("the last version of this tool has several files 'Editor-*.zip'")).toContain("several files");
+    expect(explainError("the last version has no file 'Editor-*.zip'")).toContain("Editor-*.zip is missing");
+    expect(explainError("the last version has several files 'Editor-*.zip'")).toContain("several files");
     expect(explainError("not enough free space for this tool")).toContain("space");
   });
 });

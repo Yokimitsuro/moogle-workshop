@@ -5,7 +5,7 @@ use git2::{
     AutotagOption, FetchOptions, Progress, ProxyOptions, RemoteCallbacks, RemoteRedirect,
     Repository,
 };
-use moogle_source_download::new_address;
+use moogle_source_download::{GitHub, new_address};
 use std::cell::Cell;
 use std::fs;
 use std::path::Path;
@@ -58,7 +58,7 @@ pub fn inspect_repository_with_progress(
     if checkout.path().join(".gitmodules").exists() {
         return Err(ImportError::Submodules);
     }
-    prepare_checkout(checkout, url, commit, progress)
+    prepare_checkout(checkout, url, commit, &GitHub::default(), progress)
 }
 
 /// On Windows, Git does not follow the servers that send to another place without their name.

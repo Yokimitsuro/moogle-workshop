@@ -1,6 +1,7 @@
 //! Which mods have a newer version in their repository.
 
-use moogle_source_download::latest_commits;
+use moogle_repository_import::version_mark;
+use moogle_source_download::{GitHub, latest_commits, repository_name};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -40,28 +41,84 @@ pub(crate) async fn check_mod_versions(app: tauri::AppHandle) -> Result<NewVersi
                 Some((found, origin_of(record)?))
             })
             .collect();
-        Ok(new_versions(mods, &latest_commits))
+        Ok(new_versions(mods, &latest_commits, &latest_releases))
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
+/// Gives something of each repository, or nothing when it did not answer.
 type AskRepositories<'a> = dyn Fn(&[String]) -> Vec<Option<String>> + 'a;
 
-fn new_versions(mods: Vec<(OutdatedMod, Origin)>, ask: &AskRepositories<'_>) -> NewVersions {
-    let repositories: BTreeSet<_> = mods.iter().map(|(_, origin)| origin.url.clone()).collect();
-    let repositories = Vec::from_iter(repositories);
-    let commits = ask(&repositories);
+struct Answers {
+    repositories: Vec<String>,
+    answers: Vec<Option<String>>,
+}
+
+impl Answers {
+    fn ask<'a>(origins: impl Iterator<Item = &'a Origin>, ask: &AskRepositories<'_>) -> Self {
+        let repositories: BTreeSet<_> = origins.map(|origin| origin.url.clone()).collect();
+        let repositories = Vec::from_iter(repositories);
+        let answers = ask(&repositories);
+        Self {
+            repositories,
+            answers,
+        }
+    }
+
+    fn of(&self, origin: &Origin) -> Option<&str> {
+        let place = self.repositories.binary_search(&origin.url).ok()?;
+        self.answers.get(place)?.as_deref()
+    }
+}
+
+/// The names of the last releases on GitHub.
+fn latest_releases(repositories: &[String]) -> Vec<Option<String>> {
+    std::thread::scope(|scope| {
+        let ask = |url: &String| {
+            let repository = repository_name(url)?;
+            GitHub::last_version(&repository).ok()?
+        };
+        let asking = repositories.iter().map(|url| scope.spawn(move || ask(url)));
+        let asking: Vec<_> = asking.collect();
+        let answers = asking.into_iter().map(|answer| answer.join());
+        answers.map(Result::unwrap_or_default).collect()
+    })
+}
+
+/// The mark of the release with the large files of a mod. Most of the mods do not have it.
+fn release_mark(version: &str) -> Option<&str> {
+    version.split_once("+git.")?.1.split('.').nth(1)
+}
+
+fn new_versions(
+    mods: Vec<(OutdatedMod, Origin)>,
+    ask_commits: &AskRepositories<'_>,
+    ask_releases: &AskRepositories<'_>,
+) -> NewVersions {
+    let commits = Answers::ask(mods.iter().map(|(_, origin)| origin), ask_commits);
+    let with_release = mods
+        .iter()
+        .filter(|(version, _)| release_mark(&version.version).is_some());
+    let releases = Answers::ask(with_release.map(|(_, origin)| origin), ask_releases);
     let mut found = NewVersions {
         outdated: Vec::new(),
         unanswered: 0,
     };
     for (version, origin) in mods {
-        let place = repositories.binary_search(&origin.url).ok();
-        match place.and_then(|place| commits.get(place)?.as_ref()) {
-            Some(latest) if latest.eq_ignore_ascii_case(&origin.commit) => {}
-            Some(_) => found.outdated.push(version),
-            None => found.unanswered += 1,
+        let same_commit = commits
+            .of(&origin)
+            .map(|latest| latest.eq_ignore_ascii_case(&origin.commit));
+        let same_release = match release_mark(&version.version) {
+            Some(mark) => releases
+                .of(&origin)
+                .map(|latest| version_mark(latest) == mark),
+            None => Some(true),
+        };
+        match (same_commit, same_release) {
+            (Some(true), Some(true)) => {}
+            (Some(false), _) | (_, Some(false)) => found.outdated.push(version),
+            _ => found.unanswered += 1,
         }
     }
     found
@@ -100,11 +157,37 @@ mod tests {
             };
             repositories.iter().map(answer).collect()
         };
-        let found = new_versions(mods, &ask);
+        let found = new_versions(mods, &ask, &|_| Vec::new());
         let ids: Vec<_> = found.outdated.iter().map(|found| &found.id).collect();
         assert_eq!(ids, ["new-for-kh1", "new-for-kh2"]);
         assert_eq!(found.unanswered, 1);
-        let nothing = new_versions(Vec::new(), &|_| Vec::new());
+        let nothing = new_versions(Vec::new(), &|_| Vec::new(), &|_| Vec::new());
         assert!(nothing.outdated.is_empty() && nothing.unanswered == 0);
+    }
+
+    #[test]
+    fn a_new_release_is_also_a_new_version() {
+        let found = |name: &str, release: &str| {
+            let version = OutdatedMod {
+                id: name.to_owned(),
+                version: format!("0.0.0+git.a.{}.0123abcd", version_mark(release)),
+            };
+            let origin = Origin {
+                url: format!("https://github.com/Aqua/{name}"),
+                commit: "a".repeat(40),
+                game: "kh3".to_owned(),
+            };
+            (version, origin)
+        };
+        let mods = vec![found("New", "v1"), found("Same", "v2"), found("Lost", "v1")];
+        let commits = |urls: &[String]| vec![Some("a".repeat(40)); urls.len()];
+        let releases = |urls: &[String]| {
+            let answer = |url: &String| (!url.ends_with("Lost")).then(|| "v2".to_owned());
+            urls.iter().map(answer).collect()
+        };
+        let found = new_versions(mods, &commits, &releases);
+        let ids: Vec<_> = found.outdated.iter().map(|found| &found.id).collect();
+        assert_eq!(ids, ["New"]);
+        assert_eq!(found.unanswered, 1);
     }
 }

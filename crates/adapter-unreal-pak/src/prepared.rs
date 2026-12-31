@@ -4,10 +4,11 @@ use moogle_adapter_api::Observer;
 use moogle_domain::{Digest, PatchPlan, TransactionId};
 use moogle_transaction::{FileInstaller, InstallControl, InstallError, InstallEvent, StagedBuild};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use crate::error::{Error, Result};
+use crate::games::shared_file;
 use crate::io::{check, hash};
 
 /// The program of the game, as it was when the adapter was opened.
@@ -49,6 +50,7 @@ impl PreparedUnrealPakBuild {
     ) -> Result<TransactionId> {
         self.executable.check(build_observer)?;
         let mut installer = FileInstaller::open(&self.root, self.plan.installation())?;
+        installer.set_shared_files(shared_file);
         Ok(installer.install(
             &self.plan,
             &self.build,
@@ -69,9 +71,6 @@ impl PreparedUnrealPakBuild {
         let changes = &snapshot.changes;
         let is_same = snapshot.plan_id == self.plan.id()
             && changes.len() == self.build.changes.len()
-            && changes
-                .iter()
-                .all(|change| change.original_digest.is_none())
             && files(snapshot) == files(&self.build);
         if !is_same {
             return Err(Error::Changed);
@@ -88,9 +87,12 @@ impl PreparedUnrealPakBuild {
     }
 }
 
-fn files(build: &StagedBuild) -> BTreeSet<(&std::path::Path, Digest)> {
+/// Each file with its new contents and the ones that it had.
+fn files(build: &StagedBuild) -> BTreeSet<(&Path, Digest, Option<Digest>)> {
     let changes = build.changes.iter();
-    changes
-        .map(|change| (change.destination.as_path(), change.new_digest))
-        .collect()
+    let files = changes.map(|change| {
+        let destination = change.destination.as_path();
+        (destination, change.new_digest, change.original_digest)
+    });
+    files.collect()
 }

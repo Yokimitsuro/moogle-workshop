@@ -12,6 +12,14 @@ use super::messages::{MAX_MESSAGE, Message, Output, Request};
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// When to stop waiting. A large mod can need hours.
+#[derive(Clone, Copy)]
+enum Limit {
+    Total(Duration),
+    /// Since its last message.
+    Silence(Duration),
+}
+
 /// The process never stays open without the application.
 struct Helper(Child);
 
@@ -24,9 +32,9 @@ impl Drop for Helper {
 
 pub(crate) fn worker(job: &Job, request: Request) -> Result<Output, String> {
     job.check()?;
-    let timeout = match &request {
-        Request::Lua { .. } => Duration::from_secs(10),
-        _ => Duration::from_secs(2 * 60 * 60),
+    let limit = match &request {
+        Request::Lua { .. } => Limit::Total(Duration::from_secs(10)),
+        _ => Limit::Silence(Duration::from_secs(60 * 60)),
     };
     let mut helper = start()?;
     let mut input = helper.0.stdin.take().ok_or("Worker stdin unavailable")?;
@@ -43,7 +51,7 @@ pub(crate) fn worker(job: &Job, request: Request) -> Result<Output, String> {
             }
         }
     });
-    let result = wait(job, &receiver, timeout);
+    let result = wait(job, &receiver, limit);
     // It must be closed before its temporary folder is deleted.
     drop(helper);
     drop(receiver);
@@ -83,12 +91,13 @@ fn read_message(output: &mut BufReader<ChildStdout>) -> Option<Result<Message, S
 fn wait(
     job: &Job,
     receiver: &Receiver<Result<Message, String>>,
-    timeout: Duration,
+    limit: Limit,
 ) -> Result<Output, String> {
-    let started = Instant::now();
+    let mut since = Instant::now();
+    let (Limit::Total(time) | Limit::Silence(time)) = limit;
     loop {
         job.check()?;
-        if started.elapsed() > timeout {
+        if since.elapsed() > time {
             return Err("Import operation timed out".into());
         }
         match receiver.recv_timeout(Duration::from_millis(80)) {
@@ -96,7 +105,12 @@ fn wait(
                 stage,
                 completed,
                 total,
-            })) => job.progress(&stage, completed, total),
+            })) => {
+                job.progress(&stage, completed, total);
+                if let Limit::Silence(_) = limit {
+                    since = Instant::now();
+                }
+            }
             Ok(Ok(Message::Done(output))) => return Ok(*output),
             Ok(Ok(Message::Failed(error)) | Err(error)) => return Err(error),
             Err(RecvTimeoutError::Disconnected) => {

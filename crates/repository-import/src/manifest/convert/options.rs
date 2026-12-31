@@ -3,6 +3,9 @@
 use super::invalid;
 use crate::error::ImportError;
 use crate::manifest::schema::{Asset, Condition, LegacyManifest};
+use crate::release::version_mark;
+
+pub(crate) const MAX_OPTION_NAME: usize = 64;
 
 /// Identifier and name of the option that turns an asset on. `None` when it is always used.
 /// `number` is the place of the asset in the recipe.
@@ -13,6 +16,11 @@ pub(super) fn option_of(
 ) -> Result<Option<(String, String)>, ImportError> {
     if let Some(condition) = &asset.condition {
         return preference(manifest, condition);
+    }
+    if let Some(part) = &asset.part {
+        // The mark keeps apart the names with the same letters.
+        let mark = version_mark(part);
+        return Ok(Some((format!("download-{mark}"), part.clone())));
     }
     Ok(asset.collection_optional.then(|| {
         let name = if asset.name.len() <= 256 {
@@ -56,7 +64,7 @@ fn preference(
     } else {
         format!("{title}: {value}")
     };
-    let name = name.chars().take(64).collect();
+    let name = name.chars().take(MAX_OPTION_NAME).collect();
     Ok(Some((format!("preference-{:03}-{id}", number + 1), name)))
 }
 

@@ -53,6 +53,8 @@ export interface RepositoryReview {
   warnings: string[];
   dependencies: { name: string; url: string }[];
   canImport: boolean;
+  /** Bytes that are downloaded when it is added, apart from the repository. */
+  downloadSize: number;
 }
 
 export interface PakSourceReview {

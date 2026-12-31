@@ -52,6 +52,9 @@ restore path.
   files that differ. Folders used by native plugins are never shared.
 - Prepared files are not flushed one by one. They are a cache: a power failure
   can only leave a folder that fails verification and is rebuilt.
+- 0.2, KH3, Melody of Memory and coded: if the game already has the profile, only
+  the installed files are read. The mods, which can have gigabytes, are read when
+  something is going to be installed, and before taking the current profile out.
 - After a committed change, the six most recently used caches and the newest of
   each installation stay; older ones are deleted.
 

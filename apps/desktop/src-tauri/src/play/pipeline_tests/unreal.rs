@@ -15,6 +15,7 @@ use zip::write::SimpleFileOptions;
 
 use super::fixture::pe;
 use crate::library::storage::PreparedFolders;
+use crate::play::Result;
 use crate::play::apply::{Preparation, Request};
 use crate::play::jobs::Job;
 use crate::play::launch::prepare_for_play;
@@ -154,7 +155,19 @@ sha256 = "{digest:x}"
         library.set_mod_enabled(profile, &key.mod_id, true).unwrap();
     }
 
-    fn play(&self, profile: Option<ProfileId>) {
+    /// Changes the content of the first mod, but not its size.
+    fn damage_the_mod(&self) {
+        let path = &self.library.packages[0].path;
+        let mut package = fs::read(path).unwrap();
+        let start = package
+            .windows(self.bytes.len())
+            .position(|bytes| bytes == self.bytes)
+            .unwrap();
+        package[start] ^= 1;
+        fs::write(path, package).unwrap();
+    }
+
+    fn prepare(&self, profile: Option<ProfileId>) -> Result<Preparation> {
         let request = Request {
             library: &self.library,
             profile,
@@ -166,7 +179,11 @@ sha256 = "{digest:x}"
             consent: None,
             approved: None,
         };
-        let prepared = prepare_for_play(&request, self.game, &mut || Ok(())).unwrap();
+        prepare_for_play(&request, self.game, &mut || Ok(()))
+    }
+
+    fn play(&self, profile: Option<ProfileId>) {
+        let prepared = self.prepare(profile).unwrap();
         assert!(matches!(prepared, Preparation::Ready));
     }
 }
@@ -203,6 +220,28 @@ fn unreal_play_applies_reuses_and_restores_profiles_for_both_games() {
         );
         assert!(!installed.exists());
     }
+}
+
+/// A mod can have gigabytes, so it is only read when its files are going to be used.
+#[test]
+fn an_installed_mod_is_not_read_again() {
+    let mut fixture = UnrealFixture::new(BBS_02_GAME);
+    fixture.play(Some(fixture.profile));
+    let installed = status(&fixture.root).unwrap().transactions[0].files.clone();
+    fixture.damage_the_mod();
+    fixture.play(Some(fixture.profile));
+
+    let target = "KINGDOM HEARTS 0.2 Birth by Sleep/Content/CriMovie/main/dt/a.usm";
+    let movie = fixture.root.join(target);
+    fs::create_dir_all(movie.parent().unwrap()).unwrap();
+    fs::write(&movie, b"original").unwrap();
+    fixture.add_movie(target, b"voices");
+    assert!(fixture.prepare(Some(fixture.profile)).is_err());
+    assert_eq!(
+        status(&fixture.root).unwrap().transactions[0].files,
+        installed
+    );
+    assert_eq!(fs::read(&movie).unwrap(), b"original");
 }
 
 #[test]

@@ -100,7 +100,7 @@ fn apply_files(
         &mut |event| job.build_event(event),
     )
     .explain()?;
-    let (plan, packages) = request.plan(target, adapter.fingerprint())?;
+    let (plan, packages) = request.read_plan(target, adapter.fingerprint())?;
     let key = key_of(&(
         "port-selection-v1",
         request.root.canonicalize().explain()?,
@@ -112,7 +112,8 @@ fn apply_files(
         before_write()?;
         return Ok(Preparation::Ready);
     }
-    // This must fail before the current profile is taken out.
+    // These must fail before the current profile is taken out.
+    request.verify(&packages)?;
     adapter.validate_plan(&plan).explain()?;
     restore_previous(request, before_write)?;
     let prepared = adapter

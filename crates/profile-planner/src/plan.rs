@@ -16,7 +16,7 @@ pub struct ProfilePlan {
     pub resolution: ResolutionReport,
     /// There is no plan when something is missing.
     pub outcome: Option<PlanOutcome>,
-    /// The packages of the enabled mods, already verified.
+    /// The packages of the enabled mods.
     pub packages: ProfilePackages,
 }
 
@@ -38,6 +38,19 @@ pub fn prepare_profile_plan_with_progress(
     limits: &PackageLimits,
     progress: &mut dyn FnMut(u64, u64) -> bool,
 ) -> Result<ProfilePlan, ProfilePlanningError> {
+    let prepared = read_profile_plan(library, profile_id, installation, limits)?;
+    prepared.packages.verify(progress)?;
+    Ok(prepared)
+}
+
+/// The same, but it only reads what the mods say. Their files can take minutes, so
+/// [`ProfilePackages::verify`] checks them later, if they are going to be used.
+pub fn read_profile_plan(
+    library: &ModLibrary,
+    profile_id: ProfileId,
+    installation: InstallationId,
+    limits: &PackageLimits,
+) -> Result<ProfilePlan, ProfilePlanningError> {
     let resolution = ProfileResolver::resolve(library, profile_id)?;
     let mut packages = ProfilePackages::default();
     if !resolution.can_plan() {
@@ -51,9 +64,6 @@ pub fn prepare_profile_plan_with_progress(
     for selection in &resolution.ordered {
         let record = record_of(library, selection);
         let package = open(record, limits)?;
-        package
-            .verify_all_cancellable(progress)
-            .map_err(|source| access_error(record, source))?;
         let variants = &package.manifest().variants;
         if let Some(variant) = variants
             .iter()

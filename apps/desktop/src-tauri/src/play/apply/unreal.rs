@@ -22,7 +22,7 @@ pub(super) fn apply(
         .explain()
     };
     let adapter = open()?;
-    let (plan, packages) = request.plan(target, adapter.fingerprint())?;
+    let (plan, packages) = request.read_plan(target, adapter.fingerprint())?;
     let key = key_of(&(
         "unreal-pak-selection-v1",
         request.root.canonicalize().explain()?,
@@ -41,6 +41,8 @@ pub(super) fn apply(
         restore_previous(request, before_write)?;
         return Ok(Preparation::Ready);
     }
+    // These must fail before the current profile is taken out.
+    request.verify(&packages)?;
     adapter
         .validate_plan(&plan, &mut |event| job.build_event(event))
         .explain()?;

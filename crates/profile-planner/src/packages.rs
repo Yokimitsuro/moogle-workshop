@@ -53,6 +53,23 @@ impl ProfilePackages {
         self.0.is_empty()
     }
 
+    /// Reads all the files of the mods. If `progress` returns `false`, it stops.
+    pub fn verify(
+        &self,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Result<(), ProfilePlanningError> {
+        for package in self.0.iter().map(|selected| &selected.package) {
+            package.verify_all_cancellable(progress).map_err(|source| {
+                ProfilePlanningError::PackageAccess {
+                    mod_id: package.manifest().id.clone(),
+                    version: package.manifest().version.clone(),
+                    source: Box::new(source),
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     /// Some mods only work with one version of the game. A mod for one store is never
     /// accepted, because nothing proves which store the game came from.
     pub fn check_installation(&self, fingerprint: &str) -> Result<(), ProfilePlanningError> {

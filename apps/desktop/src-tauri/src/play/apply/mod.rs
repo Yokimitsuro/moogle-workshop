@@ -9,7 +9,7 @@ use moogle_adapter_ports::{Choices, Listed};
 use moogle_domain::{InstallationId, PatchPlan, ProfileId};
 use moogle_library::{ListedMod, ModLibrary, ModProfile};
 use moogle_mod_package::PackageLimits;
-use moogle_profile_planner::{ProfilePackages, prepare_profile_plan_with_progress};
+use moogle_profile_planner::{ProfilePackages, read_profile_plan};
 use serde::Serialize;
 use std::path::Path;
 
@@ -139,14 +139,24 @@ impl Request<'_> {
         }
     }
 
-    /// The changes of the profile, and the mods that they come from.
+    /// The changes of the profile, and the mods that they come from, already verified.
     fn plan(&self, target: &Target<'_>, fingerprint: &str) -> Result<(PatchPlan, ProfilePackages)> {
-        let prepared = prepare_profile_plan_with_progress(
+        let (plan, packages) = self.read_plan(target, fingerprint)?;
+        self.verify(&packages)?;
+        Ok((plan, packages))
+    }
+
+    /// The same, but `verify` must be called before using the files of the mods.
+    fn read_plan(
+        &self,
+        target: &Target<'_>,
+        fingerprint: &str,
+    ) -> Result<(PatchPlan, ProfilePackages)> {
+        let prepared = read_profile_plan(
             self.library,
             target.profile,
             target.installation,
             &PackageLimits::default(),
-            &mut |done, total| self.job.report("verifying-packages", done, total),
         )
         .explain()?;
         let outcome = prepared
@@ -157,5 +167,11 @@ impl Request<'_> {
             .check_installation(fingerprint)
             .explain()?;
         Ok((outcome.plan, prepared.packages))
+    }
+
+    fn verify(&self, packages: &ProfilePackages) -> Result<()> {
+        packages
+            .verify(&mut |done, total| self.job.report("verifying-packages", done, total))
+            .explain()
     }
 }

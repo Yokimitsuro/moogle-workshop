@@ -11,5 +11,7 @@ mod tests;
 pub use clashes::profile_clashes;
 pub use error::ProfilePlanningError;
 pub use packages::ProfilePackages;
-pub use plan::{ProfilePlan, prepare_profile_plan, prepare_profile_plan_with_progress};
+pub use plan::{
+    ProfilePlan, prepare_profile_plan, prepare_profile_plan_with_progress, read_profile_plan,
+};
 pub use record::package_record;

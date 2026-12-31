@@ -113,6 +113,7 @@ In **Strumenti** trovi visualizzatori, editor e altri programmi fatti dalla comu
 installano e si aggiornano direttamente da lì, gli altri ti portano alla loro pagina.
 
 - [Guida per creare una mod](../making-mods.md), passo dopo passo
+- [Guida per pubblicare uno strumento](../making-tools.md), così si può installare da lì
 - [Come far comparire la tua mod o il tuo strumento nell'applicazione](../publishing.md)
 
 ## Per saperne di più

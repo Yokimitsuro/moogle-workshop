@@ -1,47 +1,9 @@
-# Tools to make mods
+# How Tools works
 
 Tools is a page of the application, like the catalog, for the programs that help to make mods:
 editors, converters, viewers… Their authors publish them on GitHub. Moogle Workshop shows
-them, and can install, open, update and uninstall them.
-
-## Show your tool
-
-[Show your mods and tools](publishing.md) says which topics the repository needs. They are enough to
-be in the list, with a link to its page.
-
-## Let players install it
-
-Add a `tool.yml` to the main folder of the repository:
-
-```yaml
-title: BBS Model Editor
-description: Opens and changes the models of Birth by Sleep.
-windows:
-  download: BbsEditor-*-win.zip
-  open: BbsEditor.exe
-linux:
-  download: BbsEditor-*.AppImage
-```
-
-| Field | What it is |
-|---|---|
-| `title` | The name of the tool. Without it, the name of the repository is used. |
-| `description` | One or two sentences. Without it, the description of the repository is used. |
-| `windows`, `linux` | What to download in each system. Write only the ones that you have. |
-| `download` | The name of a file in your last release. Put `*` in the part that changes, such as the version. Only one file can match. GitHub changes the spaces of the names to dots: both ways work. |
-| `open` | The program inside the ZIP, for example `bin/BbsEditor.exe`. |
-
-- `download` can be a `.zip`, an `.exe` in Windows, or an `.AppImage` in Linux. An installer
-  does not work well here: use a ZIP with the program.
-- `open` is not needed when the main folder of the ZIP has only one `.exe` or `.AppImage`. If
-  there are several, or none, the tool is installed and its folder can be opened.
-- If everything in the ZIP is inside one folder, that folder is skipped. `open` can have it
-  or not.
-- The version is the tag of the last release. Drafts and pre-releases do not count.
-- To publish a new version, make a release with the same names of files. There is no need to
-  change `tool.yml`.
-
-There is nothing for macOS yet. There, the tools only link to their page.
+them, and can install, open, update and uninstall them. [How to publish a tool](making-tools.md) is the
+guide for their authors.
 
 ## What happens when a tool is installed
 

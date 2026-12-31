@@ -184,4 +184,21 @@ mod tests {
         assert!(read("linux: { download: Tool.zip, open: bin/tool }").is_ok());
         assert!(read("linux: { download: Tool.exe }").is_err());
     }
+
+    #[test]
+    fn the_examples_of_the_guide_can_be_used() {
+        let guide = include_str!("../../../docs/making-tools.md");
+        let blocks = guide.split("```yaml").skip(1);
+        let examples = blocks.map(|block| block.split("```").next().unwrap());
+        assert_eq!(examples.clone().count(), 4);
+        for example in examples {
+            // The first one is inside a list.
+            let lines = example
+                .lines()
+                .map(|line| line.strip_prefix("   ").unwrap_or(line));
+            let recipe = read(&lines.collect::<Vec<_>>().join("\n")).unwrap();
+            assert!(recipe.title.is_some(), "{example}");
+            assert!(recipe.build(System::Windows).is_some(), "{example}");
+        }
+    }
 }

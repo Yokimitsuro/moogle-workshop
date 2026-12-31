@@ -114,6 +114,7 @@ En **Herramientas** hay visores, editores y otros programas hechos por la comuni
 instalan y se actualizan desde ahí mismo, y los demás te llevan a su página.
 
 - [Guía para crear un mod](../making-mods.md), paso a paso
+- [Guía para publicar una herramienta](../making-tools.md), para que se pueda instalar desde ahí
 - [Cómo hacer que tu mod o tu herramienta salga en la aplicación](../publishing.md)
 
 ## Más información

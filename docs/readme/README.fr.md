@@ -118,6 +118,7 @@ communauté. Certains s'installent et se mettent à jour directement de là, les
 leur page.
 
 - [Guide pour créer un mod](../making-mods.md), étape par étape
+- [Guide pour publier un outil](../making-tools.md), afin qu'on puisse l'installer depuis cette page
 - [Comment faire apparaître votre mod ou votre outil dans l'application](../publishing.md)
 
 ## Pour en savoir plus

@@ -119,6 +119,7 @@ Unter **Werkzeuge** findest du Betrachter, Editoren und andere Programme aus der
 lassen sich direkt dort installieren und aktualisieren, die anderen führen dich zu ihrer Seite.
 
 - [Anleitung: einen Mod erstellen](../making-mods.md), Schritt für Schritt
+- [Anleitung: ein Werkzeug veröffentlichen](../making-tools.md), damit man es von dort installieren kann
 - [So erscheint dein Mod oder dein Werkzeug in der Anwendung](../publishing.md)
 
 ## Mehr erfahren

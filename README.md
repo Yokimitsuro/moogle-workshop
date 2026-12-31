@@ -115,6 +115,7 @@ In **Tools** there are viewers, editors and other programs made by the community
 installed and updated from there, and the others take you to their page.
 
 - [Guide to make a mod](docs/making-mods.md), step by step
+- [Guide to publish a tool](docs/making-tools.md), so that players can install it from there
 - [How to get your mod or your tool listed in the application](docs/publishing.md)
 
 ## Find out more

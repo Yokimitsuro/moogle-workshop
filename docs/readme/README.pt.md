@@ -111,6 +111,7 @@ Em **Ferramentas** há visualizadores, editores e outros programas feitos pela c
 instalam-se e atualizam-se logo ali, e os outros levam-no à página deles.
 
 - [Guia para criar um mod](../making-mods.md), passo a passo
+- [Guia para publicar uma ferramenta](../making-tools.md), para que se possa instalar a partir daí
 - [Como fazer aparecer o seu mod ou a sua ferramenta na aplicação](../publishing.md)
 
 ## Saber mais

@@ -33,7 +33,7 @@
 .brand span { color: var(--muted); font-size: 12px; }
 
 .primary-nav { display: flex; flex-direction: column; gap: 4px; }
-/* The pages to play and the pages to make mods. */
+/* The pages to play, the ones to make mods and the one of the saves. */
 .primary-nav hr { width: calc(100% - 24px); margin: 8px 12px; border: 0; border-top: 1px solid var(--line); }
 
 .nav-item {

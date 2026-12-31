@@ -1,4 +1,4 @@
-export type ActiveView = "library" | "catalog" | "source" | "create" | "tools" | "mods" | "profiles" | "settings";
+export type ActiveView = "library" | "catalog" | "source" | "create" | "tools" | "saves" | "mods" | "profiles" | "settings";
 
 const views = new Set<ActiveView>([
   "library",
@@ -6,6 +6,7 @@ const views = new Set<ActiveView>([
   "source",
   "create",
   "tools",
+  "saves",
   "mods",
   "profiles",
   "settings",

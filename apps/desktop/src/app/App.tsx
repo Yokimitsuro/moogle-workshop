@@ -20,6 +20,7 @@ import { ProfilesView } from "../features/profiles/ProfilesView";
 import { useFolderMods } from "../features/profiles/useFolderMods";
 import { useModProfiles } from "../features/profiles/useModProfiles";
 import { GlobalSearch } from "../features/search/GlobalSearch";
+import { SaveEditorView } from "../features/saves/SaveEditorView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { ImportProgressPanel } from "../features/sources/importOperation";
 import { SourceView } from "../features/sources/SourceView";
@@ -165,6 +166,7 @@ export default function App() {
               filters={navigation.toolFilters}
               onFilters={navigation.setToolFilters}
             />}
+            {activeView === "saves" && <SaveEditorView />}
             {activeView === "mods" && <ModsView
               products={products}
               melonMixGames={melonMix.games}

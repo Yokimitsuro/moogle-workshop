@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseActiveView } from "./navigation";
 
 describe("view navigation", () => {
-  it.each(["library", "catalog", "source", "create", "mods", "profiles", "settings"])(
+  it.each(["library", "catalog", "source", "create", "tools", "saves", "mods", "profiles", "settings"])(
     "accepts the independent %s view",
     (view) => expect(parseActiveView(view)).toBe(view),
   );

@@ -4,6 +4,7 @@ import {
   Hammer,
   LibraryBig,
   PackagePlus,
+  Save,
   Settings2,
   SlidersHorizontal,
   Wrench,
@@ -71,6 +72,8 @@ export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, too
         <NavItem {...item("create")} icon={Hammer} label={t("Crear mods")} />
         <NavItem {...item("tools")} icon={Wrench} label={t("Herramientas")} count={toolCount}
           notice={hasToolUpdates ? t("Hay herramientas con una versión nueva") : undefined} />
+        <hr />
+        <NavItem {...item("saves")} icon={Save} label={t("Editor de partidas")} />
       </nav>
 
       <div className="sidebar-footer">

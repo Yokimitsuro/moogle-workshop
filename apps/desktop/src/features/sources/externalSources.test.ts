@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyExternalUrl } from "./externalSources";
+import { classifyExternalUrl, gitHubRepository } from "./externalSources";
 
 describe("classifyExternalUrl", () => {
   it("normalizes GitHub owner/repository shorthand", () => {
@@ -44,5 +44,16 @@ describe("classifyExternalUrl", () => {
     "https://mods.example/test.zip",
   ])("rejects unsafe or unsupported URL %s", (url) => {
     expect(() => classifyExternalUrl(url)).toThrow();
+  });
+});
+
+describe("the mods of GitHub", () => {
+  it("are known by their address or by their name", () => {
+    for (const text of ["aqua/rooms", " https://github.com/aqua/rooms/ ", "https://github.com/aqua/rooms.git"]) {
+      expect(gitHubRepository(text), text).toBe("aqua/rooms");
+    }
+    for (const text of ["", "aqua", "https://example.com/a/b", "https://github.com/a/b/releases", "http://github.com/a/b"]) {
+      expect(gitHubRepository(text), text).toBeNull();
+    }
   });
 });

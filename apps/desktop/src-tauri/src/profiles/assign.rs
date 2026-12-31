@@ -228,6 +228,7 @@ mod tests {
             mod_id: dependency_v1.key.mod_id.clone(),
             requirement: VersionReq::parse(">=2").unwrap(),
             optional: false,
+            url: None,
         });
         for package in [&dependency_v1, &dependency_v2, &requested] {
             library.import_package(package.clone()).unwrap();
@@ -278,6 +279,7 @@ mod tests {
             mod_id: older.key.mod_id.clone(),
             requirement: VersionReq::STAR,
             optional: false,
+            url: None,
         });
         let mut library = ModLibrary::default();
         for package in [&older, &newer, &missing, &requested] {
@@ -307,6 +309,7 @@ mod tests {
             mod_id: ModId::new("author.missing").unwrap(),
             requirement: VersionReq::STAR,
             optional: false,
+            url: None,
         });
         library.import_package(requested.clone()).unwrap();
         let profile = library
@@ -353,6 +356,7 @@ mod tests {
                     mod_id: needed.key.mod_id.clone(),
                     requirement: VersionReq::STAR,
                     optional: false,
+                    url: None,
                 });
             }
             library.import_package(requested.clone()).unwrap();

@@ -11,6 +11,7 @@ use moogle_mod_package::{ModPackage, PackageLimits};
 use moogle_product_catalog::{CODED_PORT, DAYS_PORT, MELODY, MELODY_FILES};
 use moogle_profile_planner::package_record;
 use moogle_repository_import::inspect_legacy_archive_with_progress;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -44,7 +45,7 @@ fn as_folder(files: &Path, game: &str, details: &ModDetails, place: &Path) -> Pa
     let place = place.join("recipe");
     fs::create_dir(&place).unwrap();
     let made = create_folder(files, game, None, details, &place, &|_, _, _| true);
-    let (_, folder) = made.unwrap();
+    let folder = made.unwrap().1.path;
     let zip = place.join("mod.zip");
     let mut archive = zip::ZipWriter::new(File::create(&zip).unwrap());
     let mut files = Vec::new();
@@ -116,6 +117,8 @@ fn details() -> ModDetails {
         version: "1".into(),
         description: String::new(),
         icon: None,
+        groups: BTreeMap::new(),
+        needs: Vec::new(),
     }
 }
 

@@ -23,7 +23,7 @@ const MAX_VALUES: usize = 500_000;
 const MAX_DEPENDENCIES: usize = 1_024;
 const MAX_COLLECTION_GAMES: usize = 32;
 const MAX_PREFERENCES: usize = 256;
-const MAX_DOWNLOADS: usize = 64;
+const MAX_DOWNLOADS: usize = 256;
 
 /// Reads the `mod.yml` of the repository at `url`, which was downloaded to `root`.
 ///
@@ -213,7 +213,7 @@ fn normalize_dependencies(dependencies: &mut [LegacyDependency]) -> Result<(), I
     Ok(())
 }
 
-fn normalize_dependency_name(name: &str) -> Result<String, ImportError> {
+pub(crate) fn normalize_dependency_name(name: &str) -> Result<String, ImportError> {
     let name = name.trim().trim_end_matches(".git").to_ascii_lowercase();
     let mut parts = name.split('/');
     let owner = parts.next().unwrap_or_default();

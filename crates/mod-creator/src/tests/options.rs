@@ -3,7 +3,7 @@
 use moogle_mod_package::OptionalOperationGroup;
 use moogle_product_catalog::KH_GAMES;
 
-use super::folders::{files_of, imported, save};
+use super::folders::{create_folder_in, files_of, imported, save};
 use super::*;
 use crate::add_option;
 
@@ -18,6 +18,14 @@ const FILES: [&str; 6] = [
 
 fn options(manifest: &ModManifest) -> &[OptionalOperationGroup] {
     &manifest.variants[0].optional_groups
+}
+
+/// The options of each group.
+fn groups(manifest: &ModManifest) -> Vec<(&str, Option<&str>)> {
+    let options = options(manifest).iter();
+    options
+        .map(|option| (option.name.as_str(), option.only_one_of.as_deref()))
+        .collect()
 }
 
 /// The files that each option changes.
@@ -202,4 +210,94 @@ fn a_new_option_is_an_empty_folder() {
     fs::create_dir(folder.path().join("options").join("long".repeat(20))).unwrap();
     let result = review(folder.path(), KH2, None, &|_, _, _| true);
     assert!(matches!(result, Err(Error::OptionName(_))));
+}
+
+#[test]
+fn only_one_option_of_a_group_can_be_on() {
+    let folder = folder(&[
+        "obj/a.bin",
+        "options/Azul/obj/a.bin",
+        "options/Rojo/obj/a.bin",
+        "options/Voces/voice/b.bin",
+        "options/リク/obj/a.bin",
+        "options/ソラ/obj/a.bin",
+    ]);
+    let group = |option: &str, group: &str| (option.to_owned(), group.to_owned());
+    let details = ModDetails {
+        // The capital letters of a group and the options that do not exist do not matter.
+        groups: BTreeMap::from([
+            group("Azul", " Color "),
+            group("Rojo", "color"),
+            group("Voces", " "),
+            group("Otra", "Color"),
+            group("リク", "Azul"),
+            group("ソラ", "Azul"),
+        ]),
+        ..details()
+    };
+    let (_, manifest) = made(&folder, KH2, &details);
+    assert_eq!(manifest.format_version, 6);
+    let expected = [
+        ("Azul", Some("Color")),
+        ("Rojo", Some("Color")),
+        ("Voces", None),
+        ("ソラ", Some("Azul")),
+        ("リク", Some("Azul")),
+    ];
+    assert_eq!(groups(&manifest), expected);
+
+    let place = tempfile::tempdir().unwrap();
+    let saved = save(&folder, KH2, &details, place.path());
+    let recipe = fs::read_to_string(saved.join("mod.yml")).unwrap();
+    let expected_recipe = "\
+preferences:
+- title: Color
+  key: color
+  type: options
+  options:
+  - Original
+  - Azul
+  - Rojo
+  value: Original
+- title: Voces
+  key: voces
+";
+    assert!(recipe.contains(expected_recipe), "{recipe}");
+    // The key of an option is not used again for a group with its name.
+    assert!(
+        recipe.contains("- title: Azul\n  key: azul-2\n"),
+        "{recipe}"
+    );
+    let (_, manifest) = imported(&saved, place.path());
+    let mut found = groups(&manifest);
+    found.sort_unstable();
+    assert_eq!(found, expected);
+
+    // The next version starts with the same groups.
+    let again = look_at(&saved, KH2);
+    assert_eq!(again.groups["Rojo"], "Color");
+    assert_eq!(again.groups.len(), 4);
+
+    let long = ModDetails {
+        groups: BTreeMap::from([group("Azul", &"long".repeat(20))]),
+        ..details
+    };
+    let empty = tempfile::tempdir().unwrap();
+    let result = create_folder_in(&folder, &long, empty.path());
+    assert!(matches!(result, Err(Error::GroupName(_))));
+}
+
+#[test]
+fn an_option_can_have_the_name_of_the_initial_one() {
+    let folder = folder(&["options/Original/obj/a.bin", "options/Rojo/obj/a.bin"]);
+    let group = |option: &str| (option.to_owned(), "Color".to_owned());
+    let details = ModDetails {
+        groups: BTreeMap::from([group("Original"), group("Rojo")]),
+        ..details()
+    };
+    let place = tempfile::tempdir().unwrap();
+    let saved = save(&folder, KH2, &details, place.path());
+    let (_, manifest) = imported(&saved, place.path());
+    assert!(manifest.variants[0].operations.is_empty());
+    assert_eq!(options(&manifest).len(), 2);
 }

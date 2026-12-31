@@ -1,0 +1,31 @@
+import { t } from "../../i18n";
+
+export interface News {
+  /** One more than the one before. */
+  id: number;
+  changes: () => string[];
+}
+
+/**
+ * What each update brings, in the words of a player. The newest goes first.
+ * Add one before publishing a version with changes that they can see.
+ */
+export const allNews: readonly News[] = [
+  {
+    id: 1,
+    changes: () => [
+      t("Ya puedes añadir mods muy grandes, como los doblajes completos."),
+      t("Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo."),
+      t("Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez."),
+      t("En Crear mods puedes agrupar opciones para que solo se elija una, decir qué otros mods necesita el tuyo y preparar los archivos grandes para GitHub."),
+      t("El filtro de favoritos está en todos los juegos."),
+    ],
+  },
+];
+
+/** The ones that the player has not seen. `seen` is what was saved, and a new player has nothing. */
+export function unseenNews(seen: string | null, isNewPlayer: boolean, news = allNews): News[] {
+  if (seen === null) return isNewPlayer ? [] : [...news];
+  const last = Number(seen);
+  return Number.isInteger(last) ? news.filter(({ id }) => id > last) : [];
+}

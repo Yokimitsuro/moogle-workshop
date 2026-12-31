@@ -24,19 +24,16 @@ pub(super) fn save(
         destination,
         &|_, _, _| true,
     );
-    result.unwrap().1
+    result.unwrap().1.path
 }
 
-fn fail(folder: &TempDir, details: &ModDetails, destination: &Path) -> Error {
-    create_folder(
-        folder.path(),
-        KH2,
-        None,
-        details,
-        destination,
-        &|_, _, _| true,
-    )
-    .unwrap_err()
+pub(super) fn create_folder_in(
+    folder: &TempDir,
+    details: &ModDetails,
+    destination: &Path,
+) -> Result<(), Error> {
+    let go_on: Progress<'_> = &|_, _, _| true;
+    create_folder(folder.path(), KH2, None, details, destination, go_on).map(|_| ())
 }
 
 pub(super) fn files_of(folder: &Path) -> Vec<String> {
@@ -134,6 +131,8 @@ fn the_folder_is_like_a_repository() {
     assert_eq!(icon.bytes, png());
     // The author can go on from this folder.
     let found = review(&saved, KH2, None, &|_, _, _| true).unwrap();
+    assert_eq!(found.name, "121: My mod");
+    assert_eq!(found.author.as_deref(), Some("Ana"));
     assert_eq!(found.part.files, ["OBJ/a.bin"]);
     assert_eq!(found.part.left_out, ["mod.yml"]);
 }
@@ -145,11 +144,11 @@ fn no_other_folder_is_changed() {
     let mine = place.path().join("My mod");
     fs::create_dir(&mine).unwrap();
     fs::write(mine.join("mod.yml"), "mine").unwrap();
-    let error = fail(&folder, &details(), place.path());
-    assert!(matches!(error, Error::FolderExists));
+    let result = create_folder_in(&folder, &details(), place.path());
+    assert!(matches!(result, Err(Error::FolderExists)));
     assert_eq!(fs::read(mine.join("mod.yml")).unwrap(), b"mine");
-    let error = fail(&folder, &details(), &folder.path().join("obj"));
-    assert!(matches!(error, Error::InsideFiles));
+    let result = create_folder_in(&folder, &details(), &folder.path().join("obj"));
+    assert!(matches!(result, Err(Error::InsideFiles)));
     assert_eq!(files_of(folder.path()), ["obj/a.bin"]);
 }
 
@@ -161,4 +160,53 @@ fn a_cancelled_folder_leaves_nothing() {
     let result = create_folder(folder.path(), KH2, None, &details(), place.path(), &stop);
     assert!(matches!(result, Err(Error::Cancelled)));
     assert_eq!(fs::read_dir(place.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_mod_says_which_other_mods_it_needs() {
+    let folder = folder(&["obj/a.bin"]);
+    let details = |needs: &[&str]| ModDetails {
+        needs: needs.iter().map(ToString::to_string).collect(),
+        ..details()
+    };
+    let needed = details(&[
+        "https://github.com/Aqua/Big-Mod.git",
+        " aqua/big-mod ",
+        "Ventus/other",
+    ]);
+    let (_, manifest) = made(&folder, KH2, &needed);
+    assert_eq!(manifest.format_version, 6);
+    let found: Vec<_> = manifest
+        .dependencies
+        .iter()
+        .map(|it| (it.id.as_str(), it.url.as_deref().unwrap()))
+        .collect();
+    let expected = [
+        (
+            "external.github.com.aqua.big-mod.kh2-final-mix",
+            "https://github.com/Aqua/Big-Mod",
+        ),
+        (
+            "external.github.com.ventus.other.kh2-final-mix",
+            "https://github.com/Ventus/other",
+        ),
+    ];
+    assert_eq!(found, expected);
+
+    let place = tempfile::tempdir().unwrap();
+    let saved = save(&folder, KH2, &needed, place.path());
+    let recipe = fs::read_to_string(saved.join("mod.yml")).unwrap();
+    let list = "game: kh2\ndependencies:\n- name: Aqua/Big-Mod\n- name: Ventus/other\nassets:";
+    assert!(recipe.contains(list), "{recipe}");
+    let (_, imported) = imported(&saved, place.path());
+    let ids = imported.dependencies.iter().map(|it| it.id.as_str());
+    assert!(ids.eq(expected.map(|(id, _)| id)));
+    let again = look_at(&saved, KH2);
+    assert_eq!(again.needs, ["aqua/big-mod", "ventus/other"]);
+
+    let place = tempfile::tempdir().unwrap();
+    for wrong in ["", "aqua", "https://example.com/a/b", "a/b/c"] {
+        let result = create_folder_in(&folder, &details(&[wrong]), place.path());
+        assert!(matches!(result, Err(Error::NeededMod(_))), "{wrong}");
+    }
 }

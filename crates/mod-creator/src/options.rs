@@ -104,13 +104,18 @@ fn take_folder(path: &str, files: &mut Vec<FolderFile>) -> Vec<FolderFile> {
 }
 
 /// It comes from the name, so an option is still the same one when others are added.
-fn new_id(name: &str, used: &mut BTreeSet<String>) -> String {
+pub(crate) fn new_id(name: &str, used: &mut BTreeSet<String>) -> String {
     let base = match readable(name) {
         name if name.is_empty() => "option".to_owned(),
         name => name,
     };
+    unique(&base, used)
+}
+
+/// Adds a number when the name is already in `used`.
+pub(crate) fn unique(base: &str, used: &mut BTreeSet<String>) -> String {
     let repeated = (2..).map(|number| format!("{base}-{number}"));
-    let id = std::iter::once(base.clone())
+    let id = std::iter::once(base.to_owned())
         .chain(repeated)
         .find(|id| !used.contains(id))
         .unwrap_or_default();

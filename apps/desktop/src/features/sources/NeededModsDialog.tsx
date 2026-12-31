@@ -2,21 +2,19 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { t } from "../../i18n";
 import { useDialog } from "../../shared/useDialog";
-import type { RepositoryReview } from "../../types";
+import type { NeededMod } from "../../types";
 import { catalogOwner, catalogTitle } from "../catalog/catalogFilters";
-
-type Dependency = RepositoryReview["dependencies"][number];
 
 export interface NeededQuestion {
   /** The mod that is being added. */
   title: string;
   /** The ones that it needs and the player does not have. */
-  mods: Dependency[];
+  mods: NeededMod[];
   answer: (accepted: boolean) => void;
 }
 
 /** Asks before adding other mods. Without them this one does not work, so a no adds nothing. */
-export function NeededMods({ question }: { question: NeededQuestion }) {
+export function NeededModsDialog({ question }: { question: NeededQuestion }) {
   const dialog = useDialog();
   const [refused, setRefused] = useState(false);
   const { title: name, mods, answer } = question;

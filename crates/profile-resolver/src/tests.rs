@@ -41,6 +41,7 @@ fn dependency(id: &str, requirement: &str, optional: bool) -> PackageDependency 
         mod_id: ModId::new(id).expect("valid dependency id"),
         requirement: VersionReq::parse(requirement).expect("valid requirement"),
         optional,
+        url: None,
     }
 }
 

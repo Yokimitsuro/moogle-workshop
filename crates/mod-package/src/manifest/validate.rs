@@ -54,6 +54,14 @@ fn validate_relations(manifest: &ModManifest) -> Result<(), ManifestError> {
         if !dependencies.insert(&dependency.id) {
             return Err(ManifestError::DuplicateDependency(dependency.id.clone()));
         }
+        if let Some(url) = &dependency.url {
+            if manifest.format_version < 6 {
+                return Err(ManifestError::DependencyUrlRequiresVersion6);
+            }
+            if !is_web_address(url) {
+                return Err(ManifestError::InvalidDependencyUrl(dependency.id.clone()));
+            }
+        }
     }
     let mut conflicts = BTreeSet::new();
     for conflict in &manifest.conflicts {
@@ -65,6 +73,13 @@ fn validate_relations(manifest: &ModManifest) -> Result<(), ManifestError> {
         }
     }
     Ok(())
+}
+
+/// It is shown as a link.
+fn is_web_address(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() <= 2048
+        && url.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 /// Every change of a variant, also the ones that the user must turn on.

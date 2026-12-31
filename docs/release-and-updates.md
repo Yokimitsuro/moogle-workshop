@@ -61,6 +61,11 @@ a controller. Nothing is downloaded until the user presses
 the button. The application then shows the progress, checks the signature, installs the
 update, and opens again. An update waits while a game is being prepared.
 
+The first time that the new version is open, a window says what it brings. The player can
+see it again in Settings. The texts are in `apps/desktop/src/features/updates/news.ts`:
+before publishing changes that a player can see, add an entry there with the next number,
+and its translations. A version without a new entry shows no window.
+
 - **Windows:** the update is the installer without questions. It always uses the folder
   of the running program, so a copy of `moogle-workshop-desktop.exe` in any folder is
   updated in its place. The file has to keep that name. The first update also adds an

@@ -1,7 +1,9 @@
 use moogle_domain::ProfileId;
-use moogle_library::{ModLibrary, ModProfile, PackageKey, PackageRecord};
+use moogle_library::{ModLibrary, ModProfile, PackageDependency, PackageKey, PackageRecord};
 use moogle_product_catalog::is_ds_game;
 use moogle_profile_planner::package_record;
+use moogle_repository_import::RepositoryDependencyReview;
+use moogle_source_download::repository_name;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -154,18 +156,24 @@ pub(super) fn publish_many(
 
     let lock = app.state::<LibraryWrite>();
     let _guard = lock.lock().map_err(|error| error.to_string())?;
+    let primary = staged.last().expect("non-empty artifact set");
+    let mut needed = None;
     let update = if verified {
         let library = app_library_store(app)?
             .load()
             .map_err(|error| error.to_string())?;
         let is_playable = |game: &str| has_days(app, game);
-        let records = staged.iter().map(StagedArtifact::record).collect();
-        Some(add_to_library(library, records, purpose, &is_playable)?)
+        let records: Vec<_> = staged.iter().map(StagedArtifact::record).collect();
+        needed = needed_first(&library, &records);
+        if needed.is_some() {
+            None
+        } else {
+            Some(add_to_library(library, records, purpose, &is_playable)?)
+        }
     } else {
         None
     };
     job.commit()?;
-    let primary = staged.last().expect("non-empty artifact set");
     let mut response = ExternalDownloadResponse {
         kind: primary.artifact.kind.clone(),
         state: if verified { "imported" } else { "quarantined" }.into(),
@@ -177,6 +185,11 @@ pub(super) fn publish_many(
         imported_mod: None,
         imported_dependencies: Vec::new(),
     };
+    if needed.is_some() {
+        response.state = "needs-mods".into();
+        response.imported_mod = needed;
+        return Ok(response);
+    }
     let published = persist(staged)?;
     if let Some(mut update) = update {
         if let Err(error) = app_library_store(app)?.save(&update.library) {
@@ -191,6 +204,33 @@ pub(super) fn publish_many(
         response.imported_dependencies = update.summaries;
     }
     Ok(response)
+}
+
+/// The last mod, when it needs others that are missing and it says where they are in GitHub. Then it
+/// must be added after them.
+pub(super) fn needed_first(library: &ModLibrary, records: &[PackageRecord]) -> Option<ModSummary> {
+    let record = records.last()?;
+    let is_missing = |needed: &&PackageDependency| {
+        let mut known = library.packages.iter().chain(records);
+        !needed.optional && !known.any(|other| other.key.mod_id == needed.mod_id)
+    };
+    let missing = record.dependencies.iter().filter(is_missing);
+    let needed: Vec<_> = missing
+        .filter_map(|needed| {
+            let url = needed.url.clone()?;
+            Some(RepositoryDependencyReview {
+                name: repository_name(&url)?,
+                url,
+                is_installed: false,
+            })
+        })
+        .collect();
+    if needed.is_empty() {
+        return None;
+    }
+    let mut summary = mod_summary_from_record(record);
+    summary.needed = needed;
+    Some(summary)
 }
 
 /// Whether they are mods. Another kind of file can only come alone.

@@ -525,7 +525,7 @@ fn the_values_of_a_preference_can_be_chosen() {
     let options = Mod::new(recipe).review().unwrap().options;
     assert_eq!(options[0].group.as_deref(), Some("Crown"));
     let options: Vec<_> = options.iter().map(|it| (&*it.name, it.size)).collect();
-    assert_eq!(options, [("Crown: Silver", 0)]);
+    assert_eq!(options, [("Silver", 0)]);
 }
 
 fn opening_in_two_languages() -> Mod {
@@ -584,4 +584,24 @@ fn a_group_without_sense_is_rejected() {
             "{download}"
         );
     }
+}
+
+#[test]
+fn an_option_of_a_release_can_replace_a_file_of_the_mod() {
+    // Create mods writes them like this.
+    let recipe = "title: HD\ngame: kh2\ndownload:\n- file: hd.zip\n- file: hd-blue.zip\n  option: Blue\n  group: Colour\n- file: hd-red.zip\n  option: Red\n  group: Colour\nassets:\n- name: obj/a.bin\n  method: copy\n  source:\n  - name: obj/a.bin\n- name: obj/a.bin\n  method: copy\n  source:\n  - name: options/Blue/obj/a.bin\n- name: obj/a.bin\n  method: copy\n  source:\n  - name: options/Red/obj/a.bin\n";
+    let hd = Mod::new(recipe)
+        .publish("hd.zip", &zip(&[("obj/a.bin", b"always")]))
+        .publish("hd-blue.zip", &zip(&[("options/Blue/obj/a.bin", b"blue")]))
+        .publish("hd-red.zip", &zip(&[("options/Red/obj/a.bin", b"red")]));
+    let options = hd.review().unwrap().options;
+    let groups = options.iter().map(|it| (&*it.name, it.group.as_deref()));
+    let expected = [("Blue", Some("Colour")), ("Red", Some("Colour"))];
+    assert_eq!(groups.collect::<Vec<_>>(), expected);
+
+    let file = || vec!["obj/a.bin".to_owned()];
+    let package = hd.import_parts(&["Red"]).unwrap();
+    assert_eq!(places(&package), (file(), vec![("Red".to_owned(), file())]));
+    let package = hd.import_parts(&[]).unwrap();
+    assert_eq!(places(&package), (file(), Vec::new()));
 }

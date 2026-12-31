@@ -47,6 +47,9 @@ pub struct DependencySpec {
     /// Whether users may explicitly opt out.
     #[serde(default)]
     pub optional: bool,
+    /// The page to get it from, for the players who do not have it.
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// Declared incompatibility with another mod.

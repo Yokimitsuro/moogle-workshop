@@ -80,7 +80,7 @@ Top-level fields:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, `3` for optional operation groups, `4` for copies of files of the game, `5` for options that replace other changes and entries with several patches, or `6` for options that exclude each other. |
+| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, `3` for optional operation groups, `4` for copies of files of the game, `5` for options that replace other changes and entries with several patches, or `6` for options that exclude each other and dependencies with their address. |
 | `id` | yes | Stable, validated mod identifier. |
 | `name` | yes | Display name. |
 | `version` | yes | Semantic version. |
@@ -99,6 +99,10 @@ id = "org.example.base-pack"
 requirement = ">=2.0.0, <3.0.0"
 optional = false
 ```
+
+Since version 6, a dependency may have a `url` with the page of the other mod, such as
+`url = "https://github.com/author/base"`. It must be HTTPS. If the player does not have that mod and its page is
+on GitHub, the application asks whether to add it from there.
 
 ## Variants
 

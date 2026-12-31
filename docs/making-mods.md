@@ -106,6 +106,15 @@ folder.
 - If two options change the same file and both are on, the last one in the list is used.
 - A mod can have only options. It changes nothing until the player turns one on.
 
+If the player must choose only one of several, such as the colour of the clothes, write the same **Group**
+in all of them. Then they can turn on one of the group, or none.
+
+### Using another mod
+
+If your mod does not work without another one that is on GitHub, write its address in **Other mods it
+needs**. A player who does not have it is asked whether to add it too. With a yes, both are added and go to
+the same profile. With a no, a message says that yours does not work without it, and nothing is added.
+
 ## A file or a folder
 
 | | `.khmod` | Folder with `mod.yml` |
@@ -116,6 +125,12 @@ folder.
 
 Both come from the same page, and a mod can have both. The folder has your files, the icon and a
 `mod.yml` that says where each one goes.
+
+When the files are too large for GitHub, the folder has two others inside:
+
+- `repository`, with the `mod.yml` and the icon. Upload what is in it to your repository.
+- `release`, with your files in ZIP files. Add all of them to a [release](#large-files) of that repository,
+  without renaming them.
 
 ## Writing the mod.yml by hand
 
@@ -295,9 +310,9 @@ assets:
 
 Only one value is used at a time. Here the player chooses blue, black, or none of them to keep the red.
 
-### Using another mod
+### Another mod in a mod.yml
 
-If your mod does not work without another one that is on GitHub, name it:
+The mods that yours needs go in `dependencies`. See [using another mod](#using-another-mod).
 
 ```yaml
 title: More rooms
@@ -312,9 +327,6 @@ assets:
   - name: model.mdlx
 ```
 
-A player who does not have the other mod is asked whether to add it too. With a yes, both are added and go
-to the same profile. With a no, a message says that yours does not work without it, and nothing is added.
-
 [Compatibility with `mod.yml`](legacy-repository-compat.md) lists every method and field.
 
 ## Large files
@@ -322,6 +334,9 @@ to the same profile. With a no, a message says that yours does not work without 
 GitHub does not accept files over 100 MB in a repository, but a release can have files of up to 2 GB
 each. Put them there and write their names in `download`. The player only presses **Add**: the
 application downloads them and puts each one in its place.
+
+**Create mods** prepares all of this when a mod needs it. You only have to
+[upload its two folders](#a-file-or-a-folder). To do it by hand:
 
 1. In your repository, open **Releases** and press **Draft a new release**.
 2. Drop your files there and publish it.

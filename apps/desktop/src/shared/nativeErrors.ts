@@ -63,6 +63,12 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Elige un sitio que esté fuera de la carpeta con tus archivos.")],
   [/^the name of the option '(.*)' cannot be used/i, (match) =>
     t("No se puede usar el nombre de la opción «{name}». Ponle a su carpeta uno más corto y sin símbolos raros.", { name: match[1] ?? "" })],
+  [/^the name of the group '(.*)' is too long/i, (match) =>
+    t("El nombre del grupo «{name}» es demasiado largo.", { name: match[1] ?? "" })],
+  [/^'(.*)' is not a mod of GitHub/i, (match) =>
+    t("{name} no es un mod de GitHub. Escribe su dirección, o autor/repositorio.", { name: match[1] ?? "" })],
+  [/^'(.+)' is too large for a release/i, (match) =>
+    t("GitHub no admite archivos de más de 2 GB, y {file} los pasa. Puedes guardar el mod como .khmod y compartirlo por otro sitio.", { file: match[1] ?? "" })],
   [/^the version is not a number/i, () => t("Escribe la versión con números, por ejemplo 1.0.0.")],
   [/^the picture cannot be used as an icon/i, () =>
     t("Esa imagen no sirve como icono. Usa una PNG, JPG o WebP de menos de 2 MB, por ejemplo de 512 × 512.")],

@@ -25,6 +25,9 @@ pub struct PackageDependency {
     pub requirement: VersionReq,
     /// Whether the user may explicitly opt out.
     pub optional: bool,
+    /// The page to get it from, for the players who do not have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// A declared package incompatibility.

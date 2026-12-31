@@ -69,6 +69,7 @@ impl Fetched {
             for asset in &mut manifest.assets {
                 self.locate(root, asset);
             }
+            leave_out(root, &mut manifest.assets);
         }
         Ok(())
     }
@@ -97,5 +98,22 @@ impl Fetched {
                 return;
             }
         }
+    }
+}
+
+/// A copy without its file must not take the place of another change to the same file. If nothing
+/// else is left, they stay, and the importer says what is missing.
+fn leave_out(root: &Path, assets: &mut [Asset]) {
+    let is_missing = |asset: &Asset| {
+        let source = asset.source.first().filter(|_| asset.method == "copy");
+        source.is_some_and(|source| {
+            !source.has_type("internal") && !repository_path(root, &source.name).exists()
+        })
+    };
+    if assets.iter().all(is_missing) {
+        return;
+    }
+    for asset in assets {
+        asset.is_left_out = is_missing(asset);
     }
 }

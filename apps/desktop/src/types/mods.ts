@@ -14,11 +14,21 @@ export interface ModOptionSummary {
   group?: string | null;
 }
 
+/** Another mod that one needs. */
+export interface NeededMod {
+  name: string;
+  url: string;
+  /** The player already has it. */
+  isInstalled: boolean;
+}
+
 export interface ModSummary {
   /** Only just after importing it: the profiles that have it. The games are not changed yet. */
   autoProfileIds?: string[];
   /** Only just after importing it: the player has to choose its profile. */
   needsProfile?: boolean;
+  /** The other mods that are missing. With any of them, this one was not added. */
+  needed?: NeededMod[];
   id: string;
   version: string;
   name: string;

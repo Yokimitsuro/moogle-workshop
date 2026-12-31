@@ -3,7 +3,6 @@ import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
 import type { ProductSlot } from "../../types";
 import { ImportedProfile } from "./ImportedProfile";
-import { NeededMods } from "./NeededMods";
 import { SourceReviewPanel } from "./SourceReviewPanel";
 import type { SourceImport } from "./useSourceImport";
 
@@ -83,8 +82,6 @@ export function SourceView({ source, products, onShowMods }: {
           </div>
         )}
       </div>
-
-      {source.needed && <NeededMods question={source.needed} />}
 
       <p className="external-warning" role="note">
         <TriangleAlert size={18} aria-hidden="true" />

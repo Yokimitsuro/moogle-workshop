@@ -29,11 +29,13 @@ pub use archive::inspect_legacy_archive_with_progress;
 pub use error::ImportError;
 pub use games::known_game;
 pub use git::{import_repository, inspect_repository, inspect_repository_with_progress};
-pub use identity::package_id_prefix;
+pub use identity::{NeededMod, package_id_prefix};
 pub use options::RepositoryOption;
 pub use ports::{Layout as PortMod, find as find_port_mod, install_path as port_install_path};
 pub use prepared::{DetachedRepository, ImportProgress, PreparedRepository, RepositoryImport};
-pub use recipe::{NewOption, NewRecipe, write_recipe};
+pub use recipe::{
+    KnownRecipe, NewDownload, NewGroup, NewOption, NewRecipe, read_recipe, write_recipe,
+};
 pub use release::{ReleaseDownload, version_mark};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;

@@ -1,6 +1,6 @@
 import { Fragment, useId, type ReactNode } from "react";
 import { t } from "../i18n";
-import { groupOptions, nameInGroup, type GroupedOption } from "./optionGroups";
+import { groupOptions, type GroupedOption } from "./optionGroups";
 
 /** The optional parts of a mod. The player marks the ones that they want, and one of each group. */
 export function OptionList<Option extends GroupedOption>({ options, isOn, disabled, detail, onChange }: {
@@ -32,7 +32,7 @@ export function OptionList<Option extends GroupedOption>({ options, isOn, disabl
       {parts.map((option) => <label key={option.id}>
         <input type="radio" name={list + group} checked={option === current} disabled={disabled}
           onChange={() => onChange(option.id, true)} />
-        <span>{nameInGroup(option)}</span>
+        <span>{option.name}</span>
         {detail(option)}
       </label>)}
     </div>;

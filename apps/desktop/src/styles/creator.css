@@ -80,11 +80,22 @@
 .creator-fields label { display: grid; gap: 6px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
 .creator-description { grid-column: 1 / -1; }
 
+.creator-needs { display: grid; grid-column: 1 / -1; gap: 6px; }
+.creator-needs label > span { display: flex; gap: 10px; }
+.creator-needs button { flex-shrink: 0; }
+.creator-needs small { color: var(--muted); font-size: 13px; }
+.creator-needs small[role="alert"] { color: var(--warning); }
+.creator-needs ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.creator-needs li { display: flex; min-width: 0; align-items: center; gap: 6px; padding: 2px 4px 2px 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--sunken); font-size: 14px; overflow-wrap: anywhere; }
+.creator-release { display: grid; gap: 10px; margin-top: 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--sunken); }
+.creator-release p { margin: 0; color: var(--text-soft); font-size: 14px; }
+
 .creator-key { display: grid; gap: 6px; width: 100%; max-width: 560px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
 .creator-key small { color: var(--muted); font-size: 13px; font-weight: 400; }
 
 .creator-key input,
 .creator-new-option input,
+.creator-group input,
 .creator-fields input,
 .creator-fields textarea {
   width: 100%;
@@ -101,7 +112,7 @@
 }
 
 .creator-fields textarea { resize: vertical; }
-.creator-key input:focus, .creator-new-option input:focus, .creator-fields input:focus, .creator-fields textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
+.creator-key input:focus, .creator-new-option input:focus, .creator-group input:focus, .creator-fields input:focus, .creator-fields textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
 .creator-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .creator-outcome { max-width: 980px; }
 
@@ -111,6 +122,8 @@
 .creator-option-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .creator-option-heading strong { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
 .creator-option-heading button { flex-shrink: 0; }
+.creator-group { display: grid; gap: 6px; max-width: 320px; margin-top: 12px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
+.creator-groups { display: grid; gap: 6px; margin: 0; padding: 0; color: var(--text-soft); font-size: 14px; list-style: none; overflow-wrap: anywhere; }
 .creator-tip { display: flex; align-items: center; gap: 8px; }
 .creator-tip svg { flex-shrink: 0; color: var(--warning); }
 .creator-new-option { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }

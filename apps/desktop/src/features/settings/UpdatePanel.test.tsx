@@ -9,7 +9,7 @@ const state: ClientUpdate = {
   checking: false, notice: null, check: async () => undefined, install: async () => undefined,
 };
 const render = (changes: Partial<ClientUpdate> = {}) =>
-  renderToStaticMarkup(<UpdatePanel update={{ ...state, ...changes }} />);
+  renderToStaticMarkup(<UpdatePanel update={{ ...state, ...changes }} onShowNews={() => undefined} />);
 
 describe("the version of the application, in Settings", () => {
   beforeEach(() => setLocalePreference("en"));

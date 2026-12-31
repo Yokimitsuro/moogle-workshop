@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
+use zip::CompressionMethod;
+use zip::write::SimpleFileOptions;
 
 use crate::Progress;
 use crate::details::{About, ModDetails};
@@ -13,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::game::{self, Game, GameFiles, Kind};
 use crate::icon::{self, Picture};
 use crate::place::{ModFile, Placed, is_pak};
-use crate::review::{FolderReview, Found, describe, read};
+use crate::review::{FolderReview, Found, PlacedOption, describe, read};
 
 const MAX_TOTAL: u64 = 16 * 1024 * 1024 * 1024;
 
@@ -76,6 +78,25 @@ impl<'a> Contents<'a> {
         packed
     }
 
+    /// Of the options with the same group, the player turns on only one.
+    pub(crate) fn group_of(&self, option: &PlacedOption) -> Option<&str> {
+        self.about.groups.get(&option.name).map(String::as_str)
+    }
+
+    /// How each file goes in a ZIP.
+    pub(crate) fn zip_options(&self) -> SimpleFileOptions {
+        let options = SimpleFileOptions::default().unix_permissions(0o644);
+        match self.game.kind {
+            // The PAK files are already compressed.
+            Kind::Unreal => options
+                .compression_method(CompressionMethod::Stored)
+                .large_file(true),
+            Kind::Collection | Kind::Port => {
+                options.compression_method(CompressionMethod::Deflated)
+            }
+        }
+    }
+
     pub(crate) fn copier<'b>(&'b self, progress: Progress<'b>) -> Copier<'b> {
         Copier {
             contents: self,
@@ -98,6 +119,13 @@ impl PackedFile<'_> {
         match self {
             Self::Whole(file) => &file.target,
             Self::NewPak(name, _) => name,
+        }
+    }
+
+    pub(crate) fn size(&self) -> u64 {
+        match self {
+            Self::Whole(file) => file.size,
+            Self::NewPak(_, files) => files.iter().map(|file| file.size).sum(),
         }
     }
 }

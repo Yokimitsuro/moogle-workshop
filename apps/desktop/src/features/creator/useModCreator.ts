@@ -5,21 +5,25 @@ import {
 } from "../../api/creator";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
-import type { ExtractedGame, ExtractionInfo, ModDestination, ModDetails, ProductSlot } from "../../types";
+import type { ExtractedGame, ExtractionInfo, ModChoices, ModDestination, ModDetails, ProductSlot } from "../../types";
 import { preferredInstallation } from "../installations/products";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ImportedMod } from "../sources/ImportedProfile";
 import { isImportCancelled, type ImportOperationRunner } from "../sources/importOperation";
-import { loadMemory, rememberAuthor, rememberFolder } from "./creatorMemory";
-import { canCreate, emptyDraft, modFileName, withOption, withReview, type ModDraft } from "./modDraft";
+import type { NeededMods } from "../sources/useNeededMods";
+import { loadMemory, rememberAuthor, rememberChoices, rememberFolder } from "./creatorMemory";
+import { canCreate, emptyDraft, modFileName, withFolder, withOption, withReview, type ModDraft } from "./modDraft";
 
 /** Where the new mod is: a file or a folder of the player, or the library. */
-export type ModResult = { kind: "file" | "folder"; path: string } | { kind: "library"; imported: ImportedMod };
+export type ModResult =
+  | { kind: "file" | "folder"; path: string; hasRelease: boolean }
+  | { kind: "library"; imported: ImportedMod };
 
 /** Makes a mod from the files of a folder. The page can be left and opened again. */
-export function useModCreator({ products, profiles, run }: {
+export function useModCreator({ products, profiles, needed, run }: {
   products: ProductSlot[];
   profiles: ModProfiles;
+  needed: NeededMods;
   run: ImportOperationRunner;
 }) {
   const [draft, setDraft] = useState<ModDraft>(emptyDraft);
@@ -59,7 +63,7 @@ export function useModCreator({ products, profiles, run }: {
   async function look(folder: string, game: string) {
     setExtracted(null);
     // The files of the last folder must not be taken for the ones of this one.
-    setDraft((current) => ({ ...current, folder, review: current.folder === folder ? current.review : null }));
+    setDraft((current) => withFolder(current, folder));
     const review = await run((operation) => reviewModFolder(sourceOf(folder, game), operation), t("Operación cancelada."));
     rememberFolder(game, folder);
     setDraft((current) => withReview(current, review));
@@ -68,8 +72,10 @@ export function useModCreator({ products, profiles, run }: {
   function chooseGame(game: string) {
     if (game === draft.game) return;
     chosenGame.current = game;
-    const { author, folders } = loadMemory();
-    setDraft({ ...emptyDraft, game, author: draft.author || author, folder: folders[game] ?? null });
+    const { author, folders, choices } = loadMemory();
+    setDraft({
+      ...emptyDraft, game, author: draft.author || author, folder: folders[game] ?? null, ...choices[game],
+    });
     setInfo(null);
     setKey("");
     setExtracted(null);
@@ -93,7 +99,7 @@ export function useModCreator({ products, profiles, run }: {
       );
       rememberFolder(game, done.folder);
       setExtracted(done);
-      setDraft((current) => ({ ...current, folder: done.folder, review: null }));
+      setDraft((current) => ({ ...withFolder(current, done.folder), review: null }));
     });
   }
 
@@ -140,10 +146,16 @@ export function useModCreator({ products, profiles, run }: {
     setDraft((current) => ({ ...current, ...details }));
   }
 
+  /** The files do not say them, so they are remembered with the folder. */
+  function choose(choices: Partial<ModChoices>) {
+    write(choices);
+    rememberChoices(draft.game, { ...draft, ...choices });
+  }
+
   async function create(destination: ModDestination) {
-    const { folder, game, name, author, version, description, icon } = draft;
+    const { folder, game, name, author, version, description, groups, needs, icon } = draft;
     if (!folder || !canCreate(draft)) return null;
-    const details = { name, author, version, description, icon: icon?.path ?? null };
+    const details = { name, author, version, description, groups, needs, icon: icon?.path ?? null };
     const created = await run(
       (operation) => createMod(sourceOf(folder, game), details, destination, operation),
       t("Operación cancelada. No se ha guardado el mod."),
@@ -171,12 +183,12 @@ export function useModCreator({ products, profiles, run }: {
 
   async function save(destination: Exclude<ModDestination, { kind: "library" }>) {
     const created = await create(destination);
-    if (created?.path) setResult({ kind: destination.kind, path: created.path });
+    if (created?.path) setResult({ kind: destination.kind, path: created.path, hasRelease: created.hasRelease });
   }
 
   function addToLibrary() {
     void attempt(async () => {
-      const mod = (await create({ kind: "library" }))?.importedMod;
+      const mod = (await needed.addWith(draft.game, () => create({ kind: "library" })))?.importedMod;
       if (mod) setResult({ kind: "library", imported: { mod, profiles: await profiles.registerImport(mod) } });
     });
   }
@@ -200,6 +212,7 @@ export function useModCreator({ products, profiles, run }: {
     chooseIcon,
     removeIcon: () => setDraft((current) => ({ ...current, icon: null })),
     write,
+    choose,
     saveFile,
     saveFolder,
     addToLibrary,

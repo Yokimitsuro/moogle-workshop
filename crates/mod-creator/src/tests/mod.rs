@@ -7,6 +7,7 @@ use moogle_formats_unreal_pak::Pak;
 use moogle_mod_package::{ModManifest, ModPackage, PackageLimits};
 use moogle_product_catalog::{CODED_PORT, DAYS_PORT, MELODY, MELODY_FILES};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -72,6 +73,8 @@ fn details() -> ModDetails {
         version: "1.2".into(),
         description: "Two\nlines".into(),
         icon: None,
+        groups: BTreeMap::new(),
+        needs: Vec::new(),
     }
 }
 

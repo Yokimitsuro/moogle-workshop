@@ -46,7 +46,7 @@ Supported fields:
   several files, the first one is used and the review says so. On systems that tell capital
   letters apart, a file is also found when only its capital letters are different;
 - `preferences` and the `condition` of an asset. Each value of a preference becomes an option
-  of the package, such as `Crown: Royal Gold`, or only `Crown` when the preference is just on or
+  of the package, such as `Royal Gold` in the group `Crown`, or only `Crown` when the preference is just on or
   off. The changes of the initial value are always applied, and the options replace them. The
   values of one preference exclude each other. The review asks which ones start on;
 - several changes to the same file. They are joined in the order of the recipe: a later whole

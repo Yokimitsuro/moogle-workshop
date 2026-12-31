@@ -1,4 +1,4 @@
-import type { ModDetails, ModFolderReview, ModIcon, ModOptionReview } from "../../types";
+import type { ModChoices, ModDetails, ModFolderReview, ModIcon, ModOptionReview } from "../../types";
 
 /** The mod that the player is making. */
 export interface ModDraft extends ModDetails {
@@ -10,8 +10,19 @@ export interface ModDraft extends ModDetails {
 }
 
 export const emptyDraft: ModDraft = {
-  game: "", folder: null, name: "", author: "", version: "1.0.0", description: "", icon: null, review: null,
+  game: "", folder: null, name: "", author: "", version: "1.0.0", description: "", groups: {}, needs: [],
+  icon: null, review: null,
 };
+
+/** Another folder is another mod. What the last one said goes away, and what the player wrote stays. */
+export function withFolder(draft: ModDraft, folder: string): ModDraft {
+  if (draft.folder === folder) return draft;
+  const { review } = draft;
+  const nothing = review && {
+    ...review, name: "", author: null, description: null, icon: null, options: [], groups: {}, needs: [],
+  };
+  return { ...nothing ? withReview(draft, nothing) : draft, folder, groups: {}, review: null };
+}
 
 /** Fills in what the folder says about the mod. What the player wrote stays. */
 export function withReview(draft: ModDraft, review: ModFolderReview): ModDraft {
@@ -25,6 +36,8 @@ export function withReview(draft: ModDraft, review: ModFolderReview): ModDraft {
     name: fill(draft.name, before?.name, review.name),
     author: fill(draft.author, before?.author, review.author),
     description: fill(draft.description, before?.description, review.description),
+    groups: { ...review.groups, ...draft.groups },
+    needs: draft.needs.join() === (before?.needs ?? []).join() ? review.needs : draft.needs,
     icon: isOldIcon ? review.icon : draft.icon,
   };
 }
@@ -46,10 +59,31 @@ export function withOption(draft: ModDraft, option: ModOptionReview): ModDraft {
   return { ...draft, review: { ...review, options } };
 }
 
-/** Whether two options change the same file. */
-export function repeatedInOptions(options: ModOptionReview[]): boolean {
-  const files = options.flatMap((option) => option.files);
-  return new Set(files).size < files.length;
+/** The options with the same group. Capital letters do not make another one. */
+export function optionGroups(options: ModOptionReview[], groups: ModChoices["groups"]): { title: string; options: string[] }[] {
+  const found = new Map<string, { title: string; options: string[] }>();
+  for (const { name } of options) {
+    const title = groups[name]?.trim();
+    if (!title) continue;
+    const group = found.get(title.toLowerCase()) ?? { title, options: [] };
+    group.options.push(name);
+    found.set(title.toLowerCase(), group);
+  }
+  return [...found.values()];
+}
+
+/** Whether two options that can be on together change the same file. */
+export function repeatedInOptions(options: ModOptionReview[], groups: ModChoices["groups"]): boolean {
+  const owners = new Map<string, string>();
+  return options.some(({ name, files }) => {
+    const group = groups[name]?.trim().toLowerCase();
+    const owner = group ? "group " + group : "option " + name;
+    return files.some((file) => {
+      const other = owners.get(file);
+      owners.set(file, owner);
+      return other !== undefined && other !== owner;
+    });
+  });
 }
 
 /** A name that Windows accepts for the file. */

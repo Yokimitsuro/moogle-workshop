@@ -167,6 +167,9 @@ pub(crate) struct Asset {
     /// The part of the download with its files, when the player can turn it on.
     #[serde(skip)]
     pub part: Option<String>,
+    /// Its file is in a part of the download that the player did not want.
+    #[serde(skip)]
+    pub is_left_out: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -187,7 +190,7 @@ impl Asset {
 
     /// Whether this change is made in the PC version.
     pub fn is_used(&self) -> bool {
-        self.platform.as_deref() != Some("ps2") && !self.has_japanese_scenes()
+        self.platform.as_deref() != Some("ps2") && !self.is_left_out && !self.has_japanese_scenes()
     }
 
     /// The letters of the Japanese scenes are not documented, so these files are left as
@@ -275,7 +278,7 @@ impl Source {
         }
     }
 
-    pub(super) fn has_type(&self, name: &str) -> bool {
+    pub fn has_type(&self, name: &str) -> bool {
         self.kind
             .as_deref()
             .is_some_and(|kind| kind.eq_ignore_ascii_case(name))

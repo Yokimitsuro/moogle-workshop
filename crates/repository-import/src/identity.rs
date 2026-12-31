@@ -1,10 +1,11 @@
 //! The identifiers of the packages made from repositories.
 
+use moogle_source_download::repository_name;
 use std::collections::BTreeSet;
 use url::Url;
 
 use crate::error::ImportError;
-use crate::manifest::LegacyDependency;
+use crate::manifest::{LegacyDependency, normalize_dependency_name};
 use crate::package::PackageDependency;
 
 /// The mods that come as a file use this address, which does not exist.
@@ -41,6 +42,37 @@ pub(crate) fn scoped_repository_id(url: &Url, game: &str) -> String {
     format!("{}.{game}", package_id_prefix(url))
 }
 
+/// The identifier of the mod of a repository of GitHub. Its name is in small letters.
+fn github_id(name: &str, game: &str) -> String {
+    let repository = format!("external.github.com.{}", name.replace('/', "."));
+    let repository = repository.chars().take(88).collect::<String>();
+    format!("{repository}.{game}")
+}
+
+/// A mod of GitHub that another one needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeededMod {
+    /// The owner and the repository, with a slash.
+    pub name: String,
+    pub id: String,
+    pub url: String,
+}
+
+impl NeededMod {
+    /// `text` is the address of its page, or only its name.
+    #[must_use]
+    pub fn find(text: &str, game: &str) -> Option<Self> {
+        let text = text.trim();
+        let name = repository_name(text).unwrap_or_else(|| text.to_owned());
+        let id = github_id(&normalize_dependency_name(&name).ok()?, game);
+        Some(Self {
+            url: format!("https://github.com/{name}"),
+            name,
+            id,
+        })
+    }
+}
+
 pub(crate) fn translate_dependencies(
     dependencies: &[LegacyDependency],
     game: &str,
@@ -50,12 +82,7 @@ pub(crate) fn translate_dependencies(
     dependencies
         .iter()
         .map(|dependency| {
-            let repository = format!("external.github.com.{}", dependency.name.replace('/', "."));
-            let id = format!(
-                "{}.{}",
-                repository.chars().take(88).collect::<String>(),
-                game
-            );
+            let id = github_id(&dependency.name, game);
             if id == package_id {
                 return Err(ImportError::Manifest(
                     "A package cannot depend on itself.".into(),

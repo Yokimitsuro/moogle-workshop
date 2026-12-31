@@ -14,8 +14,9 @@ import { StorageFolderPanel } from "./StorageFolderPanel";
 import { ThemePanel } from "./ThemePanel";
 import { UpdatePanel } from "./UpdatePanel";
 
-export function SettingsView({ update, installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
+export function SettingsView({ update, onShowNews, installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
   update: ClientUpdate;
+  onShowNews: () => void;
   installations: Installations;
   portSetup: PortSetup;
   melonMix: KhMelonMix;
@@ -35,7 +36,7 @@ export function SettingsView({ update, installations, portSetup, melonMix, worki
       </div>
       <ThemePanel />
       <LanguagePanel />
-      <UpdatePanel update={update} />
+      <UpdatePanel update={update} onShowNews={onShowNews} />
       <ApprovedCode />
       <StorageFolderPanel things="mods" run={runOperation} disabled={working} onMoved={onModsMoved} />
       <StorageFolderPanel things="tools" run={runOperation} disabled={working} onMoved={onToolsMoved} />

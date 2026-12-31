@@ -1,6 +1,7 @@
 //! Writes a folder with the files of the mod and its `mod.yml`, as in a repository.
 
-use moogle_repository_import::{NewOption, NewRecipe, write_recipe};
+use moogle_repository_import::{NewGroup, NewOption, NewRecipe, write_recipe};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -12,7 +13,8 @@ use crate::contents::{Contents, Copier, PackedFile};
 use crate::details::ModDetails;
 use crate::error::{Error, Result};
 use crate::game::GameFiles;
-use crate::options::OPTIONS;
+use crate::options::{OPTIONS, new_id};
+use crate::release;
 use crate::review::FolderReview;
 
 /// It must also be valid with letters that take several bytes.
@@ -20,8 +22,17 @@ pub(crate) const MAX_NAME: usize = 60;
 const RENAME_ATTEMPTS: u32 = 40;
 const RENAME_PAUSE: Duration = Duration::from_millis(50);
 
-/// Makes a new folder inside `destination` with the files that `root` has now, and returns its
-/// path. The version is not used, because a `mod.yml` does not have one.
+/// The new folder.
+#[derive(Debug)]
+pub struct SavedFolder {
+    pub path: PathBuf,
+    /// The files are too large for a repository. It has two folders: `repository`, and `release`
+    /// with the ones that go in a release.
+    pub has_release: bool,
+}
+
+/// Makes a new folder inside `destination` with the files that `root` has now. The version is not
+/// used, because a `mod.yml` does not have one.
 ///
 /// The folder appears only when it is complete, and it never replaces another one.
 pub fn create_folder(
@@ -31,7 +42,7 @@ pub fn create_folder(
     details: &ModDetails,
     destination: &Path,
     progress: Progress<'_>,
-) -> Result<(FolderReview, PathBuf)> {
+) -> Result<(FolderReview, SavedFolder)> {
     let output = destination.join(folder_name(&details.name));
     if output.symlink_metadata().is_ok() {
         return Err(Error::FolderExists);
@@ -47,13 +58,36 @@ pub fn create_folder(
     // The temporary folder is private, and this one is not.
     let folder = temporary.path().join("mod");
     fs::create_dir(&folder)?;
-    write(&folder, &contents, progress)?;
+    let has_release = release::is_needed(&contents);
+    if has_release {
+        release::write(&folder, &contents, progress)?;
+    } else {
+        write(&folder, &contents, progress)?;
+    }
     rename(&folder, &output)?;
-    Ok((contents.review(), output))
+    let saved = SavedFolder {
+        path: output,
+        has_release,
+    };
+    Ok((contents.review(), saved))
 }
 
 fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Result<()> {
     let mut copier = contents.copier(progress);
+    let ids = contents
+        .found
+        .used_options()
+        .map(|option| option.id.clone());
+    let mut keys: BTreeSet<_> = ids.collect();
+    let mut groups = BTreeMap::new();
+    for title in contents
+        .found
+        .used_options()
+        .filter_map(|it| contents.group_of(it))
+    {
+        let key = groups.entry(title);
+        key.or_insert_with(|| new_id(title, &mut keys));
+    }
     let files = contents.files_of(&contents.found.always);
     write_part(folder, &files, &mut copier)?;
     let mut options = Vec::new();
@@ -63,30 +97,51 @@ fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Resu
         write_part(&folder.join(&inside), &files, &mut copier)?;
         options.push((option, inside, files));
     }
-    let mut logo = None;
-    if let Some(picture) = &contents.picture {
-        let name = format!("icon.{}", picture.extension());
-        fs::write(folder.join(&name), &picture.bytes)?;
-        logo = Some(name);
-    }
+    let logo = write_icon(folder, contents)?;
     let recipe = NewRecipe {
-        title: &contents.about.name,
-        author: &contents.about.author,
-        description: contents.about.description.as_deref(),
-        game: contents.game.id,
-        logo: logo.as_deref(),
         files: names(&files),
         options: options
             .iter()
             .map(|(option, folder, files)| NewOption {
                 key: &option.id,
                 title: &option.name,
+                group: contents.group_of(option).map(|title| NewGroup {
+                    key: &groups[title],
+                    title,
+                }),
                 folder: folder.clone(),
                 files: names(files),
             })
             .collect(),
+        ..about(contents, logo.as_deref())
     };
     Ok(write_recipe(folder, &recipe)?)
+}
+
+/// What the author wrote, without the files.
+pub(crate) fn about<'a>(contents: &'a Contents<'_>, logo: Option<&'a str>) -> NewRecipe<'a> {
+    let about = &contents.about;
+    NewRecipe {
+        title: &about.name,
+        author: &about.author,
+        description: about.description.as_deref(),
+        game: contents.game.id,
+        logo,
+        dependencies: about.needs.iter().map(|it| it.name.as_str()).collect(),
+        downloads: Vec::new(),
+        files: Vec::new(),
+        options: Vec::new(),
+    }
+}
+
+/// Returns its name.
+pub(crate) fn write_icon(folder: &Path, contents: &Contents<'_>) -> Result<Option<String>> {
+    let Some(picture) = &contents.picture else {
+        return Ok(None);
+    };
+    let name = format!("icon.{}", picture.extension());
+    fs::write(folder.join(&name), &picture.bytes)?;
+    Ok(Some(name))
 }
 
 fn write_part(folder: &Path, files: &[PackedFile<'_>], copier: &mut Copier<'_>) -> Result<()> {
@@ -100,7 +155,7 @@ fn write_part(folder: &Path, files: &[PackedFile<'_>], copier: &mut Copier<'_>) 
     Ok(())
 }
 
-fn names<'a>(files: &'a [PackedFile<'_>]) -> Vec<&'a str> {
+pub(crate) fn names<'a>(files: &'a [PackedFile<'_>]) -> Vec<&'a str> {
     files.iter().map(PackedFile::name).collect()
 }
 

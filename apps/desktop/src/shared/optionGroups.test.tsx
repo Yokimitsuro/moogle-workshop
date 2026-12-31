@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { OptionList } from "./OptionList";
-import { changeOption, groupOptions, nameInGroup } from "./optionGroups";
+import { changeOption, groupOptions } from "./optionGroups";
 
 const spanish = { id: "es", name: "In Spanish", group: "Opening" };
 const ending = { id: "ending", name: "Ending", group: null };
@@ -20,12 +20,6 @@ it("leaves only one option of each group, or none", () => {
   expect(first).toEqual(["ending", "es"]);
   expect(changeOption(options, first, "fr", true)).toEqual(["ending", "fr"]);
   expect(changeOption(options, first, "es", false)).toEqual(["ending"]);
-});
-
-it("does not repeat the name of the group", () => {
-  expect(nameInGroup({ id: "1", name: "Crown: Silver", group: "Crown" })).toBe("Silver");
-  expect(nameInGroup(spanish)).toBe("In Spanish");
-  expect(nameInGroup(ending)).toBe("Ending");
 });
 
 it("shows a group as one question, with the answer of none", () => {

@@ -14,7 +14,7 @@ use super::dependencies::{copies_of, import_repository_graph_with};
 use super::jobs::{CANCELLED, begin_commit, request_cancellation};
 use super::messages::InstalledMod;
 use super::operations::{mark_installed, mark_used};
-use super::publish::{Choices, Purpose, add_to_library, stage_local_package};
+use super::publish::{Choices, Purpose, add_to_library, needed_first, stage_local_package};
 use super::staging::{
     STALE_STAGING_AGE, cleanup_stale_staging_root, is_download_name, is_owned_install_staging_name,
     is_owned_staging_name, remove_downloads,
@@ -349,6 +349,7 @@ fn from_repository(name: &str, commit: &str, needs: &[&str]) -> PackageRecord {
             mod_id: fixture::record(needed).key.mod_id,
             requirement: "*".parse().unwrap(),
             optional: false,
+            url: None,
         })
         .collect();
     record
@@ -538,4 +539,32 @@ fn a_mod_that_is_already_there_is_not_asked_again() {
         .map(|it| it.is_installed)
         .collect();
     assert_eq!(installed, [true, false, false]);
+}
+
+#[test]
+fn a_mod_is_not_added_before_the_ones_that_it_needs() {
+    let mut wanted = fixture::record("mod");
+    let needs = ["needed", "unknown", "elsewhere"];
+    wanted.dependencies = from_repository("mod", "aaa", &needs).dependencies;
+    wanted.dependencies[0].url = Some("https://github.com/Aqua/needed".into());
+    wanted.dependencies[2].url = Some("https://example.com/a/elsewhere".into());
+    let mut library = ModLibrary::default();
+    let answer = |library: &ModLibrary, records: &[PackageRecord]| {
+        let summary = needed_first(library, records)?;
+        let needed = summary.needed.into_iter();
+        Some(needed.map(|it| (it.name, it.url)).collect::<Vec<_>>())
+    };
+    // The others are not in GitHub, so they are not told.
+    let expected = vec![(
+        "Aqua/needed".to_owned(),
+        "https://github.com/Aqua/needed".to_owned(),
+    )];
+    let alone = [wanted.clone()];
+    assert_eq!(answer(&library, &alone), Some(expected));
+    let together = [fixture::record("needed"), wanted.clone()];
+    assert_eq!(answer(&library, &together), None);
+    library.import_package(fixture::record("needed")).unwrap();
+    assert_eq!(answer(&library, &alone), None);
+    wanted.dependencies[0].optional = true;
+    assert_eq!(answer(&ModLibrary::default(), &[wanted]), None);
 }

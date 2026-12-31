@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ModFolderReview } from "../../types";
-import { canCreate, emptyDraft, modFileName, repeatedInOptions, withOption, withReview } from "./modDraft";
+import {
+  canCreate, emptyDraft, modFileName, optionGroups, repeatedInOptions, withFolder, withOption, withReview,
+} from "./modDraft";
 
 const review: ModFolderReview = {
   name: "Ventus", author: null, description: null, icon: null, files: ["sd/A1.TXT"], size: 10, unchanged: 0,
   leftOut: [], repeated: [], unknown: [], runsCode: false, compared: "yes",
-  options: [],
+  options: [], groups: {}, needs: [],
 };
 const option = {
   name: "Blue", folder: "C:\\Ventus\\options\\Blue", files: ["obj/a.bin"], size: 1, unchanged: 0, leftOut: [], repeated: [], unknown: [],
@@ -49,8 +51,33 @@ describe("the mod that is being made", () => {
     const added = withOption(withOption(draft, { ...option, name: "Amber" }), { ...option, name: "blue", files: [] });
     expect(added.review?.options.map((each) => each.name)).toEqual(["Amber", "Blue"]);
     expect(withOption(emptyDraft, option)).toBe(emptyDraft);
-    expect(repeatedInOptions(added.review?.options ?? [])).toBe(true);
-    expect(repeatedInOptions([option])).toBe(false);
+    expect(repeatedInOptions(added.review?.options ?? [], {})).toBe(true);
+    expect(repeatedInOptions([option], {})).toBe(false);
+  });
+
+  it("starts again with another folder, except for what the player wrote", () => {
+    const first = withReview({ ...emptyDraft, folder: "C:\\A" }, {
+      ...review, name: "Ventus", author: "Eva", icon, needs: ["a/b"], groups: { Blue: "Color" },
+    });
+    expect(first).toMatchObject({ needs: ["a/b"], groups: { Blue: "Color" } });
+    expect(withFolder(first, "C:\\A")).toBe(first);
+    expect(withFolder({ ...first, author: "Ana" }, "C:\\B")).toEqual({ ...emptyDraft, folder: "C:\\B", author: "Ana" });
+    expect(withFolder({ ...first, needs: ["c/d"] }, "C:\\B").needs).toEqual(["c/d"]);
+  });
+
+  it("keeps the groups and the mods that the player chose", () => {
+    const chosen = { ...emptyDraft, groups: { Blue: "" }, needs: ["c/d"] };
+    const next = withReview(chosen, { ...review, groups: { Blue: "Color", Red: "Color" }, needs: ["a/b"] });
+    expect(next).toMatchObject({ groups: { Blue: "", Red: "Color" }, needs: ["c/d"] });
+  });
+
+  it("knows which options exclude each other", () => {
+    const [blue, red, voices] = ["Blue", "Red", "Voices"].map((name) => ({ ...option, name }));
+    const groups = { Blue: "Color", Red: " color", Voices: " ", Old: "Color" };
+    expect(optionGroups([blue, red, voices], groups)).toEqual([{ title: "Color", options: ["Blue", "Red"] }]);
+    expect(repeatedInOptions([blue, red], groups)).toBe(false);
+    expect(repeatedInOptions([blue, red, voices], groups)).toBe(true);
+    expect(repeatedInOptions([blue, red], { Blue: "Color", Red: "Mask" })).toBe(true);
   });
 
   it("proposes a file name that Windows accepts", () => {

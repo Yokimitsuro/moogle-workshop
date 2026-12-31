@@ -146,6 +146,15 @@ export function classifyExternalUrl(input: string): ExternalSourceReview {
   };
 }
 
+/** The `author/repository` of an address of GitHub. Null when it is something else. */
+export function gitHubRepository(text: string): string | null {
+  const start = "https://github.com/";
+  try {
+    const { normalizedUrl } = classifyExternalUrl(text);
+    return normalizedUrl.startsWith(start) ? normalizeGitHubRepo(normalizedUrl.slice(start.length)) : null;
+  } catch { return null; }
+}
+
 function normalizeGitHubRepo(value: string): string | null {
   const trimmed = value.trim().replace(/\.git$/i, "");
   const match =

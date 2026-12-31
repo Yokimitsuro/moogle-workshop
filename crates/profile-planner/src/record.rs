@@ -23,6 +23,7 @@ pub fn package_record(package: &ModPackage) -> PackageRecord {
                 mod_id: dependency.id.clone(),
                 requirement: dependency.requirement.clone(),
                 optional: dependency.optional,
+                url: dependency.url.clone(),
             })
             .collect(),
         conflicts: manifest

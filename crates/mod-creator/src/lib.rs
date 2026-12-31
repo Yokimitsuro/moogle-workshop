@@ -13,6 +13,7 @@ mod mod_folder;
 mod options;
 mod package;
 mod place;
+mod release;
 mod review;
 #[cfg(test)]
 mod tests;
@@ -21,7 +22,7 @@ pub use details::ModDetails;
 pub use error::Error;
 pub use game::GameFiles;
 pub use icon::{ModIcon, read_icon};
-pub use mod_folder::create_folder;
+pub use mod_folder::{SavedFolder, create_folder};
 pub use options::add_option;
 pub use package::create;
 pub use review::{FolderReview, OptionReview, PartReview, review};

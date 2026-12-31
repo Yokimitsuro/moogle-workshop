@@ -4,8 +4,8 @@ pub(crate) mod extraction;
 pub(crate) mod installed;
 
 use moogle_mod_creator::{
-    Error, FolderReview, GameFiles, ModDetails, ModIcon, OptionReview, Progress, add_option,
-    create, create_folder, review,
+    Error, FolderReview, GameFiles, ModDetails, ModIcon, OptionReview, Progress, SavedFolder,
+    add_option, create, create_folder, review,
 };
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -59,6 +59,8 @@ pub(crate) struct CreatedMod {
     review: Review,
     /// The file or the folder of the mod. Nothing when it was added to the library.
     path: Option<String>,
+    /// The folder has the large files apart, for a release of GitHub.
+    has_release: bool,
     imported_mod: Option<ModSummary>,
 }
 
@@ -100,10 +102,12 @@ pub(crate) async fn create_mod(
 ) -> Result<CreatedMod, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let job = Job::start(&app, operation_id)?;
-        let (review, path) = match destination {
+        let (review, saved) = match destination {
             Destination::File(path) => {
                 let path = with_extension(path);
-                (make_package(&job, &source, &details, &path)?, path)
+                let review = make_package(&job, &source, &details, &path)?;
+                let has_release = false;
+                (review, SavedFolder { path, has_release })
             }
             Destination::Folder(folder) => {
                 let folder = check_folder(&folder)?;
@@ -122,13 +126,15 @@ pub(crate) async fn create_mod(
                 return Ok(CreatedMod {
                     review,
                     path: None,
+                    has_release: false,
                     imported_mod: Some(imported_mod),
                 });
             }
         };
         Ok(CreatedMod {
             review,
-            path: Some(display_path(&path)),
+            path: Some(display_path(&saved.path)),
+            has_release: saved.has_release,
             imported_mod: None,
         })
     })

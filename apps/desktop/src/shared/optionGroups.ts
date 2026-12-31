@@ -24,9 +24,3 @@ export function changeOption(options: GroupedOption[], chosen: string[], id: str
   const excluded = options.filter((option) => group && option.group === group).map((option) => option.id);
   return [...chosen.filter((other) => other !== id && !excluded.includes(other)), id];
 }
-
-/** Some names repeat the one of the group, as in "Crown: Silver". */
-export function nameInGroup({ name, group }: GroupedOption): string {
-  const start = group + ": ";
-  return group && name.startsWith(start) ? name.slice(start.length) : name;
-}

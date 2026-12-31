@@ -1,4 +1,4 @@
-import type { ModSummary } from "./mods";
+import type { ModSummary, NeededMod } from "./mods";
 
 export type ExternalSourceKind =
   | "git-repository"
@@ -15,7 +15,7 @@ export type ExternalSourceKind =
 
 export interface ExternalDownloadResponse {
   kind: ExternalSourceKind;
-  state: "imported" | "quarantined";
+  state: "imported" | "quarantined" | "needs-mods";
   path: string;
   sha256: string;
   size: number;
@@ -52,7 +52,7 @@ export interface RepositoryReview {
   commit: string;
   warnings: string[];
   /** Other mods that it needs, and whether the player already has them. */
-  dependencies: { name: string; url: string; isInstalled: boolean }[];
+  dependencies: NeededMod[];
   canImport: boolean;
   /** Bytes that are downloaded when it is added, apart from the repository. */
   downloadSize: number;

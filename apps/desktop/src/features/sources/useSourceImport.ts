@@ -17,12 +17,12 @@ import type { CatalogMod, ExternalDownloadResponse, ModSummary, PakSourceReview,
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { classifyExternalUrl, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
 import type { ImportedMod } from "./ImportedProfile";
-import type { NeededQuestion } from "./NeededMods";
 import { isImportCancelled, useImportOperation } from "./importOperation";
 import { previewedSource } from "./previewedSource";
 import { mustChooseGame, suggestedGames } from "./sourceGames";
 import { sourceImportState } from "./sourceImportState";
 import { suggestedOptions } from "./sourceOptions";
+import { useNeededMods } from "./useNeededMods";
 
 function archiveLabel(path: string): string {
   const name = path.toLowerCase();
@@ -68,7 +68,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
   const [downloading, setDownloading] = useState(false);
   const [choosingFile, setChoosingFile] = useState(false);
   const [importedMods, setImportedMods] = useState<ImportedMod[]>([]);
-  const [needed, setNeeded] = useState<NeededQuestion | null>(null);
+  const needed = useNeededMods({ run: operation.run, onAdded: accept });
   const { review, repository, pak, localPath, games, riskAccepted } = source;
   const imported = source.download?.state === "imported";
   const status = sourceImportState({
@@ -118,10 +118,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
   /** Whether the mod can be added with the other ones that it needs. */
   async function acceptsNeeded({ title, dependencies }: RepositoryReview): Promise<boolean> {
     const mods = dependencies.filter((mod) => !mod.isInstalled);
-    if (mods.length === 0) return true;
-    const accepted = await new Promise<boolean>((answer) => setNeeded({ title, mods, answer }));
-    setNeeded(null);
-    return accepted;
+    return mods.length === 0 || needed.ask(title, mods);
   }
 
   async function add() {
@@ -145,7 +142,9 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
       // Each game of a collection is a different mod.
       const targets = found?.isCollection ? chosen.map((game) => [game]) : [chosen];
       for (const [index, target] of targets.entries()) {
-        const download = await operation.run((run) => bring(review, found, target, index + 1 < targets.length, run));
+        const download = await needed.addWith(target.at(0) ?? null, () =>
+          operation.run((run) => bring(review, found, target, index + 1 < targets.length, run)));
+        if (!download) return;
         if (index + 1 === targets.length) update({ download });
         if (download.importedMod) await accept(download.importedMod, source.options);
       }
@@ -214,10 +213,12 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
         await reviewArchive(path, isZip);
         return;
       }
-      const mod = await operation.run((run) => importModPackage(path, run));
       // This file needs no review, so nothing from an earlier link should stay on screen.
       update({ url: "", review: null, download: null });
-      await accept(mod);
+      const added = await needed.addWith(null, async () => ({
+        importedMod: await operation.run((run) => importModPackage(path, run)),
+      }));
+      if (added) await accept(added.importedMod);
     } catch (reason) {
       if (!isImportCancelled(reason)) setError(errorText(reason));
     } finally {

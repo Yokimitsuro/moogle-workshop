@@ -172,3 +172,68 @@ sha256 = "{}"
         ))
     ));
 }
+
+#[test]
+fn a_dependency_can_say_where_it_is() {
+    let directory = TempDir::new().unwrap();
+    let text = |version: u32, url: &str| {
+        format!(
+            r#"format_version = {version}
+id = "example.mod"
+name = "Mod"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[dependencies]]
+id = "example.base"
+requirement = "*"
+url = "{url}"
+
+[[variants]]
+id = "kh1-pc"
+games = ["kh1-final-mix"]
+
+[[variants.operations]]
+kind = "replace"
+target = {{ path = "sound/extra.bin" }}
+source = "content/extra.bin"
+size = {}
+sha256 = "{}"
+"#,
+            CONTENT.len(),
+            digest(CONTENT),
+        )
+    };
+    let open = |version, url| {
+        let path = write_package(
+            &directory,
+            &text(version, url),
+            &[("content/extra.bin", CONTENT)],
+        );
+        ModPackage::open(path, &PackageLimits::default())
+    };
+    let page = "https://github.com/author/base";
+    let package = open(6, page).unwrap();
+    assert_eq!(
+        package.manifest().dependencies[0].url.as_deref(),
+        Some(page)
+    );
+    assert!(matches!(
+        open(5, page),
+        Err(PackageError::Manifest(
+            ManifestError::DependencyUrlRequiresVersion6
+        ))
+    ));
+    for wrong in [
+        "http://github.com/a/b",
+        "javascript:alert(1)",
+        "https://a b",
+    ] {
+        assert!(matches!(
+            open(6, wrong),
+            Err(PackageError::Manifest(ManifestError::InvalidDependencyUrl(
+                _
+            )))
+        ));
+    }
+}

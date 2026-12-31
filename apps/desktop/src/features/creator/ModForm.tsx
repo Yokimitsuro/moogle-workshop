@@ -1,6 +1,7 @@
 import { FolderDown, ImagePlus, PackageCheck, Save } from "lucide-react";
 import { t } from "../../i18n";
 import { DefaultModIcon } from "../../shared/DefaultModIcon";
+import { RequiredMods } from "./RequiredMods";
 import type { ModCreator } from "./useModCreator";
 
 /** The name, the author and the picture of the mod, and the buttons that make it. */
@@ -43,6 +44,7 @@ export function ModForm({ creator }: { creator: ModCreator }) {
             <textarea value={draft.description} maxLength={4000} rows={4} disabled={working}
               onChange={(event) => write({ description: event.target.value })} />
           </label>
+          <RequiredMods mods={draft.needs} disabled={working} onChange={(needs) => creator.choose({ needs })} />
         </div>
       </div>
       <p>{t("Si publicas otra versión, usa el mismo nombre y el mismo autor, y sube el número.")}</p>

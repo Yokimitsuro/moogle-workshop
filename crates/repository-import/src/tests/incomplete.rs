@@ -127,7 +127,7 @@ fn the_values_of_a_preference_are_options_that_replace_the_initial_one() {
     let option = &variant.optional_groups[0];
     assert_eq!(option.id, "preference-001-royal-gold");
     assert_eq!(option.only_one_of.as_deref(), Some("Crown"));
-    assert_eq!(option.name, "Crown: Royal Gold");
+    assert_eq!(option.name, "Royal Gold");
     assert_eq!(
         option.operations[0].target(),
         variant.operations[0].target()

@@ -1,4 +1,5 @@
 use moogle_library::PackageRecord;
+use moogle_repository_import::RepositoryDependencyReview;
 use serde::Serialize;
 
 use crate::system::host::display_path;
@@ -18,6 +19,9 @@ pub(crate) struct ModSummary {
     /// The player has to choose its profile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) needs_profile: bool,
+    /// The other mods that are missing. With any of them, this one was not added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) needed: Vec<RepositoryDependencyReview>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,6 +47,7 @@ pub(crate) fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
     ModSummary {
         auto_profile_ids: Vec::new(),
         needs_profile: false,
+        needed: Vec::new(),
         id: record.key.mod_id.to_string(),
         version: record.key.version.to_string(),
         name: record.name.clone(),

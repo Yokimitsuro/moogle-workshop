@@ -13,7 +13,7 @@
 .approved-code, .update-panel { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 32px; }
 .update-panel { align-items: center; }
 .update-panel p { margin: 0; }
-.update-panel > button { flex-shrink: 0; }
+.update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
 .approved-code > div { min-width: 0; }
 .approved-code p { max-width: 760px; margin: 0; }
 .approved-code p + p, .approved-code details { margin-top: 10px; }

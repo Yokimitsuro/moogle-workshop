@@ -28,6 +28,12 @@ pub enum Error {
     InsideFiles,
     #[error("the name of the option '{0}' cannot be used")]
     OptionName(String),
+    #[error("the name of the group '{0}' is too long")]
+    GroupName(String),
+    #[error("'{0}' is not a mod of GitHub")]
+    NeededMod(String),
+    #[error("'{0}' is too large for a release")]
+    TooLargeForRelease(String),
     #[error("the game must be installed to make its mods")]
     NeedsGame,
     #[error("{0}")]

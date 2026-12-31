@@ -1,8 +1,10 @@
 //! What the person writes about the mod.
 
+use moogle_repository_import::NeededMod;
 use semver::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
@@ -10,6 +12,7 @@ use crate::error::{Error, Result};
 const MAX_NAME: usize = 256;
 const MAX_DESCRIPTION: usize = 16_384;
 const MAX_ID_NAME: usize = 40;
+const MAX_GROUP_NAME: usize = 60;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +25,13 @@ pub struct ModDetails {
     pub description: String,
     #[serde(default)]
     pub icon: Option<PathBuf>,
+    /// The group of each option that has one, by the name of the option. The player turns on only
+    /// one of the same group.
+    #[serde(default)]
+    pub groups: BTreeMap<String, String>,
+    /// The other mods that it needs: their address in GitHub, or `owner/repository`.
+    #[serde(default)]
+    pub needs: Vec<String>,
 }
 
 /// The same, already checked.
@@ -30,6 +40,8 @@ pub(crate) struct About {
     pub(crate) name: String,
     pub(crate) author: String,
     pub(crate) description: Option<String>,
+    pub(crate) groups: BTreeMap<String, String>,
+    pub(crate) needs: Vec<NeededMod>,
 }
 
 impl ModDetails {
@@ -49,7 +61,40 @@ impl ModDetails {
             name: name.to_owned(),
             author: author.to_owned(),
             description: (!description.is_empty()).then(|| description.to_owned()),
+            groups: self.groups()?,
+            needs: self.needs(game)?,
         })
+    }
+
+    /// Two groups that only differ in capital letters are the same one.
+    fn groups(&self) -> Result<BTreeMap<String, String>> {
+        let mut names = BTreeMap::new();
+        let mut groups = BTreeMap::new();
+        for (option, group) in &self.groups {
+            let group = group.trim();
+            if group.is_empty() {
+                continue;
+            }
+            if group.chars().count() > MAX_GROUP_NAME || group.chars().any(char::is_control) {
+                return Err(Error::GroupName(group.to_owned()));
+            }
+            let name = names.entry(group.to_lowercase());
+            let name: &String = name.or_insert_with(|| group.to_owned());
+            groups.insert(option.clone(), name.clone());
+        }
+        Ok(groups)
+    }
+
+    fn needs(&self, game: &str) -> Result<Vec<NeededMod>> {
+        let mut needs = Vec::<NeededMod>::new();
+        for text in &self.needs {
+            let found = NeededMod::find(text, game);
+            let found = found.ok_or_else(|| Error::NeededMod(text.clone()))?;
+            if needs.iter().all(|other| other.id != found.id) {
+                needs.push(found);
+            }
+        }
+        Ok(needs)
     }
 }
 

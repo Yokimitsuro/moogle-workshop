@@ -7,12 +7,12 @@ use serde::Serialize;
 use std::io::Write;
 use std::path::Path;
 use tempfile::NamedTempFile;
+use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
 
 use crate::Progress;
 use crate::contents::{Contents, Copier};
-use crate::details::{ModDetails, version};
+use crate::details::{About, ModDetails, version};
 use crate::error::{Error, Result};
 use crate::game::{GameFiles, Kind};
 use crate::options::OPTIONS;
@@ -28,7 +28,16 @@ struct Manifest {
     authors: [String; 1],
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    dependencies: Vec<Dependency>,
     variants: [Variant; 1],
+}
+
+#[derive(Serialize)]
+struct Dependency {
+    id: String,
+    requirement: &'static str,
+    url: String,
 }
 
 #[derive(Serialize)]
@@ -45,6 +54,8 @@ struct Variant {
 struct OptionalGroup {
     id: String,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    only_one_of: Option<String>,
     operations: Vec<Operation>,
 }
 
@@ -80,18 +91,26 @@ pub fn create(
     let (operations, optional_groups) = add_files(&mut archive, &contents, progress)?;
     if let Some(picture) = &contents.picture {
         let name = format!("media/icon.{}", picture.extension());
-        archive.start_file(name, options())?;
+        archive.start_file(name, SimpleFileOptions::default())?;
         archive.write_all(&picture.bytes)?;
     }
     let about = &contents.about;
     let manifest = toml::to_string(&Manifest {
-        // Since version 5, an option can replace a file of the mod.
-        format_version: if optional_groups.is_empty() { 1 } else { 5 },
+        format_version: format_version(about, &optional_groups),
         id: about.id.clone(),
         name: about.name.clone(),
         version: version.to_string(),
         authors: [about.author.clone()],
         description: about.description.clone(),
+        dependencies: about
+            .needs
+            .iter()
+            .map(|needed| Dependency {
+                id: needed.id.clone(),
+                requirement: "*",
+                url: needed.url.clone(),
+            })
+            .collect(),
         variants: [Variant {
             id: "files",
             games: [contents.game.id],
@@ -100,7 +119,7 @@ pub fn create(
             optional_groups,
         }],
     })?;
-    archive.start_file(MANIFEST_NAME, options())?;
+    archive.start_file(MANIFEST_NAME, SimpleFileOptions::default())?;
     archive.write_all(manifest.as_bytes())?;
     let temporary = archive.finish()?;
     temporary.as_file().sync_all()?;
@@ -112,10 +131,17 @@ pub fn create(
     Ok(contents.review())
 }
 
-fn options() -> SimpleFileOptions {
-    SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .unix_permissions(0o644)
+/// The oldest one that has everything this mod needs.
+fn format_version(about: &About, options: &[OptionalGroup]) -> u32 {
+    let has_groups = options.iter().any(|option| option.only_one_of.is_some());
+    if has_groups || !about.needs.is_empty() {
+        6
+    } else if options.is_empty() {
+        1
+    } else {
+        // An option can replace a file of the mod.
+        5
+    }
 }
 
 fn add_files(
@@ -131,6 +157,7 @@ fn add_files(
         groups.push(OptionalGroup {
             id: option.id.clone(),
             name: option.name.clone(),
+            only_one_of: contents.group_of(option).map(str::to_owned),
             operations: add_part(archive, contents, &option.placed, &folder, &mut copier)?,
         });
     }
@@ -146,13 +173,7 @@ fn add_part(
     copier: &mut Copier<'_>,
 ) -> Result<Vec<Operation>> {
     let Contents { game, about, .. } = contents;
-    let options = match game.kind {
-        // The PAK files are already compressed.
-        Kind::Unreal => options()
-            .compression_method(CompressionMethod::Stored)
-            .large_file(true),
-        Kind::Collection | Kind::Port => options(),
-    };
+    let options = contents.zip_options();
     let mut operations = Vec::with_capacity(placed.files.len());
     for file in contents.files_of(placed) {
         let name = file.name();

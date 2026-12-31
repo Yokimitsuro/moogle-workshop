@@ -15,5 +15,5 @@ pub(crate) use actions::{
 };
 pub(crate) use convert::{AssetOption, download_option};
 pub(crate) use motionset::LegacyMotionsetType;
-pub(crate) use parse::{check_yaml, parse, read_manifest};
+pub(crate) use parse::{check_yaml, normalize_dependency_name, parse, read_manifest};
 pub(crate) use schema::{Asset, LegacyDependency, LegacyManifest, Source};

@@ -284,6 +284,7 @@ fn blocked_resolution_does_not_open_package_files() {
             mod_id: missing,
             requirement: semver::VersionReq::STAR,
             optional: false,
+            url: None,
         }],
         conflicts: Vec::new(),
         variants: vec![PackageVariant {

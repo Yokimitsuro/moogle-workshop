@@ -5,7 +5,7 @@ import { chosenSize, suggestedOptions } from "./sourceOptions";
 
 const opening = { id: "download-1", name: "Opening", size: 400_000_000, group: null, isOn: false };
 const ending = { id: "download-2", name: "Ending", size: 600_000_000, group: null, isOn: true };
-const crown = { id: "preference-001-silver", name: "Crown: Silver", size: 0, group: null, isOn: false };
+const crown = { id: "preference-001-silver", name: "Silver", size: 0, group: null, isOn: false };
 const review = { options: [opening, ending, crown], downloadSize: 1_500_000_000 };
 
 it("marks the parts that the player already uses", () => {

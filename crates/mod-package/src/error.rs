@@ -103,6 +103,12 @@ pub enum ManifestError {
     /// Options that exclude each other require version 6.
     #[error("only_one_of requires package format version 6")]
     OnlyOneOfRequiresVersion6,
+    /// The page of a dependency requires version 6.
+    #[error("the url of a dependency requires package format version 6")]
+    DependencyUrlRequiresVersion6,
+    /// The page of a dependency is not a web address.
+    #[error("the url of dependency '{0}' is not an https address")]
+    InvalidDependencyUrl(ModId),
     /// A recipe contains no mutations.
     #[error("archive recipe must contain at least one entry mutation")]
     EmptyRecipe,

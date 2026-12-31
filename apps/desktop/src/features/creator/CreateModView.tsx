@@ -1,6 +1,7 @@
 import { Boxes, FolderOpen, PackageCheck } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../../i18n";
+import { MODS_GUIDE } from "../../shared/branding";
 import { GameFilter } from "../../shared/GameFilter";
 import { explainError } from "../../shared/nativeErrors";
 import type { ProductSlot } from "../../types";
@@ -45,7 +46,10 @@ export function CreateModView({ creator, products, onShowMods }: {
       {isRightFolder && <OptionsStep creator={creator} options={review.options} />}
       {hasFiles(review) && <ModForm creator={creator} />}
       {error && <InView><p className="source-error" role="alert">{explainError(error)}</p></InView>}
-      {result && <InView><Result result={result} onOpenFolder={creator.openFolder} onShowMods={onShowMods} /></InView>}
+      {result && <InView>
+        <Result result={result} onOpenFolder={creator.openFolder} onShowMods={onShowMods} />
+        {result.kind === "folder" && result.hasRelease && <ReleaseSteps />}
+      </InView>}
     </section>
   );
 }
@@ -55,6 +59,18 @@ function InView({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return <div className="creator-outcome" ref={box}>{children}</div>;
+}
+
+/** What to do with a mod that is too large for a repository. */
+function ReleaseSteps() {
+  return <div className="creator-release">
+    <p>{t("Este mod es demasiado grande para subirlo entero a un repositorio de GitHub, así que está en dos carpetas:")}</p>
+    <ol className="creator-steps">
+      <li>{t("Sube a tu repositorio lo que hay en {folder}.", { folder: "repository" })}</li>
+      <li>{t("Crea una Release en ese repositorio y ponle todos los ZIP de {folder}, sin cambiarles el nombre.", { folder: "release" })}</li>
+    </ol>
+    <p><a href={MODS_GUIDE + "#large-files"} target="_blank" rel="noopener noreferrer">{t("Cómo se publica, paso a paso (en inglés)")}</a></p>
+  </div>;
 }
 
 function Result({ result, onOpenFolder, onShowMods }: {

@@ -96,19 +96,23 @@ fn preference(
         return Ok(None);
     }
     let title = preference.title.as_deref().unwrap_or(key).trim();
-    let id = value
+    let mut id = value
         .bytes()
         .map(|byte| match byte.to_ascii_lowercase() {
             byte if byte.is_ascii_alphanumeric() => char::from(byte),
             _ => '-',
         })
         .collect::<String>();
+    // The names in Japanese would all be the same.
+    if !id.is_empty() && id.bytes().all(|byte| byte == b'-') {
+        id = version_mark(&value);
+    }
     let short = |text: &str| text.chars().take(MAX_OPTION_NAME).collect::<String>();
     // A preference has only one value, so its values exclude each other.
     let (name, group) = if is_switch(&initial, &value) {
         (short(title), None)
     } else {
-        (short(&format!("{title}: {value}")), Some(short(title)))
+        (short(&value), Some(short(title)))
     };
     Ok(Some(AssetOption {
         id: format!("preference-{:03}-{id}", number + 1),

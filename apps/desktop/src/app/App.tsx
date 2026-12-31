@@ -23,13 +23,16 @@ import { GlobalSearch } from "../features/search/GlobalSearch";
 import { SaveEditorView } from "../features/saves/SaveEditorView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { ImportProgressPanel } from "../features/sources/importOperation";
+import { NeededModsDialog } from "../features/sources/NeededModsDialog";
 import { SourceView } from "../features/sources/SourceView";
 import { useSourceImport } from "../features/sources/useSourceImport";
 import { useTheme } from "../features/themes/themes";
 import { ToolsView } from "../features/tools/ToolsView";
 import { useTools } from "../features/tools/useTools";
+import { NewsDialog } from "../features/updates/NewsDialog";
 import { UpdateBanner } from "../features/updates/UpdateBanner";
 import { useClientUpdate } from "../features/updates/useClientUpdate";
+import { useNews } from "../features/updates/useNews";
 import { useLocale } from "../i18n";
 import { gameLabels } from "../shared/gameLabels";
 import { backAction } from "./backAction";
@@ -51,6 +54,7 @@ export default function App() {
   const profiles = useModProfiles(launchLock, setError);
   const launch = useGameLaunch(profiles, launchLock, setError);
   const update = useClientUpdate();
+  const news = useNews();
 
   const { products } = installations;
   const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
@@ -74,7 +78,7 @@ export default function App() {
   const portSetup = usePortSetup({
     products, run: source.operation.run, refresh: installations.refresh, setError,
   });
-  const creator = useModCreator({ products, profiles, run: source.operation.run });
+  const creator = useModCreator({ products, profiles, needed: source.needed, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
   const listedFolderMods = useMemo(() => allFolderMods(folderMods), [folderMods]);
 
@@ -197,6 +201,7 @@ export default function App() {
             />}
             {activeView === "settings" && <SettingsView
               update={update}
+              onShowNews={news.show}
               installations={installations}
               portSetup={portSetup}
               melonMix={melonMix}
@@ -233,6 +238,8 @@ export default function App() {
         onAssign={(profile) => profiles.addMod(modAction.mod, profile, modAction.options)}
         onRemove={() => void profiles.removeMod(modAction.mod)}
       />}
+      {source.needed.question && <NeededModsDialog question={source.needed.question} />}
+      {news.shown && <NewsDialog version={update.currentVersion} news={news.shown} onClose={news.close} />}
       {restoring && <GameRecovery root={restoring} onClose={() => setRestoring(null)} />}
       {launch.pending && <ProfilePlay
         root={launch.pending.root}

@@ -33,6 +33,9 @@ export interface ModFolderReview extends ModPartReview {
   description: string | null;
   icon: ModIcon | null;
   options: ModOptionReview[];
+  /** What the `mod.yml` of the folder says. */
+  groups: ModChoices["groups"];
+  needs: ModChoices["needs"];
   runsCode: boolean;
   /** Whether the files were compared with the installed game. Some games do not need it. */
   compared: "yes" | "no" | "notNeeded";
@@ -55,7 +58,14 @@ export interface ExtractedGame {
   missing: number;
 }
 
-export interface ModDetails {
+export interface ModChoices {
+  /** The group of each option that has one, by the name of the option. Only one of a group can be on. */
+  groups: Record<string, string>;
+  /** The other mods that it needs: their address in GitHub, or `author/repository`. */
+  needs: string[];
+}
+
+export interface ModDetails extends ModChoices {
   name: string;
   author: string;
   version: string;
@@ -69,6 +79,8 @@ export interface CreatedMod {
   review: ModFolderReview;
   /** The file or the folder of the mod. */
   path: string | null;
+  /** The large files are apart, for a release of GitHub. */
+  hasRelease: boolean;
   /** Only when it was added to the library. */
   importedMod: ModSummary | null;
 }

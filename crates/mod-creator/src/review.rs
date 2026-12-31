@@ -1,6 +1,7 @@
 //! What a folder has, before the mod is made.
 
 use moogle_product_catalog::{MAX_MOD_INI_BYTES, MOD_INI, ModIni};
+use moogle_repository_import::read_recipe;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -57,8 +58,8 @@ impl OptionReview {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderReview {
-    /// The name of the folder, or the one that the author wrote in its `mod.ini`. It is empty when
-    /// the folder only has the name of the game.
+    /// The name of the folder, or the one that the author wrote in its `mod.ini` or its `mod.yml`.
+    /// It is empty when the folder only has the name of the game.
     pub name: String,
     pub author: Option<String>,
     pub description: Option<String>,
@@ -66,6 +67,10 @@ pub struct FolderReview {
     #[serde(flatten)]
     pub part: PartReview,
     pub options: Vec<OptionReview>,
+    /// The group of each option, by its name, and the mods that this one needs. They come from the
+    /// `mod.yml` of the folder.
+    pub groups: BTreeMap<String, String>,
+    pub needs: Vec<String>,
     /// The mod has scripts or libraries, and the player will have to accept them.
     pub runs_code: bool,
 }
@@ -213,6 +218,7 @@ pub(crate) fn describe(root: &Path, game: &Game, found: &Found) -> FolderReview 
     } else {
         ModIni::default()
     };
+    let recipe = read_recipe(root);
     let runs_code = |target: &str| match game.kind {
         Kind::Collection => {
             let target = target.to_ascii_lowercase();
@@ -235,12 +241,14 @@ pub(crate) fn describe(root: &Path, game: &Game, found: &Found) -> FolderReview 
         )
     });
     FolderReview {
-        name: about.name.unwrap_or(folder_name),
-        author: about.author,
-        description: about.description,
+        name: about.name.or(recipe.title).unwrap_or(folder_name),
+        author: about.author.or(recipe.author),
+        description: about.description.or(recipe.description),
         icon,
         part,
         options: options.collect(),
+        groups: recipe.groups,
+        needs: recipe.dependencies,
         runs_code: found.files().any(|file| runs_code(&file.target)),
     }
 }

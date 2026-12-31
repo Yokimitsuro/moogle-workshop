@@ -49,13 +49,25 @@ The [guide](making-mods.md#where-the-files-go) says where the files go in each g
 - An `icon.png`, `icon.jpg` or `icon.webp` next to the files is used as the icon.
 - An option without files is not included. If two options change the same file and both are on, the last
   one in the order of their names is used.
+- The groups of the options and the mods that this one needs are written in the page, and are remembered
+  with the folder. If the folder has a `mod.yml` made here, they are read from it.
 
 ## The folder with a mod.yml
 
 It has the files of the mod, with the same paths as in the game, the icon and a `mod.yml` that copies
 each file. The options stay in `options`, and each one is a preference that can be `Disabled` or
-`Enabled`. It is a new folder with the name of the mod, and it never replaces one that is already there.
-A `mod.yml` does not have a version: each change in the repository is a new one.
+`Enabled`. A group is one preference, with `Original` and the name of each option. It is a new folder with
+the name of the mod, and it never replaces one that is already there. A `mod.yml` does not have a version:
+each change in the repository is a new one.
+
+The page of GitHub does not take files over 25 MB, and a repository should be smaller than 1 GB. When the
+mod is larger, the files go in the ZIP files of a release:
+
+- The `mod.yml` and the icon are in `repository`, and the ZIP files in `release`.
+- The files that are always used and each option have their own ZIP. If one is larger than 2 GB, it is
+  divided into several normal ZIP files.
+- The `mod.yml` names them in `download`. In the HD collections it also says where each file goes.
+- GitHub does not accept a file over 2 GB, so a mod with one can only be saved as `.khmod`.
 
 ## What is checked
 

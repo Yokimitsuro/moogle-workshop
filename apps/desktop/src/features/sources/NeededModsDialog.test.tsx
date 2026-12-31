@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, it } from "vitest";
 import { setLocalePreference } from "../../i18n";
-import { NeededMods } from "./NeededMods";
+import { NeededModsDialog } from "./NeededModsDialog";
 
 const other = { name: "author/shared-rooms", url: "https://github.com/author/shared-rooms", isInstalled: false };
 const more = { name: "author/voices", url: "https://github.com/author/voices", isInstalled: false };
 const ask = (mods: (typeof other)[]) => renderToStaticMarkup(
-  <NeededMods question={{ title: "More rooms", mods, answer: () => undefined }} />,
+  <NeededModsDialog question={{ title: "More rooms", mods, answer: () => undefined }} />,
 );
 
 beforeAll(() => setLocalePreference("en"));

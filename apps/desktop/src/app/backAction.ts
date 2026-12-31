@@ -12,7 +12,7 @@ export function backAction(steps: {
   dismissError: () => boolean;
   goHome: () => void;
 }) {
-  if (press("[data-close-installation]") || press("[data-close-search]") || press("[data-close-tool-question]")) return;
+  if (press("[data-close-installation]") || press("[data-close-search]") || press("[data-close-question]")) return;
   // An installation that is finishing in the background cannot be closed.
   if (document.querySelector("[data-background-installation]")) return;
   if (steps.dismissDialog() || steps.dismissLaunch()) return;

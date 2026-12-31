@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::Url;
 
-use super::messages::Artifact;
+use super::messages::{Artifact, InstalledMod};
 use crate::system::host::display_path;
 
 const MAX_DEPENDENCY_REPOSITORIES: usize = 64;
@@ -30,7 +30,7 @@ struct DependencyGraph<'a> {
     checkouts: &'a Path,
     artifacts: &'a Path,
     game: &'a str,
-    installed: &'a [(String, PathBuf)],
+    installed: &'a [InstalledMod],
     progress: &'a dyn Fn(&str, u64, Option<u64>),
     verify: &'a dyn Fn(String) -> Result<PackageRecord, String>,
     load: &'a RepositoryLoader<'a>,
@@ -124,7 +124,7 @@ impl DependencyGraph<'_> {
     }
 
     fn package(&self, repository: &DetachedRepository) -> Result<RepositoryImport, ImportError> {
-        let copies = copies_of(&repository.url, self.installed);
+        let copies = packages(&copies_of(&repository.url, self.installed));
         // Next to the folder of this job, because they can need several days.
         let downloads = self.staging.parent().unwrap_or(self.staging);
         repository.download(downloads, &copies, self.progress)?;
@@ -168,34 +168,46 @@ fn cycle(url: &str) -> String {
 }
 
 /// Downloads the last version of a repository. When it is an installed mod, only what changes is
-/// downloaded.
+/// downloaded, and it keeps the same optional parts. Nobody chose the ones of the other mods, so
+/// they are left out.
 pub(super) fn download_repository(
     url: &str,
     directory: &Path,
-    installed: &[(String, PathBuf)],
+    installed: &[InstalledMod],
     progress: &dyn Fn(&str, u64, Option<u64>),
 ) -> Result<DetachedRepository, String> {
     let copies = copies_of(url, installed);
-    inspect_new_version(url, &copies, directory, progress)
+    let mut repository = inspect_new_version(url, &packages(&copies), directory, progress)
         .map(PreparedRepository::detach)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    let options = copies.iter().flat_map(|copy| copy.options.clone());
+    let options: Vec<_> = options.collect();
+    match repository.choose_options(&options) {
+        // It only has optional parts, and it is better to have all of them than none.
+        Ok(()) | Err(ImportError::NothingChosen) => Ok(repository),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
-/// The packages that were made from a repository.
-pub(super) fn copies_of(url: &str, installed: &[(String, PathBuf)]) -> Vec<PathBuf> {
+/// The mods of the library that were made from a repository.
+pub(super) fn copies_of<'a>(url: &str, installed: &'a [InstalledMod]) -> Vec<&'a InstalledMod> {
     let Ok(url) = Url::parse(url) else {
         return Vec::new();
     };
     let prefix = package_id_prefix(&url) + ".";
-    let copies = installed.iter().filter(|(id, _)| id.starts_with(&prefix));
-    copies.map(|(_, path)| path.clone()).collect()
+    let copies = installed.iter().filter(|copy| copy.id.starts_with(&prefix));
+    copies.collect()
+}
+
+fn packages(copies: &[&InstalledMod]) -> Vec<PathBuf> {
+    copies.iter().map(|copy| copy.package.clone()).collect()
 }
 
 pub(super) fn import_repository_graph(
     repository: DetachedRepository,
     directory: &Path,
     selected_game: Option<String>,
-    installed: &[(String, PathBuf)],
+    installed: &[InstalledMod],
     progress: &dyn Fn(&str, u64, Option<u64>),
     verify: &dyn Fn(String) -> Result<PackageRecord, String>,
     kind: &str,
@@ -219,7 +231,7 @@ pub(super) fn import_repository_graph_with(
     repository: DetachedRepository,
     directory: &Path,
     selected_game: Option<String>,
-    installed: &[(String, PathBuf)],
+    installed: &[InstalledMod],
     progress: &dyn Fn(&str, u64, Option<u64>),
     verify: &dyn Fn(String) -> Result<PackageRecord, String>,
     load: &RepositoryLoader<'_>,

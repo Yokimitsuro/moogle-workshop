@@ -257,7 +257,7 @@ assets:
 ### Options in a mod.yml
 
 They are called preferences. Each change says which value turns it on. The one in `value` is used at the
-start.
+start, and the application offers the others when the mod is added.
 
 ```yaml
 title: Colours for Halloween
@@ -293,9 +293,11 @@ assets:
   - name: black.mdlx
 ```
 
+Only one value is used at a time. Here the player chooses blue, black, or none of them to keep the red.
+
 ### Using another mod
 
-If your mod needs another one that is on GitHub, name it. It is added to the profile with yours:
+If your mod does not work without another one that is on GitHub, name it:
 
 ```yaml
 title: More rooms
@@ -309,6 +311,9 @@ assets:
   source:
   - name: model.mdlx
 ```
+
+A player who does not have the other mod is asked whether to add it too. With a yes, both are added and go
+to the same profile. With a no, a message says that yours does not work without it, and nothing is added.
 
 [Compatibility with `mod.yml`](legacy-repository-compat.md) lists every method and field.
 
@@ -346,22 +351,51 @@ a `.zip` can also have several `.pak` files and the videos of `CriMovie` and `Mo
 
 ### Several files, and parts to choose
 
-`download` can also be a list. The files with an `option` are a part that the player turns on in the
-profile. They are downloaded with the rest.
+`download` can also be a list. The files with an `option` are a part that the player can leave out. Each
+different name is one part, and without a name they are always used:
 
 ```yaml
-title: Songs in Spanish
+title: Voices in Spanish
 originalAuthor: Your name
-game: khmom
+game: kh0.2
 download:
 - Voices-*.zip
-- file: Songs.zip
-  option: Songs too
+- file: OpeningSong.zip
+  option: Opening song
+- file: EndingSong.zip
+  option: Ending song
 ```
+
+When somebody adds this mod, the application shows both songs with their size. The player marks the two of
+them, only one or none. Only the marked ones are downloaded, and they are on from the start. The new
+versions of the mod keep the same choice.
 
 - `*` is any text, such as the version or the number of a part.
 - To split a mod of more than 2 GB, make several normal ZIP files, each one with some of the files. The
   volumes that other programs make, such as `.z01` or `.part1.rar`, cannot be read.
+
+### Only one of several parts
+
+The parts with the same `group` exclude each other: the player chooses one of them, or none.
+
+```yaml
+title: Voices in Spanish
+originalAuthor: Your name
+game: kh0.2
+download:
+- Voices-*.zip
+- file: OpeningSpanish.zip
+  option: In Spanish
+  group: Opening song
+- file: OpeningJapanese.zip
+  option: In Japanese
+  group: Opening song
+- file: EndingSong.zip
+  option: Ending song
+```
+
+Here the player chooses the language of the opening song, and whether to have the ending song. The parts of
+a group can have the same files, because only one is used.
 
 ### In the other games
 

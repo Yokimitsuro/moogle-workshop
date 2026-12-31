@@ -37,6 +37,8 @@ appear.
   [their page](ports-adapter.md) explains.
 - Files of more than 100 MB go in a release, and the `mod.yml` names them. See
   [Large files](making-mods.md#large-files).
+- A mod can have [parts that the player chooses](making-mods.md#several-files-and-parts-to-choose), and it
+  can [need another mod](making-mods.md#using-another-mod).
 - An `icon.png` in the main folder is the picture of the mod.
 
 ## Tools
@@ -55,7 +57,8 @@ windows:
 ```
 
 `download` is the name of a file in your last release, with `*` in the part that changes. `open` is the
-program inside the ZIP. [Tools to make mods](tools.md#let-players-install-it) explains everything else.
+program inside the ZIP. [How to publish a tool](making-tools.md) explains
+everything else, with more examples.
 
 ## Your work is yours
 

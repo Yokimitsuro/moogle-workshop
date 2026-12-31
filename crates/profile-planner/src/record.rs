@@ -45,6 +45,7 @@ fn variant_record(variant: &VariantManifest) -> PackageVariant {
             id: group.id.clone(),
             name: group.name.clone(),
             operation_count: group.operations.len(),
+            group: group.only_one_of.clone(),
         })
         .collect::<Vec<_>>();
     let optional = options.iter().map(|option| option.operation_count);

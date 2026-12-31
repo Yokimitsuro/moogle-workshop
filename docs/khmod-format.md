@@ -80,7 +80,7 @@ Top-level fields:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, `3` for optional operation groups, `4` for copies of files of the game, or `5` for options that replace other changes and entries with several patches. |
+| `format_version` | yes | Package format version: `1` for simple operations, `2` for archive recipes and partitioned paths, `3` for optional operation groups, `4` for copies of files of the game, `5` for options that replace other changes and entries with several patches, or `6` for options that exclude each other. |
 | `id` | yes | Stable, validated mod identifier. |
 | `name` | yes | Display name. |
 | `version` | yes | Semantic version. |
@@ -142,6 +142,9 @@ target cannot appear more than once across required and optional operations.
 Since version 5, a group may repeat targets of the operations before it, but not its own. The
 required operations go first and then the enabled groups, in the order of the package, so the
 last one is used. This is how one of several colours replaces the initial one.
+
+Since version 6, a group may have `only_one_of`, with a text such as `only_one_of = "Opening song"`. A
+profile turns on one of the groups with the same text, or none.
 
 A variant must contain at least one required operation or optional group.
 

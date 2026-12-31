@@ -51,6 +51,15 @@ pub struct DetachedRepository {
 pub type ImportProgress<'a> = &'a dyn Fn(&str, u64, Option<u64>);
 
 impl DetachedRepository {
+    /// Leaves out the parts that the player did not choose, so they are not downloaded. `options`
+    /// are identifiers of the review.
+    pub fn choose_options(&mut self, options: &[String]) -> Result<(), ImportError> {
+        match &mut self.release {
+            Some(release) => release.keep_parts(options),
+            None => Ok(()),
+        }
+    }
+
     /// Brings the files of the release, which [`Self::finish`] needs. They stay in `downloads`
     /// until all of them are complete, and those of the `installed` packages are used again.
     pub fn download(

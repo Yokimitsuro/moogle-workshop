@@ -19,7 +19,7 @@ pub use package::ModPackage;
 /// Required root manifest name.
 pub const MANIFEST_NAME: &str = "khmod.toml";
 /// Current manifest schema version.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 /// Oldest package schema accepted for simple file operations.
 pub const MIN_FORMAT_VERSION: u32 = 1;
 

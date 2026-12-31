@@ -48,6 +48,7 @@ struct ProfileModOptionSummary {
     id: String,
     name: String,
     operation_count: usize,
+    group: Option<String>,
     enabled: bool,
 }
 
@@ -114,6 +115,7 @@ pub(crate) fn profile_state(library: &ModLibrary) -> ProfileState {
                                 id: option.id.clone(),
                                 name: option.name.clone(),
                                 operation_count: option.operation_count,
+                                group: option.group.clone(),
                                 enabled: selection.enabled_options.contains(&option.id),
                             })
                             .collect();

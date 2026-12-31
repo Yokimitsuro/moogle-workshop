@@ -230,7 +230,7 @@ export default function App() {
         busy={profiles.busy}
         error={profiles.dialogError}
         onClose={profiles.closeModAction}
-        onAssign={(profile) => profiles.addMod(modAction.mod, profile)}
+        onAssign={(profile) => profiles.addMod(modAction.mod, profile, modAction.options)}
         onRemove={() => void profiles.removeMod(modAction.mod)}
       />}
       {restoring && <GameRecovery root={restoring} onClose={() => setRestoring(null)} />}

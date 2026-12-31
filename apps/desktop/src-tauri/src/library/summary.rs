@@ -36,6 +36,7 @@ struct ModOptionSummary {
     id: String,
     name: String,
     operation_count: usize,
+    group: Option<String>,
 }
 
 pub(crate) fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
@@ -62,6 +63,7 @@ pub(crate) fn mod_summary_from_record(record: &PackageRecord) -> ModSummary {
                         id: option.id.clone(),
                         name: option.name.clone(),
                         operation_count: option.operation_count,
+                        group: option.group.clone(),
                     })
                     .collect(),
             })

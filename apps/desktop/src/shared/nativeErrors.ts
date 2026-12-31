@@ -35,6 +35,7 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Has cambiado la carpeta {folder} del juego. Lleva tus cambios a una carpeta tuya, borra esa y vuelve a intentarlo.", { folder: match[1] ?? "" })],
   [/^another window is changing the mods/i, () =>
     t("La instalación está ocupada. Espera unos segundos y vuelve a intentarlo.")],
+  [/^this mod only has optional parts/i, () => t("Este mod solo tiene partes opcionales. Marca al menos una.")],
   [/^not enough free space/i, () => t("No hay espacio suficiente en el disco.")],
   [/^(?:this game cannot use|Este juego no puede usar) '(.+)'$/i, (match) =>
     t("Este juego no puede usar {file}.", { file: match[1] ?? "" })],

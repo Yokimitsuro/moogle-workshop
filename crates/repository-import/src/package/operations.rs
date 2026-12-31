@@ -23,11 +23,12 @@ pub(super) fn operations(
         let operation = operation(asset, sources);
         match &asset.optional {
             None => always.push(operation),
-            Some((id, name)) => groups
-                .entry(id)
+            Some(option) => groups
+                .entry(&option.id)
                 .or_insert_with(|| PackageOptionalGroup {
-                    id: id.clone(),
-                    name: name.clone(),
+                    id: option.id.clone(),
+                    name: option.name.clone(),
+                    only_one_of: option.group.clone(),
                     operations: Vec::new(),
                 })
                 .operations
@@ -43,7 +44,10 @@ pub(super) fn format_version(assets: &[NativeAsset]) -> u32 {
     let repeats_target = !assets
         .iter()
         .all(|asset| targets.insert((&asset.package, &asset.target)));
-    if repeats_target || uses(assets, has_several_patches) {
+    let mut options = assets.iter().filter_map(|asset| asset.optional.as_ref());
+    if options.any(|option| option.group.is_some()) {
+        6
+    } else if repeats_target || uses(assets, has_several_patches) {
         5
     } else if uses(assets, |action| {
         matches!(action, NativeAction::CopyOriginal(_))

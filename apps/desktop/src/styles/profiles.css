@@ -113,9 +113,8 @@
 .profile-mod-option-list { display: grid; max-height: 220px; gap: 6px; padding: 3px 4px 4px 0; overflow-y: auto; }
 .profile-mod-option-list label { display: flex; align-items: center; gap: 11px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
 .profile-mod-option-list input { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; }
-.profile-mod-option-list span { display: grid; min-width: 0; }
-.profile-mod-option-list strong { overflow-wrap: anywhere; }
-.profile-mod-option-list small { color: var(--muted); font-size: 12px; }
+.profile-mod-option-list label span { flex: 1; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.profile-mod-option-list small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 .profile-plan-details { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
 .profile-plan-details > summary { min-height: 44px; padding: 11px 4px; border-radius: 8px; color: var(--muted); font-size: 13px; }

@@ -6,9 +6,15 @@ import { artworkThumbnail } from "../../shared/artworkThumbnail";
 import { transferSize } from "../../shared/transferSize";
 import type { RepositoryReview } from "../../types";
 import { t } from "../../i18n";
+import { chosenSize } from "./sourceOptions";
 import "./repository-summary.css";
 
-export function RepositoryModSummary({ review }: { review: RepositoryReview }) {
+export function RepositoryModSummary({ review, options }: {
+  review: RepositoryReview;
+  /** The optional parts that are marked. */
+  options: string[];
+}) {
+  const size = chosenSize(review, options);
   const [thumbnail, setThumbnail] = useState<{ source: string | null; icon: string | null } | null>(null);
   const [previewIndex, setPreviewIndex] = useState(0);
   const source = review.icon ?? null;
@@ -29,8 +35,8 @@ export function RepositoryModSummary({ review }: { review: RepositoryReview }) {
         <div>
           <h3>{review.title}</h3>
           {review.author?.trim() && <p className="repository-mod-author">{review.author}</p>}
-          {review.downloadSize > 0 && <p className="repository-mod-author">
-            {t("Descarga: {size}", { size: transferSize(review.downloadSize) })}
+          {size > 0 && <p className="repository-mod-author">
+            {t("Descarga: {size}", { size: transferSize(size) })}
           </p>}
         </div>
       </header>
@@ -38,15 +44,15 @@ export function RepositoryModSummary({ review }: { review: RepositoryReview }) {
         <p>{review.description?.trim() || t("Este mod no incluye descripción.")}</p>
       </div>
       {review.dependencies.length > 0 && <div className="repository-dependencies">
-        <strong>{t("Dependencias incluidas")}</strong>
+        <strong>{t("Necesita estos mods")}</strong>
         <ul>
           {review.dependencies.map((dependency) => <li key={dependency.url}>
             <a href={dependency.url} target="_blank" rel="noopener noreferrer">
               {dependency.name}
             </a>
+            {dependency.isInstalled && <small>{t("Ya lo tienes")}</small>}
           </li>)}
         </ul>
-        <small>{t("Se revisarán e importarán junto con este mod.")}</small>
       </div>}
     </div>
     {previews.length > 0 && <figure className="repository-mod-preview">

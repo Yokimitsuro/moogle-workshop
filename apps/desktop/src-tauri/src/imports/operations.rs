@@ -1,14 +1,15 @@
 use moogle_library::ModLibrary;
-use moogle_repository_import::{DetachedRepository, RepositoryReview};
+use moogle_repository_import::{DetachedRepository, RepositoryOption, RepositoryReview};
 use moogle_source_download::SourceKind;
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
 use tempfile::TempDir;
 
-use super::commands::ExternalDownloadResponse;
+use super::commands::{ExternalDownloadResponse, ImportAnswers};
+use super::dependencies::copies_of;
 use super::jobs::{Job, Pending, PendingReview};
-use super::messages::{InstalledMods, LuaCheck, Output, Request};
-use super::publish::{Purpose, publish, publish_many};
+use super::messages::{InstalledMod, LuaCheck, Output, Request};
+use super::publish::{Choices, Purpose, publish, publish_many};
 use super::staging::session;
 use super::worker::worker;
 use crate::library::LibraryState;
@@ -20,7 +21,7 @@ fn retain_review(
     app: &tauri::AppHandle,
     job: &Job,
     directory: TempDir,
-    repository: DetachedRepository,
+    mut repository: DetachedRepository,
     kind: &str,
 ) -> Result<RepositoryReview, String> {
     if !repository
@@ -36,6 +37,10 @@ fn retain_review(
     {
         return Err("Checkout escaped staging directory".into());
     }
+    if let Ok(library) = app_library_store(app)?.load() {
+        mark_used(&library, &repository.url, &mut repository.review.options);
+        mark_installed(&library, &mut repository.review);
+    }
     let review = repository.review.clone();
     job.commit()?;
     let old = app
@@ -49,6 +54,34 @@ fn retain_review(
         });
     drop(old);
     Ok(review)
+}
+
+/// Finds the options that the player has on, for when the same mod is added again.
+pub(super) fn mark_used(library: &ModLibrary, url: &str, options: &mut [RepositoryOption]) {
+    let installed = installed_mods(library);
+    let copies = copies_of(url, &installed);
+    let mods = library.profiles.iter().flat_map(|profile| &profile.mods);
+    let used = mods.filter(|used| {
+        copies
+            .iter()
+            .any(|copy| copy.id == used.package.mod_id.as_str())
+    });
+    for id in used.flat_map(|used| &used.enabled_options) {
+        for option in options.iter_mut().filter(|option| option.id == *id) {
+            option.is_on = true;
+        }
+    }
+}
+
+/// Finds which of the other mods that it needs are already in the library, for the same game.
+pub(super) fn mark_installed(library: &ModLibrary, review: &mut RepositoryReview) {
+    let installed = installed_mods(library);
+    let game = review.detected_game.as_ref().map(|game| format!(".{game}"));
+    for dependency in &mut review.dependencies {
+        let copies = copies_of(&dependency.url, &installed);
+        let is_for_game = |id: &str| game.as_ref().is_none_or(|game| id.ends_with(game.as_str()));
+        dependency.is_installed = copies.iter().any(|copy| is_for_game(&copy.id));
+    }
 }
 
 pub fn inspect(app: tauri::AppHandle, id: String, url: String) -> Result<RepositoryReview, String> {
@@ -162,9 +195,7 @@ pub fn import(
     app: tauri::AppHandle,
     id: String,
     token: String,
-    game: Option<String>,
-    places: &[String],
-    more: bool,
+    answers: &ImportAnswers,
 ) -> Result<ExternalDownloadResponse, String> {
     let job = Job::start(&app, id)?;
     let mut repository = app
@@ -183,6 +214,15 @@ pub fn import(
         .filter(|pending| pending.repository.review.token == token)
         .map(|pending| pending.kind.clone())
         .ok_or("This review is no longer available. Review the source again.")?;
+    repository
+        .choose_options(&answers.options)
+        .map_err(|error| error.to_string())?;
+    let asked = repository.review.options.iter();
+    let asked = asked.map(|option| (option.id.clone(), answers.options.contains(&option.id)));
+    let choices = Choices {
+        places: &answers.places,
+        options: &asked.collect::<Vec<_>>(),
+    };
     // The worker rereads mod.yml; do not send the potentially large UI inventory.
     repository.review.files.clear();
     repository.review.icon = None;
@@ -197,7 +237,7 @@ pub fn import(
         Request::Import {
             repository,
             directory: directory.path().to_owned(),
-            game,
+            game: answers.game.clone(),
             kind,
             installed,
         },
@@ -210,10 +250,10 @@ pub fn import(
         &job,
         directory.path(),
         artifacts,
-        Purpose::Add(places),
+        Purpose::Add(choices),
     )?;
     // A collection is read once, and gives one mod for each game.
-    if !more {
+    if !answers.more {
         let pending = app.state::<Pending>();
         let old = pending.lock().map_err(|error| error.to_string())?.take();
         drop(old);
@@ -222,11 +262,18 @@ pub fn import(
 }
 
 /// The mods that came from a repository. What did not change is not downloaded again.
-fn installed_mods(library: &ModLibrary) -> InstalledMods {
+fn installed_mods(library: &ModLibrary) -> Vec<InstalledMod> {
     let mods = library.packages.iter();
-    mods.filter(|record| is_from_repository(record))
-        .map(|record| (record.key.mod_id.to_string(), record.path.clone()))
-        .collect()
+    let mods = mods.filter(|record| is_from_repository(record));
+    mods.map(|record| {
+        let options = record.variants.iter().flat_map(|variant| &variant.options);
+        InstalledMod {
+            id: record.key.mod_id.to_string(),
+            package: record.path.clone(),
+            options: options.map(|option| option.id.clone()).collect(),
+        }
+    })
+    .collect()
 }
 
 /// Brings the last version of a mod, and of the ones that it needs, to the profiles that have it.

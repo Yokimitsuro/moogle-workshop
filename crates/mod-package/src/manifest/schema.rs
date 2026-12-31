@@ -97,6 +97,9 @@ pub struct OptionalOperationGroup {
     pub id: String,
     /// Concise user-facing label.
     pub name: String,
+    /// Of the ones with the same text here, a profile enables only one or none.
+    #[serde(default)]
+    pub only_one_of: Option<String>,
     /// Ordered operations enabled together by the profile.
     pub operations: Vec<OperationSpec>,
 }

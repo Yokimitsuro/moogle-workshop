@@ -10,7 +10,7 @@ use url::Url;
 use crate::error::ImportError;
 use crate::games::known_game;
 use crate::limits::MAX_TOTAL_BYTES;
-use crate::manifest::LegacyManifest;
+use crate::manifest::{LegacyManifest, download_option};
 
 const MAX_FILES: usize = 256;
 
@@ -72,6 +72,26 @@ impl ReleaseDownload {
     #[must_use]
     pub fn size(&self) -> u64 {
         self.files.iter().map(|chosen| chosen.file.size).sum()
+    }
+
+    /// The name of the part and the size of each file that the player can leave out.
+    pub(crate) fn parts(&self) -> impl Iterator<Item = (&str, u64)> {
+        let files = self.files.iter();
+        files.filter_map(|chosen| Some((chosen.option.as_deref()?, chosen.file.size)))
+    }
+
+    /// Leaves out the parts that are not in `options`. Fails when nothing is left.
+    pub(crate) fn keep_parts(&mut self, options: &[String]) -> Result<(), ImportError> {
+        let is_wanted = |file: &ChosenFile| match &file.option {
+            Some(name) => options.contains(&download_option(name)),
+            None => true,
+        };
+        // The other games also have the changes that need no download.
+        if self.game.is_some() && !self.files.iter().any(is_wanted) {
+            return Err(ImportError::NothingChosen);
+        }
+        self.files.retain(is_wanted);
+        Ok(())
     }
 
     pub(crate) fn names(&self) -> impl Iterator<Item = &str> {

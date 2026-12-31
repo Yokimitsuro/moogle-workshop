@@ -17,10 +17,12 @@ import type { CatalogMod, ExternalDownloadResponse, ModSummary, PakSourceReview,
 import type { ModProfiles } from "../profiles/useModProfiles";
 import { classifyExternalUrl, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
 import type { ImportedMod } from "./ImportedProfile";
+import type { NeededQuestion } from "./NeededMods";
 import { isImportCancelled, useImportOperation } from "./importOperation";
 import { previewedSource } from "./previewedSource";
 import { mustChooseGame, suggestedGames } from "./sourceGames";
 import { sourceImportState } from "./sourceImportState";
+import { suggestedOptions } from "./sourceOptions";
 
 function archiveLabel(path: string): string {
   const name = path.toLowerCase();
@@ -37,6 +39,8 @@ export interface SourceState {
   games: string[];
   /** The ones that its author wrote in the catalog. */
   listedGames: string[];
+  /** The optional parts that the player wants. */
+  options: string[];
   error: string | null;
   /** The mod found inside a repository or an archive. */
   repository: RepositoryReview | null;
@@ -47,7 +51,7 @@ export interface SourceState {
 }
 
 const emptySource: SourceState = {
-  url: "", review: null, riskAccepted: false, games: [], listedGames: [], error: null,
+  url: "", review: null, riskAccepted: false, games: [], listedGames: [], options: [], error: null,
   repository: null, pak: null, localPath: null, download: null,
 };
 
@@ -64,6 +68,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
   const [downloading, setDownloading] = useState(false);
   const [choosingFile, setChoosingFile] = useState(false);
   const [importedMods, setImportedMods] = useState<ImportedMod[]>([]);
+  const [needed, setNeeded] = useState<NeededQuestion | null>(null);
   const { review, repository, pak, localPath, games, riskAccepted } = source;
   const imported = source.download?.state === "imported";
   const status = sourceImportState({
@@ -101,13 +106,22 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     showSource();
   }
 
-  async function accept(mod: ModSummary) {
+  async function accept(mod: ModSummary, options: string[] = []) {
     try {
-      const imported = { mod, profiles: await profiles.registerImport(mod) };
+      const imported = { mod, profiles: await profiles.registerImport(mod, options) };
       setImportedMods((current) => [...current, imported]);
     } catch {
       setError(t("El mod se importó, pero no se pudieron actualizar los perfiles. Reinicia la aplicación."));
     }
+  }
+
+  /** Whether the mod can be added with the other ones that it needs. */
+  async function acceptsNeeded({ title, dependencies }: RepositoryReview): Promise<boolean> {
+    const mods = dependencies.filter((mod) => !mod.isInstalled);
+    if (mods.length === 0) return true;
+    const accepted = await new Promise<boolean>((answer) => setNeeded({ title, mods, answer }));
+    setNeeded(null);
+    return accepted;
   }
 
   async function add() {
@@ -123,16 +137,17 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
         const reviewed = await operation.run((run) => inspect(review.normalizedUrl, riskAccepted, run));
         found = reviewed;
         chosen = suggestedGames(reviewed, isPlayable, source.listedGames);
-        update({ repository: reviewed, games: chosen });
+        update({ repository: reviewed, games: chosen, options: suggestedOptions(reviewed) });
         // The player already accepted adding it, so nothing else is asked without a reason.
-        if (!reviewed.canImport || mustChooseGame(reviewed, isPlayable)) return;
+        if (!reviewed.canImport || reviewed.options.length > 0 || mustChooseGame(reviewed, isPlayable)) return;
       }
+      if (found && !await acceptsNeeded(found)) return;
       // Each game of a collection is a different mod.
       const targets = found?.isCollection ? chosen.map((game) => [game]) : [chosen];
       for (const [index, target] of targets.entries()) {
         const download = await operation.run((run) => bring(review, found, target, index + 1 < targets.length, run));
         if (index + 1 === targets.length) update({ download });
-        if (download.importedMod) await accept(download.importedMod);
+        if (download.importedMod) await accept(download.importedMod, source.options);
       }
     } catch (reason) {
       if (!isImportCancelled(reason)) update({ error: errorText(reason) });
@@ -147,9 +162,9 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
   ) {
     const game = target.at(0) ?? null;
     if (found) {
-      return importReviewedRepository({
-        token: found.token, selectedGame: found.detectedGame ?? game, places: target, more, riskAccepted,
-      }, run);
+      return importReviewedRepository(found.token, {
+        game: found.detectedGame ?? game, places: target, options: source.options, more,
+      }, riskAccepted, run);
     }
     if (pak && localPath && game) return importLocalPakSource(localPath, pak.sourceSha256, game, riskAccepted, run);
     return downloadExternalSource(from.normalizedUrl, from.kind === "unreal-pak" ? game : null, riskAccepted, run);
@@ -182,7 +197,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
       kind: "legacy-archive",
       label: isZip ? "Archivo ZIP del ordenador" : archiveLabel(path),
       readiness: "translator-required",
-    }, { repository: found, games: suggestedGames(found, isPlayable) });
+    }, { repository: found, games: suggestedGames(found, isPlayable), options: suggestedOptions(found) });
   }
 
   async function chooseFile() {
@@ -215,6 +230,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     operation,
     imported,
     importedMods,
+    needed,
     downloading,
     choosingFile,
     status,
@@ -224,6 +240,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     reviewUrl,
     acceptRisk: (accepted: boolean) => update({ riskAccepted: accepted }),
     chooseGames: (chosen: string[]) => update({ games: chosen }),
+    chooseOptions: (chosen: string[]) => update({ options: chosen }),
     add,
     addFromCatalog,
     chooseFile,

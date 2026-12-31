@@ -1,5 +1,6 @@
 import { Trash2, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
+import { OptionList } from "../../shared/OptionList";
 import { ModArtwork } from "../mods/ModArtwork";
 import type { ClashNote } from "./modClashes";
 import type { ModMoveDirection } from "./modOrder";
@@ -59,20 +60,9 @@ export function ProfileModEntry({
           {t("Opciones")} · {(mod.options ?? []).filter((option) => option.enabled).length}/{(mod.options ?? []).length}
         </summary>
         <div className="profile-mod-option-list">
-          {(mod.options ?? []).map((option) => (
-            <label key={option.id}>
-              <input
-                type="checkbox"
-                checked={option.enabled}
-                disabled={locked}
-                onChange={(event) => onToggleOption(option.id, event.currentTarget.checked)}
-              />
-              <span>
-                <strong>{option.name}</strong>
-                <small>{t("Cambios: {count}", { count: option.operationCount })}</small>
-              </span>
-            </label>
-          ))}
+          <OptionList options={mod.options ?? []} isOn={(option) => option.enabled} disabled={locked}
+            detail={(option) => <small>{t("Cambios: {count}", { count: option.operationCount })}</small>}
+            onChange={onToggleOption} />
         </div>
       </details>
     )}

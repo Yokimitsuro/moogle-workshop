@@ -51,10 +51,24 @@ export interface RepositoryReview {
   disabledOptionalAssets: number;
   commit: string;
   warnings: string[];
-  dependencies: { name: string; url: string }[];
+  /** Other mods that it needs, and whether the player already has them. */
+  dependencies: { name: string; url: string; isInstalled: boolean }[];
   canImport: boolean;
   /** Bytes that are downloaded when it is added, apart from the repository. */
   downloadSize: number;
+  /** The parts that the player can leave out. */
+  options: RepositoryOption[];
+}
+
+export interface RepositoryOption {
+  id: string;
+  name: string;
+  /** Bytes that it adds to the download. */
+  size: number;
+  /** Only one of the options with the same group can be on. */
+  group: string | null;
+  /** The player already has it on. */
+  isOn: boolean;
 }
 
 export interface PakSourceReview {

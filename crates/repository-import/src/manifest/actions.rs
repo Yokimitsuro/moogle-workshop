@@ -1,5 +1,6 @@
 //! What a recipe does, once it has been checked.
 
+use super::convert::AssetOption;
 use super::motionset::LegacyMotionsetType;
 use super::tables::{NativeListPatchKind, NativeMessageLanguage, NativeSynthesisPatchKind};
 
@@ -9,8 +10,8 @@ pub(crate) struct NativeAsset {
     pub package: Option<String>,
     pub action: NativeAction,
     pub target_is_optional: bool,
-    /// Identifier and name of the option that turns this change on.
-    pub optional: Option<(String, String)>,
+    /// The option that turns this change on.
+    pub optional: Option<AssetOption>,
 }
 
 /// What a recipe does with a file of the game. Texts are paths in the repository.

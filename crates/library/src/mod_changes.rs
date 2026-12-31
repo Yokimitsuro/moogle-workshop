@@ -94,7 +94,8 @@ impl ModLibrary {
         Ok(())
     }
 
-    /// Enables or disables one optional operation group for an assigned mod.
+    /// Enables or disables one optional operation group for an assigned mod. The others of its
+    /// group are turned off when it is enabled.
     pub fn set_mod_option_enabled(
         &mut self,
         profile_id: ProfileId,
@@ -110,14 +111,20 @@ impl ModLibrary {
             .ok_or_else(|| LibraryError::ModNotAssigned(mod_id.clone()))?;
         let package = self.package(&selection.package)?;
         let variant = find_variant(package, &selection.variant_id)?;
-        if !variant.options.iter().any(|option| option.id == option_id) {
+        let options = &variant.options;
+        let Some(option) = options.iter().find(|option| option.id == option_id) else {
             return Err(LibraryError::UnknownOption {
                 variant: variant.id.clone(),
                 option: option_id.to_owned(),
             });
-        }
+        };
+        let others = options.iter().filter(|other| option.excludes(other));
+        let others: Vec<_> = others.map(|other| other.id.clone()).collect();
         let selection = self.selection_mut(profile_id, mod_id)?;
         if enabled {
+            for other in &others {
+                selection.enabled_options.remove(other);
+            }
             selection.enabled_options.insert(option_id.to_owned());
         } else {
             selection.enabled_options.remove(option_id);

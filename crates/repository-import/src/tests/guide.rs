@@ -26,7 +26,9 @@ fn with_release(recipe: &str) {
         let contents = if name.ends_with(".pak") {
             b"pak".to_vec()
         } else {
+            let video = format!("CriMovie/main/{name}.usm").replace('*', "1");
             zip(&[
+                (&video, b"video"),
                 ("mod.ini", b"name=Roxas"),
                 ("Sead/a.bytes", b"song"),
                 ("obj/P_EX100.mdlx", b"model"),
@@ -37,8 +39,8 @@ fn with_release(recipe: &str) {
     let package = example.package();
     let variant = &package.manifest().variants[0];
     assert!(!variant.operations.is_empty(), "{recipe}");
-    let has_options = recipe.contains("option:");
-    assert_eq!(variant.optional_groups.len(), usize::from(has_options));
+    let options = recipe.matches("option:").count();
+    assert_eq!(variant.optional_groups.len(), options, "{recipe}");
 }
 
 #[test]
@@ -46,7 +48,7 @@ fn every_example_of_the_guide_can_be_added() {
     let recipes: Vec<_> = examples()
         .filter(|example| example.starts_with("title:"))
         .collect();
-    assert_eq!(recipes.len(), 11);
+    assert_eq!(recipes.len(), 12);
     for recipe in recipes {
         if recipe.contains("\ndownload:") {
             with_release(recipe);

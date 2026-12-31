@@ -115,6 +115,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
     for download in &mut manifest.download {
         check_download(download)?;
     }
+    check_groups(&manifest.download)?;
     if manifest.assets.len() > MAX_ASSETS
         || manifest.download.len() > MAX_DOWNLOADS
         || manifest.collection_games.len() > MAX_COLLECTION_GAMES
@@ -233,11 +234,39 @@ fn normalize_dependency_name(name: &str) -> Result<String, ImportError> {
 
 fn check_download(download: &mut Download) -> Result<(), ImportError> {
     validate_text("download", &download.file)?;
-    if let Some(option) = &mut download.option {
-        *option = option.trim().to_owned();
-        validate_text("option", option)?;
-        if option.chars().count() > MAX_OPTION_NAME {
-            return Err(ImportError::Manifest("the option field is too long".into()));
+    if download.group.is_some() && download.option.is_none() {
+        return Err(ImportError::Manifest(
+            "A download with a group must also have an option.".into(),
+        ));
+    }
+    let names = [
+        ("option", &mut download.option),
+        ("group", &mut download.group),
+    ];
+    for (field, name) in names {
+        let Some(name) = name else { continue };
+        *name = name.trim().to_owned();
+        validate_text(field, name)?;
+        if name.chars().count() > MAX_OPTION_NAME {
+            return Err(ImportError::Manifest(format!(
+                "the {field} field is too long"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// One option cannot be in two groups.
+fn check_groups(downloads: &[Download]) -> Result<(), ImportError> {
+    let mut groups = BTreeMap::new();
+    for download in downloads {
+        let Some(option) = &download.option else {
+            continue;
+        };
+        if *groups.entry(option).or_insert(&download.group) != &download.group {
+            return Err(ImportError::Manifest(format!(
+                "All the files of the option {option} must have the same group."
+            )));
         }
     }
     Ok(())

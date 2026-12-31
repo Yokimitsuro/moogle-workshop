@@ -167,6 +167,7 @@ fn optional_groups_are_selected_independently_per_profile() {
         id: "extra-audio".to_owned(),
         name: "Extra audio".to_owned(),
         operation_count: 2,
+        group: None,
     });
     record.variants[0].operation_count += 2;
     let key = record.key.clone();
@@ -715,6 +716,7 @@ fn library_with_an_update(
         id: id.to_owned(),
         name: name.to_owned(),
         operation_count: 1,
+        group: None,
     };
     let mut old = package("author.mod", Version::new(1, 0, 0), "kh.collection");
     old.variants[0].options = vec![
@@ -819,4 +821,68 @@ fn options_with_the_same_name_are_not_mixed_up() {
     });
     library.replace_other_releases(&new).unwrap();
     assert!(library.profiles[0].mods[1].enabled_options.is_empty());
+}
+
+/// Two versions of a song, and something else that is free.
+fn mod_with_a_group(group: Option<&str>) -> PackageRecord {
+    let option = |id: &str, group: Option<&str>| PackageOption {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        operation_count: 1,
+        group: group.map(str::to_owned),
+    };
+    let mut record = package("author.songs", Version::new(1, 0, 0), "kh.collection");
+    record.variants[0].options = vec![
+        option("spanish", group),
+        option("french", group),
+        option("textures", None),
+    ];
+    record
+}
+
+#[test]
+fn only_one_option_of_a_group_is_on() {
+    let record = mod_with_a_group(Some("Opening"));
+    let (key, mod_id) = (record.key.clone(), record.key.mod_id.clone());
+    let mut library = ModLibrary::default();
+    library.import_package(record).unwrap();
+    let profile = library
+        .create_profile("A", edition("kh.collection"))
+        .unwrap();
+    library.append_mod(profile, key, "default").unwrap();
+    let mut set = |option: &str, is_on: bool| {
+        library
+            .set_mod_option_enabled(profile, &mod_id, option, is_on)
+            .unwrap();
+        let options = &library.profile(profile).unwrap().mods[0].enabled_options;
+        options.iter().cloned().collect::<Vec<_>>().join(" ")
+    };
+    set("textures", true);
+    assert_eq!(set("spanish", true), "spanish textures");
+    assert_eq!(set("french", true), "french textures");
+    // None of them is also a choice.
+    assert_eq!(set("french", false), "textures");
+}
+
+#[test]
+fn a_new_version_can_put_the_options_in_a_group() {
+    let old = mod_with_a_group(None);
+    let mut new = mod_with_a_group(Some("Opening"));
+    new.key.version = Version::new(2, 0, 0);
+    let mod_id = old.key.mod_id.clone();
+    let mut library = ModLibrary::default();
+    library.import_package(old.clone()).unwrap();
+    library.import_package(new.clone()).unwrap();
+    let profile = library
+        .create_profile("A", edition("kh.collection"))
+        .unwrap();
+    library.append_mod(profile, old.key, "default").unwrap();
+    for option in ["spanish", "french", "textures"] {
+        library
+            .set_mod_option_enabled(profile, &mod_id, option, true)
+            .unwrap();
+    }
+    library.replace_other_releases(&new.key).unwrap();
+    let options = &library.profile(profile).unwrap().mods[0].enabled_options;
+    assert_eq!(options.iter().collect::<Vec<_>>(), ["spanish", "textures"]);
 }

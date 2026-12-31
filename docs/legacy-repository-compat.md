@@ -33,11 +33,12 @@ Supported fields:
 - `title`, `originalAuthor`, `description`, and `game`. Without a title, the name of the
   repository is used;
 - `download`, the name of a file of the last release or a list of them, each one also as
-  `{file: name, option: part}`. See [files of a release](external-mod-sources.md#files-of-a-release);
+  `{file: name, option: part, group: name}`. See [files of a release](external-mod-sources.md#files-of-a-release);
 - an empty or null `dependencies` value, or a bounded list of required
   `{name: owner/repository}` GitHub dependencies. Each dependency is mapped to
   the same game-scoped package identity with an unrestricted version range.
-  Exact dependency repository URLs are shown during review. Confirmation
+  Exact dependency repository URLs are shown during review. The player is asked about
+  the ones that are not in the library, and a no adds nothing. Confirmation
   downloads, translates and verifies the complete required graph before any
   package is published. Dependencies are assigned before the requested mod
   when it is added to a profile;
@@ -46,7 +47,8 @@ Supported fields:
   letters apart, a file is also found when only its capital letters are different;
 - `preferences` and the `condition` of an asset. Each value of a preference becomes an option
   of the package, such as `Crown: Royal Gold`, or only `Crown` when the preference is just on or
-  off. The changes of the initial value are always applied, and the options replace them;
+  off. The changes of the initial value are always applied, and the options replace them. The
+  values of one preference exclude each other. The review asks which ones start on;
 - several changes to the same file. They are joined in the order of the recipe: a later whole
   file replaces what came before, patches of the same table or texts are applied one after
   another, and a change of an archive that the mod also copies is made to the copy of the mod;

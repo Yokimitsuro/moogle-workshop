@@ -8,6 +8,7 @@ mod options;
 mod patches;
 
 pub(super) use options::MAX_OPTION_NAME;
+pub(crate) use options::{AssetOption, download_option};
 
 use std::collections::BTreeMap;
 
@@ -41,7 +42,7 @@ impl LegacyManifest {
             for target in
                 std::iter::once(&asset.name).chain(asset.multi.iter().map(|target| &target.name))
             {
-                let option = optional.as_ref().map(|(id, _)| id.clone());
+                let option = optional.as_ref().map(|option| option.id.clone());
                 let key = (option, asset.package.clone(), target.to_ascii_lowercase());
                 if let Some((place, last)) = targets.get_mut(&key) {
                     let previous = &mut result[*place];

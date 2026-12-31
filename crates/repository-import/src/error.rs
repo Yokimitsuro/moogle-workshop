@@ -79,6 +79,8 @@ pub enum ImportError {
     DownloadNeedsAssets,
     #[error("the download '{0}' has nothing for this game")]
     NothingForThisGame(String),
+    #[error("this mod only has optional parts: choose one")]
+    NothingChosen,
     #[error("not enough free space: need {required} bytes")]
     NoSpace { required: u64 },
     #[error("No se pudo leer el mod instalado: {0}")]

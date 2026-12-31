@@ -1,5 +1,5 @@
 use moogle_domain::ProfileId;
-use moogle_library::{ModLibrary, PackageRecord};
+use moogle_library::{ModLibrary, ModProfile, PackageKey, PackageRecord};
 use moogle_product_catalog::is_ds_game;
 use moogle_profile_planner::package_record;
 use sha2::{Digest, Sha256};
@@ -19,7 +19,7 @@ use crate::library::package_copies::remove_unused;
 use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store, open_local_package};
 use crate::library::summary::{ModSummary, mod_summary_from_record};
-use crate::profiles::assign::add_missing_dependencies;
+use crate::profiles::assign::{add_missing_dependencies, set_options};
 use crate::profiles::default_profile::{self, Prepared};
 use crate::system::host::display_path;
 
@@ -79,17 +79,31 @@ pub(super) fn publish(
     staging: &Path,
     artifact: Artifact,
 ) -> Result<ExternalDownloadResponse, String> {
-    publish_many(app, job, staging, vec![artifact], Purpose::Add(&[]))
+    publish_many(
+        app,
+        job,
+        staging,
+        vec![artifact],
+        Purpose::Add(Choices::default()),
+    )
 }
 
 /// Why the mods come to the library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Purpose<'a> {
-    /// They go to the profile of their game. The player can choose it for the mods that work in
-    /// several games.
-    Add(&'a [String]),
+    /// They go to the profile of their game.
+    Add(Choices<'a>),
     /// Only the profiles that already had the mod get its new version.
     Update,
+}
+
+/// What the player answered before adding a mod.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Choices<'a> {
+    /// The games that get it, when it works in several.
+    pub places: &'a [String],
+    /// The identifiers of the options that were asked, and whether each one is on.
+    pub options: &'a [(String, bool)],
 }
 
 /// A copy in its final folder, but still with a temporary name.
@@ -331,6 +345,8 @@ pub(super) fn add_to_library(
 ) -> Result<LibraryUpdate, String> {
     let mut summaries = Vec::new();
     let mut replaced = Vec::new();
+    // The ones before are the mods that it needs.
+    let main = records.last().map(|record| record.key.clone());
     for record in records {
         replaced.extend(
             library
@@ -348,14 +364,21 @@ pub(super) fn add_to_library(
             Vec::new()
         };
         let prepared = match purpose {
-            Purpose::Add(chosen) if updated.is_empty() || !chosen.is_empty() => {
-                default_profile::prepare(&mut library, &record, chosen, is_playable)?
+            Purpose::Add(Choices { places, .. }) if updated.is_empty() || !places.is_empty() => {
+                default_profile::prepare(&mut library, &record, places, is_playable)?
             }
             _ => Prepared {
                 profiles: updated,
                 needs_choice: false,
             },
         };
+        if let Purpose::Add(Choices { options, .. }) = purpose
+            && main.as_ref() == Some(&record.key)
+        {
+            for profile in profiles_with(&library, &record.key) {
+                set_options(&mut library, profile, &record.key.mod_id, options)?;
+            }
+        }
         let mut summary = mod_summary_from_record(&record);
         summary.auto_profile_ids = prepared.profiles.iter().map(ToString::to_string).collect();
         summary.needs_profile = prepared.needs_choice;
@@ -366,6 +389,17 @@ pub(super) fn add_to_library(
         summaries,
         replaced,
     })
+}
+
+fn profiles_with(library: &ModLibrary, key: &PackageKey) -> Vec<ProfileId> {
+    let has_mod = |profile: &&ModProfile| {
+        profile
+            .mods
+            .iter()
+            .any(|selection| selection.package == *key)
+    };
+    let profiles = library.profiles.iter().filter(has_mod);
+    profiles.map(|profile| profile.id).collect()
 }
 
 /// The mod takes the place of its older versions. Returns the profiles that had one.

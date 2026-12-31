@@ -12,6 +12,7 @@ use url::Url;
 use crate::error::ImportError;
 use crate::games::{known_game, select_collection_game, validate_collection_scope};
 use crate::manifest::{Asset, LegacyDependency, LegacyManifest, NativeAsset, read_manifest};
+use crate::options::{RepositoryOption, options_of};
 use crate::package::{leave_out, place};
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
@@ -53,6 +54,9 @@ pub struct RepositoryReview {
     /// What is left to download, in bytes.
     #[serde(default)]
     pub download_size: u64,
+    /// The parts that the player can choose.
+    #[serde(default)]
+    pub options: Vec<RepositoryOption>,
     pub scripts: Vec<ScriptReview>,
     pub scripts_truncated: bool,
     pub files: Vec<String>,
@@ -64,6 +68,9 @@ pub struct RepositoryReview {
 pub struct RepositoryDependencyReview {
     pub name: String,
     pub url: String,
+    /// The player already has it.
+    #[serde(default)]
+    pub is_installed: bool,
 }
 
 pub(crate) fn prepare_checkout(
@@ -149,6 +156,7 @@ pub(crate) fn prepare_checkout(
     }
     let detected_game = detected.filter(|_| !is_collection).map(str::to_owned);
     let other_games = manifest.is_also_for_ds.then(|| DAYS_DS.to_owned());
+    let options = options_of(&manifest, release.as_ref());
     let review = RepositoryReview {
         token: format!(
             "{:x}",
@@ -171,6 +179,7 @@ pub(crate) fn prepare_checkout(
         dependencies,
         can_import,
         download_size: release.as_ref().map_or(0, ReleaseDownload::size),
+        options,
         scripts,
         scripts_truncated,
         files: files.into_iter().collect(),
@@ -274,6 +283,7 @@ pub(crate) fn review_dependencies(
         .map(|dependency| RepositoryDependencyReview {
             name: dependency.name.clone(),
             url: format!("https://github.com/{}", dependency.name),
+            is_installed: false,
         })
         .collect()
 }

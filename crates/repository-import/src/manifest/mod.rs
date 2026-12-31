@@ -13,6 +13,7 @@ mod tests;
 pub(crate) use actions::{
     ArchiveTree, NativeAction, NativeAsset, NativeImageSource, NativeSelector,
 };
+pub(crate) use convert::{AssetOption, download_option};
 pub(crate) use motionset::LegacyMotionsetType;
 pub(crate) use parse::{check_yaml, parse, read_manifest};
 pub(crate) use schema::{Asset, LegacyDependency, LegacyManifest, Source};

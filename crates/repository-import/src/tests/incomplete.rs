@@ -121,11 +121,12 @@ fn the_values_of_a_preference_are_options_that_replace_the_initial_one() {
         .file("none.dds", "none")
         .package(None);
     let manifest = package.manifest();
-    assert_eq!(manifest.format_version, 5);
+    assert_eq!(manifest.format_version, 6);
     let variant = &manifest.variants[0];
     assert_eq!(variant.operations.len(), 1);
     let option = &variant.optional_groups[0];
     assert_eq!(option.id, "preference-001-royal-gold");
+    assert_eq!(option.only_one_of.as_deref(), Some("Crown"));
     assert_eq!(option.name, "Crown: Royal Gold");
     assert_eq!(
         option.operations[0].target(),

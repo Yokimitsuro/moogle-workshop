@@ -92,6 +92,12 @@ fn validate_variant(variant: &VariantManifest, version: u32) -> Result<(), Manif
         validate_variant_id(&group.id)
             .map_err(|_| ManifestError::InvalidOptionalGroupId(group.id.clone()))?;
         validate_display_text("optional group name", &group.name, 256)?;
+        if let Some(choice) = &group.only_one_of {
+            if version < 6 {
+                return Err(ManifestError::OnlyOneOfRequiresVersion6);
+            }
+            validate_display_text("only_one_of", choice, 256)?;
+        }
         if !groups.insert(&group.id) {
             return Err(ManifestError::DuplicateOptionalGroup {
                 variant: variant.id.clone(),

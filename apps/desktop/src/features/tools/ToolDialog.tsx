@@ -25,7 +25,7 @@ export function ToolDialog({ question, onAccept, onClose }: {
       ? t("Es un programa de {author}. Moogle Workshop no lo revisa: instálalo solo si confías en su autor.", { author: catalogOwner(repository) })
       : t("Se borra su carpeta, con todo lo que hayas guardado dentro.")}</p>
     <div className="profile-launch-actions">
-      <button type="button" className="secondary-button" data-close-tool-question onClick={onClose}>{t("Cancelar")}</button>
+      <button type="button" className="secondary-button" data-close-question onClick={onClose}>{t("Cancelar")}</button>
       {isInstall
         ? <button type="button" autoFocus className="primary-button" onClick={onAccept}><Download size={15} />{t("Instalar")}</button>
         : <button type="button" className="danger-button" onClick={onAccept}><Trash2 size={15} />{t("Desinstalar")}</button>}

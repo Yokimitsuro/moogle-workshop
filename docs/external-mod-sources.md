@@ -36,7 +36,7 @@ follows the same acknowledgement, inspection and import as any other source. The
 interface passes only `Owner/Name` to the native side, which builds the address.
 
 The programs to make mods have their own list, with the topic `moogle-workshop-tool`. See
-[Tools to make mods](tools.md).
+[How Tools works](tools.md).
 
 ### Nexus Mods
 
@@ -127,6 +127,10 @@ examples.
   version even if the repository did not change.
 - Without `assets`, each file goes to the place that its path says. This only works in the games whose
   mods are PAK or loose files. A part with `option` is an optional group of the package.
+  With `group`, it has `only_one_of`, and the player chooses one of them or none.
+- The review lists the parts with an `option` and their size, and the player chooses before adding the mod.
+  The others are not downloaded and are not in the package. An update keeps the parts that the installed
+  version has. The parts of a mod that another one needs are left out, because nobody chose them.
 
 ## Compatibility pipeline
 

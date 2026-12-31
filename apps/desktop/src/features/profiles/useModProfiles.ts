@@ -20,6 +20,13 @@ function savedChoices(): GameProfileChoices {
   catch { return {}; }
 }
 
+interface ModAction {
+  kind: "assign" | "remove";
+  mod: ModSummary;
+  /** The ones that are on in the profiles that get the mod. */
+  options?: string[];
+}
+
 /** The imported mods, the profiles that use them and the dialogs that change both. */
 export function useModProfiles(
   launchLock: RefObject<boolean>,
@@ -31,7 +38,7 @@ export function useModProfiles(
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
-  const [modAction, setModAction] = useState<{ kind: "assign" | "remove"; mod: ModSummary } | null>(null);
+  const [modAction, setModAction] = useState<ModAction | null>(null);
   const [pickerProfileId, setPickerProfileId] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
@@ -125,24 +132,24 @@ export function useModProfiles(
     });
   }
 
-  function addMod(mod: ModSummary, profile: ProfileSummary) {
+  function addMod(mod: ModSummary, profile: ProfileSummary, options: string[] = []) {
     const variant = compatibleVariant(mod, profile);
     if (!variant) {
       setError(t("Este mod no contiene una variante compatible con el perfil"));
       return;
     }
-    void change(() => assignModToProfile(profile.id, mod.id, mod.version, variant.id));
+    void change(() => assignModToProfile(profile.id, mod.id, mod.version, variant.id, options));
   }
 
   /** Shows an imported mod at once and returns the profiles that already have it. */
-  async function registerImport(mod: ModSummary): Promise<ProfileSummary[]> {
+  async function registerImport(mod: ModSummary, options: string[] = []): Promise<ProfileSummary[]> {
     const [mods, loaded] = await Promise.all([loadModLibrary(), loadProfileState()]);
     showLibrary({ mods, profiles: loaded });
     const prepared = loaded.profiles.filter((profile) => mod.autoProfileIds?.includes(profile.id));
     for (const { gameId, id } of prepared) if (gameId) remember(gameId, id);
     if (mod.needsProfile || !prepared.length) {
       setDialogError(null);
-      setModAction({ kind: "assign", mod });
+      setModAction({ kind: "assign", mod, options });
     }
     return prepared;
   }

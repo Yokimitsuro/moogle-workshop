@@ -3,6 +3,7 @@ import { gameLabels } from "../../shared/gameLabels";
 import type { ProductSlot } from "../../types";
 import { gameHintForSource, isLegacyArchiveKind, type ExternalSourceReview } from "./externalSources";
 import { GameChoice } from "./GameChoice";
+import { OptionChoice } from "./OptionChoice";
 import { PakSourceSummary } from "./PakSourceSummary";
 import { RepositoryFiles } from "./RepositoryFiles";
 import { RepositoryModSummary } from "./RepositoryModSummary";
@@ -17,10 +18,11 @@ export function SourceTarget({ source, review, products }: {
 }) {
   const { repository } = source;
   const question = repository && gameQuestion(repository);
-  const choice = { chosen: source.games, disabled: source.downloading || source.imported, onChoose: source.chooseGames };
+  const disabled = source.downloading || source.imported;
+  const choice = { chosen: source.games, disabled, onChoose: source.chooseGames };
   return (
     <div className="source-game-panel" aria-live="polite">
-      {repository && <RepositoryModSummary key={repository.token} review={repository} />}
+      {repository && <RepositoryModSummary key={repository.token} review={repository} options={source.options} />}
       <span className="source-step">{t("Juego de destino")}</span>
       {review.kind === "git-repository" || isLegacyArchiveKind(review.kind) ? (
         repository ? (
@@ -29,6 +31,8 @@ export function SourceTarget({ source, review, products }: {
               ? <GameChoice {...choice} several={question.several}
                   games={question.options ?? products.flatMap((product) => product.games)} />
               : <strong>{gameLabels[repository.detectedGame ?? ""] ?? repository.detectedGame}</strong>}
+            {repository.canImport && repository.options.length > 0 && <OptionChoice options={repository.options}
+              chosen={source.options} disabled={disabled} onChoose={source.chooseOptions} />}
             {repository.disabledOptionalAssets > 0 && <p className="source-game-warning">
               {t("Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).", {
                 count: repository.disabledOptionalAssets,

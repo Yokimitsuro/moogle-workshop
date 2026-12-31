@@ -1,5 +1,5 @@
 use moogle_repository_import::RepositoryReview;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::library::LibraryState;
 use crate::library::summary::ModSummary;
@@ -108,13 +108,25 @@ pub(crate) async fn import_local_pak_source(
     .map_err(|error| error.to_string())?
 }
 
+/// What the player chose after reading what the mod is.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ImportAnswers {
+    /// The game to import, when the mod does not say it or has several.
+    pub(super) game: Option<String>,
+    /// The games that get the mod, when it works in several.
+    pub(super) places: Vec<String>,
+    /// The identifiers of the optional parts.
+    pub(super) options: Vec<String>,
+    /// Another game of the same collection comes after this one.
+    pub(super) more: bool,
+}
+
 #[tauri::command]
 pub(crate) async fn import_reviewed_repository(
     app: tauri::AppHandle,
     token: String,
-    selected_game: Option<String>,
-    places: Vec<String>,
-    more: bool,
+    answers: ImportAnswers,
     risk_accepted: bool,
     operation_id: String,
 ) -> Result<ExternalDownloadResponse, String> {
@@ -122,7 +134,7 @@ pub(crate) async fn import_reviewed_repository(
         return Err("Debes aceptar el aviso antes de importar".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        crate::imports::import(app, operation_id, token, selected_game, &places, more)
+        crate::imports::import(app, operation_id, token, &answers)
     })
     .await
     .map_err(|error| error.to_string())?

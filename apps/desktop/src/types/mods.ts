@@ -10,6 +10,8 @@ export interface ModOptionSummary {
   id: string;
   name: string;
   operationCount: number;
+  /** Only one of the options with the same group can be on. */
+  group?: string | null;
 }
 
 export interface ModSummary {

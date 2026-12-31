@@ -8,8 +8,14 @@ use crate::tools::PreparedTool;
 
 pub(super) const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
 
-/// The identifiers of the mods of the library, and their packages.
-pub(super) type InstalledMods = Vec<(String, PathBuf)>;
+/// A mod of the library that came from a repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct InstalledMod {
+    pub(super) id: String,
+    pub(super) package: PathBuf,
+    /// The identifiers of its options, on or off.
+    pub(super) options: Vec<String>,
+}
 
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Request {
@@ -39,14 +45,14 @@ pub(crate) enum Request {
         directory: PathBuf,
         game: Option<String>,
         kind: String,
-        installed: InstalledMods,
+        installed: Vec<InstalledMod>,
     },
     /// The last version of a repository that is already a mod.
     Update {
         url: String,
         directory: PathBuf,
         game: String,
-        installed: InstalledMods,
+        installed: Vec<InstalledMod>,
     },
     Download {
         url: String,

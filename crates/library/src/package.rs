@@ -64,6 +64,16 @@ pub struct PackageOption {
     pub name: String,
     /// Number of operations enabled together.
     pub operation_count: usize,
+    /// Of the options with the same text here, a profile has only one on, or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
+
+impl PackageOption {
+    /// Whether they cannot be on at the same time.
+    pub fn excludes(&self, other: &Self) -> bool {
+        self.id != other.id && self.group.is_some() && self.group == other.group
+    }
 }
 
 /// Metadata for one locally available `.khmod` file.

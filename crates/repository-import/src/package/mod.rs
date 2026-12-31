@@ -29,7 +29,7 @@ use crate::release::Fetched;
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
-pub(crate) const RECIPE_REVISION: u32 = 55;
+pub(crate) const RECIPE_REVISION: u32 = 56;
 
 pub(crate) fn translate_checkout(
     root: &Path,
@@ -51,7 +51,12 @@ pub(crate) fn translate_checkout(
     let mut assets = manifest.native_assets()?;
     leave_out(&root, &mut assets);
     if assets.is_empty() {
-        return Err(ImportError::MissingFiles);
+        let mut downloads = manifest.download.iter();
+        return Err(if downloads.any(|wanted| wanted.option.is_some()) {
+            ImportError::NothingChosen
+        } else {
+            ImportError::MissingFiles
+        });
     }
     let id = scoped_repository_id(url, game);
     let ds_targets = manifest.is_also_for_ds.then(|| ds::targets(&assets));

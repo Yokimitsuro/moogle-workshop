@@ -100,6 +100,9 @@ pub enum ManifestError {
     /// Optional operation groups require schema version three.
     #[error("optional operation groups require khmod format version 3")]
     OptionalGroupsRequireVersion3,
+    /// Options that exclude each other require version 6.
+    #[error("only_one_of requires package format version 6")]
+    OnlyOneOfRequiresVersion6,
     /// A recipe contains no mutations.
     #[error("archive recipe must contain at least one entry mutation")]
     EmptyRecipe,

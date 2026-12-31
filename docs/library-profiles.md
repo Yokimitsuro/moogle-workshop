@@ -87,6 +87,10 @@ result. Mods that came as a file are not checked.
 - In each profile the mod keeps its place and whether it is on. Its options are found again
   by name, because their number can change between versions. The ones that do not exist any
   more are lost, and new ones are off.
+- Turning on an option turns off the others of its group.
+- The optional parts that were not chosen when the mod was added are not downloaded by an update either.
+  To get them, the mod is added again: the review marks the options that are already on, and what the
+  player answers there is used in every profile that has the mod.
 - If the new version needs another mod, the profile gets it too, on only if the mod is on.
 - A profile where the new version does not work keeps the old one.
 - Adding again the link of a mod that is already in the library also updates it.

@@ -112,7 +112,7 @@ fn collection_scope_requires_a_declared_member_and_preserves_optional_assets() {
     assert_eq!(assets.len(), 3);
     assert!(assets[0].optional.is_none());
     assert_eq!(
-        assets[2].optional.as_ref().map(|(id, _)| id.as_str()),
+        assets[2].optional.as_ref().map(|it| it.id.as_str()),
         Some("collection-option-00003")
     );
 }

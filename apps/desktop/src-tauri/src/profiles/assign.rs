@@ -1,7 +1,9 @@
 //! Adds a mod to a profile, together with the mods that it needs.
 
 use moogle_domain::{EditionId, GameId, ModId, ProfileId};
-use moogle_library::{ModLibrary, PackageDependency, PackageKey, PackageRecord, ProfileMod};
+use moogle_library::{
+    LibraryError, ModLibrary, PackageDependency, PackageKey, PackageRecord, ProfileMod,
+};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
@@ -67,6 +69,22 @@ pub fn add_missing_dependencies(
             .map_err(|error| error.to_string())?;
     }
     *library = candidate;
+    Ok(())
+}
+
+/// Turns options of a mod on or off in a profile. The ones that the mod does not have are ignored.
+pub fn set_options(
+    library: &mut ModLibrary,
+    profile_id: ProfileId,
+    mod_id: &ModId,
+    options: &[(String, bool)],
+) -> Result<(), String> {
+    for (option, is_on) in options {
+        match library.set_mod_option_enabled(profile_id, mod_id, option, *is_on) {
+            Ok(()) | Err(LibraryError::UnknownOption { .. }) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
     Ok(())
 }
 

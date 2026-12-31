@@ -7,20 +7,31 @@ use crate::release::version_mark;
 
 pub(crate) const MAX_OPTION_NAME: usize = 64;
 
-/// Identifier and name of the option that turns an asset on. `None` when it is always used.
+/// Something that the user can turn on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AssetOption {
+    pub id: String,
+    pub name: String,
+    /// Only one of the options with the same group can be on.
+    pub group: Option<String>,
+}
+
+/// The option that turns an asset on. `None` when it is always used.
 /// `number` is the place of the asset in the recipe.
 pub(super) fn option_of(
     manifest: &LegacyManifest,
     asset: &Asset,
     number: usize,
-) -> Result<Option<(String, String)>, ImportError> {
+) -> Result<Option<AssetOption>, ImportError> {
     if let Some(condition) = &asset.condition {
         return preference(manifest, condition);
     }
     if let Some(part) = &asset.part {
-        // The mark keeps apart the names with the same letters.
-        let mark = version_mark(part);
-        return Ok(Some((format!("download-{mark}"), part.clone())));
+        return Ok(Some(AssetOption {
+            id: download_option(part),
+            name: part.clone(),
+            group: manifest.group_of(part).map(str::to_owned),
+        }));
     }
     Ok(asset.collection_optional.then(|| {
         let name = if asset.name.len() <= 256 {
@@ -28,8 +39,41 @@ pub(super) fn option_of(
         } else {
             format!("Optional asset {number}")
         };
-        (format!("collection-option-{number:05}"), name)
+        AssetOption {
+            id: format!("collection-option-{number:05}"),
+            name,
+            group: None,
+        }
     }))
+}
+
+/// The identifier of an option whose files are in a release.
+pub(crate) fn download_option(name: &str) -> String {
+    // The mark keeps apart the names with the same letters.
+    format!("download-{}", version_mark(name))
+}
+
+impl LegacyManifest {
+    /// The group of a part that is downloaded.
+    pub fn group_of(&self, part: &str) -> Option<&str> {
+        let mut parts = self.download.iter();
+        let download = parts.find(|wanted| wanted.option.as_deref() == Some(part))?;
+        download.group.as_deref()
+    }
+
+    /// The options of its preferences.
+    pub fn preference_options(&self) -> Vec<AssetOption> {
+        let mut options = Vec::new();
+        let assets = self.assets.iter().filter(|asset| asset.is_used());
+        for condition in assets.filter_map(|asset| asset.condition.as_ref()) {
+            if let Ok(Some(option)) = preference(self, condition)
+                && !options.contains(&option)
+            {
+                options.push(option);
+            }
+        }
+        options
+    }
 }
 
 /// The value that a preference has at the start is always used, and the rest are options that
@@ -37,7 +81,7 @@ pub(super) fn option_of(
 fn preference(
     manifest: &LegacyManifest,
     condition: &Condition,
-) -> Result<Option<(String, String)>, ImportError> {
+) -> Result<Option<AssetOption>, ImportError> {
     let key = &condition.key;
     let (number, preference) = manifest
         .preferences
@@ -59,13 +103,18 @@ fn preference(
             _ => '-',
         })
         .collect::<String>();
-    let name = if is_switch(&initial, &value) {
-        title.to_owned()
+    let short = |text: &str| text.chars().take(MAX_OPTION_NAME).collect::<String>();
+    // A preference has only one value, so its values exclude each other.
+    let (name, group) = if is_switch(&initial, &value) {
+        (short(title), None)
     } else {
-        format!("{title}: {value}")
+        (short(&format!("{title}: {value}")), Some(short(title)))
     };
-    let name = name.chars().take(MAX_OPTION_NAME).collect();
-    Ok(Some((format!("preference-{:03}-{id}", number + 1), name)))
+    Ok(Some(AssetOption {
+        id: format!("preference-{:03}-{id}", number + 1),
+        name,
+        group,
+    }))
 }
 
 /// Whether the preference is only on or off. Its title is enough to know what it does.

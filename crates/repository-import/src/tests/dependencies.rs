@@ -31,6 +31,7 @@ fn dependency_review_uses_normalized_exact_github_urls() {
         vec![RepositoryDependencyReview {
             name: "owner/shared".into(),
             url: "https://github.com/owner/shared".into(),
+            is_installed: false,
         }]
     );
 }

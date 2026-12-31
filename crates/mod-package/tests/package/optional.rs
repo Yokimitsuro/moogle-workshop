@@ -128,3 +128,47 @@ name = "Gold"
         ));
     }
 }
+
+#[test]
+fn options_that_exclude_each_other_need_version_six() {
+    let directory = TempDir::new().unwrap();
+    let text = |version: u32| {
+        format!(
+            r#"format_version = {version}
+id = "example.optional"
+name = "Optional package"
+version = "1.0.0"
+authors = ["Moogle Workshop tests"]
+
+[[variants]]
+id = "kh1-pc"
+games = ["kh1-final-mix"]
+
+[[variants.optional_groups]]
+id = "spanish"
+name = "Spanish"
+only_one_of = "Opening song"
+
+[[variants.optional_groups.operations]]
+kind = "replace"
+target = {{ path = "sound/extra.bin" }}
+source = "content/extra.bin"
+size = {}
+sha256 = "{}"
+"#,
+            CONTENT.len(),
+            digest(CONTENT),
+        )
+    };
+    let package = verified_package(&directory, &text(6), &[("content/extra.bin", CONTENT)]);
+    let option = &package.manifest().variants[0].optional_groups[0];
+    assert_eq!(option.only_one_of.as_deref(), Some("Opening song"));
+
+    let path = write_package(&directory, &text(5), &[("content/extra.bin", CONTENT)]);
+    assert!(matches!(
+        ModPackage::open(path, &PackageLimits::default()),
+        Err(PackageError::Manifest(
+            ManifestError::OnlyOneOfRequiresVersion6
+        ))
+    ));
+}

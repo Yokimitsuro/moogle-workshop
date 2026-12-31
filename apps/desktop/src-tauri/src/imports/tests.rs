@@ -1,6 +1,8 @@
-use moogle_library::{ModLibrary, PackageDependency, PackageRecord};
+use moogle_library::{ModLibrary, PackageDependency, PackageOption, PackageRecord};
 use moogle_profile_planner::package_record;
-use moogle_repository_import::{DetachedRepository, RepositoryDependencyReview, RepositoryReview};
+use moogle_repository_import::{
+    DetachedRepository, RepositoryDependencyReview, RepositoryOption, RepositoryReview,
+};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,7 +12,9 @@ use std::time::{Duration, SystemTime};
 
 use super::dependencies::{copies_of, import_repository_graph_with};
 use super::jobs::{CANCELLED, begin_commit, request_cancellation};
-use super::publish::{Purpose, add_to_library, stage_local_package};
+use super::messages::InstalledMod;
+use super::operations::{mark_installed, mark_used};
+use super::publish::{Choices, Purpose, add_to_library, stage_local_package};
 use super::staging::{
     STALE_STAGING_AGE, cleanup_stale_staging_root, is_download_name, is_owned_install_staging_name,
     is_owned_staging_name, remove_downloads,
@@ -158,6 +162,7 @@ fn detached_repository(checkout: &Path, name: &str, dependencies: &[&str]) -> De
         release: None,
         review: RepositoryReview {
             download_size: 0,
+            options: Vec::new(),
             token: name.replace('/', "-"),
             title: "Dependency fixture".into(),
             author: None,
@@ -178,6 +183,7 @@ fn detached_repository(checkout: &Path, name: &str, dependencies: &[&str]) -> De
                 .map(|dependency| RepositoryDependencyReview {
                     name: (*dependency).into(),
                     url: format!("https://github.com/{dependency}"),
+                    is_installed: false,
                 })
                 .collect(),
             can_import: true,
@@ -366,7 +372,7 @@ fn an_update_changes_the_mod_in_its_profiles_and_brings_what_it_needs() {
     let library = ModLibrary::default();
     let old = vec![from_repository("mod", "aaa", &[]), fixture::record("own")];
     let old_copies = [old[0].path.clone()];
-    let library = publish(library, old, Purpose::Add(&[])).library;
+    let library = publish(library, old, Purpose::Add(Choices::default())).library;
     assert_eq!(
         mods_of_profile(&library),
         [("mod", "aaa", true), ("own", "", true)]
@@ -378,7 +384,7 @@ fn an_update_changes_the_mod_in_its_profiles_and_brings_what_it_needs() {
             from_repository("mod", "ccc", &["needed"]),
         ]
     };
-    for purpose in [Purpose::Update, Purpose::Add(&[])] {
+    for purpose in [Purpose::Update, Purpose::Add(Choices::default())] {
         let update = publish(library.clone(), new(), purpose);
         let mut mods = mods_of_profile(&update.library);
         mods.sort_unstable();
@@ -408,7 +414,7 @@ fn an_update_does_not_put_a_mod_in_a_profile() {
     assert_eq!(update.library.packages, new);
 
     // Adding it again does, like the first time.
-    let added = add_to_library(library, new, Purpose::Add(&[]), &|_| false).unwrap();
+    let added = add_to_library(library, new, Purpose::Add(Choices::default()), &|_| false).unwrap();
     assert_eq!(mods_of_profile(&added.library), [("mod", "bbb", true)]);
 }
 
@@ -419,9 +425,14 @@ fn a_file_with_another_version_does_not_replace_the_mod() {
     new.key.version = "2.0.0".parse().unwrap();
     let mut library = ModLibrary::default();
     for record in [old, new] {
-        library = add_to_library(library, vec![record], Purpose::Add(&[]), &|_| false)
-            .unwrap()
-            .library;
+        library = add_to_library(
+            library,
+            vec![record],
+            Purpose::Add(Choices::default()),
+            &|_| false,
+        )
+        .unwrap()
+        .library;
     }
     assert_eq!(library.packages.len(), 2);
     assert_eq!(library.profiles[0].mods[0].package.version.major, 1);
@@ -437,8 +448,94 @@ fn an_update_uses_the_packages_of_the_same_repository() {
             "other",
         ),
     ];
-    let installed = installed.map(|(id, path)| (id.to_owned(), PathBuf::from(path)));
+    let installed = installed.map(|(id, path)| InstalledMod {
+        id: id.to_owned(),
+        package: PathBuf::from(path),
+        options: Vec::new(),
+    });
     let copies = copies_of("https://github.com/Author/Voices.git", &installed);
-    assert_eq!(copies, ["one", "two"].map(PathBuf::from));
+    let copies: Vec<_> = copies.iter().map(|copy| copy.package.as_path()).collect();
+    assert_eq!(copies, ["one", "two"].map(Path::new));
     assert!(copies_of("not an address", &installed).is_empty());
+}
+
+#[test]
+fn the_chosen_options_are_on_from_the_start() {
+    const URL: &str = "https://github.com/author/songs";
+    let songs = |commit: &str, parts: &[&str]| {
+        let mut record = from_repository("songs", commit, &[]);
+        record.key.mod_id = "external.github.com.author.songs.kh1-final-mix"
+            .parse()
+            .unwrap();
+        record.variants[0].options = parts
+            .iter()
+            .map(|part| PackageOption {
+                id: (*part).into(),
+                name: part.to_uppercase(),
+                operation_count: 1,
+                group: None,
+            })
+            .collect();
+        record
+    };
+    let add = |library: ModLibrary, record: PackageRecord, options: &[(&str, bool)]| {
+        let options: Vec<_> = options.iter().map(|(id, on)| ((*id).into(), *on)).collect();
+        let choices = Choices {
+            places: &["kh1-final-mix".to_owned()],
+            options: &options,
+        };
+        let update = add_to_library(library, vec![record], Purpose::Add(choices), &|_| false);
+        update.unwrap().library
+    };
+    let used = |library: &ModLibrary| {
+        let mut options = ["opening", "ending"].map(|id| RepositoryOption {
+            id: id.into(),
+            name: id.to_uppercase(),
+            size: 0,
+            group: None,
+            is_on: false,
+        });
+        mark_used(library, URL, &mut options);
+        options.map(|option| option.is_on)
+    };
+    assert_eq!(used(&ModLibrary::default()), [false, false]);
+
+    // The other song was not downloaded.
+    let library = add(
+        ModLibrary::default(),
+        songs("aaa", &["opening"]),
+        &[("opening", true), ("ending", false)],
+    );
+    assert_eq!(used(&library), [true, false]);
+
+    // The mod is added again, now with the other song.
+    let library = add(
+        library,
+        songs("bbb", &["ending"]),
+        &[("opening", false), ("ending", true)],
+    );
+    assert_eq!(used(&library), [false, true]);
+    assert_eq!(library.profiles[0].mods.len(), 1);
+}
+
+#[test]
+fn a_mod_that_is_already_there_is_not_asked_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let needs = ["author/shared", "author/shared-extra", "author/other"];
+    let mut review = detached_repository(temp.path(), "author/main", &needs).review;
+    let mut library = ModLibrary::default();
+    // The last one is only installed for another game.
+    for name in ["shared.kh2-final-mix", "other.kh1-final-mix"] {
+        let id = format!("external.github.com.author.{name}");
+        library
+            .import_package(from_repository(&id, "aaa", &[]))
+            .unwrap();
+    }
+    mark_installed(&library, &mut review);
+    let installed: Vec<_> = review
+        .dependencies
+        .iter()
+        .map(|it| it.is_installed)
+        .collect();
+    assert_eq!(installed, [true, false, false]);
 }

@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { reorderProfileMods, type ModMoveDirection, type MovedMod } from "../features/profiles/modOrder";
 import { t } from "../i18n";
-import type { FolderMod, ModClash, ProfileProductId, ProfileState, ResolutionReport } from "../types";
+import { changeOption } from "../shared/optionGroups";
+import type { FolderMod, ModClash, ProfileModOptionSummary, ProfileProductId, ProfileState, ResolutionReport } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 let browserProfiles: ProfileState = {
@@ -114,12 +115,14 @@ export async function assignModToProfile(
   modId: string,
   version: string,
   variantId: string,
+  options: string[],
 ): Promise<ProfileState> {
   return invoke<ProfileState>("assign_profile_mod", {
     profileId,
     modId,
     version,
     variantId,
+    options,
   });
 }
 
@@ -139,6 +142,12 @@ export async function setProfileModEnabled(
   });
 }
 
+function withOption(options: ProfileModOptionSummary[], id: string, enabled: boolean) {
+  const on = options.filter((option) => option.enabled).map((option) => option.id);
+  const chosen = changeOption(options, on, id, enabled);
+  return options.map((option) => ({ ...option, enabled: chosen.includes(option.id) }));
+}
+
 export async function setProfileModOptionEnabled(
   profileId: string,
   modId: string,
@@ -152,8 +161,7 @@ export async function setProfileModOptionEnabled(
         ...profile,
         mods: profile.mods.map((mod) => mod.id !== modId ? mod : {
           ...mod,
-          options: (mod.options ?? []).map((option) =>
-            option.id === optionId ? { ...option, enabled } : option),
+          options: withOption(mod.options ?? [], optionId, enabled),
         }),
       }),
     };

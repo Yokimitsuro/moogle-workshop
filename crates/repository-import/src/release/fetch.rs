@@ -52,7 +52,8 @@ struct Part<'a> {
 impl Fetcher<'_> {
     /// Leaves the files in the folder of the repository.
     pub fn fetch(&self, wanted: &ReleaseDownload, root: &Path) -> Result<(), ImportError> {
-        if Fetched::read(root)?.is_some() {
+        let ready = Fetched::read(root)?;
+        if ready.is_some_and(|ready| ready.mark == wanted.mark()) {
             return Ok(());
         }
         clear(root)?;

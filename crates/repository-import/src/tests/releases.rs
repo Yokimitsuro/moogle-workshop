@@ -89,9 +89,28 @@ impl Mod {
         installed: &[PathBuf],
         progress: ImportProgress<'_>,
     ) -> Result<ModPackage, ImportError> {
-        self.asked.borrow_mut().clear();
         let found = self.inspect(PAGE)?;
         assert!(found.review.can_import, "{:?}", found.review.warnings);
+        self.bring(&found, installed, progress)
+    }
+
+    /// Imports the mod with only some of its optional parts.
+    fn import_parts(&self, names: &[&str]) -> Result<ModPackage, ImportError> {
+        let mut found = self.inspect(PAGE)?;
+        let options = found.review.options.iter();
+        let options = options.filter(|option| names.contains(&option.name.as_str()));
+        let options: Vec<_> = options.map(|option| option.id.clone()).collect();
+        found.choose_options(&options)?;
+        self.bring(&found, &[], &|_, _, _| ())
+    }
+
+    fn bring(
+        &self,
+        found: &DetachedRepository,
+        installed: &[PathBuf],
+        progress: ImportProgress<'_>,
+    ) -> Result<ModPackage, ImportError> {
+        self.asked.borrow_mut().clear();
         let fetcher = Fetcher {
             source: self,
             pause: Duration::ZERO,
@@ -432,4 +451,137 @@ fn the_list_of_a_zip_is_read_without_its_files() {
         sizes.collect::<Vec<_>>(),
         [("Data/1.bin", 1000), ("Data/2.bin", 3)]
     );
+}
+
+#[test]
+fn only_the_chosen_parts_are_downloaded() {
+    let recipe = "game: khmom\ndownload:\n- file: opening-*.zip\n  option: Opening\n- file: ending.zip\n  option: Ending\n- '*.zip'\n";
+    let songs = Mod::new(recipe)
+        .publish("voices.zip", &zip(&[("Data/voices.bin", b"voices")]))
+        .publish("ending.zip", &zip(&[("Data/ending.bin", b"ending")]))
+        .publish("opening-1.zip", &zip(&[("Data/opening1.bin", b"one")]))
+        .publish("opening-2.zip", &zip(&[("Data/opening2.bin", b"two")]));
+    let review = songs.review().unwrap();
+    let size = |name| songs.contents(name).len() as u64;
+    let options: Vec<_> = review
+        .options
+        .iter()
+        .map(|it| (&*it.name, it.size))
+        .collect();
+    let opening = size("opening-1.zip") + size("opening-2.zip");
+    assert_eq!(
+        options,
+        [("Opening", opening), ("Ending", size("ending.zip"))]
+    );
+    assert_eq!(
+        review.download_size,
+        opening + size("ending.zip") + size("voices.zip")
+    );
+
+    let parts = |names: &[&str]| {
+        let package = songs.import_parts(names).unwrap();
+        let (always, options) = places(&package);
+        assert_eq!(always, [format!("{SONGS}/Data/voices.bin")]);
+        let options = options.into_iter().map(|(name, files)| (name, files.len()));
+        (
+            package.manifest().version.to_string(),
+            options.collect::<Vec<_>>(),
+        )
+    };
+    let (none, options) = parts(&[]);
+    assert!(options.is_empty());
+    let asked = songs.asked.borrow().clone();
+    assert!(
+        asked.iter().all(|(name, _)| name == "voices.zip"),
+        "{asked:?}"
+    );
+    let (one, options) = parts(&["Ending"]);
+    assert_eq!(options, [("Ending".to_owned(), 1)]);
+    let (both, options) = parts(&["Opening", "Ending"]);
+    assert_eq!(options.len(), 2);
+    assert_eq!(options.iter().map(|(_, files)| files).sum::<usize>(), 3);
+    // They are different mods for the library.
+    assert!(none != one && one != both);
+}
+
+#[test]
+fn a_mod_with_only_optional_parts_needs_one() {
+    let songs = Mod::new("game: khmom\ndownload: {file: song.zip, option: Song}\n")
+        .publish("song.zip", &zip(&[("Data/song.bin", b"song")]));
+    let nothing = songs.import_parts(&[]);
+    assert!(matches!(nothing, Err(ImportError::NothingChosen)));
+    assert_eq!(places(&songs.import_parts(&["Song"]).unwrap()).1.len(), 1);
+
+    let recipe = "game: kh1\ndownload: {file: song.zip, option: Song}\nassets:\n- name: song.bin\n  method: copy\n  source:\n  - name: song.bin\n";
+    let songs = Mod::new(recipe).publish("song.zip", &zip(&[("song.bin", b"song")]));
+    let nothing = songs.import_parts(&[]);
+    assert!(matches!(nothing, Err(ImportError::NothingChosen)));
+    assert_eq!(places(&songs.import_parts(&["Song"]).unwrap()).1.len(), 1);
+}
+
+#[test]
+fn the_values_of_a_preference_can_be_chosen() {
+    let recipe = "game: kh1\npreferences:\n- title: Crown\n  key: crown\n  value: Gold\nassets:\n- name: a.bin\n  method: copy\n  condition: {key: crown, value: Gold}\n  source:\n  - name: small.bin\n- name: a.bin\n  method: copy\n  condition: {key: crown, value: Silver}\n  source:\n  - name: small.bin\n- name: b.bin\n  method: copy\n  condition: {key: crown, value: Silver}\n  source:\n  - name: small.bin\n";
+    let options = Mod::new(recipe).review().unwrap().options;
+    assert_eq!(options[0].group.as_deref(), Some("Crown"));
+    let options: Vec<_> = options.iter().map(|it| (&*it.name, it.size)).collect();
+    assert_eq!(options, [("Crown: Silver", 0)]);
+}
+
+fn opening_in_two_languages() -> Mod {
+    let recipe = "title: Voices\ngame: kh0.2\ndownload:\n- voices.pak\n- {file: es.zip, option: In Spanish, group: Opening}\n- {file: fr.zip, option: In French, group: Opening}\n- {file: ending.zip, option: Ending}\n";
+    let song = |contents: &[u8]| zip(&[("CriMovie/main/dt/OPA.usm", contents)]);
+    let ending = zip(&[("CriMovie/main/dt/endroll.usm", b"ending")]);
+    Mod::new(recipe)
+        .publish("voices.pak", b"voices")
+        .publish("es.zip", &song(b"spanish"))
+        .publish("fr.zip", &song(b"french"))
+        .publish("ending.zip", &ending)
+}
+
+#[test]
+fn the_parts_of_a_group_exclude_each_other() {
+    let opening = opening_in_two_languages();
+    let options = opening.review().unwrap().options;
+    let groups = options.iter().map(|it| (&*it.name, it.group.as_deref()));
+    let expected = [
+        ("In Spanish", Some("Opening")),
+        ("In French", Some("Opening")),
+        ("Ending", None),
+    ];
+    assert_eq!(groups.collect::<Vec<_>>(), expected);
+
+    // The profile also needs to know it, and the two can have the same file.
+    let package = opening.package();
+    assert_eq!(package.manifest().format_version, 6);
+    let mut options = package.manifest().variants[0].optional_groups.clone();
+    options.sort_by(|a, b| b.name.cmp(&a.name));
+    let groups = options
+        .iter()
+        .map(|it| (&*it.name, it.only_one_of.as_deref()));
+    assert_eq!(groups.collect::<Vec<_>>(), expected);
+
+    let package = opening.import_parts(&["In French"]).unwrap();
+    let options = &package.manifest().variants[0].optional_groups;
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].name, "In French");
+}
+
+#[test]
+fn a_group_without_sense_is_rejected() {
+    for download in [
+        "[{file: a.pak, group: Opening}]",
+        "[{file: a.pak, option: A, group: ' '}]",
+        "[{file: a.pak, option: A, group: Opening}, {file: b.pak, option: A}]",
+        "[{file: a.pak, option: A, group: Opening}, {file: b.pak, option: A, group: Ending}]",
+    ] {
+        let recipe = format!("title: Voices\ngame: kh3\ndownload: {download}\n");
+        let voices = Mod::new(&recipe)
+            .publish("a.pak", b"a")
+            .publish("b.pak", b"b");
+        assert!(
+            matches!(voices.review(), Err(ImportError::Manifest(_))),
+            "{download}"
+        );
+    }
 }

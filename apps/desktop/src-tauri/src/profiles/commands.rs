@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use tauri::Manager;
 
 use crate::library::store::{LibraryWrite, app_library_store, package_key};
+use crate::profiles::assign::{assign_with_dependencies, set_options};
 use crate::profiles::state::{ProfileState, profile_state, require_game_profile};
 
 #[tauri::command(async)]
@@ -158,6 +159,7 @@ pub(crate) fn assign_profile_mod(
     mod_id: String,
     version: String,
     variant_id: String,
+    options: Vec<String>,
 ) -> Result<ProfileState, String> {
     let profile_id = profile_id
         .parse::<ProfileId>()
@@ -168,7 +170,10 @@ pub(crate) fn assign_profile_mod(
     let store = app_library_store(&app)?;
     let mut library = store.load().map_err(|error| error.to_string())?;
     require_game_profile(&library, profile_id)?;
-    super::assign::assign_with_dependencies(&mut library, profile_id, key, &variant_id)?;
+    let mod_id = key.mod_id.clone();
+    assign_with_dependencies(&mut library, profile_id, key, &variant_id)?;
+    let options: Vec<_> = options.into_iter().map(|option| (option, true)).collect();
+    set_options(&mut library, profile_id, &mod_id, &options)?;
     store.save(&library).map_err(|error| error.to_string())?;
     Ok(profile_state(&library))
 }

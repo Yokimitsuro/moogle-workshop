@@ -104,10 +104,14 @@ fn kept_options(
         .filter(|variant| variant.id == selection.variant_id)
         .flat_map(|variant| &variant.options)
         .filter(|option| selection.enabled_options.contains(&option.id));
-    old_options
-        .filter_map(|option| same_option(option, &variant.options))
-        .map(|option| option.id.clone())
-        .collect()
+    let mut kept = Vec::<&PackageOption>::new();
+    for option in old_options.filter_map(|option| same_option(option, &variant.options)) {
+        // The new version can put in a group two options that were free before.
+        if !kept.iter().any(|other| option.excludes(other)) {
+            kept.push(option);
+        }
+    }
+    kept.iter().map(|option| option.id.clone()).collect()
 }
 
 /// Several options can have the same name. Then only the one with the same identifier is safe.

@@ -61,9 +61,11 @@ pub(crate) struct Download {
     pub file: String,
     /// The name of a part that the player can turn on.
     pub option: Option<String>,
+    /// Of the parts with the same group, the player can turn on only one.
+    pub group: Option<String>,
 }
 
-/// The name of a file, or a list. In the list, each one can also be `file` and `option`.
+/// The name of a file, or a list. In the list, each one can also be `file`, `option` and `group`.
 fn downloads<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Download>, D::Error> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -71,11 +73,21 @@ fn downloads<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Download>
         file: String,
         #[serde(default)]
         option: Option<String>,
+        #[serde(default)]
+        group: Option<String>,
     }
     let one = |value| match value {
-        Value::String(file) => Ok(Download { file, option: None }),
+        Value::String(file) => Ok(Download {
+            file,
+            option: None,
+            group: None,
+        }),
         value => serde_yaml_ng::from_value(value)
-            .map(|Part { file, option }| Download { file, option })
+            .map(|part: Part| Download {
+                file: part.file,
+                option: part.option,
+                group: part.group,
+            })
             .map_err(|error| D::Error::custom(format!("download: {error}"))),
     };
     match Value::deserialize(deserializer)? {

@@ -52,6 +52,8 @@ restore path.
   files that differ. Folders used by native plugins are never shared.
 - Prepared files are not flushed one by one. They are a cache: a power failure
   can only leave a folder that fails verification and is rebuilt.
+- A file of a mod is read in pieces of 32 KiB, and up to 4 MiB if it is large. With
+  several threads and only small pieces, a mechanical disk reads 5 times less.
 - 0.2, KH3, Melody of Memory and coded: if the game already has the profile, only
   the installed files are read. The mods, which can have gigabytes, are read when
   something is going to be installed, and before taking the current profile out.

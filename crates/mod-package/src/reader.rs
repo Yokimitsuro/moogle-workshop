@@ -4,7 +4,11 @@ use std::fs::File;
 use std::io::{Read, Result, Seek, SeekFrom};
 use std::sync::Arc;
 
-const BUFFER: usize = 32 * 1024;
+/// Most files are small.
+const SMALLEST_READ: u64 = 32 * 1024;
+/// Several threads read at once. With small reads, a mechanical disk only goes from one file to
+/// another.
+const LARGEST_READ: u64 = 4 * 1024 * 1024;
 
 /// A file of the mod. Several threads can read the same mod without opening it again.
 #[derive(Debug)]
@@ -12,15 +16,19 @@ pub(crate) struct PackageReader {
     file: Arc<File>,
     /// Offset in the file right after the buffered bytes.
     position: u64,
+    /// Where it started to read without jumps.
+    start: u64,
     buffer: Vec<u8>,
     consumed: usize,
 }
 
 impl Clone for PackageReader {
     fn clone(&self) -> Self {
+        let position = self.logical_position();
         Self {
             file: Arc::clone(&self.file),
-            position: self.logical_position(),
+            position,
+            start: position,
             buffer: Vec::new(),
             consumed: 0,
         }
@@ -32,6 +40,7 @@ impl PackageReader {
         Self {
             file: Arc::new(file),
             position: 0,
+            start: 0,
             buffer: Vec::new(),
             consumed: 0,
         }
@@ -39,6 +48,11 @@ impl PackageReader {
 
     fn logical_position(&self) -> u64 {
         self.position - (self.buffer.len() - self.consumed) as u64
+    }
+
+    /// It grows with what has been read, so little is read in vain after the end of a file.
+    fn next_read(&self) -> usize {
+        ((self.position - self.start) / 2).clamp(SMALLEST_READ, LARGEST_READ) as usize
     }
 
     #[cfg(windows)]
@@ -55,14 +69,15 @@ impl PackageReader {
 impl Read for PackageReader {
     fn read(&mut self, output: &mut [u8]) -> Result<usize> {
         if self.consumed == self.buffer.len() {
-            if output.len() >= BUFFER {
+            let size = self.next_read();
+            if output.len() >= size {
                 let count = self.read_at(output, self.position)?;
                 self.position += count as u64;
                 return Ok(count);
             }
             let mut buffer = std::mem::take(&mut self.buffer);
             self.consumed = 0;
-            buffer.resize(BUFFER, 0);
+            buffer.resize(size, 0);
             let count = self.read_at(&mut buffer, self.position)?;
             buffer.truncate(count);
             self.position += count as u64;
@@ -97,6 +112,7 @@ impl Seek for PackageReader {
             self.buffer.clear();
             self.consumed = 0;
             self.position = offset;
+            self.start = offset;
         }
         Ok(offset)
     }
@@ -138,5 +154,22 @@ mod tests {
         reader.read_to_end(&mut rest).unwrap();
         assert_eq!(rest, bytes[3..]);
         assert!(reader.seek(SeekFrom::Current(-300_000)).is_err());
+    }
+
+    #[test]
+    fn a_large_file_is_read_in_larger_pieces() {
+        let file = tempfile::tempfile().unwrap();
+        file.set_len(10 * LARGEST_READ).unwrap();
+        let mut reader = PackageReader::new(file);
+        let mut jump = |start| {
+            reader.seek(SeekFrom::Start(start)).unwrap();
+            let first = reader.next_read() as u64;
+            let mut content = (&mut reader).take(3 * LARGEST_READ);
+            std::io::copy(&mut content, &mut std::io::sink()).unwrap();
+            assert!(reader.position - start <= 4 * LARGEST_READ);
+            (first, reader.next_read() as u64)
+        };
+        assert_eq!(jump(100), (SMALLEST_READ, LARGEST_READ));
+        assert_eq!(jump(5 * LARGEST_READ), (SMALLEST_READ, LARGEST_READ));
     }
 }

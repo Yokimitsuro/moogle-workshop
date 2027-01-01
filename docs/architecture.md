@@ -39,6 +39,7 @@ crates/
   profile-planner/     opens the mods of a profile and makes its plan
   library/             mods and profiles; library-store/ saves them
   saved-games/         the saves that a profile has for itself
+  save-editor/         reads, changes and moves the saves of the games
   repository-import/   converts mods made for other managers
   source-download/     downloads mods
   modding-tools/       the programs to make mods: tool.yml and their folder

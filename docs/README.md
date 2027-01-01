@@ -29,6 +29,7 @@ Start with the [architecture](architecture.md) and the [scope](product-scope.md)
 - [Which profile each game uses](profile-launch.md)
 - [How Play prepares a profile](profile-play-workflow.md)
 - [Saves for each profile](profile-saves.md)
+- [The save editor](save-editor.md), and moving saves between the PC and the consoles
 - [Safety while the game changes](desktop-installation.md)
 - [How files are installed and restored](filesystem-transactions.md)
 - [Lua scripts and DLL files](lua-backend-integration.md)

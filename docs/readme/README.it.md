@@ -55,6 +55,8 @@ Da lì in poi, l'applicazione ti avvisa quando esce una nuova versione e si aggi
 - **Scoprire nuove mod** nel catalogo, che ti porta anche alla pagina di ogni gioco su Nexus Mods.
 - **Usare le mod che hai già.** Funzionano quelle con un `mod.yml` e le patch di KHPCPatchManager, senza
   installare altro.
+- **Modificare i tuoi salvataggi** e portarli da una parte all'altra: Steam, Epic, PS2, PS3, PS4 o PSP.
+  È una novità, e quelli delle console [non sono ancora stati provati](../save-editor.md).
 - **Sistemarlo come piace a te.** Mouse, tastiera o controller, sette lingue e sedici temi, oppure
   una tua immagine di sfondo.
 

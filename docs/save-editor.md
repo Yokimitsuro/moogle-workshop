@@ -1,0 +1,84 @@
+# Save editor
+
+Changes your saves, and takes them from one place to another: between Steam and Epic, between two
+slots, or between the PC and a console.
+
+Your games must be closed. A copy of the file is kept before each change, and **Undo the last
+change** puts it back.
+
+## Change a save
+
+1. Open **Save editor**. It finds the saves of your Steam and Epic games, and the ones of the
+   profiles with [saves of their own](profile-saves.md).
+2. Choose a game, and press **Edit** on a save.
+3. Change what you want and press **Save changes**.
+
+| Game | What you can change |
+|---|---|
+| Kingdom Hearts Final Mix | Munny, difficulty, the level and the numbers of each character, magic and items |
+| Re:Chain of Memories | Level, experience, HP, CP, AP and Moogle Points |
+| Kingdom Hearts II Final Mix | Munny, difficulty, level, boosts, magic, Drive Forms, summons and items |
+| Birth by Sleep Final Mix | Munny, difficulty, level, experience, medals and Arena Level |
+| Dream Drop Distance | Munny, difficulty, and the level, experience and Drop Points of Sora and Riku |
+
+- A level does not change the rest. If you want the HP and the strength of level 99, change them too.
+- Key items are not in the list, because they could break the story.
+- If Steam asks which saves you want to keep, choose the ones of this computer.
+
+0.2 and Kingdom Hearts III have their saves encrypted, so they are not here.
+
+## Move a save
+
+Press **Copy** on a save and choose where it goes. In the games of the PC it can go to a new slot, or
+take the place of another save. The game must have saved there at least once.
+
+On a console, the new save always takes the place of one that is already there, because each console
+signs its own files. Save in any slot of the game first, and use that one.
+
+| From or to | What to open | Games |
+|---|---|---|
+| PCSX2 | The memory card, such as `Mcd001.ps2`, or its folder | Final Mix and II Final Mix+ |
+| PlayStation 2 | The save as `.psu`, or the whole memory card | Final Mix and II Final Mix+ |
+| PSP and PPSSPP | The folder of the save, decrypted | Birth by Sleep Final Mix |
+| RPCS3 | The folder of the save, in `dev_hdd0/home/00000001/savedata` | Final Mix, II Final Mix and Birth by Sleep Final Mix |
+| PlayStation 3 | The folder of the save, decrypted | The same as RPCS3 |
+| PlayStation 4 | The file of the game, decrypted | All the ones of the table above |
+
+- **PlayStation 3 and 4 encrypt their saves.** Use a program such as
+  [Apollo Save Tool](https://github.com/bucanero/apollo-ps3) to decrypt the save before you open it
+  here, and to encrypt it again for your console and your account.
+- **PPSSPP** writes saves without encryption when `EncryptSave = False` is in its `ppsspp.ini`.
+- A `.psv` file can be read, but not changed.
+- The first versions of these games, without *Final Mix*, have other saves. The application says so
+  and does not use them.
+- Re:Chain of Memories for PlayStation 3 writes its numbers the other way round, so its saves do not
+  work on the PC.
+- The Nintendo 3DS version of Dream Drop Distance can be changed, but not taken to the PC.
+
+**Save to a file** writes one save in a file of its own, to keep it or to give it to someone. Open it
+later with **Open file**.
+
+## What has been tried
+
+Nothing has been tried by playing yet, so keep a copy of the saves of your console.
+
+| | Checked with |
+|---|---|
+| Kingdom Hearts, Re:Chain of Memories and Birth by Sleep on PC | Real saves of Steam: read, changed, copied and undone. The checks of the files are right |
+| Kingdom Hearts II and Dream Drop Distance | Invented saves, made from what other people have published |
+| All the consoles | Invented saves, the same way |
+
+If one does not work, [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues).
+
+## How it works
+
+- `crates/save-editor` knows what a save is by looking inside, never by its name. The
+  [format of the saves](formats/saved-games.md) has every place that it changes.
+- Only the bytes of what the player changes are written, and the check that some games have. What is
+  not known stays as it was.
+- A save of another computer never brings the mark of its account: that is in the file, not in the
+  save.
+- The copies are in the folder of the saves of the profiles, in `edited`: the last ten of each file.
+  **Settings › Saves of the profiles** opens it. If the game has saved after the change, undoing
+  it would lose what was played, so the application refuses.
+- Nothing is written while a game or an emulator is open.

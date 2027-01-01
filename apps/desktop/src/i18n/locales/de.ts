@@ -748,4 +748,5 @@ export const german: Record<string, string> = {
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "Die Kopie deiner Spielstände ist beschädigt, deshalb haben wir nichts weiter geändert. Sie liegt in {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "Der Spielstand dieses Spiels ist eine Verknüpfung zu einer anderen Datei, und wir können ihn nicht wechseln. Schalte die eigenen Spielstände dieses Profils aus, um zu spielen.",
   "¡Feliz Año Nuevo!": "Frohes neues Jahr!",
+  "Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto.": "Es gibt einen neuen Bereich, den Spielstand-Editor. Er kann noch nicht benutzt werden: Er kommt bald.",
 };

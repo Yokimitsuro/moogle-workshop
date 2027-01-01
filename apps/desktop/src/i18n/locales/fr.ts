@@ -748,4 +748,5 @@ export const french: Record<string, string> = {
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "La copie de vos sauvegardes est endommagée, nous n’avons donc rien changé de plus. Elle se trouve dans {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "La sauvegarde de ce jeu est un lien vers un autre fichier, et nous ne pouvons pas la changer. Désactivez les sauvegardes propres à ce profil pour jouer.",
   "¡Feliz Año Nuevo!": "Bonne année !",
+  "Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto.": "Il y a une nouvelle section, Éditeur de sauvegardes. Elle n’est pas encore utilisable : elle arrive bientôt.",
 };

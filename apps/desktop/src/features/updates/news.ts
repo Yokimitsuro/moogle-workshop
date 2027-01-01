@@ -21,6 +21,7 @@ export const allNews: readonly News[] = [
       t("¿Juegas con Archipelago? Pulsa Añadir seed: cada seed tiene su propio perfil, con los mods que necesita ya en orden y sus propias partidas."),
       t("Cualquier perfil puede tener sus propias partidas, sin tocar las tuyas."),
       t("El filtro de favoritos está en todos los juegos."),
+      t("Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto."),
     ],
   },
 ];

@@ -749,4 +749,5 @@ export const english: Record<string, string> = {
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "The copy of your saves is damaged, so we have not changed anything else. It is in {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "The save of this game is a link to another file, and we cannot change it. Turn off the separate saves of this profile to play.",
   "¡Feliz Año Nuevo!": "Happy New Year!",
+  "Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto.": "There is a new section, Save editor. It cannot be used yet: it is coming soon.",
 };

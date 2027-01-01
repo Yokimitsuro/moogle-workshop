@@ -748,4 +748,5 @@ export const japanese: Record<string, string> = {
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "あなたのセーブデータのコピーが壊れているため、これ以上は何も変更していません。場所：{folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "このゲームのセーブデータは別のファイルへのリンクなので、切り替えられません。遊ぶには、このプロファイルの専用セーブデータをオフにしてください。",
   "¡Feliz Año Nuevo!": "明けましておめでとうございます！",
+  "Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto.": "新しいセクション「セーブエディター」ができました。まだ使えませんが、近日公開予定です。",
 };

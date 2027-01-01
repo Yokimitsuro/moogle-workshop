@@ -748,4 +748,5 @@ export const portuguese: Record<string, string> = {
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "A cópia dos seus jogos salvos está danificada, por isso não alteramos mais nada. Ela está em {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "O jogo salvo deste jogo é um atalho para outro arquivo, e não podemos trocá-lo. Desative os jogos salvos próprios deste perfil para jogar.",
   "¡Feliz Año Nuevo!": "Feliz Ano Novo!",
+  "Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto.": "Há uma nova secção, Editor de saves. Ainda não pode ser usada: chegará em breve.",
 };

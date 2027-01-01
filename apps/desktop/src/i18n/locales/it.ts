@@ -748,4 +748,5 @@ export const italian: Record<string, string> = {
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "La copia dei tuoi salvataggi è danneggiata, quindi non abbiamo cambiato altro. Si trova in {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "Il salvataggio di questo gioco è un collegamento a un altro file, e non possiamo cambiarlo. Disattiva i salvataggi separati di questo profilo per giocare.",
   "¡Feliz Año Nuevo!": "Buon anno!",
+  "Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto.": "C’è una nuova sezione, Editor salvataggi. Non si può ancora usare: arriverà presto.",
 };

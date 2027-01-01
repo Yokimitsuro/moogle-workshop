@@ -1,10 +1,12 @@
-//! The files that keep several saves inside: the ones of a computer, and the memory cards.
+//! The files that keep several saves inside: the ones of a computer or a Nintendo Switch, and the
+//! memory cards.
 
 mod card;
 mod packed;
 mod png;
 mod table;
 
+use std::io::{self, Read};
 use std::ops::Range;
 
 use crate::error::{EditError, Result};
@@ -33,7 +35,7 @@ impl Inner {
 /// What has to be written again after a change.
 #[derive(Debug)]
 enum Format {
-    /// The games on a computer and on PlayStation 4.
+    /// The games on a computer, on Nintendo Switch and on PlayStation 4.
     Table(Table),
     Card(card::Card),
     /// A save that was taken out of a memory card.
@@ -65,6 +67,13 @@ impl Archive {
             }),
             None => Err(bytes),
         }
+    }
+
+    /// Whether a file looks like the one where a game has all its saves, from its first bytes.
+    pub(crate) fn can_be_list(file: impl Read, length: u64) -> io::Result<bool> {
+        let mut start = Vec::new();
+        file.take(png::FIRST).read_to_end(&mut start)?;
+        Ok(png::is_list(&start) || Table::has_length(length))
     }
 
     pub(crate) fn is_read_only(&self) -> bool {

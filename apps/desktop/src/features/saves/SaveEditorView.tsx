@@ -18,7 +18,8 @@ function ConsoleHelp() {
     <div>
       <p>{t("Trae al PC el archivo o la carpeta de la partida de tu consola y ábrelo aquí. Después pulsa Copiar en la partida que quieras y elige dónde ponerla.")}</p>
       <p>{t("En la consola tiene que haber ya una partida de ese juego: la nueva ocupa su sitio.")}</p>
-      <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de PSP, PS3 y PS4. Las de PS3 y PS4 tienen que estar descifradas; en RPCS3 ya lo están.")}</p>
+      <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de Switch, PSP, PS3 y PS4. Las de PS3 y PS4 tienen que estar descifradas; en RPCS3 ya lo están.")}</p>
+      <p>{t("De una Switch o una Switch 2, abre la copia que hace JKSV, sea una carpeta o un .zip. Los juegos en versión de nube no guardan nada en la consola.")}</p>
       <p><a href={GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
     </div>
   </details>;
@@ -28,8 +29,9 @@ function ConsoleHelp() {
 export function SaveEditorView({ saves }: { saves: SaveEditor }) {
   const [copying, setCopying] = useState<SaveSlot | null>(null);
   const { sources, selected, editing, busy, error, notice, problems } = saves;
-  const openAndSelect = (what: "file" | "folder") => () => void saves.open(what).then((path) => {
-    if (path) saves.select(path);
+  const openAndSelect = (what: "file" | "folder") => () => void saves.open(what).then((files) => {
+    const first = files.find(({ slots }) => slots.length > 0) ?? files.at(0);
+    if (first) saves.select(first.path);
   });
 
   if (editing) return <section id="saves">

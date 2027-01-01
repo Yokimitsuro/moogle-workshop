@@ -2,7 +2,8 @@
 
 pub(crate) mod found;
 
-use moogle_save_editor::{Backups, Changes, Kind, SaveFile, SectionView, Slot, Target};
+use moogle_save_editor::{Backups, Changes, EditError, Kind, SaveFile, SectionView, Slot, Target};
+use moogle_saved_games::microsoft;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -19,6 +20,8 @@ const COPIES: &str = "edited";
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FileView {
     path: String,
+    /// The only game that the file can have. A memory card can have any of them.
+    game: Option<&'static str>,
     slots: Vec<Slot>,
     /// The kind of save that can be added without losing another one.
     new_slot: Option<Kind>,
@@ -57,9 +60,10 @@ fn backups(app: &tauri::AppHandle) -> Result<Backups> {
 fn view(file: &SaveFile, backups: &Backups) -> FileView {
     FileView {
         path: file.path().to_string_lossy().into_owned(),
+        game: file.game(),
         slots: file.slots(),
         new_slot: file.new_slot(),
-        read_only: file.is_read_only(),
+        read_only: file.is_read_only() || microsoft::is_inside(file.path()),
         can_undo: backups.can_undo(file.path()),
     }
 }
@@ -73,6 +77,9 @@ fn edit(
     require_idle(app)?;
     let mut file = open(path)?;
     let path = file.path().to_owned();
+    if microsoft::is_inside(&path) {
+        return Err(explain(EditError::ReadOnly));
+    }
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.map_or(0, |now| now.as_secs().cast_signed());
     change(&mut file, now)?;
@@ -82,10 +89,13 @@ fn edit(
     Ok(view(&file, &backups))
 }
 
-/// A file or a folder that the player chose, such as the memory card of a console.
+/// A file or a folder that the player chose, such as the memory card of a console. The copy of a
+/// Nintendo Switch has a file for each game.
 #[tauri::command(async)]
-pub(crate) fn open_save(app: tauri::AppHandle, path: String) -> Result<FileView> {
-    Ok(view(&open(path)?, &backups(&app)?))
+pub(crate) fn open_saves(app: tauri::AppHandle, path: String) -> Result<Vec<FileView>> {
+    let files = SaveFile::open_all(&local(path)?).map_err(explain)?;
+    let backups = backups(&app)?;
+    Ok(files.iter().map(|file| view(file, &backups)).collect())
 }
 
 /// What can be changed in a save.

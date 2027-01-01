@@ -4,6 +4,7 @@
 mod cloud;
 mod error;
 mod files;
+pub mod microsoft;
 mod place;
 #[cfg(test)]
 mod tests;

@@ -27,6 +27,8 @@ export interface SaveSlot {
 /** The saves of a file, or of a folder. */
 export interface SaveFile {
   path: string;
+  /** The only game that it can have. A memory card can have any of them. */
+  game: string | null;
   slots: SaveSlot[];
   /** The kind of save that can be added without losing another one. */
   newSlot: SaveKind | null;
@@ -37,7 +39,7 @@ export interface SaveFile {
 /** A file of a game of this computer. */
 export interface FoundSaves {
   game: string;
-  store: "steam" | "epic";
+  store: "steam" | "epic" | "microsoft";
   account: string;
   /** The saves are only for this profile. */
   profile: string | null;

@@ -2,9 +2,10 @@
 
 use moogle_library::ModProfile;
 use moogle_save_editor::{Backups, SaveFile};
-use moogle_saved_games::{Place, Store, Vault, can_have_own_saves};
+use moogle_saved_games::{Place, Store, Vault, can_have_own_saves, microsoft};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use tauri::Manager as _;
 
 use super::{FileView, Result, backups, explain, view};
 use crate::library::store::app_library_store;
@@ -18,10 +19,28 @@ pub(crate) struct Found {
     problems: Vec<String>,
 }
 
+/// Where a game was bought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Origin {
+    Steam,
+    Epic,
+    Microsoft,
+}
+
+impl From<Store> for Origin {
+    fn from(store: Store) -> Self {
+        match store {
+            Store::Steam => Self::Steam,
+            Store::Epic => Self::Epic,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct FoundSaves {
     game: String,
-    store: Store,
+    store: Origin,
     /// The folder of the account in the store. A family can have several.
     account: String,
     /// The name of the profile, when the saves are only for it.
@@ -36,7 +55,15 @@ pub(crate) fn find_saves(app: tauri::AppHandle, roots: Vec<String>) -> Result<Fo
     let library = app_library_store(&app)?.load().map_err(explain)?;
     let documents = documents_of(&app, &roots);
     let places = places(&documents, &vault(&app)?, &library.profiles);
-    Ok(look(places, &backups(&app)?))
+    let backups = backups(&app)?;
+    let mut found = look(places, &backups);
+    // Only Windows has this store.
+    if let Ok(local) = app.path().local_data_dir() {
+        for player in microsoft::players(&local) {
+            look_in_microsoft(&player, &backups, &mut found);
+        }
+    }
+    Ok(found)
 }
 
 type OwnedPlace = (Place, Option<String>);
@@ -73,7 +100,7 @@ fn look(places: Vec<OwnedPlace>, backups: &Backups) -> Found {
             match SaveFile::open(&path) {
                 Ok(file) => found.saves.push(FoundSaves {
                     game: place.game().to_owned(),
-                    store: place.store(),
+                    store: place.store().into(),
                     account: account(&path),
                     profile: profile.clone(),
                     file: view(&file, backups),
@@ -83,6 +110,33 @@ fn look(places: Vec<OwnedPlace>, backups: &Backups) -> Found {
         }
     }
     found
+}
+
+/// Nothing in these files says which game they are of, so all of them are tried.
+fn look_in_microsoft(player: &Path, backups: &Backups, found: &mut Found) {
+    let folders: Vec<_> = microsoft::folders(player).collect();
+    let files = folders.iter().flat_map(|folder| SaveFile::open_all(folder));
+    let saves: Vec<_> = files
+        .flatten()
+        .filter_map(|file| {
+            let view = view(&file, backups);
+            let first = view.slots.first().map(|slot| slot.game);
+            Some(FoundSaves {
+                game: view.game.or(first)?.to_owned(),
+                store: Origin::Microsoft,
+                account: player.file_name()?.to_string_lossy().into_owned(),
+                profile: None,
+                file: view,
+            })
+        })
+        .collect();
+    if saves.is_empty() && !folders.is_empty() {
+        let player = player.display();
+        found.problems.push(format!(
+            "the saves of the Microsoft Store cannot be read yet: {player}"
+        ));
+    }
+    found.saves.extend(saves);
 }
 
 fn account(path: &Path) -> String {
@@ -149,6 +203,32 @@ mod tests {
         );
         assert_eq!(found.problems.len(), 1);
         assert!(found.problems[0].contains("KHFM_WW.png"));
+    }
+
+    #[test]
+    fn the_saves_of_the_microsoft_store_are_found() {
+        let temp = tempfile::tempdir().unwrap();
+        let backups = Backups::new(temp.path().join("copies"));
+        let (known, other) = (temp.path().join("0009_1"), temp.path().join("0009_2"));
+        // The list of PlayStation 4, that is not inside a picture.
+        let list = vec![0; (100 * (0x58 + 0x3A30_usize)).next_multiple_of(0x400)];
+        write(&known.join("0A/1B"), &list);
+        write(&known.join("0A/container.1"), b"names");
+        write(&other.join("0C/2D"), b"something else");
+
+        let mut found = look(Vec::new(), &backups);
+        for player in [&known, &other, &temp.path().join("nobody")] {
+            look_in_microsoft(player, &backups, &mut found);
+        }
+        let saves: Vec<_> = found
+            .saves
+            .iter()
+            .map(|one| (one.game.as_str(), one.store, one.account.as_str()))
+            .collect();
+        let expected = ("kh-re-chain-of-memories", Origin::Microsoft, "0009_1");
+        assert_eq!(saves, [expected]);
+        assert_eq!(found.problems.len(), 1);
+        assert!(found.problems[0].ends_with("0009_2"));
     }
 
     fn write(path: &Path, bytes: &[u8]) {

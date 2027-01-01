@@ -9,7 +9,13 @@ export interface SaveSource {
   found: FoundSaves | null;
 }
 
-const storeNames = { steam: "Steam", epic: "Epic" } as const;
+/** A file that the player opened, and what was chosen to open it. */
+export interface OpenedSaves {
+  from: string;
+  file: SaveFile;
+}
+
+const storeNames = { steam: "Steam", epic: "Epic", microsoft: "Microsoft Store" } as const;
 
 function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
   const { game, store, profile, account } = found;
@@ -18,21 +24,26 @@ function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
   return [shortGameLabels[game] ?? game, storeNames[store], profile, hasTwin && account].filter(Boolean).join(" · ");
 }
 
+function openedTitle({ from, file }: OpenedSaves): string {
+  const name = from.split(/[\\/]/).filter(Boolean).at(-1) ?? from;
+  return file.game ? `${shortGameLabels[file.game] ?? file.game} · ${name}` : name;
+}
+
 /** The files of this computer go first. */
-export function allSources(computer: ComputerSaves | null, opened: readonly SaveFile[]): SaveSource[] {
+export function allSources(computer: ComputerSaves | null, opened: readonly OpenedSaves[]): SaveSource[] {
   const saves = computer?.saves ?? [];
   const own = new Set(saves.map(({ file }) => file.path));
   return [
     ...saves.map((found) => ({ file: found.file, title: foundTitle(found, saves), found })),
-    ...opened.filter(({ path }) => !own.has(path)).map((file) => ({
-      file, title: file.path.split(/[\\/]/).filter(Boolean).at(-1) ?? file.path, found: null,
+    ...opened.filter(({ file }) => !own.has(file.path)).map((one) => ({
+      file: one.file, title: openedTitle(one), found: null,
     })),
   ];
 }
 
 /** Whether a save could go to this file, when the file has room for it. */
-export function isForGame({ file, found }: SaveSource, slot: SaveSlot): boolean {
-  return found ? found.game === slot.game : slotsToReplace(file, slot).length > 0;
+export function isForGame(file: SaveFile, slot: SaveSlot): boolean {
+  return file.game ? file.game === slot.game : slotsToReplace(file, slot).length > 0;
 }
 
 /** The saves that can leave their place to `slot`. */

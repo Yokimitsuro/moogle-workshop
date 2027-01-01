@@ -32,8 +32,9 @@ export async function chooseSaves(what: "file" | "folder"): Promise<string | nul
   return typeof path === "string" ? path : null;
 }
 
-export async function openSave(path: string): Promise<SaveFile> {
-  return invoke<SaveFile>("open_save", { path });
+/** The copy of a Nintendo Switch has a file for each game. The other ones have all in one. */
+export async function openSaves(path: string): Promise<SaveFile[]> {
+  return invoke<SaveFile[]>("open_saves", { path });
 }
 
 export async function getSaveSections(place: SlotPlace): Promise<SaveSection[]> {

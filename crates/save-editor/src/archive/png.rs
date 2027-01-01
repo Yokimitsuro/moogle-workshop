@@ -1,4 +1,4 @@
-//! On a computer, the saves of a game are inside its picture.
+//! On a computer and on Nintendo Switch, the saves of a game are inside its picture.
 
 use std::ops::Range;
 
@@ -6,6 +6,13 @@ use crate::bytes::{crc32, part};
 
 const START: &[u8] = b"\x89PNG\r\n\x1a\n";
 const SAVES: &[u8] = b"sqEX";
+/// The saves come before what is drawn, so their name is in these first bytes.
+pub(super) const FIRST: u64 = 0x400;
+
+/// Whether a picture that starts like this has saves. The photos of the player do not.
+pub(super) fn is_list(first: &[u8]) -> bool {
+    first.starts_with(START) && first.windows(SAVES.len()).any(|name| name == SAVES)
+}
 
 /// The part of the picture with the saves.
 pub(super) fn find(bytes: &[u8]) -> Option<Range<usize>> {

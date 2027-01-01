@@ -26,6 +26,13 @@ mixing. The length of the chunk is a multiple of `0x400`, and the chunk has the 
 | Birth by Sleep | 100 | `0x13C00` |
 | Dream Drop Distance | 100 | `0x16600` |
 
+**Nintendo Switch.** The same picture. Its name does not have the region: `KHFM.png`, not
+`KHFM_WW.png`. The four games of the collection are in one folder, `KINGDOM HEARTS HD 1.5+2.5 ReMIX`.
+
+**Microsoft Store.** The usual containers of Windows, in `SystemAppData\wgs`: a folder for each game with
+a file of names, `container.N`, and the files themselves, whose names are numbers. Kingdom Hearts has
+`KH1SaveData/SAVE0.DAT`. What is inside is not known. It is not the picture of the computer.
+
 **PlayStation 4.** The same list without picture, mark or mixing, and with entries of `0x58` bytes.
 
 **PlayStation 3.** A folder where each slot is a file `USR-NN`.
@@ -61,5 +68,8 @@ The places of each value are in `crates/save-editor/src/games`, one file for eac
 Public documentation: [game-tools-collection](https://github.com/RyudoSynbios/game-tools-collection),
 whose lists of items are used [with its licence](../../crates/save-editor/data/LICENSE.md);
 [KingdomSaveEditor](https://github.com/Xeeynamo/KingdomSaveEditor);
-[kh2fm-save-converter](https://github.com/dexedrne/kh2fm-save-converter); and
-[apollo-patches](https://github.com/bucanero/apollo-patches).
+[kh2fm-save-converter](https://github.com/dexedrne/kh2fm-save-converter);
+[apollo-patches](https://github.com/bucanero/apollo-patches);
+[kh-steam-to-switch](https://github.com/franciscoovc/kh-steam-to-switch);
+[wgs-exporter](https://github.com/13xforever/wgs-exporter); and
+[GPSaveConverter](https://github.com/Fr33dan/GPSaveConverter/issues/308).

@@ -58,8 +58,8 @@ mit einem Klick.
 - **Mods entdecken**: im Katalog, der dich auch zur Seite jedes Spiels auf Nexus Mods bringt.
 - **Mods weiterverwenden, die du schon hast.** Mods mit einer `mod.yml` und Patches für
   KHPCPatchManager laufen, ohne dass du noch etwas installieren musst.
-- **Deine Spielstände bearbeiten** und mitnehmen: zwischen Steam, Epic, PS2, PS3, PS4 und PSP. Das ist
-  neu, und die der Konsolen [wurden noch nicht ausprobiert](../save-editor.md).
+- **Deine Spielstände bearbeiten** und mitnehmen: zwischen Steam, Epic, Switch, PS2, PS3, PS4 und PSP.
+  Das ist neu, und die der Konsolen [wurden noch nicht ausprobiert](../save-editor.md).
 - **Alles so einrichten, wie du es magst.** Maus, Tastatur oder Controller, sieben Sprachen und
   sechzehn Designs oder dein eigenes Hintergrundbild.
 

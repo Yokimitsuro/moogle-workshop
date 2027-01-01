@@ -73,7 +73,7 @@ pub fn run() {
             play::saves::open_steam_properties,
             play::saves::open_saves_folder,
             save_editor::found::find_saves,
-            save_editor::open_save,
+            save_editor::open_saves,
             save_editor::save_sections,
             save_editor::change_save,
             save_editor::copy_save,

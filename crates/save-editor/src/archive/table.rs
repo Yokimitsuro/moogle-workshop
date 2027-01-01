@@ -1,5 +1,5 @@
-//! The list of files that the games have on a computer, and on PlayStation 4. First there is a
-//! table with their names, and then the same room for each one.
+//! The list of files that the games have on a computer, on Nintendo Switch and on PlayStation 4.
+//! First there is a table with their names, and then the same room for each one.
 
 use std::ops::Range;
 
@@ -17,6 +17,9 @@ const GAMES: [(usize, Kind); 5] = [
     (100, Kind::Ddd),
 ];
 
+/// How long is what the list says of each file.
+const COMPUTER_ENTRY: usize = 0x158;
+const CONSOLE_ENTRY: usize = 0x58;
 const NAME_LENGTH: usize = 0x40;
 const CREATED: usize = 0x40;
 const MODIFIED: usize = 0x48;
@@ -57,20 +60,29 @@ impl Key {
     }
 }
 
+fn length(mark: usize, entry: usize, count: usize, room: usize) -> usize {
+    (mark + count * (entry + room)).next_multiple_of(BLOCK)
+}
+
 impl Table {
+    /// Whether a file that is not a picture is as long as the one of a game.
+    pub(super) fn has_length(bytes: u64) -> bool {
+        let mut games = GAMES.iter();
+        games.any(|(count, kind)| length(0, CONSOLE_ENTRY, *count, kind.room()) as u64 == bytes)
+    }
+
     /// Leaves the names of the files in sight.
     pub(super) fn find(bytes: &mut [u8]) -> Option<(Self, Vec<Inner>)> {
         let picture = png::find(bytes);
         let (mark, entry) = if picture.is_some() {
-            (0x10, 0x158)
+            (0x10, COMPUTER_ENTRY)
         } else {
-            (0, 0x58)
+            (0, CONSOLE_ENTRY)
         };
         let place = picture.clone().unwrap_or(0..bytes.len());
-        let length =
-            |count: usize, room: usize| (mark + count * (entry + room)).next_multiple_of(BLOCK);
         let mut games = GAMES.iter().map(|(count, kind)| (*count, kind.room()));
-        let (count, room) = games.find(|(count, room)| length(*count, *room) == place.len())?;
+        let (count, room) =
+            games.find(|(count, room)| length(mark, entry, *count, *room) == place.len())?;
         let list = &mut bytes[place.clone()];
         let key = match picture {
             Some(_) => Some(Key::find(list)?),

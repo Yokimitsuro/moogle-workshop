@@ -16,7 +16,7 @@ export function CopyDialog({ slot, from, saves, onClose }: {
   const [target, setTarget] = useState<CopyTarget | null>(null);
   const { sources, busy, error } = saves;
 
-  const destinations = sources.filter((source) => isForGame(source, slot));
+  const destinations = sources.filter(({ file }) => isForGame(file, slot));
   const places = ({ file }: SaveSource) => {
     const isSame = file.path === from.file.path;
     return slotsToReplace(file, slot).filter((other) => !isSame || other.name !== slot.name);
@@ -30,9 +30,11 @@ export function CopyDialog({ slot, from, saves, onClose }: {
     // Nothing is lost there, so it is the usual choice.
     setTarget(isFree(source) ? "new" : null);
   }
-  const open = (what: "file" | "folder") => () => void saves.open(what).then((path) => {
-    setTo(path ?? to);
-    if (path) setTarget(null);
+  const open = (what: "file" | "folder") => () => void saves.open(what).then((files) => {
+    const file = files.find((one) => isForGame(one, slot)) ?? files.at(0);
+    if (!file) return;
+    setTo(file.path);
+    setTarget(null);
   });
 
   return <dialog ref={dialog} className="profile-launch-dialog save-copy" data-controller-dialog

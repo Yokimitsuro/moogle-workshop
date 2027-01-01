@@ -15,9 +15,12 @@ const slot = (name: string, values: Partial<SaveSlot> = {}): SaveSlot => ({
   summary: { level: 12, munny: 3400, seconds: 3660, place: "Agrabah", character: null }, ...values,
 });
 const file = (path: string, slots: SaveSlot[], values: Partial<SaveFile> = {}): SaveFile =>
-  ({ path, slots, newSlot: null, readOnly: false, canUndo: false, ...values });
+  ({ path, game: null, slots, newSlot: null, readOnly: false, canUndo: false, ...values });
 const found = (path: string, slots: SaveSlot[], values: Partial<FoundSaves> = {}): FoundSaves =>
-  ({ game: "kh2-final-mix", store: "steam", account: "1", profile: null, file: file(path, slots), ...values });
+  ({ game: "kh2-final-mix", store: "steam", account: "1", profile: null, file: file(path, slots, { game: values.game ?? "kh2-final-mix" }), ...values });
+
+const opened = (path: string, slots: SaveSlot[] = [], values: Partial<SaveFile> = {}) =>
+  ({ from: path, file: file(path, slots, values) });
 
 const field = (id: string, values: Partial<SaveField> = {}): SaveField =>
   ({ id, label: "count", name: null, value: 5, min: 0, max: 99, choices: [], ...values });
@@ -34,7 +37,7 @@ const sections: SaveSection[] = [
 const nothing = () => undefined;
 const editor = (values: Partial<SaveEditor>): SaveEditor => ({
   sources: [], selected: null, problems: [], editing: null, busy: false, error: null, notice: null,
-  look: async () => true, open: async () => null, clearError: nothing, select: nothing, close: nothing,
+  look: async () => true, open: async () => [], clearError: nothing, select: nothing, close: nothing,
   edit: async () => true, setDraft: nothing, stopEditing: nothing, saveChanges: async () => true,
   copy: async () => true, exportSlot: async () => true, undo: async () => true, ...values,
 });
@@ -64,10 +67,18 @@ describe("the save editor", () => {
     const one = found("a", []);
     const other = found("b", [], { account: "2" });
     const titles = (...saves: FoundSaves[]) =>
-      allSources({ saves, problems: [] }, [file("D:\\PS3\\SAVE", []), file("a", [])]).map(({ title }) => title);
+      allSources({ saves, problems: [] }, [opened("D:\\PS3\\SAVE"), opened("a")]).map(({ title }) => title);
     expect(titles(one)).toEqual(["KH II · Steam", "SAVE"]);
     expect(titles(one, other)).toEqual(["KH II · Steam · 1", "KH II · Steam · 2", "SAVE", ]);
     expect(titles(one, { ...other, profile: "Seed" })).toEqual(["KH II · Steam", "KH II · Steam · Seed", "SAVE"]);
+  });
+  it("names every game of the copy of a console", () => {
+    const from = "D:\\copies\\My copy.zip";
+    const inside = (name: string, game: string) => ({ from, file: file(`${from}\\KH\\${name}`, [], { game }) });
+    const sources = allSources(null, [inside("KHFM.png", "kh1-final-mix"), inside("KHIIFM.png", "kh2-final-mix")]);
+    expect(sources.map(({ title }) => title)).toEqual(["KH I · My copy.zip", "KH II · My copy.zip"]);
+    // It does not need a save to take the place of.
+    expect(sources.map((source) => isForGame(source.file, slot("USR-00")))).toEqual([false, true]);
   });
   it("says which save each one is", () => {
     expect(slotTitle(slot("USR-04"))).toBe("Save 4 · Agrabah");
@@ -79,20 +90,20 @@ describe("the save editor", () => {
 
   it("copies a save only to the same game", () => {
     const save = slot("USR-00");
-    const console = file("ps3", [slot("USR-01"), slot("USR-02", { problem: "damaged" }), slot("USR-03", { kind: "kh1" })]);
-    expect(slotsToReplace(console, save).map(({ name }) => name)).toEqual(["USR-01"]);
+    const console = opened("ps3", [slot("USR-01"), slot("USR-02", { problem: "damaged" }), slot("USR-03", { kind: "kh1" })]);
+    expect(slotsToReplace(console.file, save).map(({ name }) => name)).toEqual(["USR-01"]);
     const [empty, other, card, photos] = allSources(
       { saves: [found("pc", []), found("kh1", [], { game: "kh1-final-mix" })], problems: [] },
-      [console, file("other", [slot("USR-01", { kind: "bbs" })])],
+      [console, opened("other", [slot("USR-01", { kind: "bbs" })])],
     );
-    expect([empty, other, card, photos].map((source) => isForGame(source!, save))).toEqual([true, false, true, false]);
+    expect([empty, other, card, photos].map((source) => isForGame(source!.file, save))).toEqual([true, false, true, false]);
   });
   it("asks where a save goes", () => {
     const save = slot("USR-00");
     const sources = allSources({ saves: [
-      { ...found("pc", [save, slot("USR-01")]), file: file("pc", [save, slot("USR-01")], { newSlot: "kh2" }) },
+      { ...found("pc", [save, slot("USR-01")]), file: file("pc", [save, slot("USR-01")], { game: "kh2-final-mix", newSlot: "kh2" }) },
       found("epic", [], { store: "epic" }),
-    ], problems: [] }, [file("save.psv", [save], { readOnly: true })]);
+    ], problems: [] }, [opened("save.psv", [save], { readOnly: true })]);
     const html = renderToStaticMarkup(
       <CopyDialog slot={save} from={sources[0]!} saves={editor({ sources })} onClose={nothing} />);
     expect(html).toContain("KH II · Steam");
@@ -115,7 +126,7 @@ describe("the save editor", () => {
   });
   it("does not offer to change what can only be read", () => {
     const view = (shown: SaveFile) => {
-      const sources = allSources(null, [shown]);
+      const sources = allSources(null, [{ from: shown.path, file: shown }]);
       return renderToStaticMarkup(<SaveEditorView saves={editor({ sources, selected: sources[0]! })} />);
     };
     expect(view(file("card.ps2", [slot("USR-00")]))).toContain("Edit Save 0");
@@ -132,7 +143,8 @@ describe("the save editor", () => {
       "the save cannot be used in C:\\a.png: Access is denied. (os error 5)", "there are no saves of these games in D:\\PS3",
       "this save is not there any more", "this save cannot be changed", "this kind of file can only be read",
       "'0.level' cannot have that value", "these saves are of different games or versions",
-      "the game needs a save of its own first", "there is no free slot", "the save does not fit there",
+      "the game needs a save of its own first", "the saves of the Microsoft Store cannot be read yet: C:\\a",
+      "there is no free slot", "the save does not fit there",
       "there is nothing to undo", "the save changed after the last edit", "the copy of the save cannot be used: invalid Zip archive",
     ];
     for (const message of messages) expect(explainError(message)).not.toBe(message);

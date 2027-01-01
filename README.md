@@ -55,8 +55,9 @@ From then on, the application tells you when there is a new version, and updates
 - **Discover mods** in the catalog, which also takes you to the page of each game in Nexus Mods.
 - **Use the mods you already have.** The ones with a `mod.yml` and the KHPCPatchManager patches
   work, and you don't need to install anything else.
-- **Edit your saves**, and take them from one place to another: Steam, Epic, PS2, PS3, PS4 or PSP.
-  It's new, and the saves of consoles [haven't been tried yet](docs/save-editor.md).
+- **Edit your saves**, and take them from one place to another: Steam, Epic, Switch,
+  PS2, PS3, PS4 or PSP. It's new, and the saves of consoles [haven't been tried
+  yet](docs/save-editor.md).
 - **Make it yours.** Mouse, keyboard or controller, seven languages, and sixteen themes or your
   own background.
 

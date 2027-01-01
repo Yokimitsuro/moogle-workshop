@@ -32,6 +32,8 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("No se puede usar este archivo. Comprueba que ningún otro programa lo tenga abierto: {file}", { file: match[1] ?? "" })],
   [/^there are no saves of these games in (.+)$/i, (match) =>
     t("Aquí no hay partidas que podamos leer: {file}. Si son de una PS3 o una PS4, tienen que estar descifradas.", { file: match[1] ?? "" })],
+  [/^the saves of the Microsoft Store cannot be read yet/i, () =>
+    t("Hemos encontrado partidas de Microsoft Store, pero todavía no sabemos leerlas. En los pasos para cada consola explicamos cómo ayudarnos.")],
   [/^this save is not there any more/i, () => t("Esa partida ya no está ahí. Pulsa Volver a buscar.")],
   [/^this save cannot be changed/i, () =>
     t("Esa partida no se puede usar: está dañada o es de otra versión del juego.")],

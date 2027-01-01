@@ -2,6 +2,7 @@
 
 mod names;
 mod source;
+mod zipped;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -87,6 +88,33 @@ impl SaveFile {
             return Err(EditError::NoSaves(path.to_owned()));
         }
         Ok(file)
+    }
+
+    /// What the player chose can have several games, such as the copy of a Nintendo Switch.
+    pub fn open_all(path: &Path) -> Result<Vec<Self>> {
+        let lists = if path.is_dir() {
+            source::lists(path)?
+        } else if zipped::is_zip(path) {
+            zipped::lists(path)?
+        } else {
+            Vec::new()
+        };
+        // There are more pictures like these, such as the one of the videos that the player saw.
+        let files = lists.iter().filter_map(|list| Self::open(list).ok());
+        let mut files: Vec<_> = files.collect();
+        if files.is_empty() {
+            return Self::open(path).map(|file| vec![file]);
+        }
+        files.sort_by_key(|file| Kind::ALL.iter().position(|kind| file.source.is_of(*kind)));
+        Ok(files)
+    }
+
+    /// The game in the catalog of the application, when the file can only be of one.
+    #[must_use]
+    pub fn game(&self) -> Option<&'static str> {
+        let mut kinds = Kind::ALL.into_iter();
+        let kind = kinds.find(|kind| self.source.is_of(*kind));
+        kind.map(Kind::game)
     }
 
     #[must_use]
@@ -183,7 +211,7 @@ impl SaveFile {
 
     /// Writes the changes. What was there before is kept first.
     pub fn save(self, backups: &Backups) -> Result<()> {
-        backups.replace(&self.path, &self.source.finish())
+        backups.replace(&self.path, &self.source.finish()?)
     }
 
     fn slot(&self, name: &str) -> Result<(&Found, Kind)> {

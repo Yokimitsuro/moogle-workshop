@@ -4,4 +4,5 @@ mod archives;
 mod copies;
 mod edits;
 mod samples;
+mod switch;
 mod undo;

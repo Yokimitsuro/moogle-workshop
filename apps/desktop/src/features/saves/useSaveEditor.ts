@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  changeSave, chooseSaves, copySave, exportSave, findSaves, getSaveSections, openSave, undoSave,
+  changeSave, chooseSaves, copySave, exportSave, findSaves, getSaveSections, openSaves, undoSave,
 } from "../../api/saves";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
 import type { ComputerSaves, CopyTarget, ProductSlot, SaveFile, SaveSection, SaveSlot } from "../../types";
 import { checkedInstallations } from "../installations/products";
 import { readChanges, type Draft } from "./saveDraft";
-import { allSources } from "./saveSources";
+import { allSources, type OpenedSaves } from "./saveSources";
 
 /** The save that is being edited. What was typed stays when the player looks at another page. */
 export interface Editing {
@@ -25,7 +25,7 @@ const withFile = (computer: ComputerSaves, file: SaveFile): ComputerSaves => ({
 /** The saves of this computer, and the files of a console that the player opens. */
 export function useSaveEditor(products: ProductSlot[], isOpen: boolean) {
   const [computer, setComputer] = useState<ComputerSaves | null>(null);
-  const [opened, setOpened] = useState<SaveFile[]>([]);
+  const [opened, setOpened] = useState<OpenedSaves[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,14 +55,15 @@ export function useSaveEditor(products: ProductSlot[], isOpen: boolean) {
 
   function keep(file: SaveFile) {
     setComputer((current) => current && withFile(current, file));
-    setOpened((current) => current.map((one) => one.path === file.path ? file : one));
+    setOpened((current) => current.map((one) => one.file.path === file.path ? { ...one, file } : one));
   }
 
   const look = () => work(async () => {
     setComputer(await findSaves(roots));
     // One that is not there any more is only left out.
-    const again = await Promise.allSettled(opened.map(({ path }) => openSave(path)));
-    setOpened(again.flatMap((one) => one.status === "fulfilled" ? [one.value] : []));
+    const again = await Promise.allSettled(opened.map(async ({ from, file }) =>
+      (await openSaves(file.path)).map((now) => ({ from, file: now }))));
+    setOpened(again.flatMap((one) => one.status === "fulfilled" ? one.value : []));
   });
 
   const places = roots.join("\n");
@@ -71,17 +72,18 @@ export function useSaveEditor(products: ProductSlot[], isOpen: boolean) {
     if (isOpen) void look();
   }, [isOpen, places]);
 
-  /** Returns the path of what the player chose, or null. */
-  async function open(what: "file" | "folder"): Promise<string | null> {
-    let path: string | null = null;
+  /** Returns the files of what the player chose. There are none when it goes wrong. */
+  async function open(what: "file" | "folder"): Promise<SaveFile[]> {
+    let files: SaveFile[] = [];
     await work(async () => {
-      const choice = await chooseSaves(what);
-      if (!choice) return;
-      const file = await openSave(choice);
-      if (!sources.some((source) => source.file.path === file.path)) setOpened((current) => [...current, file]);
-      path = file.path;
+      const from = await chooseSaves(what);
+      if (!from) return;
+      files = await openSaves(from);
+      const known = new Set(sources.map(({ file }) => file.path));
+      const added = files.filter(({ path }) => !known.has(path)).map((file) => ({ from, file }));
+      setOpened((current) => [...current, ...added]);
     });
-    return path;
+    return files;
   }
 
   return {
@@ -101,7 +103,11 @@ export function useSaveEditor(products: ProductSlot[], isOpen: boolean) {
       setError(null);
       setNotice(null);
     },
-    close: (path: string) => setOpened((current) => current.filter((file) => file.path !== path)),
+    /** The other games of the same copy go with it. */
+    close: (path: string) => setOpened((current) => {
+      const from = current.find(({ file }) => file.path === path)?.from;
+      return current.filter((one) => one.from !== from);
+    }),
     edit: (path: string, slot: SaveSlot) => work(async () => {
       const sections = await getSaveSections({ path, slot: slot.name });
       setEditing({ path, slot, sections, draft: {} });

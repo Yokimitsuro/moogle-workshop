@@ -6,6 +6,7 @@ use serde_yaml_ng::Value;
 use std::collections::BTreeMap;
 
 use super::motionset::LegacyMotionsetType;
+use crate::seed::Seed;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +43,9 @@ pub(crate) struct LegacyManifest {
     /// The mod of a port was made for the DS game, so it also works there.
     #[serde(skip)]
     pub is_also_for_ds: bool,
+    /// Only the mods that Archipelago makes have it.
+    #[serde(skip)]
+    pub seed: Option<Seed>,
 }
 
 impl LegacyManifest {
@@ -132,6 +136,12 @@ fn optional_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<St
 #[serde(deny_unknown_fields)]
 pub(crate) struct LegacyDependency {
     pub name: String,
+    /// Its page, when it is not in GitHub.
+    #[serde(skip)]
+    pub url: Option<&'static str>,
+    /// The player can take it out of a profile.
+    #[serde(skip)]
+    pub is_optional: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

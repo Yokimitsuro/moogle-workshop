@@ -10,7 +10,7 @@ const styles = readFileSync(new URL("../../styles/buttons.css", import.meta.url)
 
 const ready = {
   kind: "git-repository" as const, review: { canImport: true }, games: ["kh2-final-mix"],
-  riskAccepted: true, downloading: false, operationActive: false, imported: false,
+  riskAccepted: true, downloading: false, operationActive: false, imported: false, needsName: false,
 };
 
 describe("source import availability", () => {
@@ -22,6 +22,9 @@ describe("source import availability", () => {
     expect(sourceImportState(ready)).toEqual({ disabled: false, unsupported: false, busy: false });
     expect(sourceImportState({ ...ready, kind: "legacy-archive" }))
       .toEqual({ disabled: false, unsupported: false, busy: false });
+  });
+  it("waits for the name of the profile of a seed", () => {
+    expect(sourceImportState({ ...ready, needsName: true }).disabled).toBe(true);
   });
   it("only marks an actual source import or review as busy", () => {
     expect(sourceImportState({ ...ready, downloading: true, operationActive: true }).busy).toBe(true);

@@ -17,7 +17,7 @@ function modWithOptions(): Partial<SourceState> {
       supportedGames: [], importableGames: [], disabledOptionalAssets: 0, canImport: true,
       downloadSize: 7_500_000_000,
       options: [option("opening", "Opening song", 416_000_000), option("ending", "Ending song", 591_000_000)],
-      warnings: [], dependencies: [], files: [], scripts: [], scriptsTruncated: false,
+      warnings: [], dependencies: [], files: [], scripts: [], scriptsTruncated: false, seed: null,
     },
   };
 }

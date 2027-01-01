@@ -159,14 +159,18 @@ preferences:
 assets:
 - name: obj/A.bin
   method: copy
+  game: kh2
   source:
   - name: obj/A.bin
 - name: obj/b.bin
   method: copy
+  game: kh2
   source:
   - name: obj/b.bin
 - name: obj/A.bin
   method: copy
+  game: kh2
+  collectionOptional: true
   condition:
     key: traje-azul
     value: Enabled
@@ -340,4 +344,29 @@ fn an_option_can_have_the_name_of_the_initial_one() {
     let (_, manifest) = imported(&saved, place.path());
     assert!(manifest.variants[0].operations.is_empty());
     assert_eq!(options(&manifest).len(), 2);
+}
+
+/// Other programs use all the options at once, except in a collection.
+#[test]
+fn the_options_are_also_off_in_other_programs() {
+    let folder = folder(&FILES);
+    let recipe_of = |folder: &TempDir, game: &str| {
+        let place = tempfile::tempdir().unwrap();
+        let saved = save(folder, game, &details(), place.path());
+        let (_, manifest) = imported(&saved, place.path());
+        assert_eq!(manifest.variants[0].games[0].as_str(), game);
+        fs::read_to_string(saved.join("mod.yml")).unwrap()
+    };
+    let recipe = recipe_of(&folder, KH2);
+    assert!(recipe.contains("\nisCollection: true\ncollectionGames:\n- kh2\n"));
+    assert!(!recipe.contains("\ngame: "), "{recipe}");
+    assert_eq!(
+        recipe.matches("collectionOptional: true").count(),
+        recipe.matches("condition:").count()
+    );
+    // A mod without options, and the games that those programs do not have, stay as they were.
+    let simple = super::folder(&["obj/a.bin"]);
+    assert!(recipe_of(&simple, KH2).contains("\ngame: kh2\n"));
+    let paks = super::folder(&["a_P.pak", "options/Blue/b_P.pak"]);
+    assert!(recipe_of(&paks, KH3).contains("\ngame: kh3\n"));
 }

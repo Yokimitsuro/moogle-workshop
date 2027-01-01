@@ -6,7 +6,7 @@ The user approved this optional runtime instead of waiting for the independent
 memory worker to reproduce its compatibility. Desktop Play now routes direct
 `scripts/<name>.lua` operations in KH1, Re:Chain of Memories, KH2, BBS FINAL MIX or Dream Drop Distance PC profiles to this
 integration. Files in `scripts/io_packages/` are supported too: they are the DLLs
-and Lua modules that a script loads with `require`, and the `.txt` files next to them. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
+and Lua modules that a script loads with `require`, and the `.txt` and `.json` files next to them. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
 explicitly consented native profile files: AMD64 DLL plugins plus bounded `.cfg`,
 `.ini`, `.json`, `.toml` and `.txt` companions. Direct copy/add targets that
 are absent from the selected game's HED/PKG indexes can use Panacea as bounded
@@ -66,7 +66,7 @@ The independent restricted worker remains separate and is not enabled by Play.
    looks for them, in the same transaction. They keep the letters of their name,
    and folders are allowed because `require "socket.core"` reads `socket/core.dll`.
    A `.dll` needs a valid AMD64 PE32+ header and a `.lua` must be valid source; the
-   manager does not load them. The limits are 64 files, 64 MiB for each DLL, 256 KiB
+   manager does not load them. The limits are 512 files, 64 MiB for each DLL, 256 KiB
    for each Lua file and 256 MiB in total. A DLL or Lua file that the manager did
    not install there stops the profile. Other files can stay, because a module may
    save its own settings; they are not removed with the profile.
@@ -197,10 +197,8 @@ ones that can be fully made from a recipe before the game starts, also when the 
 already has that file. They do not guess native HED/PKG entries, delete arbitrary files, import arbitrary loader
 files, or repair incomplete/foreign loader installations. Structured recipes
 without a complete base fail before restoration.
-Archipelago
-requires per-game seed formats/recipes, dependency ordering, client integration
-and real check/item exchange testing. Neither Archipelago nor complex KH2 overhaul
-mods are advertised as working by adding Lua alone.
+The [seeds of Archipelago](archipelago.md) use this integration for their scripts. The
+exchange of items with the client has not been tried in the real games yet.
 
 ## Primary references
 

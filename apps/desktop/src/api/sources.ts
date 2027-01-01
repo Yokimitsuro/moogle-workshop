@@ -102,6 +102,8 @@ export async function importReviewedRepository(
     options: string[];
     /** Another game of the same collection comes after this one. */
     more: boolean;
+    /** The name of the profile that a seed gets. */
+    profile: string | null;
   },
   riskAccepted: boolean,
   operation: ImportOperation,

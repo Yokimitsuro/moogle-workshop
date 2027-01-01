@@ -11,6 +11,7 @@ const review: RepositoryReview = {
   declaredGame: "kh1", detectedGame: "kh1-final-mix", otherGames: [], commit: "a".repeat(40),
   isCollection: false, supportedGames: [], importableGames: [], disabledOptionalAssets: 0,
   files: [], scripts: [], scriptsTruncated: false, warnings: [], dependencies: [], canImport: true, downloadSize: 0, options: [],
+  seed: null,
 };
 describe("repository confirmation summary", () => {
   it("shows the name, author, description and separate preview before import", () => {

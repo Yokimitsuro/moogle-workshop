@@ -14,6 +14,37 @@ pub fn assign_with_dependencies(
     key: PackageKey,
     variant_id: &str,
 ) -> Result<(), String> {
+    change(library, profile_id, |assignment| {
+        assignment.add(key, variant_id)
+    })
+}
+
+/// The same, and the optional mods go below it. The first one that it names goes at the bottom.
+pub fn assign_with_optional(
+    library: &mut ModLibrary,
+    profile_id: ProfileId,
+    key: PackageKey,
+    variant_id: &str,
+) -> Result<(), String> {
+    let mut packages = library.packages.iter();
+    let package = packages.find(|package| package.key == key);
+    let needed = package.map_or_else(Vec::new, |package| package.dependencies.clone());
+    change(library, profile_id, |assignment| {
+        // Each one is added below the ones before.
+        assignment.add(key, variant_id)?;
+        for dependency in needed.iter().rev().filter(|needed| needed.optional) {
+            let (key, variant_id) = assignment.choose(dependency)?;
+            assignment.add(key, &variant_id)?;
+        }
+        Ok(())
+    })
+}
+
+fn change(
+    library: &mut ModLibrary,
+    profile_id: ProfileId,
+    assign: impl FnOnce(&mut Assignment) -> Result<(), String>,
+) -> Result<(), String> {
     let profile = library
         .profiles
         .iter()
@@ -29,7 +60,7 @@ pub fn assign_with_dependencies(
         library: library.clone(),
         visiting: BTreeSet::new(),
     };
-    assignment.add(key, variant_id)?;
+    assign(&mut assignment)?;
     assignment
         .library
         .validate()

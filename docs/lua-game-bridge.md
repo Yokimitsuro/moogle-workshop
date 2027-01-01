@@ -110,19 +110,17 @@ Panacea must not become a dependency of the current independent product.
 Equivalent asset-loading behavior or sufficiently complete independent adapters
 must be assessed separately from Lua execution.
 
-Archipelago is feasible as a future per-game integration, not currently supported:
+The [seeds of Archipelago](archipelago.md) are supported through that integration, not through
+this worker. What was read before doing it:
 
 - [KH1's official guide](https://archipelago.gg/tutorial/Kingdom%20Hearts/kh1_en)
-  describes a seed-to-mod generation step, a KH1 client and file-based game/client
-  communication. Its current workflow relies on extracted game data; reproducing
-  the needed transformations through bounded original-container reads remains
-  work for our independent adapter, not a reason to add full extraction.
+  describes a KH1 client and file-based game/client communication. Old seeds need a
+  seed-to-mod generation step with extracted game data. The new ones already are mods, and are
+  the only ones that can be added.
 - [KH2's official guide](https://archipelago.gg/tutorial/Kingdom%20Hearts%202/setup_en)
-  requires a seed mod, companion/enabler components and its game client. Importing
-  the seed alone or starting the client does not implement the required recipes,
-  Lua behavior or dependency/priority rules.
-- Neither path may silently omit unsupported operations. Validation must include
-  real check/item exchange and safe separation of seeds, slots and save data.
+  requires a seed mod, companion/enabler components in a fixed order, and its game client.
+- Neither path may silently omit unsupported operations. What is left is trying the exchange
+  of items in the real games, and separating the saves of each seed.
 
 The application does not start or connect to anything of Archipelago.
 

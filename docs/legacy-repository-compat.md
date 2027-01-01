@@ -24,6 +24,12 @@ oversized entries, excessive aggregate size, and suspicious compression ratios a
 before conversion. Only Stored and Deflate entries are supported. Cancellation or any error
 removes the temporary checkout and publishes nothing.
 
+A [seed of Archipelago](archipelago.md) has an `archipelago.json` next to its `mod.yml`. It
+says the game and the player, and the importer adds the mods that the seed needs, in their order. The
+ZIP of a whole game has the one of each player inside; it is opened when only one is for a known game,
+and its identity is the one of the seed. The table of games and mods is in
+`crates/repository-import/src/seed.rs`.
+
 The archive SHA-256 is its stable local source revision. Required repository dependencies remain
 HTTPS-only and are independently downloaded, reviewed, translated, and verified as a complete
 graph before the root package is published.
@@ -413,7 +419,7 @@ overridden with a different title. Game selection is included in package identit
 and cache filenames, preventing reuse of an archive for the wrong game.
 
 Collection manifests declare `isCollection`, `collectionGames`, and optional
-per-asset `game` scopes. Review exposes only game slices whose complete enabled
+per-asset `game` scopes. One that declares a single known game is a normal mod of that game. Review exposes only game slices whose complete enabled
 recipe can be translated. Confirmation creates one independently identified
 package for the selected game, retaining global assets and excluding assets for
 other games. `collectionOptional` assets are preserved as verified package

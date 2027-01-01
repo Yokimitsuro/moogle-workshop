@@ -21,6 +21,7 @@ mod recipe;
 mod release;
 mod review;
 mod script_review;
+mod seed;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -39,4 +40,5 @@ pub use recipe::{
 pub use release::{ReleaseDownload, is_for_game, version_mark};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;
+pub use seed::Seed;
 pub use update::inspect_new_version;

@@ -21,6 +21,7 @@ use crate::limits::{
 use crate::ports;
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::review::prepare_checkout;
+use crate::seed;
 
 /// What the list of a ZIP says of a file or a folder.
 pub(crate) struct Entry {
@@ -78,9 +79,13 @@ pub fn inspect_legacy_archive_with_progress(
     if metadata.len() > MAX_ARCHIVE_BYTES {
         return Err(ImportError::ArchiveTooLarge);
     }
+    fs::create_dir_all(staging_dir)?;
+    if let Some(seed) = seed::find_inside(&source, staging_dir)? {
+        source = seed;
+    }
+    source.seek(SeekFrom::Start(0))?;
     let digest = hash_archive(&mut source)?;
     source.seek(SeekFrom::Start(0))?;
-    fs::create_dir_all(staging_dir)?;
     let checkout = TempBuilder::new()
         .prefix("legacy-archive-")
         .tempdir_in(staging_dir)?;

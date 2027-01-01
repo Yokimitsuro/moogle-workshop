@@ -33,6 +33,7 @@ fn modules_go_next_to_the_scripts_with_their_own_name() {
             plugin_operation("scripts/io_packages/socket/core.dll", "nested", &low),
             plugin_operation("scripts/io_packages/helper.lua", "lua", b"return {}"),
             plugin_operation("scripts/io_packages/LICENSE.txt", "text", b"MIT"),
+            plugin_operation("scripts/io_packages/json/settings.json", "data", b"{}"),
             plugin_operation("dlls/plugin.dll", "plugin", &low),
         ]),
         BBS_GAME,
@@ -52,6 +53,7 @@ fn modules_go_next_to_the_scripts_with_their_own_name() {
             (".moogle-lua-kh1/io_packages/socket/core.dll", "nested"),
             (".moogle-lua-kh1/io_packages/helper.lua", "lua"),
             (".moogle-lua-kh1/io_packages/LICENSE.txt", "text"),
+            (".moogle-lua-kh1/io_packages/json/settings.json", "data"),
         ]
     );
     for (destination, _) in found {

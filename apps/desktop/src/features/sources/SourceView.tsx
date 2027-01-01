@@ -1,15 +1,16 @@
-import { Boxes, FolderOpen, Link2, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Boxes, Dices, FolderOpen, Link2, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
-import type { ProductSlot } from "../../types";
+import type { ProductSlot, ProfileSummary } from "../../types";
 import { ImportedProfile } from "./ImportedProfile";
 import { SourceReviewPanel } from "./SourceReviewPanel";
 import type { SourceImport } from "./useSourceImport";
 
-export function SourceView({ source, products, onShowMods }: {
+export function SourceView({ source, products, onShowMods, onShowProfile }: {
   source: SourceImport;
   products: ProductSlot[];
   onShowMods: () => void;
+  onShowProfile: (profile: ProfileSummary) => void;
 }) {
   const importedMod = source.importedMods.at(0);
   return (
@@ -54,7 +55,8 @@ export function SourceView({ source, products, onShowMods }: {
             {explainError(source.error)}
           </span>
         )}
-        {source.review && <SourceReviewPanel source={source} review={source.review} products={products} onShowMods={onShowMods} />}
+        {source.review && <SourceReviewPanel source={source} review={source.review} products={products}
+          onShowMods={onShowMods} onShowProfile={onShowProfile} />}
         <div className="source-file">
           <span>{t("¿Ya lo tienes descargado?")}</span>
           <button
@@ -65,6 +67,18 @@ export function SourceView({ source, products, onShowMods }: {
           >
             {source.choosingFile ? <RefreshCw className="spinning" size={16} /> : <FolderOpen size={16} />}
             {t("Elegir archivo")}
+          </button>
+        </div>
+        <div className="source-file">
+          <span>{t("¿Juegas con Archipelago?")}</span>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => void source.chooseFile(true)}
+            disabled={source.choosingFile || !!source.operation.progress}
+          >
+            <Dices size={16} />
+            {t("Añadir seed")}
           </button>
         </div>
         {importedMod && !source.download && (

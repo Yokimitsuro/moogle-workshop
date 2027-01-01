@@ -26,7 +26,7 @@ export function useNeededMods({ run, onAdded }: {
       throw new Error(t("No se puede añadir {name}. Mira en su página qué le falta.", { name }));
     }
     const options = suggestedOptions(found);
-    const answers = { game: target, places: [target], options, more: false };
+    const answers = { game: target, places: [target], options, more: false, profile: null };
     const { importedMod } = await run((operation) => importReviewedRepository(found.token, answers, true, operation));
     if (importedMod) await onAdded(importedMod, options);
   }

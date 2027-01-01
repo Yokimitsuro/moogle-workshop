@@ -156,11 +156,12 @@ fn script(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Script
     })
 }
 
-/// `require` finds DLLs and Lua files, also in folders: `require "socket.core"`.
+/// `require` finds DLLs and Lua files, also in folders: `require "socket.core"`. The scripts open the
+/// JSON files on their own.
 fn module(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Module> {
     let (kind, size_limit) = if name.ends_with(".dll") {
         (ModuleKind::Dll, MAX_PLUGIN_BYTES)
-    } else if name.ends_with(".txt") {
+    } else if name.ends_with(".txt") || name.ends_with(".json") {
         (ModuleKind::Text, MAX_PLUGIN_COMPANION_BYTES)
     } else {
         (ModuleKind::Lua, moogle_lua_runtime::MAX_SOURCE_BYTES as u64)

@@ -1,5 +1,6 @@
 //! Writes the `mod.yml` of a new mod, and reads the one of its last version.
 
+use moogle_adapter_pc::has_videos;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -69,7 +70,8 @@ struct Recipe<'a> {
     original_author: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<&'a str>,
-    game: &'static str,
+    #[serde(flatten)]
+    game: Scope,
     #[serde(skip_serializing_if = "Option::is_none")]
     logo: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -80,6 +82,20 @@ struct Recipe<'a> {
     preferences: Vec<Preference<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     assets: Vec<Asset<'a>>,
+}
+
+/// The game of the mod. The programs that do not know the preferences would use every option at
+/// once. They only leave them off in a collection of mods, and it can have only one game.
+#[derive(Clone, Copy, Serialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+enum Scope {
+    Game {
+        game: &'static str,
+    },
+    Collection {
+        is_collection: bool,
+        collection_games: [&'static str; 1],
+    },
 }
 
 #[derive(Serialize)]
@@ -101,9 +117,20 @@ struct Preference<'a> {
 struct Asset<'a> {
     name: &'a str,
     method: &'static str,
+    #[serde(flatten)]
+    collection: Option<InCollection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     condition: Option<Condition<'a>>,
     source: [Source; 1],
+}
+
+/// What a change says inside a [`Scope::Collection`].
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InCollection {
+    game: &'static str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    collection_optional: bool,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -122,22 +149,31 @@ struct Source {
 pub fn write_recipe(folder: &Path, recipe: &NewRecipe<'_>) -> Result<(), ImportError> {
     let game = recipe_name(recipe.game)
         .ok_or_else(|| ImportError::UnsupportedGame(recipe.game.to_owned()))?;
+    // The parts of a release are options without saying it here.
+    let has_release = !recipe.downloads.is_empty();
+    let is_collection = !has_release && !recipe.options.is_empty() && has_videos(recipe.game);
+    let in_collection = |collection_optional| {
+        is_collection.then_some(InCollection {
+            game,
+            collection_optional,
+        })
+    };
     let files = recipe.files.iter().map(|name| Asset {
         name,
         method: "copy",
+        collection: in_collection(false),
         condition: None,
         source: [Source {
             name: (*name).to_owned(),
         }],
     });
-    // The parts of a release are options without saying it here.
-    let has_release = !recipe.downloads.is_empty();
     // The last change of a file is the one that is used, so the options go after.
     let optional = recipe.options.iter().flat_map(|option| {
         let condition = (!has_release).then(|| option.condition());
         option.files.iter().map(move |name| Asset {
             name,
             method: "copy",
+            collection: in_collection(true),
             condition,
             source: [Source {
                 name: format!("{}/{name}", option.folder),
@@ -148,7 +184,14 @@ pub fn write_recipe(folder: &Path, recipe: &NewRecipe<'_>) -> Result<(), ImportE
         title: recipe.title,
         original_author: recipe.author,
         description: recipe.description,
-        game,
+        game: if is_collection {
+            Scope::Collection {
+                is_collection,
+                collection_games: [game],
+            }
+        } else {
+            Scope::Game { game }
+        },
         logo: recipe.logo,
         dependencies: recipe
             .dependencies

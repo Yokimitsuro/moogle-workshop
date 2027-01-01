@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { chooseModPackage, importModPackage } from "../../api/mods";
+import { chooseModPackage, chooseSeed, importModPackage } from "../../api/mods";
 import type { ImportOperation } from "../../api/operations";
 import {
   downloadExternalSource,
@@ -19,6 +19,7 @@ import { classifyExternalUrl, isLegacyArchiveKind, type ExternalSourceReview } f
 import type { ImportedMod } from "./ImportedProfile";
 import { isImportCancelled, useImportOperation } from "./importOperation";
 import { previewedSource } from "./previewedSource";
+import { seedName } from "./seedName";
 import { mustChooseGame, suggestedGames } from "./sourceGames";
 import { sourceImportState } from "./sourceImportState";
 import { suggestedOptions } from "./sourceOptions";
@@ -44,6 +45,8 @@ export interface SourceState {
   error: string | null;
   /** The mod found inside a repository or an archive. */
   repository: RepositoryReview | null;
+  /** The name of the profile for a seed. */
+  profileName: string;
   /** The PAK files found in a file of this computer, and where it is. */
   pak: PakSourceReview | null;
   localPath: string | null;
@@ -52,7 +55,7 @@ export interface SourceState {
 
 const emptySource: SourceState = {
   url: "", review: null, riskAccepted: false, games: [], listedGames: [], options: [], error: null,
-  repository: null, pak: null, localPath: null, download: null,
+  repository: null, profileName: "", pak: null, localPath: null, download: null,
 };
 
 /** Adds one mod at a time, from a link or from a file. */
@@ -74,6 +77,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
   const status = sourceImportState({
     kind: review?.kind ?? null, review: repository, games, riskAccepted, downloading,
     operationActive: !!operation.progress, imported,
+    needsName: !!repository?.seed && !source.profileName.trim(),
   });
 
   useEffect(() => {
@@ -163,6 +167,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     if (found) {
       return importReviewedRepository(found.token, {
         game: found.detectedGame ?? game, places: target, options: source.options, more,
+        profile: found.seed ? source.profileName : null,
       }, riskAccepted, run);
     }
     if (pak && localPath && game) return importLocalPakSource(localPath, pak.sourceSha256, game, riskAccepted, run);
@@ -190,27 +195,33 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     }
   }
 
-  async function reviewArchive(path: string, isZip: boolean) {
+  async function reviewArchive(path: string, isZip: boolean, mustBeSeed: boolean) {
     const found = await operation.run((run) => inspectLegacyArchiveSource(path, run));
+    if (mustBeSeed && !found.seed) {
+      throw new Error(t("Ese archivo no es una seed de KH1, KH2 o BBS. Para los demás mods, pulsa Elegir archivo."));
+    }
     showFile(path, {
       kind: "legacy-archive",
       label: isZip ? "Archivo ZIP del ordenador" : archiveLabel(path),
       readiness: "translator-required",
-    }, { repository: found, games: suggestedGames(found, isPlayable), options: suggestedOptions(found) });
+    }, {
+      repository: found, games: suggestedGames(found, isPlayable), options: suggestedOptions(found),
+      profileName: found.seed ? seedName(found.seed.player, profiles.all.map((profile) => profile.name)) : "",
+    });
   }
 
-  async function chooseFile() {
+  async function chooseFile(onlySeeds = false) {
     setChoosingFile(true);
     setImportedMods([]);
     setError(null);
     try {
-      const path = await chooseModPackage();
+      const path = await (onlySeeds ? chooseSeed() : chooseModPackage());
       if (!path) return;
       const name = path.toLowerCase();
       const isZip = name.endsWith(".zip");
-      if ((isZip || name.endsWith(".pak")) && await reviewPak(path, isZip)) return;
+      if (!onlySeeds && (isZip || name.endsWith(".pak")) && await reviewPak(path, isZip)) return;
       if (hasExtension(path, archiveExtensions)) {
-        await reviewArchive(path, isZip);
+        await reviewArchive(path, isZip, onlySeeds);
         return;
       }
       // This file needs no review, so nothing from an earlier link should stay on screen.
@@ -242,6 +253,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
     acceptRisk: (accepted: boolean) => update({ riskAccepted: accepted }),
     chooseGames: (chosen: string[]) => update({ games: chosen }),
     chooseOptions: (chosen: string[]) => update({ options: chosen }),
+    nameProfile: (profileName: string) => update({ profileName }),
     add,
     addFromCatalog,
     chooseFile,

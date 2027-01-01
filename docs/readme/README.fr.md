@@ -98,6 +98,11 @@ Dans votre dossier utilisateur. S'ils prennent trop de place, mettez-les sur un 
 **J'ai le même jeu sur Steam et sur Epic. Lequel est utilisé ?**
 Celui que vous voulez : chaque profil peut utiliser une installation différente.
 
+**Est-ce que je peux jouer avec Archipelago ?**
+Oui, dans Kingdom Hearts, Kingdom Hearts II et Birth by Sleep. Cliquez sur **Ajouter une seed** et
+choisissez votre fichier : chaque seed a son propre profil, avec les mods nécessaires déjà dans le bon
+ordre. [Voici comment faire](../archipelago.md).
+
 **Un mod ne marche pas.**
 Regardez d'abord [ce qui fonctionne dans chaque jeu](../compatibility-matrix.md). S'il devrait
 marcher, [dites-le-nous](https://github.com/Yokimitsuro/moogle-workshop/issues), en précisant le mod

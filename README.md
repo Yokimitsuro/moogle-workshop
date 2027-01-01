@@ -96,6 +96,11 @@ folder**. It's the same for the tools: **Settings › Tools folder**.
 **I have the same game on Steam and on Epic. Which one is used?**
 The one you want: each profile can use a different installation.
 
+**Can I play with Archipelago?**
+Yes, in Kingdom Hearts, Kingdom Hearts II and Birth by Sleep. Press **Add seed** and choose your file:
+each seed gets its own profile, with the mods it needs already in order. [Here is
+how](docs/archipelago.md).
+
 **A mod doesn't work.**
 Look first at [what works in each game](docs/compatibility-matrix.md). If it should work,
 [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues), and say which mod and which game

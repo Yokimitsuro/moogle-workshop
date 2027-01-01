@@ -13,10 +13,12 @@ use super::motionset::LegacyMotionsetType;
 use super::schema::{Asset, Download, LegacyDependency, LegacyManifest, Source};
 use crate::error::ImportError;
 use crate::files::{name_on_disk, safe_virtual_path, validate_text};
+use crate::games::without_collection;
 use crate::identity::ARCHIVE_HOST;
 use crate::limits::{MAX_ASSETS, MAX_MANIFEST_BYTES};
 use crate::ports;
 use crate::release::Fetched;
+use crate::seed;
 
 const MAX_DEPTH: usize = 32;
 const MAX_VALUES: usize = 500_000;
@@ -61,6 +63,7 @@ pub(crate) fn read_manifest(root: &Path, url: &Url) -> Result<LegacyManifest, Im
     if let Some(fetched) = Fetched::read(root)? {
         fetched.complete(root, &mut manifest)?;
     }
+    manifest.seed = seed::complete(root, &mut manifest)?;
     Ok(manifest)
 }
 
@@ -135,7 +138,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<LegacyManifest, ImportError> {
         }
         normalize_asset(asset)?;
     }
-    Ok(manifest)
+    without_collection(manifest)
 }
 
 /// The size is checked before the text is used, because YAML aliases can turn a small file into a

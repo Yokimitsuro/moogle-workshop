@@ -1,17 +1,19 @@
 import { CheckCircle2, RefreshCw, TriangleAlert, DownloadCloud } from "lucide-react";
 import { t } from "../../i18n";
-import type { ProductSlot } from "../../types";
+import type { ProductSlot, ProfileSummary } from "../../types";
 import type { ExternalSourceReview } from "./externalSources";
+import { SeedResult } from "./SeedResult";
 import { SourceResult } from "./SourceResult";
 import { SourceTarget } from "./SourceTarget";
 import type { SourceImport } from "./useSourceImport";
 
 /** What was recognized in the link or file, and the button that adds it. */
-export function SourceReviewPanel({ source, review, products, onShowMods }: {
+export function SourceReviewPanel({ source, review, products, onShowMods, onShowProfile }: {
   source: SourceImport;
   review: ExternalSourceReview;
   products: ProductSlot[];
   onShowMods: () => void;
+  onShowProfile: (profile: ProfileSummary) => void;
 }) {
   const { status, download } = source;
   return (
@@ -70,7 +72,9 @@ export function SourceReviewPanel({ source, review, products, onShowMods }: {
                 : source.repository || source.pak ? t("Añadir") : t("Descargar y añadir")}
           </button>
         </div>}
-      {download && <SourceResult download={download} imported={source.importedMods} onShowMods={onShowMods} />}
+      {download && (source.repository?.seed
+        ? <SeedResult imported={source.importedMods} onShow={onShowProfile} />
+        : <SourceResult download={download} imported={source.importedMods} onShowMods={onShowMods} />)}
     </div>
   );
 }

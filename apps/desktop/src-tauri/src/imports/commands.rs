@@ -120,6 +120,8 @@ pub(crate) struct ImportAnswers {
     pub(super) options: Vec<String>,
     /// Another game of the same collection comes after this one.
     pub(super) more: bool,
+    /// The name of the profile of a seed.
+    pub(super) profile: Option<String>,
 }
 
 #[tauri::command]

@@ -8,7 +8,7 @@ use crate::adapter::OriginalAssetProvider;
 
 pub(super) const MAX_SCRIPTS: usize = 128;
 pub(super) const MAX_TOTAL_SOURCE: u64 = 4 * 1024 * 1024;
-pub(super) const MAX_MODULES: usize = 64;
+pub(super) const MAX_MODULES: usize = 512;
 pub(super) const MAX_PLUGINS: usize = 64;
 pub(super) const MAX_PLUGIN_BYTES: u64 = 64 * 1024 * 1024;
 pub(super) const MAX_TOTAL_PLUGIN_BYTES: u64 = 256 * 1024 * 1024;

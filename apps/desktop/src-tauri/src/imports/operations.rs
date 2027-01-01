@@ -245,13 +245,11 @@ pub fn import(
     else {
         return Err("Unexpected worker result".into());
     };
-    let result = publish_many(
-        &app,
-        &job,
-        directory.path(),
-        artifacts,
-        Purpose::Add(choices),
-    )?;
+    let purpose = match &answers.profile {
+        Some(name) => Purpose::Seed(name),
+        None => Purpose::Add(choices),
+    };
+    let result = publish_many(&app, &job, directory.path(), artifacts, purpose)?;
     // A collection is read once, and gives one mod for each game.
     if !answers.more {
         let pending = app.state::<Pending>();

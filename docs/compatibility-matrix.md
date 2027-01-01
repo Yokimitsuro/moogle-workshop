@@ -53,7 +53,9 @@ files, which go [in a copy of the ROM](khmelonmix-integration.md).
 
 ## What does not work yet
 
-- Randomizers that play over the internet, and Archipelago.
+- Connecting to Archipelago, or to other randomizers that play over the internet: that is done by
+  their own programs. The [seeds of KH, KH II and BBS](archipelago.md) are added here. They have
+  been prepared with the real files of the games, but not played yet.
 - Changes that no format page describes. The application says so when the mod is added, or
   before playing, and never leaves a change out in silence. The only exception is a change to
   a file that the game only has in another language: there is nothing to change, so it is

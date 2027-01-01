@@ -23,6 +23,7 @@ use crate::library::store::{LibraryWrite, app_library_store, open_local_package}
 use crate::library::summary::{ModSummary, mod_summary_from_record};
 use crate::profiles::assign::{add_missing_dependencies, set_options};
 use crate::profiles::default_profile::{self, Prepared};
+use crate::profiles::seed_profile;
 use crate::system::host::display_path;
 
 /// Copies and checks a mod of this computer, so the original can be moved or deleted.
@@ -95,6 +96,8 @@ pub(super) fn publish(
 pub(super) enum Purpose<'a> {
     /// They go to the profile of their game.
     Add(Choices<'a>),
+    /// A seed goes to a new profile with this name, and the mods that it needs go only there.
+    Seed(&'a str),
     /// Only the profiles that already had the mod get its new version.
     Update,
 }
@@ -407,6 +410,10 @@ pub(super) fn add_to_library(
             Purpose::Add(Choices { places, .. }) if updated.is_empty() || !places.is_empty() => {
                 default_profile::prepare(&mut library, &record, places, is_playable)?
             }
+            Purpose::Seed(name) if main.as_ref() == Some(&record.key) => Prepared {
+                profiles: seed_profile::prepare(&mut library, &record, name)?,
+                needs_choice: false,
+            },
             _ => Prepared {
                 profiles: updated,
                 needs_choice: false,

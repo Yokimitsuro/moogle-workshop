@@ -6,21 +6,20 @@ import { modExtensions } from "../shared/modFiles";
 import type { LibraryState, ModFilePage, ModPresentation, ModSummary, NewModVersions, OutdatedMod } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
-export async function chooseModPackage(): Promise<string | null> {
+export function chooseModPackage(): Promise<string | null> {
+  return chooseFile(t("Importa un paquete o archivo de mod"), "Mod package, legacy archive, or Unreal PAK",
+    modExtensions.map((extension) => extension.slice(1)));
+}
+
+export function chooseSeed(): Promise<string | null> {
+  return chooseFile(t("Elige el archivo de tu seed"), "Archipelago", ["zip"]);
+}
+
+async function chooseFile(title: string, name: string, extensions: string[]): Promise<string | null> {
   if (!isDesktopRuntime()) {
     return null;
   }
-  const selected = await open({
-    directory: false,
-    multiple: false,
-    title: t("Importa un paquete o archivo de mod"),
-    filters: [
-      {
-        name: "Mod package, legacy archive, or Unreal PAK",
-        extensions: modExtensions.map((extension) => extension.slice(1)),
-      },
-    ],
-  });
+  const selected = await open({ directory: false, multiple: false, title, filters: [{ name, extensions }] });
   return typeof selected === "string" ? selected : null;
 }
 

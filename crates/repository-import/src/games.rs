@@ -56,10 +56,7 @@ pub(crate) fn validate_collection_scope(
 ) -> Result<Option<Vec<String>>, ImportError> {
     if !manifest.is_collection {
         if !manifest.collection_games.is_empty()
-            || manifest
-                .assets
-                .iter()
-                .any(|asset| asset.game.is_some() || asset.collection_optional)
+            || manifest.assets.iter().any(|asset| asset.game.is_some())
         {
             return Err(ImportError::Manifest(
                 "Collection-only fields require isCollection: true.".into(),
@@ -118,6 +115,22 @@ pub(crate) fn resolve_manifest_game(
         });
     }
     Ok(selected)
+}
+
+/// A collection for only one game is a mod of that game, so nobody has to choose it.
+pub(crate) fn without_collection(
+    mut manifest: LegacyManifest,
+) -> Result<LegacyManifest, ImportError> {
+    let [declared] = manifest.collection_games.as_slice() else {
+        return Ok(manifest);
+    };
+    let declared = declared.clone();
+    let Some(game) = known_game(&declared).filter(|_| manifest.is_collection) else {
+        return Ok(manifest);
+    };
+    manifest = select_collection_game(manifest, game)?;
+    manifest.game = Some(declared);
+    Ok(manifest)
 }
 
 pub(crate) fn select_collection_game(

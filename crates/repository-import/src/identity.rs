@@ -82,7 +82,10 @@ pub(crate) fn translate_dependencies(
     dependencies
         .iter()
         .map(|dependency| {
-            let id = github_id(&dependency.name, game);
+            let id = match dependency.url.map(Url::parse) {
+                Some(Ok(url)) => scoped_repository_id(&url, game),
+                _ => github_id(&normalize_dependency_name(&dependency.name)?, game),
+            };
             if id == package_id {
                 return Err(ImportError::Manifest(
                     "A package cannot depend on itself.".into(),
@@ -96,7 +99,7 @@ pub(crate) fn translate_dependencies(
             Ok(PackageDependency {
                 id,
                 requirement: "*",
-                optional: false,
+                optional: dependency.is_optional,
             })
         })
         .collect()

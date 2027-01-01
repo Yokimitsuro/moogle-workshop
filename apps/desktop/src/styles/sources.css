@@ -124,6 +124,9 @@
 .source-options:disabled label { cursor: default; opacity: 0.6; }
 .source-options input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
 .source-options label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.seed-profile { display: grid; gap: 8px; margin-top: 6px; }
+.seed-profile label { display: grid; gap: 8px; }
+.seed-profile input { width: 100%; max-width: 420px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text); background: var(--sunken); }
 .option-group { display: grid; gap: 8px; margin: 8px 0; }
 .option-group p { margin: 0; }
 .option-group p strong { margin-right: 6px; color: var(--text); overflow-wrap: anywhere; }

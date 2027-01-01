@@ -94,6 +94,11 @@ mods**. Com as ferramentas é igual: **Definições › Pasta das ferramentas**.
 **Tenho o mesmo jogo na Steam e na Epic. Qual é que é usado?**
 O que quiser: cada perfil pode usar uma instalação diferente.
 
+**Posso jogar com o Archipelago?**
+Sim, em Kingdom Hearts, Kingdom Hearts II e Birth by Sleep. Prima **Adicionar seed** e escolha o seu
+ficheiro: cada seed tem o seu próprio perfil, com os mods de que precisa já em ordem. [Veja como
+se faz](../archipelago.md).
+
 **Há um mod que não funciona.**
 Veja primeiro [o que funciona em cada jogo](../compatibility-matrix.md). Se devia funcionar,
 [diga-nos](https://github.com/Yokimitsuro/moogle-workshop/issues) qual é o mod e de que jogo é.

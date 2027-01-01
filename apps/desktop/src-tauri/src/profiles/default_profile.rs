@@ -75,15 +75,18 @@ fn games(
     found.into_iter().cloned().collect()
 }
 
-struct OnlyChoice<'a> {
-    game: &'a GameId,
+pub(super) struct OnlyChoice<'a> {
+    pub game: &'a GameId,
     game_name: &'static str,
-    edition: EditionId,
-    variant: &'a str,
+    pub edition: EditionId,
+    pub variant: &'a str,
 }
 
 /// The variant of a mod for a game, when there is only one.
-fn only_choice<'a>(record: &'a PackageRecord, game: &'a GameId) -> Result<Option<OnlyChoice<'a>>> {
+pub(super) fn only_choice<'a>(
+    record: &'a PackageRecord,
+    game: &'a GameId,
+) -> Result<Option<OnlyChoice<'a>>> {
     let Some((game_name, edition)) = name_and_edition(game.as_str()) else {
         return Ok(None);
     };

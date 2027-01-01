@@ -1,5 +1,6 @@
 use moogle_library::{ModLibrary, PackageDependency, PackageOption, PackageRecord};
 use moogle_profile_planner::package_record;
+use moogle_profile_resolver::ProfileResolver;
 use moogle_repository_import::{
     DetachedRepository, RepositoryDependencyReview, RepositoryOption, RepositoryReview,
 };
@@ -187,6 +188,7 @@ fn detached_repository(checkout: &Path, name: &str, dependencies: &[&str]) -> De
                 })
                 .collect(),
             can_import: true,
+            seed: None,
             scripts: Vec::new(),
             scripts_truncated: false,
             files: vec!["remastered/example.bin".into()],
@@ -567,4 +569,58 @@ fn a_mod_is_not_added_before_the_ones_that_it_needs() {
     assert_eq!(answer(&library, &alone), None);
     wanted.dependencies[0].optional = true;
     assert_eq!(answer(&ModLibrary::default(), &[wanted]), None);
+}
+
+#[test]
+fn each_seed_has_its_own_profile_with_the_mods_in_their_order() {
+    let seed = |name: &str| {
+        let mut record = from_repository(name, "aaa", &["base", "companion"]);
+        for needed in &mut record.dependencies {
+            needed.optional = true;
+        }
+        record
+    };
+    let add = |library: ModLibrary, name: &str, profile: &str| {
+        let needed = ["base", "companion"].map(|id| from_repository(id, "bbb", &[]));
+        let records = needed.into_iter().chain([seed(name)]).collect();
+        add_to_library(library, records, Purpose::Seed(profile), &|_| false).unwrap()
+    };
+    let mut library = ModLibrary::default();
+    let own = vec![fixture::record("own")];
+    library = add_to_library(library, own, Purpose::Add(Choices::default()), &|_| false)
+        .unwrap()
+        .library;
+
+    let first = add(library, "first", "Ana");
+    let second = add(first.library.clone(), "second", " Ana 2 ");
+    let profiles = &second.library.profiles;
+    let names: Vec<_> = profiles[1..].iter().map(|profile| &profile.name).collect();
+    assert_eq!(names, ["Ana", "Ana 2"]);
+    for (profile, seed) in profiles[1..].iter().zip(["first", "second"]) {
+        let mods = profile.mods.iter();
+        let mods: Vec<_> = mods
+            .map(|used| (used.package.mod_id.as_str(), used.priority, used.enabled))
+            .collect();
+        assert_eq!(
+            mods,
+            [(seed, 0, true), ("companion", 1, true), ("base", 2, true)]
+        );
+        // The last one that is applied wins.
+        let report = ProfileResolver::resolve(&second.library, profile.id).unwrap();
+        let applied = report.ordered.iter();
+        let applied: Vec<_> = applied.map(|used| used.package.mod_id.as_str()).collect();
+        assert_eq!(applied, ["base", "companion", seed]);
+    }
+    // The profile of the other mods does not change.
+    assert_eq!(profiles[0].mods.len(), 1);
+    assert_eq!(second.library.active_profile, Some(profiles[2].id));
+    let summary = second.summaries.last().unwrap();
+    assert_eq!(summary.auto_profile_ids, [profiles[2].id.to_string()]);
+    assert!(!summary.needs_profile);
+
+    // The same seed again only says where it is.
+    let again = add(second.library.clone(), "first", "Another name");
+    assert_eq!(again.library.profiles, second.library.profiles);
+    let summary = again.summaries.last().unwrap();
+    assert_eq!(summary.auto_profile_ids, [profiles[1].id.to_string()]);
 }

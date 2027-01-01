@@ -14,5 +14,6 @@ mod platforms;
 mod ports;
 mod releases;
 mod repositories;
+mod seeds;
 mod tables;
 mod updates;

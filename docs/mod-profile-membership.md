@@ -40,6 +40,9 @@ trigger guessing. They open the existing profile-choice flow. The only exception
 358/2 Days, which exists as a PC port and as a Nintendo DS game: the player chooses one
 of them or both when the mod is added, and it goes to the profile of each one. Reimport does not
 duplicate a selection, replace another version or re-enable a disabled selection.
+A [seed of Archipelago](archipelago.md) never goes to those profiles: it gets a new one with the name
+that the player chooses, with the seed at the top and the mods that it needs below. The same seed again
+only shows its profile.
 Quarantined files do not create profiles. Enabled means included in planning;
 it does not apply files, execute Lua or grant script permissions.
 

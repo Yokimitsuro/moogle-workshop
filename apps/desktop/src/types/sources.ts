@@ -58,6 +58,8 @@ export interface RepositoryReview {
   downloadSize: number;
   /** The parts that the player can leave out. */
   options: RepositoryOption[];
+  /** Only the seeds of Archipelago have it. */
+  seed: { player: string } | null;
 }
 
 export interface RepositoryOption {

@@ -64,6 +64,10 @@ each file. The options stay in `options`, and each one is a preference that can 
 the name of the mod, and it never replaces one that is already there. A `mod.yml` does not have a version:
 each change in the repository is a new one.
 
+Programs that do not know the preferences would use all the options at once. In the HD collections, a mod
+with options is written as a collection of one game, with `collectionOptional` in each of their files. In
+those programs they start off, and can be turned on file by file. Here it is a normal mod.
+
 The page of GitHub does not take files over 25 MB, and a repository should be smaller than 1 GB. When the
 mod is larger, the files go in the ZIP files of a release:
 

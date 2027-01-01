@@ -502,7 +502,8 @@ assets:
   - name: faster-sora.lua
 ```
 
-- The modules that a script loads with `require` go in `scripts/io_packages`.
+- The modules that a script loads with `require` go in `scripts/io_packages`, and so do the `.txt`
+  and `.json` files that it reads from there.
 - They are programs, so the player has to accept them before playing. Say in your page what they do.
 
 ## Trying it, sharing it and updating it

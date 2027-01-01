@@ -76,7 +76,7 @@ pub(super) fn is_module_path(path: &str) -> bool {
     path.strip_prefix(&format!("{MODULE_DIR}/"))
         .is_some_and(|name| {
             is_safe_name(name)
-                && [".dll", ".lua", ".txt"]
+                && [".dll", ".json", ".lua", ".txt"]
                     .iter()
                     .any(|extension| name.ends_with(extension))
         })

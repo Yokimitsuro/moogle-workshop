@@ -165,7 +165,7 @@ storage modes, and can also be a remastered section.
 
 New files, Lua scripts and DLL files go through [Panacea and
 LuaBackend](lua-backend-integration.md), not through the packages. Deleting a file of the
-game is not supported, and neither are randomizers that play over the internet.
+game is not supported.
 
 ## Experimental BBS ARC replacements
 

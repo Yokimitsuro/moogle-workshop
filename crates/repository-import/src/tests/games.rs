@@ -161,11 +161,35 @@ fn collection_imports_are_verified_game_specific_packages() {
 }
 
 #[test]
+fn a_collection_for_one_game_is_a_mod_of_that_game() {
+    let recipe = |game: &str| {
+        format!(
+            "title: One\nisCollection: true\ncollectionGames: [{game}]\nassets:\n- name: a.bin\n  method: copy\n  game: {game}\n  source: [{{ name: a.bin }}]\n"
+        )
+    };
+    let repository = Repository::new(&recipe("Recom")).file("a.bin", "a");
+    let package = repository.package(None);
+    let games = &package.manifest().variants[0].games;
+    assert_eq!(games[0].as_str(), "kh-re-chain-of-memories");
+    // The name of a game that nobody knows is still said.
+    let manifest = manifest::parse(recipe("other").as_bytes()).unwrap();
+    assert!(validate_collection_scope(&manifest).is_err());
+}
+
+#[test]
+fn a_change_can_be_optional_without_a_collection() {
+    let recipe = "title: One\ngame: kh1\nassets:\n- name: a.bin\n  method: copy\n  collectionOptional: true\n  source: [{ name: a.bin }]\n";
+    let package = Repository::new(recipe).file("a.bin", "a").package(None);
+    let variant = &package.manifest().variants[0];
+    assert!(variant.operations.is_empty());
+    assert_eq!(variant.optional_groups[0].name, "a.bin");
+}
+
+#[test]
 fn collection_only_fields_are_rejected_without_collection_semantics() {
     for yaml in [
         "title: Invalid\ncollectionGames: [kh1]\nassets:\n- name: a.bin\n  method: copy\n  source: [{ name: source.bin }]\n",
         "title: Invalid\nassets:\n- name: a.bin\n  method: copy\n  game: kh1\n  source: [{ name: source.bin }]\n",
-        "title: Invalid\nassets:\n- name: a.bin\n  method: copy\n  collectionOptional: true\n  source: [{ name: source.bin }]\n",
     ] {
         let manifest = manifest::parse(yaml.as_bytes()).unwrap();
         assert!(validate_collection_scope(&manifest).is_err());

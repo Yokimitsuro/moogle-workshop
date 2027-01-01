@@ -18,6 +18,7 @@ use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
 use crate::release::{ReleaseDownload, choose, clear, has_places};
 use crate::script_review::{self, ScriptReview};
+use crate::seed::Seed;
 
 /// What the user sees before importing a repository.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +58,9 @@ pub struct RepositoryReview {
     /// The parts that the player can choose.
     #[serde(default)]
     pub options: Vec<RepositoryOption>,
+    /// The player, when the mod is a seed of Archipelago.
+    #[serde(default)]
+    pub seed: Option<Seed>,
     pub scripts: Vec<ScriptReview>,
     pub scripts_truncated: bool,
     pub files: Vec<String>,
@@ -125,7 +129,7 @@ pub(crate) fn prepare_checkout(
     let disabled_optional_assets = manifest
         .assets
         .iter()
-        .filter(|asset| asset.is_used() && asset.collection_optional)
+        .filter(|asset| asset.is_used() && asset.collection_optional && asset.condition.is_none())
         .count();
     if manifest.assets.iter().any(Asset::has_japanese_scenes) {
         warnings.push("Los textos en japonés de las escenas no se incluyen todavía.".to_owned());
@@ -180,6 +184,7 @@ pub(crate) fn prepare_checkout(
         can_import,
         download_size: release.as_ref().map_or(0, ReleaseDownload::size),
         options,
+        seed: manifest.seed,
         scripts,
         scripts_truncated,
         files: files.into_iter().collect(),
@@ -282,7 +287,10 @@ pub(crate) fn review_dependencies(
         .iter()
         .map(|dependency| RepositoryDependencyReview {
             name: dependency.name.clone(),
-            url: format!("https://github.com/{}", dependency.name),
+            url: match dependency.url {
+                Some(url) => url.to_owned(),
+                None => format!("https://github.com/{}", dependency.name),
+            },
             is_installed: false,
         })
         .collect()

@@ -36,6 +36,10 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^another window is changing the mods/i, () =>
     t("La instalación está ocupada. Espera unos segundos y vuelve a intentarlo.")],
   [/^this mod only has optional parts/i, () => t("Este mod solo tiene partes opcionales. Marca al menos una.")],
+  [/^this seed is not a mod yet/i, () =>
+    t("Esta seed es de una versión antigua del randomizer y todavía no es un mod. Conviértela con el programa del randomizer y añade el mod que te dé.")],
+  [/^this file has the seeds of several players/i, () =>
+    t("Este archivo tiene las seeds de varios jugadores. Descomprímelo y elige la tuya.")],
   [/^not enough free space/i, () => t("No hay espacio suficiente en el disco.")],
   [/^(?:this game cannot use|Este juego no puede usar) '(.+)'$/i, (match) =>
     t("Este juego no puede usar {file}.", { file: match[1] ?? "" })],

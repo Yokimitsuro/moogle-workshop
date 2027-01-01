@@ -159,6 +159,8 @@ export default function App() {
               source={source}
               products={products}
               onShowMods={() => openView("mods")}
+              onShowProfile={({ id, gameId }) =>
+                navigation.openSearchResult({ kind: "profile", profileId: id, gameId })}
             />}
             {activeView === "create" && <CreateModView
               creator={creator}

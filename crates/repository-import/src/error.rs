@@ -99,6 +99,10 @@ pub enum ImportError {
         "No se reconoce este mod. Debe tener un solo mod.yml, o las carpetas de un mod de 358/2 Days (PC), coded (PC) o Melody of Memory."
     )]
     InvalidArchiveLayout,
+    #[error("this seed is not a mod yet")]
+    SeedWithoutMod,
+    #[error("this file has the seeds of several players")]
+    SeveralSeeds,
     #[error("The legacy ZIP archive contains duplicate or case-colliding paths: {0}")]
     ArchivePathCollision(String),
     #[error("No se pudo serializar el paquete: {0}")]

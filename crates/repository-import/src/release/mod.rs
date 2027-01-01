@@ -9,7 +9,7 @@ mod fetched;
 mod remote_zip;
 
 pub use choose::{ReleaseDownload, version_mark};
-pub(crate) use choose::{choose, needs_recipe};
+pub(crate) use choose::{choose, has_places};
 #[cfg(test)]
 pub(crate) use directory::Directory;
 pub(crate) use fetch::{Fetcher, PAUSE};

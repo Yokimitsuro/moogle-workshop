@@ -2,7 +2,7 @@
 
 use moogle_adapter_unreal_pak::UnrealPakAdapter;
 
-use super::install::{install, is_installed, key_of, restore_previous};
+use super::install::{PROFILES, install, is_installed, key_of, restore_previous};
 use super::{BeforeWrite, Preparation, Request, Target};
 use crate::play::{Explain, Result};
 
@@ -32,21 +32,26 @@ pub(super) fn apply(
         adapter.executable_digest(),
         plan.operations(),
     ))?;
-    if is_installed(request, key, moogle_adapter_unreal_pak::shared_file)? {
+    if is_installed(
+        request,
+        PROFILES,
+        key,
+        moogle_adapter_unreal_pak::shared_file,
+    )? {
         before_write()?;
         return Ok(Preparation::Ready);
     }
     // All the files can be in options that are off.
     if plan.operations().is_empty() {
-        restore_previous(request, before_write)?;
+        restore_previous(request, PROFILES, before_write)?;
         return Ok(Preparation::Ready);
     }
     // These must fail before the current profile is taken out.
-    request.verify(&packages)?;
+    request.verify(&packages, &|_| true)?;
     adapter
         .validate_plan(&plan, &mut |event| job.build_event(event))
         .explain()?;
-    restore_previous(request, before_write)?;
+    restore_previous(request, PROFILES, before_write)?;
     let built = open()?
         .prepare(&plan, &packages, request.stage, &mut |event| {
             job.build_event(event)
@@ -54,9 +59,13 @@ pub(super) fn apply(
         .explain()?;
     // The game can already have all the videos.
     if !built.build().changes.is_empty() {
-        install(request, key, built.build(), before_write, |observer| {
-            built.install(&mut |event| job.build_event(event), observer)
-        })?;
+        install(
+            request,
+            (PROFILES, key),
+            built.build(),
+            before_write,
+            |observer| built.install(&mut |event| job.build_event(event), observer),
+        )?;
     }
     Ok(Preparation::Ready)
 }

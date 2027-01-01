@@ -14,7 +14,7 @@ use crate::game::{Game, GameFiles, Kind};
 
 pub(crate) use unreal::is_pak;
 
-/// The packages of the games do not accept larger files.
+/// The packages of the games do not accept larger files. The videos are outside them.
 /// The games of the collections read the sizes as signed numbers.
 const MAX_FILE: u64 = i32::MAX as u64;
 const MAX_PAK: u64 = 16 * 1024 * 1024 * 1024;
@@ -56,7 +56,7 @@ pub(crate) fn place(
     installed: Option<&dyn GameFiles>,
 ) -> Result<Placed> {
     match game.kind {
-        Kind::Collection => Ok(collection::place(files, installed)),
+        Kind::Collection => Ok(collection::place(game.id, files, installed)),
         Kind::Port => port::place(game, files, installed),
         Kind::Unreal => Ok(unreal::place(game, files)),
     }
@@ -113,8 +113,11 @@ fn ends_with_one_of(name: &str, extensions: &[&str]) -> bool {
 
 /// Whether the games can have a file with this name and size.
 fn is_valid(target: &str, size: u64) -> bool {
-    (1..=MAX_FILE).contains(&size)
-        && target.is_ascii()
+    (1..=MAX_FILE).contains(&size) && is_valid_name(target)
+}
+
+fn is_valid_name(target: &str) -> bool {
+    target.is_ascii()
         && !target.contains(['<', '>', '"', '|', '?', '*'])
         && target.split('/').all(|name| name.len() <= 255)
         && VirtualPath::new(target).is_ok()

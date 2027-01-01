@@ -687,7 +687,7 @@ export const french: Record<string, string> = {
   "Novedades": "Nouveautés",
   "Ver novedades": "Voir les nouveautés",
   "Entendido": "Compris",
-  "Ya puedes añadir mods muy grandes, como los doblajes completos.": "Vous pouvez maintenant ajouter de très grands mods, comme les doublages complets.",
+  "Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos.": "Vous pouvez maintenant ajouter de très grands mods, comme les doublages complets, y compris leurs vidéos.",
   "Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo.": "Si un mod a des parties facultatives, comme les chansons, vous choisissez celles que vous voulez avant de le télécharger.",
   "Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez.": "Si un mod ne fonctionne pas sans un autre, vous êtes prévenu et vous pouvez ajouter les deux d'un coup.",
   "El filtro de favoritos está en todos los juegos.": "Le filtre des favoris est présent dans tous les jeux.",

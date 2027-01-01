@@ -82,9 +82,28 @@ The folder of the mod has the same folders as the game.
   their file: `remastered/obj/P_EX100.mdlx/-0.dds`.
 - Capital letters do not matter, and neither do other folders around these ones, such as
   `original` or `kh2_first`.
+- The videos of those five games go in [their own folder](#the-videos-of-the-hd-games).
 - In 0.2 and Kingdom Hearts III, Unreal keeps each thing in several files, such as `.uasset` and
   `.uexp`. Keep them together.
 - An `icon.png` in the main folder is the icon of the mod.
+
+### The videos of the HD games
+
+They are `.mp4` files outside the packages of the game, so **Extract game** does not have them. You can
+see the original ones in the folder of the game, inside `STEAM` or `EPIC`. In the mod, use one of these
+folders:
+
+| Game | Folder of its videos |
+|---|---|
+| KH Final Mix | `KH1Movie` |
+| Re:Chain of Memories | `KHCReSource/BIN/movie` |
+| KH II Final Mix | `KH2ReSource/zmovie/en` |
+| Birth by Sleep Final Mix | `BBSReSource/movie/EN` |
+| Dream Drop Distance HD | `KH3D_ReSource/movie/dt` |
+
+For example, `KH1Movie/OPN.mp4` is the opening of the first game. Your video takes the place of the one
+of the game, whichever store it comes from. The original one is kept, and comes back when the mod is
+taken out.
 
 ## Options
 
@@ -435,6 +454,29 @@ assets:
   source:
   - name: obj/P_EX100.mdlx
 ```
+
+The [videos](#the-videos-of-the-hd-games) are the exception: their folder already says where they go, so
+they do not need to be in `assets`. Here the voices are in the repository, and the videos in a release:
+
+```yaml
+title: Voices in Spanish
+originalAuthor: Your name
+game: kh1
+download:
+- file: VideosSpanish.zip
+  option: With the songs in Spanish
+  group: Videos in Spanish
+- file: VideosEnglish.zip
+  option: With the songs in English
+  group: Videos in Spanish
+assets:
+- name: remastered/voice.bin/line1.scd
+  method: copy
+  source:
+  - name: remastered/voice.bin/line1.scd
+```
+
+Each ZIP has its own `KH1Movie` folder. A mod that is only videos does not need `assets` at all.
 
 ### New versions
 

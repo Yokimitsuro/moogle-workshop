@@ -207,6 +207,7 @@ fn is_known_file(path: &str) -> bool {
     }
     let path = path.replace('\\', "/").to_ascii_lowercase();
     moogle_adapter_pc::is_package_path(&path)
+        || moogle_adapter_pc::is_video_install_path(&path)
         || lua_backend::is_managed_install_path(&path)
         || moogle_adapter_unreal_pak::is_managed_install_path(&path)
 }

@@ -1,13 +1,14 @@
 //! Says which files the game has, and which ones are still the same. It helps the people who
 //! make mods.
 
-use moogle_adapter_api::Observer;
+use moogle_adapter_api::{GameNames, Observer};
+use moogle_domain::InstallPath;
 use moogle_formats_pc_package::path_hash;
 use moogle_parallel::Stop;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use crate::adapter::PcAdapter;
@@ -15,6 +16,7 @@ use crate::error::Result;
 use crate::pair::{bundles_for_route, copy_decoded_route, route_decoded_size};
 use crate::progress::check;
 use crate::routes::{RouteTarget, split_remastered};
+use crate::videos::video_path;
 
 /// Where a file is: the package and its position there.
 type Place = (usize, usize);
@@ -60,6 +62,9 @@ impl KnownFiles<'_> {
     /// the file.
     #[must_use]
     pub fn find(&self, path: &str) -> Option<String> {
+        if video_path(self.adapter.game, path).is_some() {
+            return self.video(path).map(|(name, _)| name);
+        }
         let Some((original, part)) = split_remastered(path) else {
             return self.original(path).map(|(name, _)| name);
         };
@@ -83,7 +88,26 @@ impl KnownFiles<'_> {
         Ok(same)
     }
 
+    /// The name and the file of a video, if `path` is one and the game has it.
+    fn video(&self, path: &str) -> Option<(String, PathBuf)> {
+        let root = &self.adapter.root;
+        let video = video_path(self.adapter.game, path)?;
+        let place = self.adapter.video_places(&video).ok()?.into_iter().next()?;
+        let place = GameNames::new(root)
+            .find(&InstallPath::new(place).ok()?)
+            .ok()?;
+        let file = root.join(place.as_path());
+        let name = place.as_path().to_str()?.replace('\\', "/");
+        let name = video_path(self.adapter.game, &name)?;
+        file.is_file().then_some((name, file))
+    }
+
     fn is_same(&self, path: &str, file: &Path, stop: &Stop) -> Result<bool> {
+        if let Some((_, video)) = self.video(path) {
+            let has_same_size = fs::metadata(&video)?.len() == fs::metadata(file)?.len();
+            let hash = |file| crate::io::hash(file, &mut |_| !stop.requested());
+            return Ok(has_same_size && hash(&video)? == hash(file)?);
+        }
         let (original, target) = match split_remastered(path) {
             Some((original, part)) => (original, RouteTarget::Section(part.to_owned())),
             None => (path, RouteTarget::Base),

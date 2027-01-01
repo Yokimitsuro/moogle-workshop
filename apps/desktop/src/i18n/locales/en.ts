@@ -688,7 +688,7 @@ export const english: Record<string, string> = {
   "Novedades": "What's new",
   "Ver novedades": "See what's new",
   "Entendido": "Got it",
-  "Ya puedes añadir mods muy grandes, como los doblajes completos.": "You can now add very large mods, such as full dubs.",
+  "Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos.": "You can now add very large mods, such as full dubs, with their videos too.",
   "Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo.": "If a mod has optional parts, such as the songs, you choose which ones you want before downloading it.",
   "Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez.": "If a mod does not work without another one, we tell you and you can add both at once.",
   "El filtro de favoritos está en todos los juegos.": "The favorites filter is there in every game.",

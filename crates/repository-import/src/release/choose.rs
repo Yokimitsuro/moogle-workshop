@@ -1,5 +1,6 @@
 //! Which files of the last release a mod needs.
 
+use moogle_adapter_pc::has_videos;
 use moogle_adapter_unreal_pak::edition_for_game;
 use moogle_product_catalog::has_loose_files;
 use moogle_source_download::{ReleaseFile, Releases, repository_name};
@@ -120,7 +121,7 @@ fn short_digest(text: &str) -> String {
     digest[..8].to_owned()
 }
 
-/// Whether the mods of a game need a list of changes. In the others, the files are enough.
-pub(crate) fn needs_recipe(game: &str) -> bool {
-    !has_loose_files(game) && edition_for_game(game).is_none()
+/// Whether the files of a release say where they go. In the collections only the videos do.
+pub(crate) fn has_places(game: &str) -> bool {
+    has_loose_files(game) || edition_for_game(game).is_some() || has_videos(game)
 }

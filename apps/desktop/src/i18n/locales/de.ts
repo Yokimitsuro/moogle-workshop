@@ -687,7 +687,7 @@ export const german: Record<string, string> = {
   "Novedades": "Neuigkeiten",
   "Ver novedades": "Neuigkeiten ansehen",
   "Entendido": "Verstanden",
-  "Ya puedes añadir mods muy grandes, como los doblajes completos.": "Du kannst jetzt sehr große Mods hinzufügen, zum Beispiel komplette Synchronisationen.",
+  "Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos.": "Du kannst jetzt sehr große Mods hinzufügen, zum Beispiel komplette Synchronisationen, auch mit ihren Videos.",
   "Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo.": "Hat ein Mod optionale Teile, zum Beispiel die Lieder, wählst du vor dem Herunterladen aus, welche du möchtest.",
   "Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez.": "Funktioniert ein Mod nicht ohne einen anderen, sagen wir es dir und du kannst beide auf einmal hinzufügen.",
   "El filtro de favoritos está en todos los juegos.": "Den Favoritenfilter gibt es jetzt bei jedem Spiel.",

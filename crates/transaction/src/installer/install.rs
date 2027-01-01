@@ -1,9 +1,8 @@
 //! Puts new files in the game.
 
 use crate::disk::{
-    MAX_ENTRIES, Observer, copy_verified, create_directory, destination_at, each, emit,
-    expect_hash, expect_hash_phase, file_at, move_file, move_new_file, node, portable, publish,
-    root, sync_directory,
+    MAX_ENTRIES, Observer, copy_verified, create_directory, destination_at, each, emit, file_at,
+    move_file, move_new_file, node, portable, publish, root, sync_directory,
 };
 use crate::installer::record::{MAX_JOURNAL, Record, backup_path, staged_path, write_record};
 use crate::installer::{FileInstaller, InstallControl, InstallError, InstallEvent};
@@ -84,6 +83,9 @@ impl FileInstaller {
             if target.try_exists()? && node(&target, false)?.permissions().readonly() {
                 return Err(InstallError::Invalid("read-only destination"));
             }
+            if change.is_already_there(staging) {
+                continue;
+            }
             let source = node(&file_at(staging, &change.staged_path)?, false)?;
             if source.permissions().readonly() {
                 return Err(InstallError::Invalid("read-only staged output"));
@@ -162,8 +164,12 @@ impl FileInstaller {
             &record.journal.entries,
             observer,
             |index, entry, observer| {
+                if is_already_there(entry, &directory) {
+                    return Ok(());
+                }
                 let staged = file_at(&directory, &entry.staged_path)?;
-                expect_hash(&staged, Some(entry.new_digest), observer, index)
+                let digest = Some(entry.new_digest);
+                self.known.expect_hash(&staged, digest, observer, index)
             },
         )?;
         self.transition(record, TransactionState::Validated, observer)?;
@@ -177,6 +183,10 @@ impl FileInstaller {
             self.replace(&directory, index, entry, observer)?;
         }
         self.expect_installed(record, observer)?;
+        let entries = record.journal.entries.iter();
+        let digests = entries.flat_map(|entry| [Some(entry.new_digest), entry.original_digest]);
+        let digests = digests.flatten().collect::<Vec<_>>();
+        record.journal.known_files = self.known.with_digests(&digests);
         // Once this is saved, it cannot be cancelled any more.
         self.save_state(record, TransactionState::Committed)?;
         observer(InstallEvent::State(TransactionState::Committed));
@@ -205,7 +215,8 @@ impl FileInstaller {
                             copy_verified(&target, &backups, original, observer, "backup", index)?;
                         publish(copy, &backup, false)?;
                     }
-                    expect_hash_phase(&backup, Some(original), observer, "backup", index)?;
+                    let (known, original) = (&self.known, Some(original));
+                    known.expect_hash_phase(&backup, original, observer, "backup", index)?;
                 }
                 Ok(())
             },
@@ -222,6 +233,9 @@ impl FileInstaller {
         observer: &mut Observer<'_>,
     ) -> Result<(), InstallError> {
         emit(observer, InstallEvent::BeforeReplace(index))?;
+        if is_already_there(entry, directory) {
+            return emit(observer, InstallEvent::AfterReplace(index));
+        }
         let staged = file_at(directory, &entry.staged_path)?;
         if let Some(path) = &entry.backup_path {
             let backup = node(&file_at(directory, path)?, false)?;
@@ -229,7 +243,8 @@ impl FileInstaller {
         }
         // Another program could have changed the original meanwhile.
         let target = file_at(&self.root, &entry.destination)?;
-        expect_hash(&target, entry.original_digest, observer, index)?;
+        let original = entry.original_digest;
+        self.known.expect_hash(&target, original, observer, index)?;
         if entry.original_digest.is_some() {
             move_file(&staged, &target)?;
         } else {
@@ -237,6 +252,12 @@ impl FileInstaller {
         }
         emit(observer, InstallEvent::AfterReplace(index))
     }
+}
+
+/// The game already had the file of the mod, so nothing was prepared for it.
+fn is_already_there(entry: &JournalEntry, directory: &Path) -> bool {
+    entry.original_digest == Some(entry.new_digest)
+        && !directory.join(entry.staged_path.as_path()).exists()
 }
 
 /// Copies the prepared files to the workspace. Returns where they are now.
@@ -251,6 +272,9 @@ fn stage(
     snapshot.staging_root = directory.to_owned();
     let entries = &record.journal.entries;
     each(entries, observer, |index, entry, observer| {
+        if build.changes[index].is_already_there(staging) {
+            return Ok(());
+        }
         let source = file_at(staging, &build.changes[index].staged_path)?;
         let target = file_at(directory, &entry.staged_path)?;
         let staged = directory.join("staged");

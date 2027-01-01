@@ -1,5 +1,6 @@
 //! What is written on disk to finish or undo an installation after a cut.
 
+use crate::disk::KnownFile;
 use crate::state::TransactionState;
 use moogle_domain::{Digest, InstallPath, InstallationId, PlanId, TransactionId};
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,9 @@ pub struct TransactionJournal {
     pub selection_key: Option<Digest>,
     state: TransactionState,
     pub entries: Vec<JournalEntry>,
+    /// Its large files, so they are not read again while nobody changes them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) known_files: Vec<KnownFile>,
 }
 
 impl TransactionJournal {
@@ -42,6 +46,7 @@ impl TransactionJournal {
             selection_key: None,
             state: TransactionState::Planned,
             entries: Vec::new(),
+            known_files: Vec::new(),
         }
     }
 

@@ -96,6 +96,7 @@ pub fn audit(saved: &SavedProfile) -> Result<()> {
         "Managed runtime files: {}",
         parts.modules.len() + parts.plugins.len()
     );
+    println!("Videos: {}", parts.videos.len());
     println!("Legacy container snapshot: {}", profile.changed_packages);
     let native = parts.native.operations();
     println!("Native container operations: {}", native.len());
@@ -158,6 +159,7 @@ pub fn check(saved: &SavedProfile, staging_parent: &Path) -> Result<()> {
         "Managed runtime files: {}",
         parts.modules.len() + parts.plugins.len()
     );
+    println!("Videos: {}", parts.videos.len());
     drop(prepared);
     println!(
         "Temporary staging removed. No runtime was downloaded or executed; no game or library files changed, installed or launched."

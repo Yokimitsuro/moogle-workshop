@@ -1,6 +1,7 @@
 //! Safe use of the disk. Nothing here knows about transactions.
 
 mod content;
+mod known;
 mod paths;
 pub(crate) mod several;
 
@@ -10,9 +11,11 @@ use std::io::Read;
 use std::path::Path;
 use tempfile::TempPath;
 
-pub(crate) use content::{
-    copy_verified, expect_hash, expect_hash_phase, hash, hash_phase, publish,
-};
+pub(crate) use content::{copy_verified, publish};
+pub use known::KnownFile;
+pub(crate) use known::KnownFiles;
+#[cfg(test)]
+pub(crate) use known::LARGE;
 pub use paths::portable;
 pub(crate) use paths::{destination_at, file_at, is_missing, node, root};
 pub(crate) use several::each;
@@ -20,6 +23,7 @@ pub(crate) use several::each;
 pub(crate) const WORKSPACE: &str = ".moogle-workshop-transactions";
 pub(crate) const TOOLS_WORKSPACE: &str = ".moogle-workshop-tool-transactions";
 pub(crate) const ASSETS_WORKSPACE: &str = ".moogle-workshop-asset-transactions";
+pub(crate) const VIDEOS_WORKSPACE: &str = ".moogle-workshop-video-transactions";
 /// A pack of textures can have thousands of files.
 pub(crate) const MAX_ENTRIES: usize = 16_384;
 const MAX_FILE: u64 = 64 * 1024 * 1024 * 1024;

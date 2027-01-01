@@ -1,6 +1,6 @@
 //! Mods whose large files are in a release.
 
-use moogle_domain::AssetTarget;
+use moogle_domain::{AssetTarget, PatchAction};
 use moogle_mod_package::ModPackage;
 use moogle_source_download::{Release, ReleaseError, ReleaseFile, Releases};
 use sha2::{Digest, Sha256};
@@ -371,7 +371,7 @@ fn a_wrong_mod_says_what_is_missing() {
         assert!(!found.can_import);
         found.warnings.join("\n")
     };
-    assert!(problem("game: kh2\ndownload: voices.zip\n").contains("'assets'"));
+    assert!(problem("game: khrecoded\ndownload: voices.zip\n").contains("'assets'"));
     assert!(problem("download: voices.zip\n").contains("'game'"));
     assert!(matches!(
         review("game: khmom\ndownload: Voices.pak\n"),
@@ -604,4 +604,90 @@ fn an_option_of_a_release_can_replace_a_file_of_the_mod() {
     assert_eq!(places(&package), (file(), vec![("Red".to_owned(), file())]));
     let package = hd.import_parts(&[]).unwrap();
     assert_eq!(places(&package), (file(), Vec::new()));
+}
+
+/// The first Kingdom Hearts keeps its changes in the repository and its videos in a release.
+fn dubbed_videos(download: &str) -> Mod {
+    let recipe = format!(
+        "title: Dub\ngame: kh1\ndownload:\n{download}assets:\n- name: small.bin\n  method: copy\n  source:\n  - name: small.bin\n"
+    );
+    let videos = |song: &[u8]| {
+        zip(&[
+            ("KH1Movie/OPN.mp4", song),
+            ("KH1Movie/LOP.mp4", b"scenes"),
+            ("readme.txt", b"thanks"),
+        ])
+    };
+    Mod::new(&recipe)
+        .publish("videos-es.zip", &videos(b"spanish"))
+        .publish("videos-en.zip", &videos(b"english"))
+}
+
+#[test]
+fn the_videos_of_a_release_need_no_list() {
+    let always = dubbed_videos("- videos-es.zip\n");
+    let (files, options) = places(&always.package());
+    assert_eq!(files, ["small.bin", "KH1Movie/LOP.mp4", "KH1Movie/OPN.mp4"]);
+    assert!(options.is_empty());
+
+    let songs = "- {file: videos-es.zip, option: In Spanish, group: Songs}\n- {file: videos-en.zip, option: In English, group: Songs}\n";
+    let songs = dubbed_videos(songs);
+    let small = || vec!["small.bin".to_owned()];
+    assert_eq!(
+        places(&songs.import_parts(&[]).unwrap()),
+        (small(), Vec::new())
+    );
+    let package = songs.import_parts(&["In English"]).unwrap();
+    let videos = vec!["KH1Movie/LOP.mp4".into(), "KH1Movie/OPN.mp4".into()];
+    assert_eq!(
+        places(&package),
+        (small(), vec![("In English".to_owned(), videos)])
+    );
+}
+
+#[test]
+fn a_mod_can_be_only_videos() {
+    let recipe = "title: Videos\ngame: kh2\ndownload: videos.zip\n";
+    let mod_with = |name: &str| Mod::new(recipe).publish("videos.zip", &zip(&[(name, b"video")]));
+    let video = "STEAM/juefigs/KH2ReSource/zmovie/en/opn.mp4";
+    let (files, _) = places(&mod_with(video).package());
+    assert_eq!(files, ["KH2ReSource/zmovie/en/opn.mp4"]);
+    // Nobody knows where the other files go.
+    assert!(matches!(
+        mod_with("obj/a.mdlx").import(&[], &|_, _, _| ()),
+        Err(ImportError::DownloadNeedsAssets)
+    ));
+}
+
+#[test]
+fn a_list_of_changes_can_say_which_video_changes() {
+    let recipe = "title: Videos\ngame: kh1\ndownload: videos.zip\nassets:\n- name: STEAM/dt/KH1Movie/OPN.mp4\n  method: copy\n  source:\n  - name: new.mp4\n";
+    let files = zip(&[("new.mp4", b"new"), ("KH1Movie/OPN.mp4", b"other")]);
+    let package = Mod::new(recipe).publish("videos.zip", &files).package();
+    assert_eq!(places(&package).0, ["KH1Movie/OPN.mp4"]);
+    let operation = &package.manifest().variants[0].operations[0];
+    let PatchAction::Replace(content) = operation.action(&package.manifest().id) else {
+        panic!("a video replaces the one of the game");
+    };
+    let digest = format!("{:x}", Sha256::digest(b"new"));
+    assert_eq!(content.digest.to_hex(), digest);
+}
+
+#[test]
+fn several_files_can_be_the_same_part() {
+    let recipe = "title: Songs\ngame: kh0.2\ndownload:\n- voices.zip\n- {file: opening.zip, option: Songs}\n- {file: ending.zip, option: Songs}\n";
+    let videos = |name: &str| zip(&[(&format!("CriMovie/main/{name}.usm"), name.as_bytes())]);
+    let songs = Mod::new(recipe)
+        .publish("voices.zip", &videos("voices"))
+        .publish("opening.zip", &videos("opening"))
+        .publish("ending.zip", &videos("ending"));
+    let review = songs.review().unwrap();
+    let parts: Vec<_> = review.options.iter().map(|it| it.name.as_str()).collect();
+    assert_eq!(parts, ["Songs"]);
+    let package = songs.import_parts(&["Songs"]).unwrap();
+    let options = &package.manifest().variants[0].optional_groups;
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].operations.len(), 2);
+    let package = songs.import_parts(&[]).unwrap();
+    assert!(package.manifest().variants[0].optional_groups.is_empty());
 }

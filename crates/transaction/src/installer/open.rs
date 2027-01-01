@@ -1,8 +1,8 @@
 //! Opens the workspace of an installation. Only one program can have it open.
 
 use crate::disk::{
-    ASSETS_WORKSPACE, TOOLS_WORKSPACE, WORKSPACE, is_missing, node, read_bounded, root,
-    sync_directory,
+    ASSETS_WORKSPACE, KnownFiles, TOOLS_WORKSPACE, VIDEOS_WORKSPACE, WORKSPACE, is_missing, node,
+    read_bounded, root, sync_directory,
 };
 use crate::installer::{FileInstaller, InstallError};
 use moogle_domain::InstallationId;
@@ -22,6 +22,8 @@ const MAX_OWNER_BYTES: u64 = 128;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallerScope {
     Profiles,
+    /// The videos of a profile. They are very large and do not change with the other files.
+    Videos,
     ExternalTools,
     ExternalAssets,
 }
@@ -30,6 +32,7 @@ impl InstallerScope {
     fn workspace(self) -> &'static str {
         match self {
             Self::Profiles => WORKSPACE,
+            Self::Videos => VIDEOS_WORKSPACE,
             Self::ExternalTools => TOOLS_WORKSPACE,
             Self::ExternalAssets => ASSETS_WORKSPACE,
         }
@@ -92,6 +95,7 @@ impl FileInstaller {
             workspace,
             installation,
             shared: |_| None,
+            known: KnownFiles::default(),
             _lock: lock,
             #[cfg(test)]
             available_override: None,

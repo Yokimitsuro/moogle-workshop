@@ -32,15 +32,16 @@ fn with_release(recipe: &str) {
                 ("mod.ini", b"name=Roxas"),
                 ("Sead/a.bytes", b"song"),
                 ("obj/P_EX100.mdlx", b"model"),
+                ("KH1Movie/OPN.mp4", b"opening"),
             ])
         };
         example = example.publish(&name.replace('*', "1"), &contents);
     }
     let package = example.package();
     let variant = &package.manifest().variants[0];
-    assert!(!variant.operations.is_empty(), "{recipe}");
     let options = recipe.matches("option:").count();
     assert_eq!(variant.optional_groups.len(), options, "{recipe}");
+    assert!(options > 0 || !variant.operations.is_empty(), "{recipe}");
 }
 
 #[test]
@@ -48,7 +49,7 @@ fn every_example_of_the_guide_can_be_added() {
     let recipes: Vec<_> = examples()
         .filter(|example| example.starts_with("title:"))
         .collect();
-    assert_eq!(recipes.len(), 12);
+    assert_eq!(recipes.len(), 13);
     for recipe in recipes {
         if recipe.contains("\ndownload:") {
             with_release(recipe);

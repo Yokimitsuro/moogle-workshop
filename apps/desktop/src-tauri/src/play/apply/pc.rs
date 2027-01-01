@@ -3,15 +3,15 @@
 
 use moogle_adapter_pc::lua_backend::{self, BackendFiles, LoaderState, Overlay};
 use moogle_adapter_pc::{InstalledFiles, PcAdapter, PlanParts, has_changed_packages};
-use moogle_adapter_pc::{inspect_installed, open_installer};
-use moogle_domain::{Digest, PatchPlan};
+use moogle_adapter_pc::{inspect_installed, open_installer, video_path};
+use moogle_domain::{AssetTarget, Digest, PatchOperation, PatchPlan};
 use moogle_external_tools::panacea;
 use moogle_profile_planner::ProfilePackages;
 use moogle_transaction::TransactionState;
 use std::path::Path;
 
-use super::install::{find_installed, install, key_of, restore_previous, verify};
-use super::{BeforeWrite, Preparation, Request, Target};
+use super::install::{PROFILES, find_installed, install, key_of, restore_previous, verify};
+use super::{BeforeWrite, Preparation, Request, Target, videos};
 use crate::downloads;
 use crate::play::approved_code::{ExternalCode, Review, external_code};
 use crate::play::{Explain, Result};
@@ -29,16 +29,18 @@ pub(super) fn apply(
     let mut selection = Selection::read(request, target, !has_changes)?;
     if selection.is_installed()? {
         before_write()?;
+        selection.apply_videos(before_write)?;
         return Ok(Preparation::Ready);
     }
-    // This must fail before the current profile is taken out.
+    // These must fail before the current profile is taken out.
+    selection.verify_mods()?;
     if let Err(error) = selection.validate() {
         let works_with_originals =
             has_changes && Selection::read(request, target, true)?.validate().is_ok();
         if !works_with_originals {
             return Err(error);
         }
-        restore_previous(request, before_write)?;
+        restore_previous(request, PROFILES, before_write)?;
         selection = Selection::read(request, target, true)?;
         selection.validate()?;
     }
@@ -51,8 +53,9 @@ pub(super) fn apply(
         };
         runtime = Some((selection.runtime_files(loader)?, loader));
     }
-    restore_previous(request, before_write)?;
+    restore_previous(request, PROFILES, before_write)?;
     selection.install(runtime, before_write)?;
+    selection.apply_videos(before_write)?;
     if let Some(approved) = request.approved
         && !code.is_empty()
     {
@@ -98,7 +101,7 @@ impl<'a> Selection<'a> {
         let job = request.job;
         let direct = request.prefer_direct_overlays;
         let adapter = open_adapter(request, target)?;
-        let (plan, packages) = request.plan(target, adapter.fingerprint())?;
+        let (plan, packages) = request.read_plan(target, adapter.fingerprint())?;
         let structured = direct && has_original_packages;
         let parts = adapter
             .split_plan(&plan, direct, structured, &mut |event| {
@@ -132,6 +135,26 @@ impl<'a> Selection<'a> {
         })
     }
 
+    /// Reads the files of the mods. The videos are checked when they are copied.
+    fn verify_mods(&self) -> Result<()> {
+        let videos = self.parts.videos.iter();
+        let videos = videos.map(|video| video.content.digest);
+        let videos = videos.collect::<Vec<_>>();
+        let is_used = |digest| !videos.contains(&digest);
+        self.request.verify(&self.packages, &is_used)
+    }
+
+    fn apply_videos(&self, before_write: &mut BeforeWrite<'_>) -> Result<()> {
+        let videos = &self.parts.videos;
+        videos::apply(
+            self.request,
+            self.target,
+            videos,
+            &self.packages,
+            before_write,
+        )
+    }
+
     /// Fails if the game does not have a file that the profile changes.
     fn validate(&self) -> Result<()> {
         self.adapter
@@ -147,7 +170,7 @@ impl<'a> Selection<'a> {
         if !self.installed.intact {
             return Ok(false);
         }
-        let Some((installer, id)) = find_installed(self.request.root, self.key)? else {
+        let Some((installer, id)) = find_installed(self.request.root, PROFILES, self.key)? else {
             return Ok(false);
         };
         let Some(loader) = &self.loader else {
@@ -266,9 +289,13 @@ impl<'a> Selection<'a> {
         if built.build().changes.is_empty() {
             return Ok(());
         }
-        install(request, self.key, built.build(), before_write, |observer| {
-            built.install(&mut |event| job.build_event(event), observer)
-        })?;
+        install(
+            request,
+            (PROFILES, self.key),
+            built.build(),
+            before_write,
+            |observer| built.install(&mut |event| job.build_event(event), observer),
+        )?;
         if request.prefer_direct_overlays && self.cache.is_dir() {
             // Old files only take space. If this fails, the next change tries again.
             let _ = lua_backend::prune_profile_caches(self.cache);
@@ -325,7 +352,7 @@ fn cache_key(target: &Target<'_>, adapter: &PcAdapter, parts: &PlanParts) -> Res
 }
 
 /// It changes with the mods, their order, the options and the version of the game. It does
-/// not change with the name of the profile.
+/// not change with the name of the profile, and the videos are not here.
 fn selection_key(
     request: &Request<'_>,
     target: &Target<'_>,
@@ -333,6 +360,12 @@ fn selection_key(
     plan: &PatchPlan,
     loader: Option<&LoaderState>,
 ) -> Result<Digest> {
+    let is_video = |operation: &&PatchOperation| {
+        matches!(&operation.target, AssetTarget::Path(path)
+            if video_path(target.game, path.as_str()).is_some())
+    };
+    let operations = plan.operations().iter();
+    let operations = operations.filter(|operation| !is_video(operation));
     key_of(&(
         "pc-hd-selection-v12",
         lua_backend::ARCHIVE_SHA256,
@@ -349,6 +382,6 @@ fn selection_key(
             .then_some(&request.prepared.current),
         LANGUAGE,
         adapter.executable_digest(),
-        plan.operations(),
+        operations.collect::<Vec<_>>(),
     ))
 }

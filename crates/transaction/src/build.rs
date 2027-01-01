@@ -2,18 +2,28 @@
 
 use moogle_domain::{Digest, InstallPath, PatchPlan, PlanId};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StagedChange {
     /// Its path in the game.
     pub destination: InstallPath,
-    /// Its path in the folder of the adapter.
+    /// Its path in the folder of the adapter. The file is not needed there when the game already
+    /// has the same one, and then it stays.
     pub staged_path: InstallPath,
     pub new_digest: Digest,
     /// `None` if the game does not have the file.
     pub original_digest: Option<Digest>,
+}
+
+impl StagedChange {
+    /// The game already has this file, and the adapter did not prepare another one.
+    #[must_use]
+    pub fn is_already_there(&self, staging_root: &Path) -> bool {
+        self.original_digest == Some(self.new_digest)
+            && !staging_root.join(self.staged_path.as_path()).exists()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

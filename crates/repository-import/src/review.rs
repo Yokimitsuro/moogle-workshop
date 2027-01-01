@@ -16,7 +16,7 @@ use crate::options::{RepositoryOption, options_of};
 use crate::package::{leave_out, place};
 use crate::prepared::{ImportProgress, PreparedRepository};
 use crate::presentation;
-use crate::release::{ReleaseDownload, choose, clear, needs_recipe};
+use crate::release::{ReleaseDownload, choose, clear, has_places};
 use crate::script_review::{self, ScriptReview};
 
 /// What the user sees before importing a repository.
@@ -245,7 +245,7 @@ impl Reviewer<'_> {
             return supported_assets(manifest).map(|_| ());
         }
         let game = manifest.game.as_deref().and_then(known_game);
-        if needs_recipe(game.ok_or(ImportError::DownloadNeedsGame)?) {
+        if !has_places(game.ok_or(ImportError::DownloadNeedsGame)?) {
             return Err(ImportError::DownloadNeedsAssets);
         }
         Ok(())

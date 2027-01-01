@@ -145,7 +145,7 @@ fn cancellation_during_package_verification_has_in_payload_checkpoints() {
     let mut calls = 0;
     assert!(
         package
-            .verify_all_cancellable(&mut |_, _| {
+            .verify_some(&|_| true, &mut |_, _| {
                 calls += 1;
                 calls < 2
             })

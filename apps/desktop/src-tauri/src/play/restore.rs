@@ -2,18 +2,21 @@ use moogle_adapter_pc::lua_backend;
 use moogle_adapter_ports::{Choices, DaysMods, game_at};
 use moogle_product_catalog::DAYS_PORT;
 use moogle_transaction::{
-    FileInstaller, InstallControl, InstallEvent, SharedFile, StagedBuild, TransactionState,
+    FileInstaller, InstallControl, InstallEvent, InstallerScope, SharedFile, StagedBuild,
+    TransactionState,
 };
 use std::path::Path;
 
 use super::jobs::Job;
+use super::status::SCOPES;
 use super::{Explain, Result};
 
 /// The record of the installed profile. Other programs can also write some of its files.
-fn open_installer(root: &Path) -> Result<Option<FileInstaller>> {
-    let mut installer = FileInstaller::open_existing(root).explain()?;
+fn open_installer(root: &Path, scope: InstallerScope) -> Result<Option<FileInstaller>> {
+    let mut installer = FileInstaller::open_existing_scoped(root, scope).explain()?;
     if let Some(installer) = &mut installer {
-        let has_loose_files = game_at(root).is_some_and(|game| game != DAYS_PORT);
+        let has_loose_files =
+            scope == InstallerScope::Videos || game_at(root).is_some_and(|game| game != DAYS_PORT);
         installer.set_shared_files(if has_loose_files {
             moogle_adapter_ports::shared_file
         } else {
@@ -41,11 +44,21 @@ pub(super) fn take_mods_out(root: &Path, folder_mods: &Choices, job: &Job) -> Re
     restore_originals_for_job(root, job)
 }
 
+#[cfg(test)]
 pub(super) fn restore_originals(
     root: &Path,
     observer: &mut dyn FnMut(InstallEvent) -> InstallControl,
 ) -> Result<()> {
-    let Some(mut installer) = open_installer(root)? else {
+    let mut scopes = SCOPES.into_iter();
+    scopes.try_for_each(|scope| restore(root, scope, observer))
+}
+
+fn restore(
+    root: &Path,
+    scope: InstallerScope,
+    observer: &mut dyn FnMut(InstallEvent) -> InstallControl,
+) -> Result<()> {
+    let Some(mut installer) = open_installer(root, scope)? else {
         return Ok(());
     };
     // Incomplete transactions first. Committed snapshots are restored before switching.
@@ -67,36 +80,40 @@ pub(super) fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
         let mods = DaysMods::at(root).explain()?;
         return mods.remove(&mut |event| job.files_event(event)).explain();
     }
-    let (entries, total, cancellable) = if let Some(installer) = open_installer(root)? {
-        let mut entries = 0_usize;
-        let mut total = 0_u64;
-        let mut cancellable = true;
-        let mut found = false;
+    restore_for_job(root, &SCOPES, job)
+}
+
+/// The same, but only for some of the things that a profile can have.
+pub(super) fn restore_for_job(root: &Path, scopes: &[InstallerScope], job: &Job) -> Result<()> {
+    let (mut entries, mut total) = (0_usize, 0_u64);
+    let mut states = Vec::new();
+    for scope in scopes {
+        let Some(installer) = open_installer(root, *scope)? else {
+            continue;
+        };
         for journal in installer.transactions().explain()? {
             if journal.state() == TransactionState::RolledBack {
                 continue;
             }
-            found = true;
-            cancellable &= journal.state() == TransactionState::Committed;
-            let (transaction_entries, transaction_total) =
-                installer.estimated_rollback_work(journal.id).explain()?;
+            states.push(journal.state());
+            let (files, bytes) = installer.estimated_rollback_work(journal.id).explain()?;
             entries = entries
-                .checked_add(transaction_entries)
+                .checked_add(files)
                 .ok_or("Installation progress entry count overflow")?;
             total = total
-                .checked_add(transaction_total)
+                .checked_add(bytes)
                 .ok_or("Installation progress byte count overflow")?;
         }
-        (entries, total, found && cancellable)
-    } else {
-        (0, 0, false)
-    };
+    }
+    let is_committed = |state: &TransactionState| *state == TransactionState::Committed;
+    let cancellable = !states.is_empty() && states.iter().all(is_committed);
     if !cancellable && job.cancellation_requested() {
         return Err("Preparation cancelled before recovery started.".into());
     }
     job.set_cancellable(cancellable);
     job.begin_work(entries, total);
-    let result = restore_originals(root, &mut |event| job.event(event));
+    let mut scopes = scopes.iter();
+    let result = scopes.try_for_each(|scope| restore(root, *scope, &mut |event| job.event(event)));
     job.end_work();
     result
 }
@@ -104,6 +121,9 @@ pub(super) fn restore_originals_for_job(root: &Path, job: &Job) -> Result<()> {
 pub(super) fn estimated_install_work(root: &Path, build: &StagedBuild) -> Result<(usize, u64)> {
     let mut total = 0_u64;
     for change in &build.changes {
+        if change.is_already_there(&build.staging_root) {
+            continue;
+        }
         let source = build.staging_root.join(change.staged_path.as_path());
         let source_metadata = std::fs::symlink_metadata(&source).map_err(|error| {
             format!(

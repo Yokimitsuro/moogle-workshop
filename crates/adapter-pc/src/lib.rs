@@ -24,6 +24,7 @@ mod progress;
 mod routes;
 #[cfg(test)]
 mod tests;
+mod videos;
 
 pub use adapter::{OriginalAssetProvider, PcAdapter};
 pub use error::Error;
@@ -38,3 +39,4 @@ pub use moogle_adapter_api::{BuildEvent, Observer};
 pub use pair::{DecodedAssetSummary, PairSummary};
 pub use parts::PlanParts;
 pub use prepared::PreparedBuild;
+pub use videos::{Video, has_videos, is_video_install_path, video_path};

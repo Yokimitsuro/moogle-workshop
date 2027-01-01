@@ -687,7 +687,7 @@ export const portuguese: Record<string, string> = {
   "Novedades": "Novidades",
   "Ver novedades": "Ver novidades",
   "Entendido": "Entendi",
-  "Ya puedes añadir mods muy grandes, como los doblajes completos.": "Já pode adicionar mods muito grandes, como as dobragens completas.",
+  "Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos.": "Já pode adicionar mods muito grandes, como as dobragens completas, também com os seus vídeos.",
   "Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo.": "Se um mod tem partes opcionais, como as canções, você escolhe quais quer antes de o descarregar.",
   "Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez.": "Se um mod não funciona sem outro, avisamos e você pode adicionar os dois de uma vez.",
   "El filtro de favoritos está en todos los juegos.": "O filtro de favoritos está em todos os jogos.",

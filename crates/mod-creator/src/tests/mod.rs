@@ -494,3 +494,31 @@ fn the_files_of_melody_of_memory_are_made_by_the_game() {
     let error = make(Some(&Signed)).unwrap_err();
     assert_eq!(error.to_string(), "this is not the key of the game");
 }
+
+#[test]
+fn the_videos_of_the_collections_can_be_in_any_folder() {
+    const KH1: &str = "kh1-final-mix";
+    let game = Installed(&["KH1Movie/OPN.mp4", "xa_ex_0010.mset"]);
+    let folder = folder(&[
+        "My mod/STEAM/dt/KH1Movie/OPN.mp4",
+        "My mod/KH1Movie/readme.txt",
+        "My mod/Files/xa_ex_0010.mset",
+    ]);
+    let found = look(&folder, KH1, Some(&game));
+    assert_eq!(found.part.unknown, Vec::<String>::new());
+    let output = folder.path().join("made.khmod");
+    create(
+        folder.path(),
+        KH1,
+        Some(&game),
+        &details(),
+        &output,
+        &|_, _, _| true,
+    )
+    .unwrap();
+    let package = ModPackage::open(output, &PackageLimits::default()).unwrap();
+    assert_eq!(
+        changed_paths(package.manifest()),
+        ["xa_ex_0010.mset", "KH1Movie/OPN.mp4"]
+    );
+}

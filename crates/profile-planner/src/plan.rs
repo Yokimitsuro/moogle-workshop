@@ -39,7 +39,7 @@ pub fn prepare_profile_plan_with_progress(
     progress: &mut dyn FnMut(u64, u64) -> bool,
 ) -> Result<ProfilePlan, ProfilePlanningError> {
     let prepared = read_profile_plan(library, profile_id, installation, limits)?;
-    prepared.packages.verify(progress)?;
+    prepared.packages.verify(&|_| true, progress)?;
     Ok(prepared)
 }
 

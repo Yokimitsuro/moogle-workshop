@@ -4,8 +4,8 @@
 //! expected, nothing is touched. Then it restores them, from the last one to the first.
 
 use crate::disk::{
-    Observer, create_directory, destination_at, each, emit, expect_hash, expect_hash_phase,
-    file_at, hash, is_missing, move_file, remove_file, root, sync_directory,
+    KnownFiles, Observer, create_directory, destination_at, each, emit, file_at, is_missing,
+    move_file, remove_file, root, sync_directory,
 };
 use crate::installer::record::Record;
 use crate::installer::{FileInstaller, InstallControl, InstallError, InstallEvent};
@@ -44,6 +44,7 @@ struct Place<'a> {
     missing: Vec<InstallPath>,
     /// Where the installed file waits until the original is back.
     aside: PathBuf,
+    known: &'a KnownFiles,
 }
 
 /// Where the installed file waits until the original is back.
@@ -65,7 +66,8 @@ impl Place<'_> {
         observer: &mut Observer<'_>,
     ) -> Result<(), InstallError> {
         let installed = Some(self.entry.new_digest);
-        expect_hash_phase(path, installed, observer, "restoring", self.index)
+        let (known, index) = (self.known, self.index);
+        known.expect_hash_phase(path, installed, observer, "restoring", index)
     }
 }
 
@@ -107,7 +109,7 @@ impl FileInstaller {
     }
 
     fn place<'a>(
-        &self,
+        &'a self,
         directory: &'a Path,
         index: usize,
         entry: &'a JournalEntry,
@@ -120,6 +122,7 @@ impl FileInstaller {
             target,
             missing,
             aside: aside_path(directory, index),
+            known: &self.known,
         })
     }
 
@@ -133,7 +136,7 @@ impl FileInstaller {
         let entries = &record.journal.entries;
         let chosen = each(entries, observer, |index, entry, observer| {
             let place = self.place(&directory, index, entry)?;
-            let current = hash(&place.target, observer, index)?;
+            let current = self.known.hash(&place.target, observer, index)?;
             let is_relied_on = self.relied_on_by_another_program(entry, current);
             let action = self.choose_action(&place, current, observer)?;
             Ok((action, is_relied_on))
@@ -168,9 +171,14 @@ impl FileInstaller {
         current: Option<Digest>,
         observer: &mut Observer<'_>,
     ) -> Result<Action, InstallError> {
-        let Place { index, entry, .. } = *place;
+        let Place {
+            index,
+            entry,
+            known,
+            ..
+        } = *place;
         let installed = entry.new_digest;
-        let aside = hash(&place.aside, observer, index)?;
+        let aside = known.hash(&place.aside, observer, index)?;
         let has_installed_aside = aside == Some(installed);
         let bad_target = || Err(InstallError::Changed(place.target.clone()));
         let bad_aside = || Err(InstallError::Changed(place.aside.clone()));
@@ -192,7 +200,9 @@ impl FileInstaller {
         if current == Some(original) {
             return if aside.is_none() {
                 Ok(Action::Nothing)
-            } else if has_installed_aside && hash(&place.backup()?, observer, index)?.is_none() {
+            } else if has_installed_aside
+                && known.hash(&place.backup()?, observer, index)?.is_none()
+            {
                 Ok(Action::FinishRestore)
             } else {
                 bad_aside()
@@ -205,7 +215,7 @@ impl FileInstaller {
             None if has_installed_aside => Action::ResumeRestore,
             _ => return bad_aside(),
         };
-        expect_hash(&place.backup()?, Some(original), observer, index)?;
+        known.expect_hash(&place.backup()?, Some(original), observer, index)?;
         Ok(action)
     }
 
@@ -260,6 +270,7 @@ impl FileInstaller {
             target,
             aside,
             index,
+            known,
             ..
         } = place;
         if action != Action::Restore {
@@ -275,7 +286,7 @@ impl FileInstaller {
                 move_file(target, aside)?;
             }
             Action::ResumeRestore => place.expect_installed(aside, observer)?,
-            _ => expect_hash_phase(target, None, observer, "restoring", *index)?,
+            _ => known.expect_hash_phase(target, None, observer, "restoring", *index)?,
         }
         let has_aside = action != Action::RestoreMissing;
         move_file(&backup, target)?;

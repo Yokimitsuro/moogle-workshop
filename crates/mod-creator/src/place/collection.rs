@@ -4,21 +4,34 @@
 //! - `original/obj/…` and `remastered/obj/…`, also inside a folder such as `kh2_first`.
 //! - Any of these inside the folder of the mod.
 //! - All the files of the game, with some of them changed.
+//! - The folder of the videos, `KH1Movie/…`, with or without the ones around it.
 
+use moogle_adapter_pc::video_path;
 use moogle_extraction::extraction_date;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use super::{MAX_WRAPPERS, Placed, code, ends_with_one_of, is_note, is_valid};
+use super::{
+    MAX_PAK, MAX_WRAPPERS, Placed, code, ends_with_one_of, is_note, is_valid, is_valid_name,
+};
 use crate::folder::FolderFile;
 use crate::game::GameFiles;
 
 const PICTURES: [&str; 4] = ["jpeg", "jpg", "png", "webp"];
 
-pub(super) fn place(files: &[FolderFile], installed: Option<&dyn GameFiles>) -> Placed {
-    let folder = installed.map_or("", |game| folder_of_the_mod(files, game));
+pub(super) fn place(game: &str, files: &[FolderFile], installed: Option<&dyn GameFiles>) -> Placed {
+    let is_video = |path: &str| video_path(game, path).is_some();
+    let folder = installed.map_or("", |game| folder_of_the_mod(files, &is_video, game));
     let mut placed = Placed::default();
     for file in files {
+        if let Some(video) = video_path(game, &file.path) {
+            if (1..=MAX_PAK).contains(&file.size) && is_valid_name(&video) {
+                placed.add_known(file, video, installed);
+            } else {
+                placed.leave_out(file);
+            }
+            continue;
+        }
         let inside = inside_known_folder(&file.path)
             .or_else(|| Some(file.path.strip_prefix(folder)?.to_owned()));
         let Some(target) = inside.map(script_in_its_folder) else {
@@ -65,11 +78,16 @@ fn inside_known_folder(path: &str) -> Option<String> {
 
 /// The first folder with files of the game. It ends with a slash, and it is empty when the mod is
 /// not inside any other.
-fn folder_of_the_mod<'a>(files: &'a [FolderFile], game: &dyn GameFiles) -> &'a str {
+fn folder_of_the_mod<'a>(
+    files: &'a [FolderFile],
+    is_video: &dyn Fn(&str) -> bool,
+    game: &dyn GameFiles,
+) -> &'a str {
     let mut found = BTreeMap::<&str, usize>::new();
     for file in files {
         let path = file.path.as_str();
-        if inside_known_folder(path).is_some() {
+        // The videos are clear in any place.
+        if inside_known_folder(path).is_some() || is_video(path) {
             continue;
         }
         let ends = path.match_indices('/').map(|(slash, _)| slash + 1);

@@ -43,6 +43,8 @@ The [guide](making-mods.md#where-the-files-go) says where the files go in each g
 
 - Other folders around the ones of the game do not matter, and `original` and `remastered` can also be
   inside one such as `kh2_first`. A loose `.lua` file goes to `scripts`.
+- The videos of the HD collections are known by [their folder](making-mods.md#the-videos-of-the-hd-games),
+  which can be inside any other.
 - Loose files of 0.2 and Kingdom Hearts III go in a new `.pak`. The `.pak` files load in the order of
   their paths and replace nothing, and the ones of the options load after the ones of the mod.
 - The name and the author of a mod of 358/2 Days come from its `mod.ini`.
@@ -86,8 +88,9 @@ there the `mod.yml` also needs to know which files of the game change.
   stay out of the mod.
 - In the HD collections and Melody of Memory, the files are compared with the installed game. The
   capital letters are corrected, and the page lists the files that the game does not have: they can be
-  new, or have a wrong name. The ones that are the same as in the game stay out of the mod. In the HD collections, new files need Panacea, and the application asks the
-  player before installing it.
+  new, or have a wrong name. The ones that are the same as in the game stay out of the mod. In the HD
+  collections, new files need Panacea, and the application asks the player before installing it. The
+  videos do not.
 - In Kingdom Hearts III and 0.2, the files that were extracted here and did not change stay out.
   Unreal keeps each thing in several files (`.uasset`, `.uexp`, `.ubulk`…), and if one changes, all
   of them go.
@@ -104,5 +107,5 @@ and raise the version, and the profiles will know that it is the same mod.
 - A mod is for one game and replaces whole files.
 - 100 options, with names of up to 60 letters.
 - 49,900 files and 16 GB for each mod. In the HD collections and the PC ports, 2 GB
-  for each file.
+  for each file, except the videos.
 - The icon must be smaller than 2 MB and 2 million pixels.

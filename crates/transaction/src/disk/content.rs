@@ -1,7 +1,7 @@
 //! Reads, copies and publishes files, checking what they have.
 
 use crate::disk::paths::{is_missing, node};
-use crate::disk::{MAX_FILE, Observer, emit, sync_directory};
+use crate::disk::{KnownFiles, MAX_FILE, Observer, emit, sync_directory};
 use crate::{InstallError, InstallEvent};
 use moogle_domain::Digest;
 use sha2::{Digest as _, Sha256};
@@ -62,47 +62,66 @@ fn stream(
     Ok(Digest::new(hasher.finalize().into()))
 }
 
-pub(crate) fn hash(
-    path: &Path,
-    observer: &mut Observer<'_>,
-    entry: usize,
-) -> Result<Option<Digest>, InstallError> {
-    hash_phase(path, observer, "checking", entry)
-}
-
-pub(crate) fn hash_phase(
-    path: &Path,
-    observer: &mut Observer<'_>,
-    phase: &'static str,
-    entry: usize,
-) -> Result<Option<Digest>, InstallError> {
-    match node(path, false) {
-        Ok(_) => stream(path, &mut io::sink(), observer, phase, entry).map(Some),
-        Err(error) if is_missing(&error) => Ok(None),
-        Err(error) => Err(error),
+impl KnownFiles {
+    pub(crate) fn hash(
+        &self,
+        path: &Path,
+        observer: &mut Observer<'_>,
+        entry: usize,
+    ) -> Result<Option<Digest>, InstallError> {
+        self.hash_phase(path, observer, "checking", entry)
     }
-}
 
-pub(crate) fn expect_hash(
-    path: &Path,
-    expected: Option<Digest>,
-    observer: &mut Observer<'_>,
-    entry: usize,
-) -> Result<(), InstallError> {
-    expect_hash_phase(path, expected, observer, "checking", entry)
-}
-
-pub(crate) fn expect_hash_phase(
-    path: &Path,
-    expected: Option<Digest>,
-    observer: &mut Observer<'_>,
-    phase: &'static str,
-    entry: usize,
-) -> Result<(), InstallError> {
-    if hash_phase(path, observer, phase, entry)? != expected {
-        return Err(InstallError::Changed(path.to_owned()));
+    /// `None` if the file does not exist. It does not read a large file that is known.
+    pub(crate) fn hash_phase(
+        &self,
+        path: &Path,
+        observer: &mut Observer<'_>,
+        phase: &'static str,
+        entry: usize,
+    ) -> Result<Option<Digest>, InstallError> {
+        let before = match node(path, false) {
+            Err(error) if is_missing(&error) => return Ok(None),
+            metadata => metadata?,
+        };
+        if let Some(digest) = self.digest(&before) {
+            let (completed, total) = (before.len(), before.len());
+            let event = InstallEvent::Bytes {
+                phase,
+                entry,
+                completed,
+                total,
+            };
+            return emit(observer, event).map(|()| Some(digest));
+        }
+        let digest = stream(path, &mut io::sink(), observer, phase, entry)?;
+        self.add(digest, &before, &node(path, false)?);
+        Ok(Some(digest))
     }
-    Ok(())
+
+    pub(crate) fn expect_hash(
+        &self,
+        path: &Path,
+        expected: Option<Digest>,
+        observer: &mut Observer<'_>,
+        entry: usize,
+    ) -> Result<(), InstallError> {
+        self.expect_hash_phase(path, expected, observer, "checking", entry)
+    }
+
+    pub(crate) fn expect_hash_phase(
+        &self,
+        path: &Path,
+        expected: Option<Digest>,
+        observer: &mut Observer<'_>,
+        phase: &'static str,
+        entry: usize,
+    ) -> Result<(), InstallError> {
+        if self.hash_phase(path, observer, phase, entry)? != expected {
+            return Err(InstallError::Changed(path.to_owned()));
+        }
+        Ok(())
+    }
 }
 
 /// Copies a file to a temporary one in `parent`, if it is the expected one.

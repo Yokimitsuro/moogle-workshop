@@ -1,4 +1,5 @@
-//! Takes the scripts, their modules and the plugins out of a plan. The rest are changes to the game files.
+//! Takes the scripts, their modules, the plugins and the videos out of a plan. The rest are changes
+//! to the packages of the game.
 
 use moogle_domain::{AssetTarget, ContentRef, PatchAction, PatchPlan, VirtualPath};
 use std::collections::BTreeMap;
@@ -10,15 +11,18 @@ use super::inputs::{
     MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin, PluginFileKind, Script,
 };
 use crate::error::{Error, Result};
+use crate::videos::video_path;
 
 const MAX_PLUGIN_COMPANION_BYTES: u64 = 4 * 1024 * 1024;
 
-/// A plan without the files that run code.
+/// A plan without the files that run code and the videos.
 pub struct Partition {
     pub assets: PatchPlan,
     pub scripts: Vec<Script>,
     pub modules: Vec<Module>,
     pub plugins: Vec<Plugin>,
+    /// Each one with its name in the mod.
+    pub videos: Vec<(String, ContentRef)>,
 }
 
 /// If two mods have the same file, the one with the highest priority is used.
@@ -29,7 +33,18 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<Partition> {
     let mut scripts = Ordered::default();
     let mut modules = Ordered::default();
     let mut plugins = Ordered::default();
+    let mut videos = Ordered::default();
     for (order, operation) in plan.operations().iter().enumerate() {
+        if let AssetTarget::Path(path) = &operation.target
+            && let Some(name) = video_path(game, path.as_str())
+        {
+            let (PatchAction::Replace(content) | PatchAction::Add(content)) = &operation.action
+            else {
+                return Err(Error::Unsupported(path.to_string()));
+            };
+            videos.insert(name.to_ascii_lowercase(), order, (name, content.clone()));
+            continue;
+        }
         let Some((path, file)) = CodeFile::find(&operation.target) else {
             if plan.target_is_optional(order) {
                 optional_assets.push(assets.len());
@@ -77,6 +92,7 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<Partition> {
         scripts,
         modules,
         plugins,
+        videos: videos.into_vec(),
     })
 }
 

@@ -34,12 +34,12 @@ durably reached `RolledBack`; a new install invokes it before disk-space checks.
 ## Files written
 
 Only explicit destinations and the workspaces under the installation root may be written:
-`.moogle-workshop-transactions/` for the mods, `.moogle-workshop-tool-transactions/` for
-KHMelonMix, and `.moogle-workshop-asset-transactions/` for its textures. A workspace contains an owner marker,
-persistent lock file, and UUID-named transaction directories. Each transaction
-has `journal.json`, `staged/`, `backups/`, and `working/` directories. Snapshot,
-backup and working files stay on the installation filesystem. Interrupted
-copies never leave randomly named files beside game content.
+`.moogle-workshop-transactions/` for the mods, `.moogle-workshop-video-transactions/` for the videos of
+the HD collections, `.moogle-workshop-tool-transactions/` for KHMelonMix, and
+`.moogle-workshop-asset-transactions/` for its textures. A workspace contains an owner marker,
+persistent lock file, and UUID-named transaction directories. Each transaction has `journal.json`,
+`staged/`, `backups/`, and `working/` directories. Snapshot, backup and working files stay on the
+installation filesystem. Interrupted copies never leave randomly named files beside game content.
 
 Initialization and initial journals are published from temporary directories;
 an interrupted initialization cannot be mistaken for a usable transaction.
@@ -106,8 +106,19 @@ has a cancellable read-only preflight. After the durable `RollingBack` transitio
 cancellation is ignored so restoration cannot stop halfway. Cancellation after
 the committed journal is persisted is too late and returns success.
 
+A staged change whose new and original digests are the same, and which has no staged file, is a file
+that the game already has. It stays in its place and is only recorded, with its backup.
+
 With 32 files or more, reading and copying them is shared between several threads. The
 replacements are always made one by one and in order.
+
+### Large files
+
+A file of 8 MiB or more is not read again while its size and its modification time are exactly the ones
+that it had when it was read. Moving it and giving it a second name change neither. What was read is
+kept during the transaction, and saved in the journal when it commits, so starting the game and taking
+a mod out do not read gigabytes. If two known files have the same size and time, they are read. A copy
+is always read back at least once after it is written.
 
 The observer receives persisted state boundaries, file-level byte progress, and
 before/after replacement/restoration events. It runs synchronously, so the desktop
@@ -158,8 +169,8 @@ transaction.
 
 Journals have an optional `selection_key` digest, absent for older journals.
 `remember_selection` writes it only for a committed transaction.
-`verify_committed` rechecks every destination hash without writing before
-the desktop reuses an unchanged selection. Receipts never replace hash checks.
+`verify_committed` rechecks every destination without writing before the desktop reuses an unchanged
+selection, as said in [large files](#large-files). Receipts never replace that check.
 The key excludes random plan IDs and display names, but includes ordered verified
 operations, profile identity, game/edition/language and executable digest.
 If the app exits after commit but before recording the key, the next preparation

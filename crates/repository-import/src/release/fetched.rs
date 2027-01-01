@@ -61,13 +61,16 @@ impl Fetched {
 
     /// Finds the files that the changes name. Without a list of changes, all of them are used.
     pub fn complete(&self, root: &Path, manifest: &mut LegacyManifest) -> Result<(), ImportError> {
+        let game = manifest.game.as_deref().and_then(known_game);
         if manifest.assets.is_empty() {
-            let game = manifest.game.as_deref().and_then(known_game);
             let game = game.ok_or(ImportError::DownloadNeedsGame)?;
             manifest.assets = contents::assets(root, game, &self.files)?;
         } else {
             for asset in &mut manifest.assets {
                 self.locate(root, asset);
+            }
+            if let Some(game) = game {
+                contents::add_videos(root, game, &self.files, &mut manifest.assets)?;
             }
             leave_out(root, &mut manifest.assets);
         }

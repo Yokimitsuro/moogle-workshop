@@ -14,7 +14,7 @@ export const allNews: readonly News[] = [
   {
     id: 1,
     changes: () => [
-      t("Ya puedes añadir mods muy grandes, como los doblajes completos."),
+      t("Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos."),
       t("Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo."),
       t("Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez."),
       t("En Crear mods puedes agrupar opciones para que solo se elija una, decir qué otros mods necesita el tuyo y usar los archivos que tengas en una Release de GitHub."),

@@ -6,6 +6,7 @@ use moogle_domain::PatchPlan;
 use crate::adapter::PcAdapter;
 use crate::error::Result;
 use crate::lua_backend::{self, BackendInputs, Module, Overlay, Partition, Plugin, Script};
+use crate::videos::Video;
 
 /// The changes of a profile.
 pub struct PlanParts {
@@ -19,6 +20,8 @@ pub struct PlanParts {
     /// The files that the scripts load.
     pub modules: Vec<Module>,
     pub plugins: Vec<Plugin>,
+    /// The videos of the game that change.
+    pub videos: Vec<Video>,
 }
 
 impl PlanParts {
@@ -55,6 +58,7 @@ impl PcAdapter {
             scripts,
             modules,
             plugins,
+            videos,
         } = lua_backend::partition(plan, self.game)?;
         let (native, overlays) = self.partition_panacea_overlays(
             &assets,
@@ -69,6 +73,7 @@ impl PcAdapter {
             scripts,
             modules,
             plugins,
+            videos: self.place_videos(videos)?,
         })
     }
 }

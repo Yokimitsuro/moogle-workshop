@@ -13,6 +13,7 @@ mod shared;
 #[cfg(test)]
 mod tests;
 
+use crate::disk::KnownFiles;
 use moogle_domain::InstallationId;
 use std::fs::File;
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ pub struct FileInstaller {
     workspace: PathBuf,
     installation: InstallationId,
     shared: SharedFiles,
+    known: KnownFiles,
     _lock: File,
     #[cfg(test)]
     available_override: Option<u64>,

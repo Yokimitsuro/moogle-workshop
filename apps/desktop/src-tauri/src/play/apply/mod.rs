@@ -4,9 +4,10 @@ mod install;
 mod pc;
 mod ports;
 mod unreal;
+mod videos;
 
 use moogle_adapter_ports::{Choices, Listed};
-use moogle_domain::{InstallationId, PatchPlan, ProfileId};
+use moogle_domain::{Digest, InstallationId, PatchPlan, ProfileId};
 use moogle_library::{ListedMod, ModLibrary, ModProfile};
 use moogle_mod_package::PackageLimits;
 use moogle_profile_planner::{ProfilePackages, read_profile_plan};
@@ -142,7 +143,7 @@ impl Request<'_> {
     /// The changes of the profile, and the mods that they come from, already verified.
     fn plan(&self, target: &Target<'_>, fingerprint: &str) -> Result<(PatchPlan, ProfilePackages)> {
         let (plan, packages) = self.read_plan(target, fingerprint)?;
-        self.verify(&packages)?;
+        self.verify(&packages, &|_| true)?;
         Ok((plan, packages))
     }
 
@@ -169,9 +170,12 @@ impl Request<'_> {
         Ok((outcome.plan, prepared.packages))
     }
 
-    fn verify(&self, packages: &ProfilePackages) -> Result<()> {
+    /// Reads the files of the mods that `is_used` accepts.
+    fn verify(&self, packages: &ProfilePackages, is_used: &dyn Fn(Digest) -> bool) -> Result<()> {
         packages
-            .verify(&mut |done, total| self.job.report("verifying-packages", done, total))
+            .verify(is_used, &mut |done, total| {
+                self.job.report("verifying-packages", done, total)
+            })
             .explain()
     }
 }

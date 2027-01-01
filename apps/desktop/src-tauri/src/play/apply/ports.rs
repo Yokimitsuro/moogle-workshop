@@ -4,7 +4,7 @@
 use moogle_adapter_ports::{DaysMods, LooseFilesAdapter, ModFolder, fingerprint, read_plan};
 use moogle_product_catalog::DAYS_PORT;
 
-use super::install::{install, is_installed, key_of, restore_previous};
+use super::install::{PROFILES, install, is_installed, key_of, restore_previous};
 use super::{BeforeWrite, Preparation, Request, Target};
 use crate::play::approved_code::{ExternalCode, Review, mod_libraries};
 use crate::play::{Explain, Result};
@@ -108,23 +108,27 @@ fn apply_files(
         target.game,
         plan.operations(),
     ))?;
-    if is_installed(request, key, moogle_adapter_ports::shared_file)? {
+    if is_installed(request, PROFILES, key, moogle_adapter_ports::shared_file)? {
         before_write()?;
         return Ok(Preparation::Ready);
     }
     // These must fail before the current profile is taken out.
-    request.verify(&packages)?;
+    request.verify(&packages, &|_| true)?;
     adapter.validate_plan(&plan).explain()?;
-    restore_previous(request, before_write)?;
+    restore_previous(request, PROFILES, before_write)?;
     let prepared = adapter
         .prepare(&plan, &packages, request.stage, &mut |event| {
             job.files_event(event)
         })
         .explain()?;
     if !prepared.build().changes.is_empty() {
-        install(request, key, prepared.build(), before_write, |observer| {
-            prepared.install(observer)
-        })?;
+        install(
+            request,
+            (PROFILES, key),
+            prepared.build(),
+            before_write,
+            |observer| prepared.install(observer),
+        )?;
     }
     Ok(Preparation::Ready)
 }

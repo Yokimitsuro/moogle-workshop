@@ -15,9 +15,11 @@ pub(crate) struct Game {
     pub(crate) packages: &'static [&'static str],
     /// The collection has videos that all its games share.
     pub(crate) has_theater: bool,
+    /// The folder of the videos of the game, which are outside its packages.
+    pub(crate) videos: &'static str,
 }
 
-const GAMES: [Game; 5] = [
+pub(crate) const GAMES: [Game; 5] = [
     Game {
         id: KH1_GAME,
         edition: "pc-hd-1.5-2.5",
@@ -30,6 +32,7 @@ const GAMES: [Game; 5] = [
             "kh1_fifth",
         ],
         has_theater: true,
+        videos: "KH1Movie",
     },
     Game {
         id: RECOM_GAME,
@@ -37,6 +40,7 @@ const GAMES: [Game; 5] = [
         product: "kh-1.5-2.5",
         packages: &["Recom"],
         has_theater: true,
+        videos: "KHCReSource/BIN/movie",
     },
     Game {
         id: KH2_GAME,
@@ -51,6 +55,7 @@ const GAMES: [Game; 5] = [
             "kh2_sixth",
         ],
         has_theater: true,
+        videos: "KH2ReSource/zmovie",
     },
     Game {
         id: BBS_GAME,
@@ -58,6 +63,7 @@ const GAMES: [Game; 5] = [
         product: "kh-1.5-2.5",
         packages: &["bbs_first", "bbs_second", "bbs_third", "bbs_fourth"],
         has_theater: true,
+        videos: "BBSReSource/movie",
     },
     Game {
         id: DDD_GAME,
@@ -65,6 +71,7 @@ const GAMES: [Game; 5] = [
         product: "kh-2.8",
         packages: &["kh3d_first", "kh3d_second", "kh3d_third", "kh3d_fourth"],
         has_theater: false,
+        videos: "KH3D_ReSource/movie",
     },
 ];
 pub(crate) const THEATER_PACKAGE: &str = "Theater";

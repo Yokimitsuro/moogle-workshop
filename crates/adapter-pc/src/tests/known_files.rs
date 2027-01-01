@@ -103,3 +103,31 @@ fn a_file_without_contents_in_the_game_is_not_a_change() {
     let same = known.compare(&files, &mut |_| true);
     assert_eq!(same.unwrap(), [true, true]);
 }
+
+#[test]
+fn the_videos_are_outside_the_packages() {
+    let fixture = Fixture::new();
+    let folder = fixture.game.join("STEAM/dt/KH1Movie");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("OPN.mp4"), b"opening").unwrap();
+    let adapter = fixture.adapter();
+    let known = adapter.known_files();
+    assert_eq!(
+        known.find("my mod/kh1movie/opn.mp4").as_deref(),
+        Some("KH1Movie/OPN.mp4")
+    );
+    assert_eq!(known.find("KH1Movie/NEW.mp4"), None);
+
+    let [same, changed] = [&b"opening"[..], b"another"].map(|contents| {
+        let file = fixture.temp.path().join(format!("{}.mp4", contents[0]));
+        fs::write(&file, contents).unwrap();
+        file
+    });
+    let files = [
+        ("KH1Movie/OPN.mp4", same.as_path()),
+        ("KH1Movie/OPN.mp4", &changed),
+        ("KH1Movie/NEW.mp4", &same),
+    ];
+    let same = known.compare(&files, &mut |_| true).unwrap();
+    assert_eq!(same, [true, false, false]);
+}

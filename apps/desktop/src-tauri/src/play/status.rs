@@ -1,11 +1,14 @@
 use moogle_adapter_ports::{DaysMods, game_at};
 use moogle_domain::TransactionId;
 use moogle_product_catalog::DAYS_PORT;
-use moogle_transaction::{FileInstaller, TransactionState};
+use moogle_transaction::{FileInstaller, InstallerScope, TransactionState};
 use serde::Serialize;
 use std::path::Path;
 
 use super::{Explain, Result};
+
+/// Where a profile can have files. The videos have their own record.
+pub(super) const SCOPES: [InstallerScope; 2] = [InstallerScope::Profiles, InstallerScope::Videos];
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,10 +28,17 @@ pub fn status(root: &Path) -> Result<Status> {
     if game_at(root) == Some(DAYS_PORT) {
         return status_of_days(root);
     }
-    let Some(installer) = FileInstaller::open_existing(root).explain()? else {
-        return Ok(Status {
-            transactions: vec![],
-        });
+    let mut transactions = Vec::new();
+    for scope in SCOPES {
+        transactions.extend(installed(root, scope)?);
+    }
+    Ok(Status { transactions })
+}
+
+/// What a profile has in the game, without what was already taken out.
+pub(super) fn installed(root: &Path, scope: InstallerScope) -> Result<Vec<Transaction>> {
+    let Some(installer) = FileInstaller::open_existing_scoped(root, scope).explain()? else {
+        return Ok(Vec::new());
     };
     let transactions = installer
         .transactions()
@@ -45,7 +55,7 @@ pub fn status(root: &Path) -> Result<Status> {
                 .collect(),
         })
         .collect();
-    Ok(Status { transactions })
+    Ok(transactions)
 }
 
 /// This game has a folder for each mod, so there is nothing to recover.

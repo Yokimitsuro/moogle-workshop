@@ -1,7 +1,7 @@
 //! Compares what was installed with what is on disk now. It never changes a file.
 
 use crate::JournalEntry;
-use crate::disk::{Observer, destination_at, each, expect_hash, file_at, hash, length};
+use crate::disk::{Observer, destination_at, each, file_at, length};
 use crate::installer::record::Record;
 use crate::installer::rollback::aside_path;
 use crate::installer::{FileInstaller, InstallError};
@@ -44,7 +44,8 @@ impl FileInstaller {
             observer,
             |index, entry, observer| {
                 let target = file_at(&self.root, &entry.destination)?;
-                expect_hash(&target, Some(entry.new_digest), observer, index)
+                let installed = Some(entry.new_digest);
+                self.known.expect_hash(&target, installed, observer, index)
             },
         )
         .map(|_| ())
@@ -59,7 +60,7 @@ impl FileInstaller {
         let entries = self.load_committed(id)?.journal.entries;
         let digests = each(&entries, observer, |index, entry, observer| {
             let target = self.target(entry)?;
-            let current = hash(&target, observer, index)?;
+            let current = self.known.hash(&target, observer, index)?;
             if current != Some(entry.new_digest) && self.shared_file(entry).is_none() {
                 return Err(InstallError::Changed(target));
             }

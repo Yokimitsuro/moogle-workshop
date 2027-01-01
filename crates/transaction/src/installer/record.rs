@@ -137,6 +137,7 @@ impl FileInstaller {
             return Err(InstallError::Invalid("journal identity or schema"));
         }
         record.check()?;
+        self.known.extend(&record.journal.known_files);
         Ok(record)
     }
 

@@ -108,10 +108,11 @@ impl ModPackage {
         Ok(())
     }
 
-    /// Cancellable verification on several threads, including checkpoints within
-    /// large payloads.
-    pub fn verify_all_cancellable(
+    /// Reads the files that `is_used` accepts, on several threads. It can be cancelled, also in the
+    /// middle of a large file.
+    pub fn verify_some(
         &self,
+        is_used: &dyn Fn(Digest) -> bool,
         progress: &mut dyn FnMut(u64, u64) -> bool,
     ) -> Result<(), PackageError> {
         struct Sink<'a>(&'a moogle_parallel::Stop);
@@ -126,7 +127,8 @@ impl ModPackage {
                 Ok(())
             }
         }
-        let content = self.content.iter().collect::<Vec<_>>();
+        let mut content = self.content.iter().collect::<Vec<_>>();
+        content.retain(|(_, expected)| is_used(expected.digest));
         let total = content.len() as u64;
         moogle_parallel::map(
             &content,

@@ -3013,6 +3013,7 @@ dependencies = [
  "flate2",
  "fs2",
  "git2",
+ "moogle-adapter-pc",
  "moogle-adapter-unreal-pak",
  "moogle-domain",
  "moogle-formats-bar",

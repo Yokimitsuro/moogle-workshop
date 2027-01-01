@@ -1,7 +1,7 @@
 //! The packages that a profile uses.
 
 use moogle_adapter_api::{AdapterError, ContentProvider};
-use moogle_domain::ContentRef;
+use moogle_domain::{ContentRef, Digest};
 use moogle_mod_package::{ModPackage, VariantManifest};
 use std::io::Write;
 
@@ -53,13 +53,15 @@ impl ProfilePackages {
         self.0.is_empty()
     }
 
-    /// Reads all the files of the mods. If `progress` returns `false`, it stops.
+    /// Reads the files of the mods that `is_used` accepts. If `progress` returns `false`, it
+    /// stops.
     pub fn verify(
         &self,
+        is_used: &dyn Fn(Digest) -> bool,
         progress: &mut dyn FnMut(u64, u64) -> bool,
     ) -> Result<(), ProfilePlanningError> {
         for package in self.0.iter().map(|selected| &selected.package) {
-            package.verify_all_cancellable(progress).map_err(|source| {
+            package.verify_some(is_used, progress).map_err(|source| {
                 ProfilePlanningError::PackageAccess {
                     mod_id: package.manifest().id.clone(),
                     version: package.manifest().version.clone(),

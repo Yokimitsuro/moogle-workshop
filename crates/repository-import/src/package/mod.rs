@@ -7,6 +7,7 @@ mod missing;
 mod operations;
 mod paks;
 mod sources;
+mod videos;
 mod write;
 
 use std::fs;
@@ -29,7 +30,7 @@ use crate::release::Fetched;
 
 /// Increase it when the same repository must give a different package, so the
 /// packages made before are not used again.
-pub(crate) const RECIPE_REVISION: u32 = 57;
+pub(crate) const RECIPE_REVISION: u32 = 58;
 
 pub(crate) fn translate_checkout(
     root: &Path,
@@ -120,6 +121,7 @@ pub(crate) fn place(
     assets: &mut [NativeAsset],
 ) -> Result<(), ImportError> {
     ports::place(game, title, id, assets)?;
+    videos::place(game, assets)?;
     paks::place(game, assets)
 }
 

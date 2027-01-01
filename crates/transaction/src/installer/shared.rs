@@ -1,7 +1,7 @@
 //! Files that other programs also write, such as the settings of a loader.
 
 use crate::JournalEntry;
-use crate::disk::{Observer, hash_phase};
+use crate::disk::Observer;
 use crate::installer::{FileInstaller, InstallError};
 use moogle_domain::Digest;
 use std::path::Path;
@@ -51,7 +51,7 @@ impl FileInstaller {
         observer: &mut Observer<'_>,
         index: usize,
     ) -> Result<(), InstallError> {
-        let current = match hash_phase(target, observer, "restoring", index) {
+        let current = match self.known.hash_phase(target, observer, "restoring", index) {
             // Its length changed while it was being read.
             Err(InstallError::Changed(_)) if self.shared_file(entry).is_some() => return Ok(()),
             result => result?,

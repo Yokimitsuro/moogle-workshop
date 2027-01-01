@@ -687,7 +687,7 @@ export const japanese: Record<string, string> = {
   "Novedades": "新着情報",
   "Ver novedades": "新着情報を見る",
   "Entendido": "OK",
-  "Ya puedes añadir mods muy grandes, como los doblajes completos.": "完全吹き替えのような、とても大きなModも追加できるようになりました。",
+  "Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos.": "動画も含めた完全吹き替えのような、とても大きなModも追加できるようになりました。",
   "Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo.": "曲などの任意の部分があるModでは、ダウンロード前に必要なものを選べます。",
   "Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez.": "ほかのModがないと動かないModの場合はお知らせし、両方を一度に追加できます。",
   "El filtro de favoritos está en todos los juegos.": "お気に入りフィルターがすべてのゲームで使えます。",

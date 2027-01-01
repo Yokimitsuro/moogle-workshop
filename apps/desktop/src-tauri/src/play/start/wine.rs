@@ -2,6 +2,7 @@
 
 use moogle_adapter_pc::lua_backend::WINE_OVERRIDES;
 use moogle_domain::GameCommand;
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,16 @@ use crate::play::{Explain as _, Result};
 const LOG: &str = "last-game.log";
 /// Wine ends at once when it cannot start.
 const FIRST_LOOK: Duration = Duration::from_secs(2);
+
+/// The folders where the games may keep their saves. Each installation can have another Windows.
+pub(crate) fn documents_of(_: &tauri::AppHandle, roots: &[PathBuf]) -> Vec<PathBuf> {
+    // One that never started does not have saves.
+    let commands = roots
+        .iter()
+        .filter_map(|root| runner::find(root, root, root).ok());
+    let disks: BTreeSet<_> = commands.filter_map(|(command, _)| disk(&command)).collect();
+    disks.iter().flat_map(|disk| documents(disk)).collect()
+}
 
 /// A game that is ready to start.
 pub(in crate::play) struct Game {

@@ -1,0 +1,165 @@
+# The place of each item in the inventory of a save, its group, and its English name.
+# Key items are not here: changing them can break the story.
+001 recovery Potion
+002 recovery Hi-Potion
+003 recovery Ether
+004 recovery Elixir
+006 recovery Mega-Potion
+007 recovery Mega-Ether
+008 recovery Megalixir
+08e recovery Tent
+08f recovery Camping Set
+090 recovery Cottage
+098 boosts Power Up
+099 boosts Defense Up
+09a boosts AP Up
+09e materials Fire Arts
+09f materials Blizzard Arts
+0a0 materials Thunder Arts
+0a1 materials Cure Arts
+0a2 materials Gravity Arts
+0a3 materials Stop Arts
+0a4 materials Aero Arts
+0a5 materials Shiitake Rank
+0a6 materials Matsutake Rank
+0a7 materials Mystery Mold
+0e9 materials Lucid Shard
+0ea materials Lucid Gem
+0eb materials Lucid Crystal
+0ec materials Spirit Shard
+0ed materials Spirit Gem
+009 materials Fury Stone
+0ee materials Power Shard
+0ef materials Power Gem
+00a materials Power Stone
+0f0 materials Power Crystal
+00b materials Energy Stone
+0f1 materials Blaze Shard
+0f2 materials Blaze Gem
+00c materials Blazing Stone
+0f3 materials Frost Shard
+0f4 materials Frost Gem
+00d materials Frost Stone
+0f5 materials Thunder Shard
+0f6 materials Thunder Gem
+00e materials Lightning Stone
+0f7 materials Shiny Crystal
+00f materials Dazzling Stone
+0f8 materials Bright Shard
+0f9 materials Bright Gem
+0fa materials Bright Crystal
+0fb materials Mystery Goo
+09b materials Serenity Power
+0fc materials Gale
+010 materials Stormy Stone
+0fd materials Mythril Shard
+0fe materials Mythril
+09d materials Mythril Stone
+0ff materials Orichalcum
+09c materials Dark Matter
+051 keyblades Kingdom Key
+052 keyblades Dream Sword
+053 keyblades Dream Shield
+054 keyblades Dream Rod
+055 keyblades Wooden Sword
+056 keyblades Jungle King
+057 keyblades Three Wishes
+05a keyblades Crabclaw
+059 keyblades Pumpkinhead
+058 keyblades Fairy Harp
+063 keyblades Wishing Star
+05c keyblades Spellbinder
+05f keyblades Metal Chocobo
+05d keyblades Olympia
+05e keyblades Lionheart
+062 keyblades Lady Luck
+05b keyblades Divine Rose
+060 keyblades Oathkeeper
+061 keyblades Oblivion
+065 keyblades Diamond Dust
+066 keyblades One-Winged Angel
+064 keyblades Ultima Weapon
+067 staffs Mage's Staff
+068 staffs Morning Star
+069 staffs Shooting Star
+06a staffs Magus Staff
+06b staffs Wisdom Staff
+06c staffs Warhammer
+06d staffs Silver Mallet
+06e staffs Grand Mallet
+06f staffs Lord Fortune
+070 staffs Violetta
+073 staffs Wizard's Relic
+071 staffs Dream Rod
+074 staffs Meteor Strike
+075 staffs Fantasista
+072 staffs Save the Queen
+077 shields Knight's Shield
+078 shields Mythril Shield
+079 shields Onyx Shield
+07d shields Smasher
+07e shields Gigas Fist
+07a shields Stout Shield
+07b shields Golem Shield
+07c shields Adamant Shield
+080 shields Herc's Shield
+07f shields Genji Shield
+083 shields Defender
+081 shields Dream Shield
+084 shields Mighty Shield
+085 shields Seven Elements
+082 shields Save the King
+011 accessories Protect Chain
+012 accessories Protera Chain
+013 accessories Protega Chain
+014 accessories Fire Ring
+015 accessories Fira Ring
+016 accessories Firaga Ring
+03d accessories Firagun Band
+017 accessories Blizzard Ring
+018 accessories Blizzara Ring
+019 accessories Blizzaga Ring
+03e accessories Blizzagun Band
+01a accessories Thunder Ring
+01b accessories Thundara Ring
+01c accessories Thundaga Ring
+03f accessories Thundagun Band
+020 accessories Chaos Ring
+021 accessories Dark Ring
+022 accessories Element Ring
+023 accessories Three Stars
+047 accessories Obsidian Ring
+01d accessories Ability Stud
+01e accessories Guard Earring
+01f accessories Master Earring
+024 accessories Power Chain
+025 accessories Golem Chain
+026 accessories Titan Chain
+027 accessories Energy Bangle
+028 accessories Angel Bangle
+029 accessories Gaia Bangle
+02a accessories Magic Armlet
+02b accessories Rune Armlet
+02c accessories Atlas Armlet
+043 accessories Moogle Badge
+044 accessories Cosmic Arts
+030 accessories Brave Warrior
+031 accessories Ifrit's Horn
+032 accessories Inferno Band
+033 accessories White Fang
+034 accessories Ray of Light
+035 accessories Holy Circlet
+036 accessories Raven's Claw
+037 accessories Omega Arts
+02d accessories Heartguard
+02e accessories Ribbon
+02f accessories Crystal Crown
+045 accessories Royal Crown
+046 accessories Prime Cap
+040 accessories Ifrit Belt
+041 accessories Shiva Belt
+042 accessories Ramuh Belt
+038 accessories EXP Earring
+03a accessories EXP Ring
+03b accessories EXP Bracelet
+03c accessories EXP Necklace

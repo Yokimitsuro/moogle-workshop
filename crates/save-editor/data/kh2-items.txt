@@ -1,0 +1,214 @@
+# The place of each item in the inventory of a save, its group, and its English name.
+# Key items are not here: changing them can break the story.
+000 recovery Potion
+001 recovery Hi-Potion
+002 recovery Ether
+003 recovery Elixir
+004 recovery Mega-Potion
+005 recovery Mega-Ether
+006 recovery Megalixir
+061 recovery Tent
+0e4 recovery Drive Recovery
+0e5 recovery High Drive Recovery
+0e6 boosts Power Boost
+0e7 boosts Magic Boost
+0e8 boosts Defense Boost
+0e9 boosts AP Boost
+021 keyblades Kingdom Key
+022 keyblades Oathkeeper
+023 keyblades Oblivion
+0fb keyblades Star Seeker
+0fc keyblades Hidden Dragon
+0ff keyblades Hero's Crest
+100 keyblades Monochrome
+101 keyblades Follow the Wind
+102 keyblades Circle of Life
+103 keyblades Photon Debugger
+104 keyblades Gull Wing
+105 keyblades Rumbling Rose
+106 keyblades Guardian Soul
+107 keyblades Wishing Lamp
+108 keyblades Decisive Pumpkin
+10a keyblades Sweet Memories
+10b keyblades Mysterious Abyss
+109 keyblades Sleeping Lion
+10d keyblades Bond of Flame
+118 keyblades Two Become One
+10c keyblades Fatal Crest
+10e keyblades Fenrir
+10f keyblades Ultima Weapon
+119 keyblades Winner's Proof
+024 keyblades Detection Saber
+025 keyblades Edge of Ultima
+03f keyblades Antiform Dummy
+043 staffs Mage's Staff
+06f staffs Hammer Staff
+070 staffs Victory Bell
+072 staffs Comet Staff
+073 staffs Lord's Broom
+074 staffs Wisdom Wand
+071 staffs Meteor Staff
+075 staffs Rising Dragon
+077 staffs Shaman's Relic
+136 staffs Shaman's Relic+
+076 staffs Nobody Lance
+11a staffs Centurion
+11b staffs Centurion+
+0fd staffs Save the Queen
+112 staffs Save the Queen+
+11c staffs Plain Mushroom
+11d staffs Plain Mushroom+
+11e staffs Precious Mushroom
+11f staffs Precious Mushroom+
+120 staffs Premium Mushroom
+07a staffs Staff of Detection
+029 shields Knight's Shield
+066 shields Adamant Shield
+067 shields Chain Gear
+069 shields Falling Star
+06a shields Dreamcloud
+06b shields Knight Defender
+068 shields Ogre Shield
+06c shields Genji Shield
+06d shields Akashic Record
+137 shields Akashic Record+
+06e shields Nobody Guard
+121 shields Frozen Pride
+122 shields Frozen Pride+
+0fe shields Save the King
+113 shields Save the King+
+123 shields Joyous Mushroom
+124 shields Joyous Mushroom+
+125 shields Majestic Mushroom
+126 shields Majestic Mushroom+
+127 shields Ultimate Mushroom
+02a shields Detection Shield
+02b shields Test the King
+049 keyblades FAKE
+03c armor Elven Bandanna
+03d armor Divine Bandanna
+047 armor Protect Belt
+04a armor Gaia Belt
+03e armor Power Band
+046 armor Buster Band
+051 armor Cosmic Belt
+057 armor Fire Bangle
+058 armor Fira Bangle
+059 armor Firaga Bangle
+05a armor Firagun Bangle
+05c armor Blizzard Armlet
+05d armor Blizzara Armlet
+05e armor Blizzaga Armlet
+05f armor Blizzagun Armlet
+062 armor Thunder Trinket
+063 armor Thundara Trinket
+064 armor Thundaga Trinket
+065 armor Thundagun Trinket
+052 armor Shock Charm
+053 armor Shock Charm+
+079 armor Shadow Anklet
+07b armor Dark Anklet
+07c armor Midnight Anklet
+07d armor Chaos Anklet
+083 armor Champion Belt
+07f armor Abas Chain
+080 armor Aegis Chain
+081 armor Acrisius
+085 armor Acrisius+
+086 armor Cosmic Chain
+084 armor Petit Ribbon
+082 armor Ribbon
+054 armor Grand Ribbon
+007 accessories Ability Ring
+008 accessories Engineer's Ring
+009 accessories Technician's Ring
+01f accessories Skill Ring
+020 accessories Skillful Ring
+00a accessories Expert's Ring
+01b accessories Master's Ring
+02d accessories Cosmic Ring
+135 accessories Executive's Ring
+00b accessories Sardonyx Ring
+00c accessories Tourmaline Ring
+00d accessories Aquamarine Ring
+00e accessories Garnet Ring
+00f accessories Diamond Ring
+010 accessories Silver Ring
+011 accessories Gold Ring
+012 accessories Platinum Ring
+013 accessories Mythril Ring
+01a accessories Orichalcum Ring
+026 accessories Soldier Earring
+027 accessories Fencer Earring
+028 accessories Mage Earring
+02c accessories Slayer Earring
+030 accessories Medal
+01c accessories Moon Amulet
+01e accessories Star Charm
+031 accessories Cosmic Arts
+032 accessories Shadow Archive
+037 accessories Shadow Archive+
+039 accessories Full Bloom
+03b accessories Full Bloom+
+03a accessories Draw Ring
+038 accessories Lucky Ring
+08f materials Blazing Shard
+090 materials Blazing Stone
+091 materials Blazing Gem
+092 materials Blazing Crystal
+0cc materials Frost Shard
+0cd materials Frost Stone
+0ce materials Frost Gem
+0cf materials Frost Crystal
+097 materials Lightning Shard
+098 materials Lightning Stone
+099 materials Lightning Gem
+09a materials Lightning Crystal
+09f materials Lucid Shard
+0a0 materials Lucid Stone
+0a1 materials Lucid Gem
+0a2 materials Lucid Crystal
+09b materials Power Shard
+09c materials Power Stone
+09d materials Power Gem
+09e materials Power Crystal
+0ea materials Dark Shard
+0eb materials Dark Stone
+0ec materials Dark Gem
+0ed materials Dark Crystal
+0a3 materials Dense Shard
+0a4 materials Dense Stone
+0a5 materials Dense Gem
+0a6 materials Dense Crystal
+0a7 materials Twilight Shard
+0a8 materials Twilight Stone
+0a9 materials Twilight Gem
+0aa materials Twilight Crystal
+0ab materials Mythril Shard
+0ac materials Mythril Stone
+0ad materials Mythril Gem
+0ae materials Mythril Crystal
+128 materials Remembrance Shard
+129 materials Remembrance Stone
+12a materials Remembrance Gem
+12b materials Remembrance Crystal
+12c materials Tranquility Shard
+12d materials Tranquility Stone
+12e materials Tranquility Gem
+12f materials Tranquility Crystal
+0af materials Bright Shard
+0b0 materials Bright Stone
+0b1 materials Bright Gem
+0b2 materials Bright Crystal
+0b3 materials Energy Shard
+0b4 materials Energy Stone
+0b5 materials Energy Gem
+0b6 materials Energy Crystal
+0b7 materials Serenity Shard
+0b8 materials Serenity Stone
+0b9 materials Serenity Gem
+0ba materials Serenity Crystal
+131 materials Manifest Illusion
+130 materials Lost Illusion
+0cb materials Orichalcum
+0bb materials Orichalcum+

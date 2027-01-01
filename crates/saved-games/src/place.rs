@@ -65,6 +65,8 @@ pub enum Store {
 }
 
 impl Store {
+    pub(crate) const ALL: [Self; 2] = [Self::Steam, Self::Epic];
+
     /// The name of its folder among the ones of a profile.
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -99,6 +101,30 @@ impl Place {
             store,
             folder,
         })
+    }
+
+    /// The places of all the games. Some of them may not exist.
+    #[must_use]
+    pub fn all(documents: &Path) -> Vec<Self> {
+        let places = GAMES
+            .iter()
+            .flat_map(|game| Store::ALL.map(|store| Self::of(documents, game.id, store)));
+        places.flatten().collect()
+    }
+
+    #[must_use]
+    pub fn game(&self) -> &str {
+        &self.game
+    }
+
+    #[must_use]
+    pub fn store(&self) -> Store {
+        self.store
+    }
+
+    /// The file with the saves of each account.
+    pub fn files(&self) -> Result<Vec<PathBuf>, SavesError> {
+        Ok(self.saves()?.into_values().collect())
     }
 
     /// Whether the game has already saved something there.

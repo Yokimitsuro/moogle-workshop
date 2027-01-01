@@ -6,6 +6,11 @@ use tauri::Manager as _;
 use crate::play::Result;
 use crate::play::saves::Session;
 
+/// The folders where the games may keep their saves. Here all of them use the same one.
+pub(crate) fn documents_of(app: &tauri::AppHandle, _: &[PathBuf]) -> Vec<PathBuf> {
+    app.path().document_dir().into_iter().collect()
+}
+
 /// A game that is ready to start.
 pub(in crate::play) struct Game {
     executable: PathBuf,

@@ -16,13 +16,22 @@ use crate::system::host::current_host;
 pub(super) const NAME: &str = "Wine";
 const STEAM: &str = "steam.exe";
 
-pub(super) fn command(root: &Path, game: &Path, _: &Path) -> Result<GameCommand> {
+/// How a game starts, and whether it can be from Steam.
+pub(super) fn find(root: &Path, game: &Path, _: &Path) -> Result<(GameCommand, bool)> {
     let installed = discover_epic_auto(current_host(), &[], &Default::default());
     match heroic_command(&installed, root, game, &[]) {
         Err(HeroicError::NotFromHeroic) => {}
-        command => return command.explain(),
+        command => return Ok((command.explain()?, false)),
     }
-    let command = in_bottle(root, vec![game.into()])?;
+    Ok((in_bottle(root, vec![game.into()])?, true))
+}
+
+/// The same, but only when it can start now.
+pub(super) fn command(root: &Path, game: &Path, cache: &Path) -> Result<GameCommand> {
+    let (command, is_in_bottle) = find(root, game, cache)?;
+    if !is_in_bottle {
+        return Ok(command);
+    }
     let is_open = |name: &String| name.eq_ignore_ascii_case(STEAM);
     if ensure_installation_idle(root)?.is_some() && !running_programs()?.iter().any(is_open) {
         return Err("Open the Steam of CrossOver before playing. The games need it.".into());

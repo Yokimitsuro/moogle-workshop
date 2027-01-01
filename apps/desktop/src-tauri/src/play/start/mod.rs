@@ -14,3 +14,4 @@ mod system;
 mod system;
 
 pub(super) use system::Game;
+pub(crate) use system::documents_of;

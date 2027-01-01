@@ -21,12 +21,20 @@ fn open_application(flatpak: &Flatpak) -> Option<u32> {
     flatpak.open_in(&String::from_utf8_lossy(&answer.stdout))
 }
 
-/// `cache` is another folder that the game has to see.
+/// How a game starts, and whether it is from Steam. `cache` is another folder that it has to see.
+pub(super) fn find(root: &Path, game: &Path, cache: &Path) -> Result<(GameCommand, bool)> {
+    match proton_command(root, game, &[cache]) {
+        Err(ProtonError::NotFromSteam) => Ok((in_heroic(root, game, cache)?, false)),
+        from_steam => Ok((from_steam.explain()?, true)),
+    }
+}
+
+/// The same, but only when it can start now.
 pub(super) fn command(root: &Path, game: &Path, cache: &Path) -> Result<GameCommand> {
-    let mut command = match proton_command(root, game, &[cache]) {
-        Err(ProtonError::NotFromSteam) => return in_heroic(root, game, cache),
-        from_steam => from_steam.explain()?,
-    };
+    let (mut command, is_from_steam) = find(root, game, cache)?;
+    if !is_from_steam {
+        return Ok(command);
+    }
     let is_open = match &mut command.flatpak {
         Some(flatpak) => {
             flatpak.joins = open_application(flatpak);

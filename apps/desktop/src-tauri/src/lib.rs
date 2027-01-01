@@ -10,6 +10,7 @@ mod khmelonmix;
 mod library;
 mod play;
 mod profiles;
+mod save_editor;
 mod system;
 mod tools;
 mod updates;
@@ -71,6 +72,13 @@ pub fn run() {
             play::saves::note_steam_cloud_off,
             play::saves::open_steam_properties,
             play::saves::open_saves_folder,
+            save_editor::found::find_saves,
+            save_editor::open_save,
+            save_editor::save_sections,
+            save_editor::change_save,
+            save_editor::copy_save,
+            save_editor::export_save,
+            save_editor::undo_save,
             play::approved_code::commands::approved_mods,
             play::approved_code::commands::forget_approved_code,
             khmelonmix::commands::khmelonmix_status,

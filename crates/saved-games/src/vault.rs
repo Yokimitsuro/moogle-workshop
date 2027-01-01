@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::error::{At as _, SavesError};
 use crate::files;
-use crate::place::Place;
+use crate::place::{Place, Store};
 
 /// What is happening. It is there from before the first change until the last one.
 const NOTES: &str = "playing.json";
@@ -139,6 +139,18 @@ impl Vault {
         // An old copy that cannot be deleted only takes up space.
         let _ = self.forget_old_copies(&playing.place.game);
         Ok(())
+    }
+
+    /// Where the saves of a profile are while its game is closed.
+    #[must_use]
+    pub fn places(&self, profile: ProfileId, game: &str) -> Vec<Place> {
+        let folder = self.profile_folder(profile);
+        let places = Store::ALL.map(|store| Place {
+            game: game.to_owned(),
+            store,
+            folder: folder.join(store.name()),
+        });
+        places.into()
     }
 
     /// Deletes the saves of a profile.

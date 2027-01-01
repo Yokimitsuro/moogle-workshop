@@ -3,11 +3,12 @@
 use moogle_domain::ProfileId;
 use moogle_library::ModProfile;
 use moogle_product_catalog::{game_by_id, product_by_id};
-use moogle_saved_games::{Place, Store, Vault, can_have_own_saves};
+use moogle_saved_games::{Place, SavesError, Store, Vault, can_have_own_saves};
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
 use tauri_plugin_opener::OpenerExt as _;
 
+use super::clients::require_closed_for_saves;
 use super::game_exit;
 use super::{Explain as _, Result};
 use crate::system::host::display_path;
@@ -17,7 +18,7 @@ const FOLDER: &str = "saves";
 const STEAM_LIBRARY: &str = "steam_api64.dll";
 const NO_PLACE: &str = "We could not find where the game keeps its saves. Play once without the saves of the profile, save, and try again.";
 
-pub(super) fn vault(app: &tauri::AppHandle) -> Result<Vault> {
+pub(crate) fn vault(app: &tauri::AppHandle) -> Result<Vault> {
     let folder = app.path().app_data_dir().explain()?;
     Ok(Vault::new(folder.join(FOLDER)))
 }
@@ -42,6 +43,17 @@ pub(crate) fn repair_or_wait(app: &tauri::AppHandle) -> Result<()> {
         game_exit::watch(None, &playing.program, Some(&session));
     }
     Ok(())
+}
+
+/// The saves of the player can only change when no game is open, and when they are in their place.
+pub(crate) fn require_idle(app: &tauri::AppHandle) -> Result<()> {
+    require_closed_for_saves()?;
+    let vault = vault(app)?;
+    repair(&vault)?;
+    match vault.playing().explain()? {
+        Some(_) => Err(SavesError::Playing.to_string()),
+        None => Ok(()),
+    }
 }
 
 /// Deletes the saves of a profile.

@@ -1,0 +1,135 @@
+//! The files that keep several saves inside: the ones of a computer, and the memory cards.
+
+mod card;
+mod packed;
+mod png;
+mod table;
+
+use std::ops::Range;
+
+use crate::error::{EditError, Result};
+use table::Table;
+
+/// A file that is inside another one.
+#[derive(Debug, Clone)]
+pub(crate) struct Inner {
+    pub(crate) name: String,
+    /// Unix time, in seconds.
+    pub(crate) modified: Option<i64>,
+    /// Where its bytes are. A memory card keeps them in several pieces.
+    parts: Vec<Range<usize>>,
+}
+
+impl Inner {
+    fn whole(name: &str, modified: Option<i64>, place: Range<usize>) -> Self {
+        Self {
+            name: name.to_owned(),
+            modified,
+            parts: std::iter::once(place).collect(),
+        }
+    }
+}
+
+/// What has to be written again after a change.
+#[derive(Debug)]
+enum Format {
+    /// The games on a computer and on PlayStation 4.
+    Table(Table),
+    Card(card::Card),
+    /// A save that was taken out of a memory card.
+    Packed,
+    /// PlayStation 3 signs these, so they can only be read.
+    Signed,
+}
+
+#[derive(Debug)]
+pub(crate) struct Archive {
+    bytes: Vec<u8>,
+    format: Format,
+    pub(crate) files: Vec<Inner>,
+}
+
+impl Archive {
+    /// Gives the bytes back when they are not one of these files.
+    pub(crate) fn read(mut bytes: Vec<u8>) -> std::result::Result<Self, Vec<u8>> {
+        let found = Table::find(&mut bytes)
+            .map(|(table, files)| (Format::Table(table), files))
+            .or_else(|| card::read(&bytes).map(|(card, files)| (Format::Card(card), files)))
+            .or_else(|| packed::psu(&bytes).map(|files| (Format::Packed, files)))
+            .or_else(|| packed::psv(&bytes).map(|files| (Format::Signed, files)));
+        match found {
+            Some((format, files)) => Ok(Self {
+                bytes,
+                format,
+                files,
+            }),
+            None => Err(bytes),
+        }
+    }
+
+    pub(crate) fn is_read_only(&self) -> bool {
+        matches!(self.format, Format::Signed)
+    }
+
+    /// The names of its files have the number of the slot of the game.
+    pub(crate) fn has_slots(&self) -> bool {
+        matches!(self.format, Format::Table(_))
+    }
+
+    /// The room of each slot, that is different in each game.
+    pub(crate) fn room(&self) -> Option<usize> {
+        match &self.format {
+            Format::Table(table) => Some(table.room),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn data(&self, file: &Inner) -> Vec<u8> {
+        let parts = file.parts.iter();
+        let parts = parts.filter_map(|part| self.bytes.get(part.clone()));
+        parts.flatten().copied().collect()
+    }
+
+    /// Changes a file that is there. Only the files of a computer can change their length.
+    pub(crate) fn replace(&mut self, index: usize, data: &[u8], now: i64) -> Result<()> {
+        if let Format::Table(table) = &self.format {
+            return table.replace(&mut self.bytes, &mut self.files[index], data, now);
+        }
+        let parts = &self.files[index].parts;
+        let length: usize = parts.iter().map(Range::len).sum();
+        if data.len() > length {
+            return Err(EditError::TooLarge);
+        }
+        let mut rest = data.iter().copied().chain(std::iter::repeat(0));
+        for part in parts {
+            self.bytes[part.clone()].fill_with(|| rest.next().unwrap_or_default());
+        }
+        Ok(())
+    }
+
+    /// Adds files with these names in the places that are free.
+    pub(crate) fn add(&mut self, files: &[(String, Vec<u8>)], now: i64) -> Result<()> {
+        let Format::Table(table) = &self.format else {
+            return Err(EditError::ReadOnly);
+        };
+        let free: Vec<_> = table.free(&self.bytes).take(files.len()).collect();
+        if free.len() < files.len() {
+            return Err(EditError::Full);
+        }
+        for ((name, data), index) in files.iter().zip(free) {
+            let file = table.add(&mut self.bytes, index, name, data, now);
+            self.files.push(file.ok_or(EditError::TooLarge)?);
+        }
+        Ok(())
+    }
+
+    /// The whole file, with its checks right again.
+    pub(crate) fn finish(mut self) -> Vec<u8> {
+        match &self.format {
+            Format::Table(table) => table.finish(&mut self.bytes),
+            Format::Card(card) => card.finish(&mut self.bytes, &self.files),
+            Format::Packed | Format::Signed => {}
+        }
+        self.bytes
+    }
+}

@@ -1,0 +1,186 @@
+//! What the player can change in a save.
+
+use std::collections::BTreeSet;
+use std::fs;
+
+use super::samples::{DATE, computer, preview, slot};
+use crate::kind::{Content, Kind, Problem, recognize};
+use crate::{Backups, Changes, EditError, FieldView, SaveFile};
+
+fn changes(list: &[(&str, u32)]) -> Changes {
+    let list = list.iter();
+    list.map(|(id, value)| ((*id).to_owned(), *value)).collect()
+}
+
+struct Loose {
+    _folder: tempfile::TempDir,
+    path: std::path::PathBuf,
+    backups: Backups,
+}
+
+impl Loose {
+    fn new(data: &[u8]) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("USR-01");
+        fs::write(&path, data).unwrap();
+        Self {
+            backups: Backups::new(folder.path().join("copies")),
+            path,
+            _folder: folder,
+        }
+    }
+
+    fn fields(&self) -> Vec<FieldView> {
+        let file = SaveFile::open(&self.path).unwrap();
+        let sections = file.sections("USR-01").unwrap();
+        sections.into_iter().flat_map(|it| it.fields).collect()
+    }
+
+    fn change(&self, list: &[(&str, u32)]) -> crate::error::Result<()> {
+        let mut file = SaveFile::open(&self.path)?;
+        file.change("USR-01", &changes(list), DATE)?;
+        file.save(&self.backups)
+    }
+}
+
+#[test]
+fn every_value_of_every_game_can_be_changed_and_nothing_else_moves() {
+    for kind in Kind::ALL {
+        let before = slot(kind);
+        let file = Loose::new(&before);
+        let fields = file.fields();
+        let ids: BTreeSet<_> = fields.iter().map(|field| &field.id).collect();
+        assert_eq!(ids.len(), fields.len(), "{kind:?}");
+        // The largest value, and then the smallest one.
+        let most = |field: &FieldView| field.choices.last().map_or(field.max, |it| it.value);
+        let least = |field: &FieldView| field.choices.first().map_or(field.min, |it| it.value);
+        for value in [most, least] {
+            let list: Vec<_> = fields
+                .iter()
+                .map(|it| (it.id.as_str(), value(it)))
+                .collect();
+            file.change(&list).unwrap();
+            let after = file.fields();
+            let now: Vec<_> = after.iter().map(|it| (it.id.as_str(), it.value)).collect();
+            assert_eq!(now, list, "{kind:?}");
+        }
+        let after = fs::read(&file.path).unwrap();
+        assert_eq!(recognize(&after), Some(Content::Slot(kind)));
+        let moved = before
+            .iter()
+            .zip(&after)
+            .filter(|(one, other)| one != other);
+        // Four bytes for each value, and the check.
+        assert!(moved.count() <= (fields.len() + 1) * 8, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_value_that_the_game_cannot_have_is_not_written() {
+    let before = slot(Kind::Kh2);
+    let file = Loose::new(&before);
+    for (id, value) in [
+        ("level", 100),
+        ("level", 0),
+        ("difficulty", 4),
+        ("other", 1),
+    ] {
+        let error = file.change(&[("munny", 5), (id, value)]).unwrap_err();
+        assert!(matches!(&error, EditError::Value(other) if other == id));
+    }
+    assert_eq!(fs::read(&file.path).unwrap(), before);
+}
+
+#[test]
+fn the_spells_of_kh1_can_be_learned_and_forgotten() {
+    let file = Loose::new(&slot(Kind::Kh1));
+    let bytes = || {
+        let data = fs::read(&file.path).unwrap();
+        (data[0x493], data[0x74] >> 1 & 1, data[0xE8] >> 1 & 1)
+    };
+    file.change(&[("Blizzard.level", 3)]).unwrap();
+    assert_eq!(bytes(), (3, 1, 1));
+    // The game has the first level for the spells that are not learned.
+    file.change(&[("Blizzard.level", 0)]).unwrap();
+    assert_eq!(bytes(), (1, 0, 0));
+}
+
+#[test]
+fn the_list_of_kh1_says_the_same_as_the_save() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("KHFM_WW.png");
+    let data = slot(Kind::Kh1);
+    let small = preview(&data);
+    let name = "BISLPS-25198-07";
+    let files: [(&str, &[u8]); 2] = [(name, &data), ("-07/system.bin", &small)];
+    fs::write(&path, computer(Kind::Kh1, &files)).unwrap();
+
+    let mut file = SaveFile::open(&path).unwrap();
+    let list = changes(&[("0.level", 42), ("munny", 1234), ("difficulty", 2)]);
+    file.change(name, &list, DATE + 60).unwrap();
+    file.save(&Backups::new(folder.path().join("copies")))
+        .unwrap();
+
+    let file = SaveFile::open(&path).unwrap();
+    let slot = &file.slots()[0];
+    assert_eq!((slot.number, slot.modified), (Some(7), Some(DATE + 60)));
+    assert_eq!(slot.summary.level, Some(42));
+    assert_eq!(slot.summary.munny, Some(1234));
+    assert_eq!(slot.summary.seconds, Some(3600));
+    assert_eq!(slot.summary.place.as_deref(), Some("Capilla"));
+    let expected = {
+        let mut data = preview(&data);
+        data[0x08] = 42;
+        data[0x0C..0x10].copy_from_slice(&1234_u32.to_le_bytes());
+        data[0x38..0x3C].copy_from_slice(&[2, 0, 0, 0]);
+        data
+    };
+    let bytes = fs::read(&path).unwrap();
+    assert!(bytes.windows(0x400).step_by(1).any(|part| part == expected));
+}
+
+#[test]
+fn a_damaged_save_or_another_version_is_only_shown() {
+    let broken = |kind, at: usize| {
+        let mut data = slot(kind);
+        data[at] ^= 1;
+        data
+    };
+    let mut kh1 = slot(Kind::Kh1);
+    kh1[0] = 4;
+    let mut playstation_3 = slot(Kind::ReCom);
+    playstation_3[..4].copy_from_slice(&[0, 0, 0, 7]);
+    let kh2 = slot(Kind::Kh2)[..0xB4E0].to_vec();
+    let mut bbs = slot(Kind::Bbs);
+    bbs[4] = 0x1C;
+    let cases = [
+        (broken(Kind::Kh2, 0x5000), Kind::Kh2, Problem::Damaged),
+        (broken(Kind::ReCom, 0x3000), Kind::ReCom, Problem::Damaged),
+        (broken(Kind::Bbs, 0x3000), Kind::Bbs, Problem::Damaged),
+        (kh1, Kind::Kh1, Problem::OtherVersion),
+        (playstation_3, Kind::ReCom, Problem::OtherVersion),
+        (kh2, Kind::Kh2, Problem::OtherVersion),
+        (bbs, Kind::Bbs, Problem::OtherVersion),
+    ];
+    for (data, kind, problem) in cases {
+        let file = Loose::new(&data);
+        let slots = SaveFile::open(&file.path).unwrap().slots();
+        assert_eq!((slots[0].kind, slots[0].problem), (kind, Some(problem)));
+        let error = file.change(&[]).unwrap_err();
+        assert!(matches!(error, EditError::NotEditable));
+    }
+}
+
+#[test]
+fn other_files_are_not_saves() {
+    for data in [
+        &b""[..],
+        b"KH2",
+        b"KH2SJP\x01\0",
+        b"BBSS",
+        &[5; 0x16C00],
+        b"SOMD\x14",
+    ] {
+        assert_eq!(recognize(data), None);
+    }
+}

@@ -3037,6 +3037,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "moogle-save-editor"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.20",
+ "zip",
+]
+
+[[package]]
 name = "moogle-saved-games"
 version = "0.1.0"
 dependencies = [
@@ -3157,6 +3169,7 @@ dependencies = [
  "moogle-profile-planner",
  "moogle-profile-resolver",
  "moogle-repository-import",
+ "moogle-save-editor",
  "moogle-saved-games",
  "moogle-source-download",
  "moogle-store-epic",

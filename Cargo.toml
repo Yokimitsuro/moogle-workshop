@@ -39,6 +39,7 @@ members = [
     "crates/product-catalog",
     "crates/profile-resolver",
     "crates/repository-import",
+    "crates/save-editor",
     "crates/saved-games",
     "crates/source-download",
     "crates/store-epic",

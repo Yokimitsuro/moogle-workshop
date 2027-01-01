@@ -151,7 +151,7 @@ impl SaveFile {
         games::seal(kind, &mut data).ok_or(EditError::NotEditable)?;
         if let Some(preview) = self.preview_of(&file).map(|preview| preview.index) {
             let mut text = self.source.data(preview);
-            kh1::update_preview(&mut text, &data, true).ok_or(EditError::NotEditable)?;
+            kh1::update_preview(&mut text, &data).ok_or(EditError::NotEditable)?;
             self.source.replace(preview, &text, now)?;
         }
         self.source.replace(file.index, &data, now)
@@ -293,10 +293,7 @@ impl Portable {
 
     fn preview_over(&self, old: Vec<u8>) -> Result<Vec<u8>> {
         let mut text = old;
-        if let Some(own) = &self.preview {
-            kh1::copy_preview(&mut text, own);
-        }
-        kh1::update_preview(&mut text, &self.data, self.preview.is_some())
+        kh1::take_preview(&mut text, &self.data, self.preview.as_deref())
             .ok_or(EditError::NotEditable)?;
         Ok(text)
     }

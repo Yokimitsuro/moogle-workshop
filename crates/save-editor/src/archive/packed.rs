@@ -42,13 +42,20 @@ pub(super) fn psv(bytes: &[u8]) -> Option<Vec<Inner>> {
     bytes.starts_with(b"\0VSP\0\0\0\0").then_some(())?;
     (size_at(bytes, 0x3C)? == PLAYSTATION_2).then_some(())?;
     let count = size_at(bytes, COUNT).filter(|count| *count <= MOST_FILES)?;
-    let files = (0..count).map(|index| {
+    let mut files = Vec::new();
+    // From the last one, because some of them do not say their length.
+    let mut end = bytes.len();
+    for index in (0..count).rev() {
         let entry = part(bytes, FIRST + index * NEXT, NEXT)?;
-        let (length, at) = (size_at(entry, 0x10)?, size_at(entry, 0x38)?);
+        let at = size_at(entry, 0x38)?;
+        let length = size_at(entry, 0x10).filter(|length| *length > 0);
+        let length = length.or_else(|| end.checked_sub(at))?;
         part(bytes, at, length)?;
-        inner(&entry[0x18..0x38], at, length)
-    });
-    files.collect()
+        files.push(inner(&entry[0x18..0x38], at, length)?);
+        end = at;
+    }
+    files.reverse();
+    Some(files)
 }
 
 fn inner(text: &[u8], at: usize, length: usize) -> Option<Inner> {

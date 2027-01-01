@@ -1,7 +1,8 @@
 //! Kingdom Hearts Final Mix.
 
+use super::letters::Letters;
 use super::{Names, Summary, items, name_of};
-use crate::bytes::{number, put, put_number, u32_at};
+use crate::bytes::{number, part, put, put_number, u32_at};
 use crate::field::{Field, Section};
 
 pub(crate) const LENGTH: usize = 0x16C00;
@@ -62,12 +63,10 @@ mod preview {
     pub(super) const MUNNY: usize = 0x0C;
     pub(super) const TIME: usize = 0x10;
     pub(super) const PLACE: usize = 0x14;
-    pub(super) const PLACE_LENGTH: usize = 0x20;
+    pub(super) const PLACE_LENGTH: usize = 0x24;
     pub(super) const DIFFICULTY: usize = 0x38;
     pub(super) const WORLD: usize = 0x3C;
     pub(super) const ROOM: usize = 0x3E;
-    /// After it there is something that is the same in all of them.
-    pub(super) const END: usize = 0x80;
 }
 
 pub(crate) fn sections() -> Vec<Section> {
@@ -106,6 +105,8 @@ fn character((index, name): (usize, &&'static str)) -> Section {
 pub(crate) fn summary(data: &[u8], preview: Option<&[u8]>) -> Summary {
     let world = data.get(WORLD).and_then(|world| name_of(WORLDS, *world));
     let place = preview.and_then(place);
+    let place = place.and_then(|name| Letters::of(name).read(name));
+    let place = place.filter(|name| !name.is_empty());
     Summary {
         level: number(data, FIRST_CHARACTER, 1),
         munny: u32_at(data, MUNNY),
@@ -117,63 +118,41 @@ pub(crate) fn summary(data: &[u8], preview: Option<&[u8]>) -> Summary {
     }
 }
 
-/// Takes what the list says from the small file of another console.
-pub(crate) fn copy_preview(preview: &mut [u8], other: &[u8]) {
-    let list = preview::LEVEL..preview::END;
-    if let (Some(to), Some(from)) = (preview.get_mut(list.clone()), other.get(list)) {
-        to.copy_from_slice(from);
-    }
-}
-
-/// The small file says the same as its slot again. Without `is_same_place`, its name of the place
-/// is the one of another save.
-pub(crate) fn update_preview(preview: &mut [u8], slot: &[u8], is_same_place: bool) -> Option<()> {
+/// The small file says what its slot has now. The time and the place are only in it.
+pub(crate) fn update_preview(preview: &mut [u8], slot: &[u8]) -> Option<()> {
     let copies = [
         (FIRST_CHARACTER, 1, preview::LEVEL, 4),
         (MUNNY, 4, preview::MUNNY, 4),
         (DIFFICULTY, 4, preview::DIFFICULTY, 4),
         (WORLD, 2, preview::WORLD, 2),
-        (ROOM, 2, preview::ROOM, 2),
     ];
     for (from, from_length, to, to_length) in copies {
         put_number(preview, to, to_length, number(slot, from, from_length)?)?;
     }
-    if !is_same_place {
-        let world = name_of(WORLDS, *slot.get(WORLD)?).unwrap_or_default();
-        let mut text = encode(world);
-        text.resize(preview::PLACE_LENGTH, 0);
-        put(preview, preview::PLACE, &text)?;
-        put_number(preview, preview::TIME, 4, 0)?;
+    // PlayStation 2 leaves the room at zero.
+    if Letters::of(place(preview)?) == Letters::Own {
+        put_number(preview, preview::ROOM, 2, number(slot, ROOM, 2)?)?;
     }
     Some(())
 }
 
-/// The name of the place in the language of the game. None when it has letters that are not known.
-fn place(preview: &[u8]) -> Option<String> {
-    let text = preview.get(preview::PLACE..preview::PLACE + preview::PLACE_LENGTH)?;
-    let text = text.iter().take_while(|byte| **byte != 0);
-    let text: Option<String> = text.map(|byte| decode(*byte)).collect();
-    text.filter(|text| !text.is_empty())
+/// The same for a slot that comes from another place. `other` is its small file there, if it has
+/// one. Without the name of the place, the list says the world.
+pub(crate) fn take_preview(preview: &mut [u8], slot: &[u8], other: Option<&[u8]>) -> Option<()> {
+    let time = other.and_then(|it| u32_at(it, preview::TIME));
+    let letters = Letters::of(place(preview)?);
+    let fits = |name: &Vec<u8>| (1..preview::PLACE_LENGTH).contains(&name.len());
+    let world = || letters.write(name_of(WORLDS, *slot.get(WORLD)?)?);
+    let name = other.and_then(|it| letters.take(place(it)?));
+    let mut name = name.filter(fits).or_else(world).unwrap_or_default();
+    name.resize(preview::PLACE_LENGTH, 0);
+    put(preview, preview::PLACE, &name)?;
+    put_number(preview, preview::TIME, 4, time.unwrap_or_default())?;
+    update_preview(preview, slot)
 }
 
-/// This game does not use the letters of a computer.
-fn decode(byte: u8) -> Option<char> {
-    let letter = match byte {
-        0x01 => b' ',
-        0x21..=0x2A => byte - 0x21 + b'0',
-        0x2B..=0x44 => byte - 0x2B + b'A',
-        0x45..=0x5E => byte - 0x45 + b'a',
-        0xED => return Some('í'),
-        _ => return None,
-    };
-    Some(char::from(letter))
-}
-
-fn encode(text: &str) -> Vec<u8> {
-    let letters = (1..=0x5E).filter_map(|byte| Some((decode(byte)?, byte)));
-    let letters: Vec<_> = letters.collect();
-    let find = |letter| letters.iter().find(|(other, _)| *other == letter);
-    text.chars()
-        .filter_map(|it| find(it).map(|(_, byte)| *byte))
-        .collect()
+/// The name of the place, in the language and with the letters of the game.
+fn place(preview: &[u8]) -> Option<&[u8]> {
+    let text = part(preview, preview::PLACE, preview::PLACE_LENGTH)?;
+    text.split(|byte| *byte == 0).next()
 }

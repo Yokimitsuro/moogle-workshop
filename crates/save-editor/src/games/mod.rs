@@ -5,6 +5,7 @@ pub(crate) mod ddd;
 mod items;
 pub(crate) mod kh1;
 pub(crate) mod kh2;
+mod letters;
 pub(crate) mod recom;
 
 use serde::Serialize;

@@ -75,6 +75,12 @@ fn every_value_of_every_game_can_be_changed_and_nothing_else_moves() {
     }
 }
 
+/// Calculated with another program, that gives the same as the game for real saves.
+#[test]
+fn the_check_of_kh2_is_the_one_of_the_game() {
+    assert_eq!(slot(Kind::Kh2)[8..12], 0xFD10_D0C6_u32.to_le_bytes());
+}
+
 #[test]
 fn a_value_that_the_game_cannot_have_is_not_written() {
     let before = slot(Kind::Kh2);

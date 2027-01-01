@@ -175,6 +175,39 @@ fn a_save_of_kh1_takes_its_small_file() {
 }
 
 #[test]
+fn the_list_of_kh1_has_other_letters_on_playstation_2() {
+    let place = Place::new();
+    let (one, mut other) = (slot(Kind::Kh1), slot(Kind::Kh1));
+    other[0x2044] = 7;
+    let (small, mut wide) = (preview(&one), preview(&other));
+    // `Mar`, with the wide letters, and without the room.
+    wide[0x14..0x1B].copy_from_slice(b"\x82\x6C\x82\x81\x82\x92\0");
+    wide[0x3E] = 0;
+    let name = "BISLPS-25198-01";
+    let files: [(&str, &[u8]); 2] = [(name, &one), ("-01/system.bin", &small)];
+    let computer = place.file("KHFM_WW.png", &computer(Kind::Kh1, &files));
+    let files: [(&str, &[u8]); 2] = [("system.bin", &wide), (name, &other)];
+    let card = place.file("save.psu", &psu(name, &files));
+    let has = |path: &Path, part: &[u8]| {
+        let bytes = fs::read(path).unwrap();
+        bytes.windows(part.len()).any(|it| it == part)
+    };
+
+    let new = place.copy((&card, name), &computer, &Target::New).unwrap();
+    let slots = SaveFile::open(&computer).unwrap().slots();
+    let slot = slots.iter().find(|slot| slot.name == new).unwrap();
+    assert_eq!(slot.summary.place.as_deref(), Some("Mar"));
+    assert!(has(&computer, b"\x37\x45\x56\0"));
+
+    place
+        .copy((&computer, name), &card, &replace(name))
+        .unwrap();
+    wide[0x14..0x24]
+        .copy_from_slice(b"\x82\x62\x82\x81\x82\x90\x82\x89\x82\x8C\x82\x8C\x82\x81\0\0");
+    assert!(has(&card, &wide[..0x40]));
+}
+
+#[test]
 fn a_save_only_goes_to_its_own_game() {
     let place = Place::new();
     let kh2 = slot(Kind::Kh2);

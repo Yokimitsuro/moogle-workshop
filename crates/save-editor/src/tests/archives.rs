@@ -121,6 +121,22 @@ fn the_checks_of_a_memory_card_are_right_after_a_change() {
 }
 
 #[test]
+fn the_last_file_of_a_psv_can_have_no_length() {
+    let data = slot(Kind::Kh2);
+    let files: [(&str, &[u8]); 2] = [("icon.sys", b"icon"), (NAME, &data)];
+    let mut bytes = psv(&files);
+    let length = 0xA0 + 0x3C + 0x10;
+    bytes[length..length + 4].fill(0);
+    let archive = Archive::read(bytes).unwrap();
+    let found = archive.files.iter();
+    let found: Vec<_> = found
+        .map(|file| (file.name.as_str(), archive.data(file)))
+        .collect();
+    assert_eq!(found[0], ("icon.sys", b"icon".to_vec()));
+    assert!(found[1] == (NAME, data));
+}
+
+#[test]
 fn a_file_that_is_cut_or_wrong_is_not_used() {
     for (name, bytes, _) in all(&slot(Kind::Kh2)) {
         for length in [0, 7, 40, 300, bytes.len() / 2] {

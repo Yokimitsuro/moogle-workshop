@@ -1,7 +1,7 @@
 # Saved games
 
 Status: independently specified, with synthetic tests. The places marked with * were checked with
-real saves of the PC; the others come from public documentation.
+real saves; the others come from public documentation.
 
 Numbers are little-endian. Places are from the start of the save.
 
@@ -30,8 +30,9 @@ mixing. The length of the chunk is a multiple of `0x400`, and the chunk has the 
 
 **PlayStation 3.** A folder where each slot is a file `USR-NN`.
 
-**PlayStation 2.** Memory cards (`.ps2`), with or without the check of each page, and saves taken out
-of one (`.psu`, and `.psv` only to read). A slot is a folder with a file of the same name.
+**PlayStation 2.*** Memory cards (`.ps2`), with or without the check of each page, and saves taken out
+of one (`.psu`, and `.psv` only to read). A slot is a folder with a file of the same name. In a `.psv`
+the length of the last file can be zero: it goes to the end.
 
 ## Slots
 
@@ -39,12 +40,16 @@ of one (`.psu`, and `.psv` only to read). A slot is a folder with a file of the 
 |---|---|---|
 | Kingdom Hearts Final Mix * | Length `0x16C00`, starts with `5` | None |
 | Re:Chain of Memories * | Length `0x3630`, starts with `7`, `0x3620` at `8` | At `4`: CRC of what goes after `0x10` |
-| Kingdom Hearts II Final Mix | Length `0x10FC0`, starts with `KH2J`, `KH2U` or `KH2E` | At `8`: CRC of `0..8` and of what goes after `12` |
+| Kingdom Hearts II Final Mix * | Length `0x10FC0`, starts with `KH2J`, `KH2U` or `KH2E` | At `8`: CRC of `0..8` and of what goes after `12` |
 | Birth by Sleep Final Mix * | Starts with `BBSD`, version `0x1D`, `0x11E50` at `8` | At `0xC`: the sum of the numbers of what goes after `0x10` |
-| Dream Drop Distance | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS | None |
+| Dream Drop Distance | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS * | None |
 
 - Kingdom Hearts also has a small file for each slot, `-NN/system.bin`, with what its list shows:
   level, munny, time, place and difficulty. Both change together.
+- On PlayStation 2, the name of the place in that small file is in Shift JIS, and the number of the room
+  is zero. The other consoles have one byte for each letter.
+- The CRC of Kingdom Hearts II has the usual polynomial, `0x04C11DB7`, from the first bit. Its table is
+  different: each number is moved 255 times, not 8.
 - Kingdom Hearts II has its region in the first 8 bytes. A copy takes the ones of the place where it
   goes.
 - Birth by Sleep has more room on some consoles. The rest is zeros.

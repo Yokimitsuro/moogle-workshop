@@ -60,7 +60,8 @@ pub(crate) fn sections() -> Vec<Section> {
     ];
     let character = vec![
         Field::short("level", &[LEVEL], 1..=99),
-        Field::long("experience", &[EXPERIENCE], 0..=9_999_999),
+        // It goes on after level 99.
+        Field::long("experience", &[EXPERIENCE], 0..=99_999_999),
         Field::short("arena-level", &[0x59EC], 1..=99),
     ];
     vec![

@@ -36,7 +36,7 @@ pub(super) fn preview(slot: &[u8]) -> Vec<u8> {
     put(&mut data, 0, b"KHSQ").unwrap();
     put(&mut data, 0x10, &(3600_u32 * 60).to_le_bytes()).unwrap();
     put(&mut data, 0x14, b"\x2D\x45\x54\x4D\x50\x50\x45").unwrap();
-    kh1::update_preview(&mut data, slot, true).unwrap();
+    kh1::update_preview(&mut data, slot).unwrap();
     data
 }
 

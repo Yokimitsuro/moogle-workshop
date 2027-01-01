@@ -65,8 +65,11 @@ Nothing has been tried by playing yet, so keep a copy of the saves of your conso
 | | Checked with |
 |---|---|
 | Kingdom Hearts, Re:Chain of Memories and Birth by Sleep on PC | Real saves of Steam: read, changed, copied and undone. The checks of the files are right |
-| Kingdom Hearts II and Dream Drop Distance | Invented saves, made from what other people have published |
-| All the consoles | Invented saves, the same way |
+| Kingdom Hearts II on PC | A real save of the start of the game, the same way |
+| Kingdom Hearts and II on PlayStation 2 | A real save of each one, as `.ps2`, `.psu` and `.psv`: changed, and copied to the PC and back |
+| Birth by Sleep on PSP | A real save: copied to the PC and back, and it is the same |
+| Dream Drop Distance on Nintendo 3DS | A real save: read and changed |
+| Dream Drop Distance on PC, PlayStation 3 and PlayStation 4 | Invented saves, made from what other people have published |
 
 If one does not work, [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues).
 

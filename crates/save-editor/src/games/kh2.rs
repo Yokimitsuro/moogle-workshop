@@ -127,15 +127,33 @@ pub(crate) fn seal(data: &mut [u8]) -> Option<()> {
 
 /// A CRC-32 from the first bit, over everything except itself.
 fn check(data: &[u8]) -> Option<u32> {
-    let parts = [part(data, 0, HEADER)?, data.get(HEADER + 4..)?];
-    let crc = parts.concat().iter().fold(u32::MAX, |crc, byte| {
-        (0..8).fold(crc ^ u32::from(*byte) << 24, |crc, _| next(crc))
-    });
-    Some(!crc)
+    const TABLE: [u32; 256] = table();
+    let (start, rest) = (part(data, 0, HEADER)?, data.get(HEADER + 4..)?);
+    Some(!start.iter().chain(rest).fold(u32::MAX, |crc, byte| {
+        crc << 8 ^ TABLE[usize::from(crc.to_be_bytes()[0] ^ byte)]
+    }))
+}
+
+/// The usual one has 8 steps for each number, but the game does 255.
+const fn table() -> [u32; 256] {
+    let mut table = [0; 256];
+    let mut index = 0;
+    while index < 256 {
+        #[expect(clippy::cast_possible_truncation, reason = "it is below 256")]
+        let mut crc = (index as u32) << 24;
+        let mut step = 0;
+        while step < 255 {
+            crc = next(crc);
+            step += 1;
+        }
+        table[index] = crc;
+        index += 1;
+    }
+    table
 }
 
 /// One step of the CRC of these games.
-pub(super) fn next(crc: u32) -> u32 {
+pub(super) const fn next(crc: u32) -> u32 {
     let change = if crc >> 31 == 1 { 0x04C1_1DB7 } else { 0 };
     crc << 1 ^ change
 }

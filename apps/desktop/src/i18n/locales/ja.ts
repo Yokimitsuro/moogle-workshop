@@ -747,4 +747,5 @@ export const japanese: Record<string, string> = {
   "No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}": "セーブデータを切り替えられません。ほかのプログラムがこのファイルを使っていないか、セキュリティソフトがブロックしていないか確認してください：{file}",
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "あなたのセーブデータのコピーが壊れているため、これ以上は何も変更していません。場所：{folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "このゲームのセーブデータは別のファイルへのリンクなので、切り替えられません。遊ぶには、このプロファイルの専用セーブデータをオフにしてください。",
+  "¡Feliz Año Nuevo!": "明けましておめでとうございます！",
 };

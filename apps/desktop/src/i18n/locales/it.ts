@@ -747,4 +747,5 @@ export const italian: Record<string, string> = {
   "No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}": "Impossibile cambiare i salvataggi. Controlla che nessun altro programma stia usando questo file e che l’antivirus non lo blocchi: {file}",
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "La copia dei tuoi salvataggi è danneggiata, quindi non abbiamo cambiato altro. Si trova in {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "Il salvataggio di questo gioco è un collegamento a un altro file, e non possiamo cambiarlo. Disattiva i salvataggi separati di questo profilo per giocare.",
+  "¡Feliz Año Nuevo!": "Buon anno!",
 };

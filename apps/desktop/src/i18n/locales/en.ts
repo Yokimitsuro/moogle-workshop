@@ -748,4 +748,5 @@ export const english: Record<string, string> = {
   "No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}": "The saves cannot be changed. Check that no other program is using this file and that your antivirus does not block it: {file}",
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "The copy of your saves is damaged, so we have not changed anything else. It is in {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "The save of this game is a link to another file, and we cannot change it. Turn off the separate saves of this profile to play.",
+  "¡Feliz Año Nuevo!": "Happy New Year!",
 };

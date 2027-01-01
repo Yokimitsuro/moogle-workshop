@@ -747,4 +747,5 @@ export const german: Record<string, string> = {
   "No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}": "Die Spielstände können nicht gewechselt werden. Prüfe, dass kein anderes Programm diese Datei benutzt und dein Virenschutz sie nicht blockiert: {file}",
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "Die Kopie deiner Spielstände ist beschädigt, deshalb haben wir nichts weiter geändert. Sie liegt in {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "Der Spielstand dieses Spiels ist eine Verknüpfung zu einer anderen Datei, und wir können ihn nicht wechseln. Schalte die eigenen Spielstände dieses Profils aus, um zu spielen.",
+  "¡Feliz Año Nuevo!": "Frohes neues Jahr!",
 };

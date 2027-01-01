@@ -28,6 +28,14 @@ it("has the newest first, with something to say", () => {
   for (const { changes } of allNews) expect(changes().length).toBeGreaterThan(0);
 });
 
+it("wishes a happy new year only in January", () => {
+  const html = (today: string) => renderToStaticMarkup(
+    <NewsDialog version="0.1.50" news={news} onClose={() => undefined} today={new Date(today)} />,
+  );
+  expect(html("2027-01-01T00:00")).toContain("Happy New Year!");
+  expect(html("2027-02-01T00:00")).not.toContain("Happy New Year!");
+});
+
 it("lists the changes with the version", () => {
   const html = renderToStaticMarkup(<NewsDialog version="0.1.50" news={news} onClose={() => undefined} />);
   expect(html).toContain("Moogle Workshop 0.1.50");

@@ -47,6 +47,8 @@ The [guide](making-mods.md#where-the-files-go) says where the files go in each g
   their paths and replace nothing, and the ones of the options load after the ones of the mod.
 - The name and the author of a mod of 358/2 Days come from its `mod.ini`.
 - An `icon.png`, `icon.jpg` or `icon.webp` next to the files is used as the icon.
+- An option that is removed goes to `.removed-options`, which is not read. If it has no files, its folder is
+  deleted.
 - An option without files is not included. If two options change the same file and both are on, the last
   one in the order of their names is used.
 - The groups of the options and the mods that this one needs are written in the page, and are remembered
@@ -68,6 +70,15 @@ mod is larger, the files go in the ZIP files of a release:
   divided into several normal ZIP files.
 - The `mod.yml` names them in `download`. In the HD collections it also says where each file goes.
 - GitHub does not accept a file over 2 GB, so a mod with one can only be saved as `.khmod`.
+
+## A release that is already published
+
+Only the list of its files is read, and the index of each ZIP file, so nothing large is downloaded. A file
+can be chosen if the game has a place for something in it. The other ones are listed apart.
+
+The new folder has only the `mod.yml` and the icon. In `download`, each file has its own name, and the ones
+with the same name for the player are one part. It is not available in the HD collections, because
+there the `mod.yml` also needs to know which files of the game change.
 
 ## What is checked
 

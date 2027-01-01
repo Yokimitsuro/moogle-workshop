@@ -5,7 +5,7 @@ use moogle_product_catalog::KH_GAMES;
 
 use super::folders::{create_folder_in, files_of, imported, save};
 use super::*;
-use crate::add_option;
+use crate::{add_option, remove_option};
 
 const FILES: [&str; 6] = [
     "obj/A.bin",
@@ -210,6 +210,46 @@ fn a_new_option_is_an_empty_folder() {
     fs::create_dir(folder.path().join("options").join("long".repeat(20))).unwrap();
     let result = review(folder.path(), KH2, None, &|_, _, _| true);
     assert!(matches!(result, Err(Error::OptionName(_))));
+}
+
+#[test]
+fn a_removed_option_keeps_its_files_in_another_place() {
+    let folder = folder(&["obj/a.bin", "options/Azul/obj/a.bin", "options/Voces/.mine"]);
+    let root = folder.path();
+    let removed = root.join(".removed-options");
+    fs::create_dir_all(root.join("options/Empty/obj")).unwrap();
+    assert_eq!(remove_option(root, "Empty").unwrap(), None);
+    assert!(!root.join("options/Empty").exists() && !removed.exists());
+
+    let moved = remove_option(root, "Azul").unwrap();
+    assert_eq!(moved, Some(removed.join("Azul")));
+    assert!(removed.join("Azul/obj/a.bin").is_file());
+    // A hidden file is also of the person.
+    let moved = remove_option(root, "Voces").unwrap();
+    assert!(moved.unwrap().join(".mine").is_file());
+
+    let found = look(&folder, KH2, None);
+    assert_eq!(found.part.files, ["obj/a.bin"]);
+    assert!(found.options.is_empty() && found.part.left_out.is_empty());
+
+    // Another one with the same name does not replace it.
+    let again = add_option(root, "Azul").unwrap().folder;
+    fs::write(again.join("b.bin"), "other").unwrap();
+    let moved = remove_option(root, "Azul").unwrap();
+    assert_eq!(moved, Some(removed.join("Azul (2)")));
+}
+
+#[test]
+fn only_an_option_can_be_removed() {
+    let folder = folder(&["obj/a.bin", "options/Azul/obj/a.bin", "options/notes.txt"]);
+    for name in ["Rojo", "", ".", "..", "../obj", "Azul/obj", "notes.txt"] {
+        assert_eq!(remove_option(folder.path(), name).unwrap(), None, "{name}");
+    }
+    assert_eq!(super::folders::files_of(folder.path()).len(), 3);
+    let without_options = tempfile::tempdir().unwrap();
+    assert_eq!(remove_option(without_options.path(), "a").unwrap(), None);
+    let nowhere = remove_option(&folder.path().join("other"), "Azul");
+    assert!(matches!(nowhere, Err(Error::NoFolder)));
 }
 
 #[test]

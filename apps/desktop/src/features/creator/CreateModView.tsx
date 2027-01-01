@@ -11,6 +11,7 @@ import { FolderReport } from "./FolderReport";
 import { ModForm } from "./ModForm";
 import { hasFiles } from "./modDraft";
 import { OptionsStep } from "./OptionsStep";
+import { ReleaseStep } from "./ReleaseStep";
 import type { ModCreator, ModResult } from "./useModCreator";
 
 export function CreateModView({ creator, products, onShowMods }: {
@@ -19,7 +20,7 @@ export function CreateModView({ creator, products, onShowMods }: {
   onShowMods: () => void;
 }) {
   const { draft, working, error, result } = creator;
-  const { review } = draft;
+  const { review, release } = draft;
   // In a wrong folder, the player must choose another one first.
   const isRightFolder = !!review && (hasFiles(review) || review.unchanged > 0 || review.options.length > 0);
   return (
@@ -44,11 +45,13 @@ export function CreateModView({ creator, products, onShowMods }: {
       </div>}
 
       {isRightFolder && <OptionsStep creator={creator} options={review.options} />}
-      {hasFiles(review) && <ModForm creator={creator} />}
+      {!!release?.files.length && <ReleaseStep creator={creator} release={release} />}
+      {(hasFiles(review) || !!release?.files.length) && <ModForm creator={creator} />}
       {error && <InView><p className="source-error" role="alert">{explainError(error)}</p></InView>}
       {result && <InView>
         <Result result={result} onOpenFolder={creator.openFolder} onShowMods={onShowMods} />
         {result.kind === "folder" && result.hasRelease && <ReleaseSteps />}
+        {result.kind === "folder" && result.repository && <RepositorySteps repository={result.repository} />}
       </InView>}
     </section>
   );
@@ -70,6 +73,17 @@ function ReleaseSteps() {
       <li>{t("Crea una Release en ese repositorio y ponle todos los ZIP de {folder}, sin cambiarles el nombre.", { folder: "release" })}</li>
     </ol>
     <p><a href={MODS_GUIDE + "#large-files"} target="_blank" rel="noopener noreferrer">{t("Cómo se publica, paso a paso (en inglés)")}</a></p>
+  </div>;
+}
+
+/** What to do with the `mod.yml` of a mod whose files are already in a release. */
+function RepositorySteps({ repository }: { repository: string }) {
+  return <div className="creator-release">
+    <ol className="creator-steps">
+      <li>{t("Sube a {repository} lo que hay en esa carpeta. La Release se queda como está.", { repository })}</li>
+      <li>{t("Para probarlo, pega la dirección del repositorio en «Añadir mods».")}</li>
+    </ol>
+    <p>{t("Cuando publiques otra Release, deja los mismos nombres de archivo.")}</p>
   </div>;
 }
 

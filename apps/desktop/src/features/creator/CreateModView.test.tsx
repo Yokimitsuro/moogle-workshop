@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { setLocalePreference } from "../../i18n";
 import type { ModFolderReview } from "../../types";
 import { CreateModView } from "./CreateModView";
-import { emptyDraft, type ModDraft } from "./modDraft";
+import { emptyDraft, withRelease, type ModDraft } from "./modDraft";
 import type { ModCreator } from "./useModCreator";
 
 const nothing = () => undefined;
@@ -22,7 +22,7 @@ function view(draft: Partial<ModDraft>, more: Partial<ModCreator> = {}) {
   const creator: ModCreator = {
     draft: { ...emptyDraft, ...draft }, extraction: null, extracted: null, working: false, error: null, result: null,
     ready: true, chooseGame: nothing, chooseFolder: nothing, leaveFolder: nothing, openFolder: nothing,
-    addOption: nothing, findChanges: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing, choose: nothing,
+    addOption: nothing, removeOption: nothing, removed: null, readRelease: nothing, setFileUse: nothing, findChanges: nothing, chooseIcon: nothing, removeIcon: nothing, write: nothing, choose: nothing,
     saveFile: nothing, saveFolder: nothing, addToLibrary: nothing, ...more,
   };
   return renderToStaticMarkup(<CreateModView creator={creator} products={[]} onShowMods={nothing} />);
@@ -152,12 +152,50 @@ describe("the page to create a mod", () => {
     const options = [option, { ...option, name: "Green" }, { ...option, name: "Red", files: ["sd/C1.TXT"] }];
     const grouped = (groups: Record<string, string>) =>
       view({ game: "kh-coded", folder: "C:\\Ventus", review: { ...review, options }, groups });
-    expect(reviewed({ options: [option] })).not.toContain("Group (optional)");
+    expect(reviewed({ options: [option] })).toContain("Group (optional)");
     expect(grouped({}).match(/Group \(optional\)/g)).toHaveLength(3);
     const html = grouped({ Blue: "Color", Green: "color ", Red: "Mask" });
     expect(html).toContain("One of these, or none: Blue, Green.");
     expect(html).toContain("It only has Red.");
     expect(html).not.toContain("Several options change the same file");
+  });
+
+  it("can remove an option, and says where its files are", () => {
+    const draft = { game: "kh-coded", folder: "C:\\Ventus", review: { ...review, options: [option] } };
+    expect(view(draft)).toContain('aria-label="Remove Blue"');
+    expect(view(draft)).not.toContain("were not deleted");
+    const removed = { name: "Red", folder: "C:\\Ventus\\.removed-options\\Red" };
+    expect(view(draft, { removed })).toContain("“Red” was removed. Its files were not deleted");
+  });
+
+  it("offers the files of a release when they say where they go", () => {
+    for (const game of ["kh-0.2-birth-by-sleep", "kh3-remind", "kh-melody-of-memory", "kh-358-2-days-port", "kh-coded"]) {
+      expect(view({ game })).toContain("They are already in a Release");
+    }
+    expect(view({ game: "kh2-final-mix" }, { extraction })).not.toContain("They are already in a Release");
+  });
+
+  it("asks what each file of a release is for", () => {
+    const files = [{ name: "Voices.pak", size: 1e9 }, { name: "Song_ES.zip", size: 4e8 }];
+    const found = { repository: "aqua/voices", version: "V1.0", files, leftOut: ["Voices.part1.rar"] };
+    const draft = withRelease({ ...emptyDraft, game: "kh3-remind" }, found);
+    const html = view(draft);
+    expect(html).toContain("aqua/voices");
+    expect(html).toContain("These files have nothing for this game");
+    expect(html).toContain("Voices.part1.rar");
+    expect(html).not.toContain("Name that the player will see");
+    expect(html).not.toContain("Save .khmod");
+    expect(html).not.toContain("Version");
+    expect(html).toContain("Create folder with mod.yml");
+    const release = draft.release!;
+    const uses = { ...release.uses, "Song_ES.zip": { kind: "optional" as const, option: "Song", group: "Opening" } };
+    const optional = view({ ...draft, release: { ...release, uses } });
+    expect(optional).toContain("Name that the player will see");
+    expect(optional).toContain("It only has Song.");
+    expect(optional).toContain("This is what players who add your mod will see");
+    const nothingFound = view(withRelease({ ...emptyDraft, game: "kh-coded" }, { ...found, files: [] }));
+    expect(nothingFound).toContain("That Release has nothing for this game.");
+    expect(nothingFound).not.toContain("Create folder with mod.yml");
   });
 
   it("shows the other mods that it needs", () => {
@@ -188,6 +226,8 @@ describe("the page to create a mod", () => {
     const large = view({}, { result: { kind: "folder", path: "D:\\Ventus", hasRelease: true } });
     expect(large).toContain("Upload what is in repository to your repository.");
     expect(large).toContain("Create a Release in that repository and add all the ZIP files from release");
+    const published = view({}, { result: { kind: "folder", path: "D:\\Ventus", hasRelease: false, repository: "aqua/voices" } });
+    expect(published).toContain("Upload what is in that folder to aqua/voices.");
     expect(view({}, { error: "there is already a folder with the name of the mod" })).toContain("There is already a folder");
     expect(view({}, { error: "the new folder would be inside the files of the mod" })).toContain("outside the folder with your files");
     expect(view({}, { error: "the name of the option 'a?' cannot be used" })).toContain("“a?” cannot be used");

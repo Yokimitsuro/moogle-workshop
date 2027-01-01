@@ -6,6 +6,7 @@ mod contents;
 mod directory;
 mod fetch;
 mod fetched;
+mod remote_zip;
 
 pub use choose::{ReleaseDownload, version_mark};
 pub(crate) use choose::{choose, needs_recipe};
@@ -13,3 +14,4 @@ pub(crate) use choose::{choose, needs_recipe};
 pub(crate) use directory::Directory;
 pub(crate) use fetch::{Fetcher, PAUSE};
 pub(crate) use fetched::{Fetched, clear};
+pub use remote_zip::is_for_game;

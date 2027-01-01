@@ -4,9 +4,11 @@ pub(crate) mod extraction;
 pub(crate) mod installed;
 
 use moogle_mod_creator::{
-    Error, FolderReview, GameFiles, ModDetails, ModIcon, OptionReview, Progress, SavedFolder,
-    add_option, create, create_folder, review,
+    ChosenFile, Error, FolderReview, GameFiles, ModDetails, ModIcon, OptionReview, Progress,
+    PublishedFiles, SavedFolder, add_option, create, create_folder, create_for_release,
+    published_files, remove_option, review,
 };
+use moogle_source_download::GitHub;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::io::ErrorKind;
@@ -85,6 +87,45 @@ pub(crate) async fn review_mod_folder(
 #[tauri::command(async)]
 pub(crate) fn add_mod_option(folder: PathBuf, name: &str) -> Result<OptionReview, String> {
     add_option(&folder, name).map_err(|error| text_of(&error))
+}
+
+/// Returns where its files are now, if it had any.
+#[tauri::command(async)]
+pub(crate) fn remove_mod_option(folder: PathBuf, name: &str) -> Result<Option<String>, String> {
+    let moved = remove_option(&folder, name).map_err(|error| text_of(&error))?;
+    Ok(moved.map(|folder| display_path(&folder)))
+}
+
+/// The files of the last release of a repository, for a mod that uses them.
+#[tauri::command]
+pub(crate) async fn published_mod_files(
+    app: tauri::AppHandle,
+    repository: String,
+    game: String,
+    operation_id: String,
+) -> Result<PublishedFiles, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let job = Job::start(&app, operation_id)?;
+        let found = published_files(&GitHub::default(), &repository, &game, &progress_of(&job));
+        found.map_err(|error| text_of(&error))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Makes a folder inside `destination` with the `mod.yml` of a mod whose files are in a release.
+#[tauri::command(async)]
+pub(crate) fn create_release_mod(
+    game: &str,
+    details: ModDetails,
+    files: Vec<ChosenFile>,
+    destination: &str,
+) -> Result<String, String> {
+    let destination = check_folder(destination)?;
+    let folder = create_for_release(game, &details, &files, &destination);
+    folder
+        .map(|folder| display_path(&folder))
+        .map_err(|error| text_of(&error))
 }
 
 #[tauri::command(async)]

@@ -101,10 +101,10 @@ fn write_with(
             });
         }
     }
-    let logo = write_icon(&repository, contents)?;
+    let logo = write_icon(&repository, contents.picture.as_ref())?;
     let mut recipe = NewRecipe {
         downloads,
-        ..about(contents, logo.as_deref())
+        ..about(&contents.about, contents.game.id, logo.as_deref())
     };
     // In the other games, the files already say where they go.
     if contents.game.kind == Kind::Collection {

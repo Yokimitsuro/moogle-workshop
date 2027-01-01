@@ -1,22 +1,32 @@
 import { useRef, useState } from "react";
 import {
   addModOption, chooseExtractionFolder, chooseModDestination, chooseModFolder, chooseModFolderDestination, chooseModIcon, createMod,
-  extractGame, extractionInfo, openFilesFolder, reviewModFolder, type ModFolderSource,
+  createReleaseMod, extractGame, extractionInfo, openFilesFolder, publishedModFiles, removeModOption, reviewModFolder,
+  type ModFolderSource,
 } from "../../api/creator";
 import { t } from "../../i18n";
 import { errorText } from "../../shared/nativeErrors";
-import type { ExtractedGame, ExtractionInfo, ModChoices, ModDestination, ModDetails, ProductSlot } from "../../types";
+import type {
+  ExtractedGame, ExtractionInfo, ModChoices, ModDestination, ModDetails, ModOptionReview, ProductSlot,
+} from "../../types";
 import { preferredInstallation } from "../installations/products";
 import type { ModProfiles } from "../profiles/useModProfiles";
 import type { ImportedMod } from "../sources/ImportedProfile";
 import { isImportCancelled, type ImportOperationRunner } from "../sources/importOperation";
 import type { NeededMods } from "../sources/useNeededMods";
 import { loadMemory, rememberAuthor, rememberChoices, rememberFolder } from "./creatorMemory";
-import { canCreate, emptyDraft, modFileName, withFolder, withOption, withReview, type ModDraft } from "./modDraft";
+import {
+  canCreate, emptyDraft, modFileName, withFolder, withOption, withoutOption, withRelease, withReview, type ModDraft,
+} from "./modDraft";
+import { releaseFiles, releaseOptions, releaseRepository, type FileUse } from "./releaseDraft";
 
 /** Where the new mod is: a file or a folder of the player, or the library. */
 export type ModResult =
-  | { kind: "file" | "folder"; path: string; hasRelease: boolean }
+  | {
+    kind: "file" | "folder"; path: string; hasRelease: boolean;
+    /** The one that already has the files in a release. */
+    repository?: string;
+  }
   | { kind: "library"; imported: ImportedMod };
 
 /** Makes a mod from the files of a folder. The page can be left and opened again. */
@@ -36,12 +46,15 @@ export function useModCreator({ products, profiles, needed, run }: {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ModResult | null>(null);
+  /** The option that was just removed, when its files are in another folder now. */
+  const [removed, setRemoved] = useState<{ name: string; folder: string } | null>(null);
   const chosenGame = useRef("");
 
   async function attempt(action: () => Promise<void>) {
     setWorking(true);
     setError(null);
     setResult(null);
+    setRemoved(null);
     try {
       await action();
     } catch (reason) {
@@ -79,6 +92,7 @@ export function useModCreator({ products, profiles, needed, run }: {
     setInfo(null);
     setKey("");
     setExtracted(null);
+    setRemoved(null);
     setError(null);
     setResult(null);
     extractionInfo(game)
@@ -125,10 +139,42 @@ export function useModCreator({ products, profiles, needed, run }: {
     });
   }
 
-  /** Goes back to choosing between extracting the game and using another folder. */
+  /** Its files are not deleted. */
+  function removeOption({ name }: ModOptionReview) {
+    void attempt(async () => {
+      if (!draft.folder) return;
+      const folder = await removeModOption(draft.folder, name);
+      const { groups, needs } = withoutOption(draft, name);
+      rememberChoices(draft.game, { groups, needs });
+      setDraft((current) => withoutOption(current, name));
+      if (folder) setRemoved({ name, folder });
+    });
+  }
+
+  /** Looks at the last release of a repository. The address can also be the one of a release. */
+  function readRelease(address: string) {
+    void attempt(async () => {
+      const repository = releaseRepository(address);
+      if (!repository) throw new Error(`'${address.trim()}' is not a mod of GitHub`);
+      const found = await run((operation) => publishedModFiles(repository, draft.game, operation), t("Operación cancelada."));
+      setDraft((current) => withRelease(current, found));
+    });
+  }
+
+  function setFileUse(name: string, change: Partial<FileUse>) {
+    setResult(null);
+    setDraft((current) => {
+      const { release } = current;
+      if (!release) return current;
+      return { ...current, release: { ...release, uses: { ...release.uses, [name]: { ...release.uses[name], ...change } } } };
+    });
+  }
+
+  /** Goes back to choosing where the files are. */
   function leaveFolder() {
     rememberFolder(draft.game, null);
     setExtracted(null);
+    setRemoved(null);
     setError(null);
     setResult(null);
     setDraft((current) => ({ ...emptyDraft, game: current.game, author: current.author }));
@@ -149,7 +195,7 @@ export function useModCreator({ products, profiles, needed, run }: {
   /** The files do not say them, so they are remembered with the folder. */
   function choose(choices: Partial<ModChoices>) {
     write(choices);
-    rememberChoices(draft.game, { ...draft, ...choices });
+    if (draft.folder) rememberChoices(draft.game, { ...draft, ...choices });
   }
 
   async function create(destination: ModDestination) {
@@ -177,8 +223,19 @@ export function useModCreator({ products, profiles, needed, run }: {
   function saveFolder() {
     void attempt(async () => {
       const path = await chooseModFolderDestination();
-      if (path) await save({ kind: "folder", path });
+      if (path) await (draft.release ? savePublished(path) : save({ kind: "folder", path }));
     });
+  }
+
+  /** Only its `mod.yml` and its icon, because the files are already in the release. */
+  async function savePublished(destination: string) {
+    const { game, name, author, version, description, needs, icon, release } = draft;
+    if (!release) return;
+    const groups = Object.fromEntries(releaseOptions(release).flatMap((option) => option.group ? [[option.name, option.group]] : []));
+    const details = { name, author, version, description, groups, needs, icon: icon?.path ?? null };
+    const path = await createReleaseMod(game, details, releaseFiles(release), destination);
+    rememberAuthor(author);
+    setResult({ kind: "folder", path, hasRelease: false, repository: release.repository });
   }
 
   async function save(destination: Exclude<ModDestination, { kind: "library" }>) {
@@ -208,6 +265,10 @@ export function useModCreator({ products, profiles, needed, run }: {
     leaveFolder,
     openFolder,
     addOption,
+    removeOption,
+    removed,
+    readRelease,
+    setFileUse,
     findChanges: () => void attempt(async () => { if (draft.folder) await look(draft.folder, draft.game); }),
     chooseIcon,
     removeIcon: () => setDraft((current) => ({ ...current, icon: null })),

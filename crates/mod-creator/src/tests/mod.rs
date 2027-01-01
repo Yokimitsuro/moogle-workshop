@@ -1,5 +1,6 @@
 mod folders;
 mod options;
+mod published;
 
 use moogle_domain::{AssetTarget, PatchAction};
 use moogle_extraction::extraction_date;

@@ -41,6 +41,22 @@ export interface ModFolderReview extends ModPartReview {
   compared: "yes" | "no" | "notNeeded";
 }
 
+/** The files of the last release of a repository, for a mod that uses them. */
+export interface PublishedFiles {
+  /** The `author/repository`. */
+  repository: string;
+  version: string;
+  files: { name: string; size: number }[];
+  /** The ones that have nothing for the game. */
+  leftOut: string[];
+}
+
+/** A file of a release that the mod uses. Without an option, it is always used. */
+export interface ReleaseModFile {
+  name: string;
+  option: string | null;
+}
+
 /** What the player must know before extracting a game. */
 export interface ExtractionInfo {
   /** What the files take, in bytes. Nobody knows it before reading some games. */

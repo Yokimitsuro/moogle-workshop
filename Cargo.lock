@@ -2906,6 +2906,7 @@ dependencies = [
  "moogle-mod-package",
  "moogle-product-catalog",
  "moogle-repository-import",
+ "moogle-source-download",
  "semver",
  "serde",
  "sha2",

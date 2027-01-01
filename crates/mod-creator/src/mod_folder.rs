@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use crate::Progress;
 use crate::contents::{Contents, Copier, PackedFile};
-use crate::details::ModDetails;
+use crate::details::{About, ModDetails};
 use crate::error::{Error, Result};
 use crate::game::GameFiles;
+use crate::icon::Picture;
 use crate::options::{OPTIONS, new_id};
 use crate::release;
 use crate::review::FolderReview;
@@ -43,33 +44,47 @@ pub fn create_folder(
     destination: &Path,
     progress: Progress<'_>,
 ) -> Result<(FolderReview, SavedFolder)> {
-    let output = destination.join(folder_name(&details.name));
-    if output.symlink_metadata().is_ok() {
-        return Err(Error::FolderExists);
-    }
+    let output = free_folder(destination, &details.name)?;
     // The next time, its files would be taken for files of the mod.
     if is_inside(destination, root)? {
         return Err(Error::InsideFiles);
     }
     let contents = Contents::read(root, game, installed, details, progress)?;
+    let has_release = release::is_needed(&contents);
+    write_all(&output, |folder| {
+        if has_release {
+            release::write(folder, &contents, progress)
+        } else {
+            write(folder, &contents, progress)
+        }
+    })?;
+    let saved = SavedFolder {
+        path: output,
+        has_release,
+    };
+    Ok((contents.review(), saved))
+}
+
+/// The folder for a mod with this name. It must not be there yet.
+pub(crate) fn free_folder(destination: &Path, name: &str) -> Result<PathBuf> {
+    let output = destination.join(folder_name(name));
+    if output.symlink_metadata().is_ok() {
+        return Err(Error::FolderExists);
+    }
+    Ok(output)
+}
+
+/// Makes the folder `output` with what `write` puts in it. It appears only when it is complete.
+pub(crate) fn write_all(output: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    let destination = output.parent().ok_or(Error::NoFolder)?;
     let temporary = tempfile::Builder::new()
         .prefix(".moogle-")
         .tempdir_in(destination)?;
     // The temporary folder is private, and this one is not.
     let folder = temporary.path().join("mod");
     fs::create_dir(&folder)?;
-    let has_release = release::is_needed(&contents);
-    if has_release {
-        release::write(&folder, &contents, progress)?;
-    } else {
-        write(&folder, &contents, progress)?;
-    }
-    rename(&folder, &output)?;
-    let saved = SavedFolder {
-        path: output,
-        has_release,
-    };
-    Ok((contents.review(), saved))
+    write(&folder)?;
+    Ok(rename(&folder, output)?)
 }
 
 fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Result<()> {
@@ -97,7 +112,7 @@ fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Resu
         write_part(&folder.join(&inside), &files, &mut copier)?;
         options.push((option, inside, files));
     }
-    let logo = write_icon(folder, contents)?;
+    let logo = write_icon(folder, contents.picture.as_ref())?;
     let recipe = NewRecipe {
         files: names(&files),
         options: options
@@ -113,19 +128,18 @@ fn write(folder: &Path, contents: &Contents<'_>, progress: Progress<'_>) -> Resu
                 files: names(files),
             })
             .collect(),
-        ..about(contents, logo.as_deref())
+        ..about(&contents.about, contents.game.id, logo.as_deref())
     };
     Ok(write_recipe(folder, &recipe)?)
 }
 
 /// What the author wrote, without the files.
-pub(crate) fn about<'a>(contents: &'a Contents<'_>, logo: Option<&'a str>) -> NewRecipe<'a> {
-    let about = &contents.about;
+pub(crate) fn about<'a>(about: &'a About, game: &'a str, logo: Option<&'a str>) -> NewRecipe<'a> {
     NewRecipe {
         title: &about.name,
         author: &about.author,
         description: about.description.as_deref(),
-        game: contents.game.id,
+        game,
         logo,
         dependencies: about.needs.iter().map(|it| it.name.as_str()).collect(),
         downloads: Vec::new(),
@@ -135,8 +149,8 @@ pub(crate) fn about<'a>(contents: &'a Contents<'_>, logo: Option<&'a str>) -> Ne
 }
 
 /// Returns its name.
-pub(crate) fn write_icon(folder: &Path, contents: &Contents<'_>) -> Result<Option<String>> {
-    let Some(picture) = &contents.picture else {
+pub(crate) fn write_icon(folder: &Path, picture: Option<&Picture>) -> Result<Option<String>> {
+    let Some(picture) = picture else {
         return Ok(None);
     };
     let name = format!("icon.{}", picture.extension());
@@ -179,7 +193,7 @@ fn is_inside(folder: &Path, root: &Path) -> Result<bool> {
 }
 
 /// Windows does not rename a folder while an antivirus reads its new files, so it tries again.
-fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     for _ in 0..RENAME_ATTEMPTS {
         match fs::rename(from, to) {
             Err(error) if error.kind() == ErrorKind::PermissionDenied => sleep(RENAME_PAUSE),

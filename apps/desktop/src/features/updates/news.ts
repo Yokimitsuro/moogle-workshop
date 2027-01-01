@@ -17,7 +17,7 @@ export const allNews: readonly News[] = [
       t("Ya puedes añadir mods muy grandes, como los doblajes completos."),
       t("Si un mod tiene partes opcionales, como las canciones, eliges cuáles quieres antes de descargarlo."),
       t("Si un mod no funciona sin otro, te avisamos y puedes añadir los dos a la vez."),
-      t("En Crear mods puedes agrupar opciones para que solo se elija una, decir qué otros mods necesita el tuyo y preparar los archivos grandes para GitHub."),
+      t("En Crear mods puedes agrupar opciones para que solo se elija una, decir qué otros mods necesita el tuyo y usar los archivos que tengas en una Release de GitHub."),
       t("El filtro de favoritos está en todos los juegos."),
     ],
   },

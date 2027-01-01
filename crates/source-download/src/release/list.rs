@@ -93,18 +93,30 @@ impl Release {
             return Err(ReleaseError::MissingFile(pattern.to_owned()));
         }
         for file in &found {
-            if !moogle_domain::is_portable_name(&file.name) {
-                return Err(ReleaseError::UnsafeName(file.name.clone()));
-            }
-            if file.size == 0 || file.size > MAX_DOWNLOAD_BYTES {
-                return Err(ReleaseError::TooLarge);
-            }
+            file.check()?;
         }
         Ok(found)
+    }
+
+    /// Everything that was published, also what cannot be downloaded.
+    #[must_use]
+    pub fn all_files(&self) -> &[ReleaseFile] {
+        &self.files
     }
 }
 
 impl ReleaseFile {
+    /// Whether it can be downloaded.
+    pub fn check(&self) -> Result<(), ReleaseError> {
+        if !moogle_domain::is_portable_name(&self.name) {
+            return Err(ReleaseError::UnsafeName(self.name.clone()));
+        }
+        if self.size == 0 || self.size > MAX_DOWNLOAD_BYTES {
+            return Err(ReleaseError::TooLarge);
+        }
+        Ok(())
+    }
+
     fn is_called(&self, pattern: &str) -> bool {
         let mut names = [Some(&self.name), self.label.as_ref()]
             .into_iter()

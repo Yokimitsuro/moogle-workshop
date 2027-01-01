@@ -17,6 +17,7 @@ moogle-formats-unreal-pak = { path = "../formats-unreal-pak" }
 moogle-mod-package = { path = "../mod-package" }
 moogle-product-catalog = { path = "../product-catalog" }
 moogle-repository-import = { path = "../repository-import" }
+moogle-source-download = { path = "../source-download" }
 semver.workspace = true
 serde.workspace = true
 sha2.workspace = true

@@ -3,7 +3,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { invokeImport, type ImportOperation } from "./operations";
 import { t } from "../i18n";
 import type {
-  CreatedMod, ExtractedGame, ExtractionInfo, ModDestination, ModDetails, ModFolderReview, ModIcon, ModOptionReview,
+  CreatedMod, ExtractedGame, ExtractionInfo, ModDestination, ModDetails, ModFolderReview, ModIcon, ModOptionReview, PublishedFiles,
+  ReleaseModFile,
 } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
@@ -80,6 +81,23 @@ export async function reviewModFolder(source: ModFolderSource, operation: Import
 /** Makes a folder for the files of the option, inside the folder of the mod. */
 export async function addModOption(folder: string, name: string): Promise<ModOptionReview> {
   return invoke<ModOptionReview>("add_mod_option", { folder, name });
+}
+
+/** Returns the folder where its files are now. Null when it did not have any. */
+export async function removeModOption(folder: string, name: string): Promise<string | null> {
+  return invoke<string | null>("remove_mod_option", { folder, name });
+}
+
+/** The files of the last release of `repository`, which is `author/repository`. They are not downloaded. */
+export async function publishedModFiles(repository: string, game: string, operation: ImportOperation): Promise<PublishedFiles> {
+  return invokeImport<PublishedFiles>("published_mod_files", { repository, game }, operation);
+}
+
+/** Returns the new folder, with the `mod.yml` and the icon of a mod whose files are in a release. */
+export async function createReleaseMod(
+  game: string, details: ModDetails & { icon: string | null }, files: ReleaseModFile[], destination: string,
+): Promise<string> {
+  return invoke<string>("create_release_mod", { game, details, files, destination });
 }
 
 export async function createMod(

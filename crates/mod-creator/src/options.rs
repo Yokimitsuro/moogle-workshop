@@ -4,16 +4,18 @@
 use moogle_domain::VirtualPath;
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::ErrorKind;
-use std::path::Path;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 
 use crate::details::readable;
 use crate::error::{Error, Result};
 use crate::folder::FolderFile;
-use crate::mod_folder::{MAX_NAME, folder_name};
+use crate::mod_folder::{MAX_NAME, folder_name, rename};
 use crate::review::OptionReview;
 
 pub(crate) const OPTIONS: &str = "options";
+/// The files of the options that were removed. The hidden folders are not part of the mod.
+const REMOVED: &str = ".removed-options";
 /// More than anyone would read in a profile.
 const MAX_OPTIONS: usize = 100;
 
@@ -40,13 +42,57 @@ pub fn add_option(root: &Path, name: &str) -> Result<OptionReview> {
     Ok(OptionReview::new(name, folder))
 }
 
+/// Removes an option. Its files are work of the person, so they are moved to another folder, which is
+/// returned. Without files, its folder is deleted.
+pub fn remove_option(root: &Path, name: &str) -> Result<Option<PathBuf>> {
+    if !root.is_absolute() || !root.is_dir() {
+        return Err(Error::NoFolder);
+    }
+    let Some(parent) = options_folder(root)? else {
+        return Ok(None);
+    };
+    // Only the folders that are really there, so the name cannot lead to another place.
+    let options = root.join(parent);
+    if !folders(&options)?.iter().any(|option| option == name) {
+        return Ok(None);
+    }
+    let folder = options.join(name);
+    if !has_files(&folder)? {
+        fs::remove_dir_all(&folder)?;
+        return Ok(None);
+    }
+    let removed = root.join(REMOVED);
+    fs::create_dir_all(&removed)?;
+    let copies = (2..).map(|number| removed.join(format!("{name} ({number})")));
+    let free = std::iter::once(removed.join(name))
+        .chain(copies)
+        .find(|path| path.symlink_metadata().is_err());
+    let free = free.unwrap_or_default();
+    rename(&folder, &free)?;
+    Ok(Some(free))
+}
+
+/// Also the hidden ones.
+fn has_files(folder: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() || has_files(&entry.path())? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Its name, because it can have capital letters.
+fn options_folder(root: &Path) -> Result<Option<String>> {
+    let mut folders = folders(root)?.into_iter();
+    Ok(folders.find(|name| name.eq_ignore_ascii_case(OPTIONS)))
+}
+
 /// Takes the files of the options out of `files`. What is loose in the folder of the options stays,
 /// because it is not in any of them.
 pub(crate) fn take_options(root: &Path, files: &mut Vec<FolderFile>) -> Result<Vec<OptionFolder>> {
-    let Some(parent) = folders(root)?
-        .into_iter()
-        .find(|name| name.eq_ignore_ascii_case(OPTIONS))
-    else {
+    let Some(parent) = options_folder(root)? else {
         return Ok(Vec::new());
     };
     let mut ids = BTreeSet::new();

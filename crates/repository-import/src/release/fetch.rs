@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip::ZipArchive;
@@ -14,8 +14,8 @@ use zip::result::ZipError;
 
 use super::choose::ReleaseDownload;
 use super::contents::place;
-use super::directory::Directory;
 use super::fetched::{FOLDER, Fetched, FetchedFile, clear};
+use super::remote_zip::{file_error, is_zip, open_zip, read_error};
 use crate::archive::{Entry, checked_entries};
 use crate::error::ImportError;
 use crate::files::{rename, repository_path};
@@ -25,8 +25,6 @@ use crate::prepared::ImportProgress;
 pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 /// Free space that must be left in the disk.
 const SPACE_MARGIN: u64 = 64 * 1024 * 1024;
-/// Enough for the list of a ZIP with as many files as we accept.
-const MAX_DIRECTORY: u64 = 64 * 1024 * 1024;
 
 const UNFINISHED: &str = "unfinished";
 
@@ -113,7 +111,7 @@ impl Fetcher<'_> {
         // This also changes the date of the folder. The old ones are deleted.
         let _ = fs::remove_file(folder.join(UNFINISHED));
         File::create(folder.join(UNFINISHED))?;
-        if !file.name.to_ascii_lowercase().ends_with(".zip") {
+        if !is_zip(file) {
             return Ok(Part {
                 file,
                 folder,
@@ -121,25 +119,13 @@ impl Fetcher<'_> {
                 missing: vec![Entry::whole(file)],
             });
         }
-        let mut remote = RemoteFile::new(self.source, file, self.pause, received);
-        remote.load_end()?;
-        let archive = ZipArchive::new(remote).map_err(read_error)?;
-        let start = archive.central_directory_start();
-        if file.size.saturating_sub(start) > MAX_DIRECTORY {
-            return Err(ImportError::TooLarge);
-        }
-        let mut remote = archive.into_inner();
-        remote.load_from(start)?;
-        let directory = Directory::new(file.size, remote.end());
-        let mut entries = checked_entries(&mut ZipArchive::new(directory)?)?;
-        entries.retain(|entry| !entry.is_folder);
-        // The ones that go together are downloaded together.
-        entries.sort_by_key(|entry| entry.start);
+        let remote = RemoteFile::new(self.source, file, self.pause, received);
+        let (archive, missing) = open_zip(remote, file.size)?;
         Ok(Part {
             file,
             folder,
-            archive: Some(ZipArchive::new(remote).map_err(read_error)?),
-            missing: entries,
+            archive: Some(archive),
+            missing,
         })
     }
 
@@ -328,28 +314,5 @@ fn is_complete(path: &Path, entry: &Entry) -> Result<bool, ImportError> {
             return Ok(Some(checksum.finalize()) == entry.crc32);
         }
         checksum.update(&buffer[..count]);
-    }
-}
-
-fn read_error(error: ZipError) -> ImportError {
-    match error {
-        ZipError::Io(error) => file_error(error),
-        error => ImportError::Zip(error),
-    }
-}
-
-/// The error can be of the connection, or of a file that is not well.
-fn file_error(error: io::Error) -> ImportError {
-    match error.downcast::<ReleaseError>() {
-        Ok(error) => ImportError::Release(error),
-        Err(error)
-            if matches!(
-                error.kind(),
-                ErrorKind::InvalidData | ErrorKind::InvalidInput
-            ) =>
-        {
-            ReleaseError::Damaged.into()
-        }
-        Err(error) => ImportError::Io(error),
     }
 }

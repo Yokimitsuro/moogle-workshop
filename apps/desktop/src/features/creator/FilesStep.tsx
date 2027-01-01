@@ -3,6 +3,8 @@ import { currentLocale, t } from "../../i18n";
 import type { ExtractedGame } from "../../types";
 import { GameKey } from "./GameKey";
 import { hasFiles } from "./modDraft";
+import { canUseRelease } from "./releaseDraft";
+import { ChosenRelease, ReleaseAddress } from "./ReleaseSource";
 import type { Extraction, ModCreator } from "./useModCreator";
 
 /** How the folder of the player must be. It depends on the game. */
@@ -28,10 +30,12 @@ function gigabytes(bytes: number): string {
   return new Intl.NumberFormat(currentLocale(), { maximumSignificantDigits: 2 }).format(bytes / 1e9);
 }
 
-/** The files can come from the game itself or from a folder that the player already has. */
+/** The files can come from the game itself, from a folder of the player or from a release. */
 export function FilesStep({ creator }: { creator: ModCreator }) {
   const { draft, extraction, working } = creator;
+  if (draft.release) return <ChosenRelease creator={creator} release={draft.release} />;
   if (draft.folder) return <ChosenFolder creator={creator} folder={draft.folder} />;
+  const hasRelease = canUseRelease(draft.game);
   const ownFolder = <>
     <p>{folderHelp(draft.game)}</p>
     <button className="secondary-button" type="button" disabled={working} onClick={creator.chooseFolder}>
@@ -39,14 +43,15 @@ export function FilesStep({ creator }: { creator: ModCreator }) {
       {t("Elegir carpeta")}
     </button>
   </>;
-  if (!extraction) return <div className="creator-choice">{ownFolder}</div>;
+  if (!extraction && !hasRelease) return <div className="creator-choice">{ownFolder}</div>;
   return (
     <div className="creator-choices">
-      <ExtractGame extraction={extraction} working={working} />
+      {extraction && <ExtractGame extraction={extraction} working={working} />}
       <div className="creator-choice">
         <h3>{t("Ya tengo mis archivos")}</h3>
         {ownFolder}
       </div>
+      {hasRelease && <ReleaseAddress creator={creator} />}
     </div>
   );
 }

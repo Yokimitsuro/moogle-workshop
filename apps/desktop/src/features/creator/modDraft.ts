@@ -1,16 +1,19 @@
-import type { ModChoices, ModDetails, ModFolderReview, ModIcon, ModOptionReview } from "../../types";
+import type { ModChoices, ModDetails, ModFolderReview, ModIcon, ModOptionReview, PublishedFiles } from "../../types";
+import { isReleaseReady, releaseDraft, type ReleaseDraft } from "./releaseDraft";
 
 /** The mod that the player is making. */
 export interface ModDraft extends ModDetails {
   /** Empty until the player chooses one. */
   game: string;
   folder: string | null;
+  /** When the files are in a release of GitHub, and not in a folder. */
+  release: ReleaseDraft | null;
   icon: ModIcon | null;
   review: ModFolderReview | null;
 }
 
 export const emptyDraft: ModDraft = {
-  game: "", folder: null, name: "", author: "", version: "1.0.0", description: "", groups: {}, needs: [],
+  game: "", folder: null, release: null, name: "", author: "", version: "1.0.0", description: "", groups: {}, needs: [],
   icon: null, review: null,
 };
 
@@ -42,13 +45,20 @@ export function withReview(draft: ModDraft, review: ModFolderReview): ModDraft {
   };
 }
 
+/** A mod with the files of a release. What the player wrote stays. */
+export function withRelease(draft: ModDraft, found: PublishedFiles): ModDraft {
+  const name = draft.name.trim() ? draft.name : found.repository.split("/")[1];
+  return { ...draft, name, release: releaseDraft(found, draft.release) };
+}
+
 /** Whether there is anything to put in the mod. */
 export function hasFiles(review: ModFolderReview | null): boolean {
   return !!review && [review, ...review.options].some((part) => part.files.length > 0);
 }
 
 export function canCreate(draft: ModDraft): boolean {
-  return !!draft.folder && hasFiles(draft.review) && !!draft.name.trim() && !!draft.author.trim();
+  const isReady = draft.release ? isReleaseReady(draft.release) : !!draft.folder && hasFiles(draft.review);
+  return isReady && !!draft.name.trim() && !!draft.author.trim();
 }
 
 /** Adds an option that does not have files yet. */
@@ -57,6 +67,11 @@ export function withOption(draft: ModDraft, option: ModOptionReview): ModDraft {
   if (!review || review.options.some((other) => other.name.toLowerCase() === option.name.toLowerCase())) return draft;
   const options = [...review.options, option].sort((left, right) => left.name < right.name ? -1 : 1);
   return { ...draft, review: { ...review, options } };
+}
+
+export function withoutOption(draft: ModDraft, name: string): ModDraft {
+  const { review, groups: { [name]: _group, ...groups } } = draft;
+  return { ...draft, groups, review: review && { ...review, options: review.options.filter((option) => option.name !== name) } };
 }
 
 /** The options with the same group. Capital letters do not make another one. */

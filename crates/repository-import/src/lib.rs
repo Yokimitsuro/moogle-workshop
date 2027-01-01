@@ -36,7 +36,7 @@ pub use prepared::{DetachedRepository, ImportProgress, PreparedRepository, Repos
 pub use recipe::{
     KnownRecipe, NewDownload, NewGroup, NewOption, NewRecipe, read_recipe, write_recipe,
 };
-pub use release::{ReleaseDownload, version_mark};
+pub use release::{ReleaseDownload, is_for_game, version_mark};
 pub use review::{RepositoryDependencyReview, RepositoryReview};
 pub use script_review::ScriptReview;
 pub use update::inspect_new_version;

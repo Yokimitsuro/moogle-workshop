@@ -3,6 +3,7 @@
 use moogle_formats_unreal_pak::Error as PakError;
 use moogle_mod_package::PackageError;
 use moogle_repository_import::ImportError;
+use moogle_source_download::ReleaseError;
 use std::io;
 use thiserror::Error;
 
@@ -52,6 +53,8 @@ pub enum Error {
     Unreadable(String, io::Error),
     #[error(transparent)]
     Place(#[from] ImportError),
+    #[error(transparent)]
+    Release(#[from] ReleaseError),
     #[error(transparent)]
     Pak(PakError),
     #[error(transparent)]

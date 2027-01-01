@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModFolderReview } from "../../types";
 import {
-  canCreate, emptyDraft, modFileName, optionGroups, repeatedInOptions, withFolder, withOption, withReview,
+  canCreate, emptyDraft, modFileName, optionGroups, repeatedInOptions, withFolder, withOption, withoutOption, withReview,
 } from "./modDraft";
 
 const review: ModFolderReview = {
@@ -53,6 +53,14 @@ describe("the mod that is being made", () => {
     expect(withOption(emptyDraft, option)).toBe(emptyDraft);
     expect(repeatedInOptions(added.review?.options ?? [], {})).toBe(true);
     expect(repeatedInOptions([option], {})).toBe(false);
+  });
+
+  it("forgets the option that is removed, and its group", () => {
+    const red = { ...option, name: "Red" };
+    const draft = { ...withReview(emptyDraft, { ...review, options: [option, red] }), groups: { Blue: "Color", Red: "Color" } };
+    const left = withoutOption(draft, "Blue");
+    expect(left.review?.options).toEqual([red]);
+    expect(left.groups).toEqual({ Red: "Color" });
   });
 
   it("starts again with another folder, except for what the player wrote", () => {

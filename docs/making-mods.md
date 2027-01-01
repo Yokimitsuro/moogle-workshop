@@ -99,8 +99,8 @@ options/Blue suit/obj/P_EX100.mdlx
 options/Blue Keyblade/obj/W_EX010.mdlx
 ```
 
-**Add option** makes the folder and opens it. To rename or remove an option, rename or delete its
-folder.
+**Add option** makes the folder and opens it. To rename an option, rename its folder. **Remove** takes it
+out of the mod, and keeps its files in another folder in case you want them back.
 
 - An option can replace a file of the mod.
 - If two options change the same file and both are on, the last one in the list is used.
@@ -336,7 +336,14 @@ each. Put them there and write their names in `download`. The player only presse
 application downloads them and puts each one in its place.
 
 **Create mods** prepares all of this when a mod needs it. You only have to
-[upload its two folders](#a-file-or-a-folder). To do it by hand:
+[upload its two folders](#a-file-or-a-folder).
+
+If your files are already in a release, choose **They are already in a Release** and paste its address. It is
+there for 0.2, Kingdom Hearts III, Melody of Memory and the PC ports. Say which files are always used, which
+ones are optional and which ones have nothing to do with the mod, such as an installer. The page shows how
+the players will see them, and makes the `mod.yml` for your repository.
+
+To do it by hand:
 
 1. In your repository, open **Releases** and press **Draft a new release**.
 2. Drop your files there and publish it.

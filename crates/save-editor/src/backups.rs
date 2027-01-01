@@ -53,6 +53,27 @@ pub(crate) fn write(path: &Path, data: &[u8]) -> Result<()> {
     publish().at(path)
 }
 
+/// Every file gets what is new, or all of them stay as they were.
+fn write_all(files: &[(PathBuf, Vec<u8>)]) -> Result<()> {
+    let change = |path: &Path, data: &[u8]| {
+        let before = fs::read(path).at(path)?;
+        write(path, data).map(|()| before)
+    };
+    let mut done = Vec::new();
+    for (path, data) in files {
+        match change(path, data) {
+            Ok(before) => done.push((path, before)),
+            Err(error) => {
+                for (path, before) in done {
+                    let _ = write(path, &before);
+                }
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Backups {
     #[must_use]
     pub fn new(folder: PathBuf) -> Self {
@@ -91,7 +112,7 @@ impl Backups {
         let copies = Self::copies(&folder);
         let next = copies.last().map_or(1, |last| last + 1);
         let path = |number: u32, end: &str| folder.join(format!("{number}.{end}"));
-        keep(&path(next, COPY), files)?;
+        let before = keep(&path(next, COPY), files)?;
         let note = Note {
             chosen: chosen.to_owned(),
             files: files
@@ -101,8 +122,14 @@ impl Backups {
         };
         let note = serde_json::to_vec_pretty(&note).map_err(explain)?;
         write(&path(next, NOTE), &note)?;
-        for (path, data) in files {
-            write(path, data)?;
+        if let Err(error) = write_all(files) {
+            // Nothing changed, so the change of before is the one that can be undone.
+            let mut files = files.iter().zip(&before);
+            if files.all(|((path, _), before)| has(path, before)) {
+                let _ = fs::remove_file(path(next, NOTE));
+                let _ = fs::remove_file(path(next, COPY));
+            }
+            return Err(error);
         }
         for old in copies.iter().rev().skip(MOST - 1) {
             // A copy that stays does no harm.
@@ -140,24 +167,26 @@ impl Backups {
             // Reading it to the end also checks it.
             let mut file = archive.by_index(index).map_err(explain)?;
             file.read_to_end(&mut data).map_err(explain)?;
-            files.push((path, data));
+            files.push((path.clone(), data));
         }
-        for (path, data) in files {
-            write(path, &data)?;
-        }
+        write_all(&files)?;
         fs::remove_file(&note_path).at(&note_path)?;
         let _ = fs::remove_file(copy);
         Ok(())
     }
 }
 
-fn is_same(note: &Note) -> bool {
-    let mut files = note.files.iter();
-    files.all(|(path, after)| fs::read(path).is_ok_and(|data| hash(&data) == *after))
+fn has(path: &Path, content: &str) -> bool {
+    fs::read(path).is_ok_and(|data| hash(&data) == content)
 }
 
-/// The files of now, in the same order.
-fn keep(copy: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<()> {
+fn is_same(note: &Note) -> bool {
+    note.files.iter().all(|(path, after)| has(path, after))
+}
+
+/// Keeps the files of now, in the same order, and says what each one has.
+fn keep(copy: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<Vec<String>> {
+    let mut before = Vec::new();
     let mut archive = ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (index, (path, _)) in files.iter().enumerate() {
         let data = fs::read(path).at(path)?;
@@ -172,7 +201,8 @@ fn keep(copy: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<()> {
             .start_file(name, SimpleFileOptions::default())
             .map_err(explain)?;
         archive.write_all(&data).map_err(explain)?;
+        before.push(hash(&data));
     }
     let data = archive.finish().map_err(explain)?.into_inner();
-    write(copy, &data)
+    write(copy, &data).map(|()| before)
 }

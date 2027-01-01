@@ -83,3 +83,36 @@ fn nothing_changes_without_a_copy() {
     assert!(file.save(&Backups::new(blocked)).is_err());
     assert!(fs::read(&save).unwrap() == before);
 }
+
+#[test]
+#[cfg(windows)]
+fn a_file_in_use_leaves_everything_as_it_was() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    let folder = tempfile::tempdir().unwrap();
+    let backups = Backups::new(folder.path().join("copies"));
+    let (free, used) = (folder.path().join("free"), folder.path().join("used"));
+    let both = |free_text: &str, used_text: &str| {
+        let files = [(&free, free_text), (&used, used_text)];
+        files.map(|(path, text)| (path.clone(), text.as_bytes().to_vec()))
+    };
+    for (path, text) in both("one", "one") {
+        fs::write(path, text).unwrap();
+    }
+    backups.replace(folder.path(), &both("two", "two")).unwrap();
+
+    // Other programs can read it, but not change it.
+    let reader = fs::OpenOptions::new().read(true).share_mode(1).open(&used);
+    assert!(
+        backups
+            .replace(folder.path(), &both("three", "three"))
+            .is_err()
+    );
+    assert!(backups.undo(folder.path()).is_err());
+    assert_eq!(fs::read_to_string(&free).unwrap(), "two");
+    drop(reader);
+    backups.undo(folder.path()).unwrap();
+    assert_eq!(fs::read_to_string(&free).unwrap(), "one");
+    assert_eq!(fs::read_to_string(&used).unwrap(), "one");
+    assert!(!backups.can_undo(folder.path()));
+}

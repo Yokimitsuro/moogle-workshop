@@ -10,6 +10,7 @@ use std::time::Duration;
 use tauri::Manager as _;
 
 use super::runner;
+use crate::play::saves::Session;
 use crate::play::{Explain as _, Result};
 
 /// What Wine says of the last game, to find out why one does not start.
@@ -21,6 +22,7 @@ const FIRST_LOOK: Duration = Duration::from_secs(2);
 pub(in crate::play) struct Game {
     executable: PathBuf,
     command: GameCommand,
+    documents: Vec<PathBuf>,
     log: PathBuf,
 }
 
@@ -49,6 +51,7 @@ impl Game {
     }
 
     fn with(app: &tauri::AppHandle, executable: PathBuf, mut command: GameCommand) -> Result<Self> {
+        let documents = disk(&command).map_or_else(Vec::new, |disk| documents(&disk));
         let overrides = ("WINEDLLOVERRIDES", WINE_OVERRIDES.into());
         command.variables.push(overrides);
         let directory = executable
@@ -58,11 +61,17 @@ impl Game {
         Ok(Self {
             executable,
             command,
+            documents,
             log: app.path().app_log_dir().explain()?.join(LOG),
         })
     }
 
-    pub(in crate::play) fn start(&self) -> Result<()> {
+    /// The folders where the game may keep its saves.
+    pub(in crate::play) fn documents(&self) -> &[PathBuf] {
+        &self.documents
+    }
+
+    pub(in crate::play) fn start(&self, saves: Option<&Session>) -> Result<()> {
         let mut command = Command::new(&self.command.program);
         #[cfg(target_os = "linux")]
         crate::system::app_image::hide_from(&mut command);
@@ -90,7 +99,7 @@ impl Game {
                 self.log.display()
             ));
         }
-        crate::play::game_exit::watch(wine.id(), &self.executable);
+        crate::play::game_exit::watch(Some(wine.id()), &self.executable, saves);
         let _ = std::thread::spawn(move || {
             let _ = wine.wait();
         });
@@ -108,5 +117,74 @@ impl Game {
             Some((output, errors)) => (output.into(), errors.into()),
             None => (Stdio::null(), Stdio::null()),
         }
+    }
+}
+
+/// The disk `C:` of the Windows where the command runs.
+fn disk(command: &GameCommand) -> Option<PathBuf> {
+    let variable = |name| {
+        let mut variables = command.variables.iter();
+        variables
+            .find(|(one, _)| *one == name)
+            .map(|(_, value)| value)
+    };
+    #[cfg(target_os = "macos")]
+    if let Some(name) = variable("CX_BOTTLE") {
+        let bottles = moogle_crossover::Bottle::all(&crate::system::host::current_host());
+        let bottle = bottles.into_iter().find(|bottle| bottle.name() == *name)?;
+        return Some(bottle.disk());
+    }
+    let folder = variable("STEAM_COMPAT_DATA_PATH").or_else(|| variable("WINEPREFIX"))?;
+    // Proton has its Windows one folder further in.
+    let disks = ["pfx/drive_c", "drive_c"].map(|disk| Path::new(folder).join(disk));
+    disks.into_iter().find(|disk| disk.is_dir())
+}
+
+/// The documents of each person of that Windows.
+fn documents(disk: &Path) -> Vec<PathBuf> {
+    let people = std::fs::read_dir(disk.join("users")).into_iter().flatten();
+    people
+        .filter_map(|person| Some(person.ok()?.path()))
+        .filter(|person| person.file_name().is_some_and(|name| name != "Public"))
+        .map(|person| person.join("Documents"))
+        .filter(|documents| documents.is_dir())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn command(variables: Vec<(&'static str, std::ffi::OsString)>) -> GameCommand {
+        GameCommand {
+            program: "wine".into(),
+            arguments: Vec::new(),
+            variables,
+            flatpak: None,
+        }
+    }
+
+    #[test]
+    fn the_documents_are_the_ones_of_the_windows_of_the_game() {
+        let temp = tempfile::tempdir().unwrap();
+        let proton = temp.path().join("compatdata/2552430");
+        let wine = temp.path().join("prefix");
+        for (disk, person) in [(proton.join("pfx"), "steamuser"), (wine.clone(), "player")] {
+            for name in [person, "Public"] {
+                let person = disk.join("drive_c/users").join(name);
+                std::fs::create_dir_all(person.join("Documents")).unwrap();
+            }
+        }
+        let found = |variables| disk(&command(variables)).map(|disk| documents(&disk));
+        assert_eq!(
+            found(vec![("STEAM_COMPAT_DATA_PATH", proton.clone().into())]).unwrap(),
+            [proton.join("pfx/drive_c/users/steamuser/Documents")]
+        );
+        assert_eq!(
+            found(vec![("WINEPREFIX", wine.clone().into())]).unwrap(),
+            [wine.join("drive_c/users/player/Documents")]
+        );
+        assert_eq!(found(vec![("WINEPREFIX", temp.path().into())]), None);
+        assert_eq!(found(Vec::new()), None);
     }
 }

@@ -1,6 +1,7 @@
 use moogle_domain::ProfileId;
 use moogle_library::ModLibrary;
 use moogle_product_catalog::{DS_EDITION, DS_PRODUCT, KH_PRODUCTS};
+use moogle_saved_games::can_have_own_saves;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -23,6 +24,8 @@ struct ProfileSummary {
     game_id: Option<String>,
     /// The folder of the game that was chosen for this profile.
     installation: Option<String>,
+    /// Whether it has saves for itself. `None` for the games where it is not possible.
+    own_saves: Option<bool>,
     mods: Vec<ProfileModSummary>,
     /// The mods of the folder of the game that this profile turns on or off.
     folder_mods: BTreeMap<String, bool>,
@@ -90,6 +93,11 @@ pub(crate) fn profile_state(library: &ModLibrary) -> ProfileState {
                 edition: profile.edition.to_string(),
                 game_id: profile.game.as_ref().map(ToString::to_string),
                 installation: profile.installation.as_deref().map(display_path),
+                own_saves: profile
+                    .game
+                    .as_ref()
+                    .is_some_and(|game| can_have_own_saves(game.as_str()))
+                    .then_some(profile.own_saves),
                 mods: profile
                     .mods
                     .iter()

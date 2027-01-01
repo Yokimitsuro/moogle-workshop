@@ -76,7 +76,10 @@ MODは作者が公開しているもので、事前の審査はありません�
 お好きなほうを選べます。プロファイルごとに別のインストール先を使えます。
 
 **Archipelagoで遊べますか？**
-はい。Kingdom Hearts、Kingdom Hearts II、Birth by Sleepで遊べます。**シードを追加**を押してファイルを選ぶと、シードごとに専用のプロファイルが作られ、必要なMODが正しい順番で入ります。[詳しい手順](../archipelago.md)をご覧ください。
+はい。Kingdom Hearts、Kingdom Hearts II、Birth by Sleepで遊べます。**シードを追加**を押してファイルを選ぶと、シードごとに専用のプロファイルとセーブデータが用意され、必要なMODが正しい順番で入ります。[詳しい手順](../archipelago.md)をご覧ください。
+
+**MODごとにセーブデータを分けられますか？**
+はい。**プロファイル**で**このプロファイル専用のセーブデータを使う**にチェックを入れてください。いつものセーブデータはそのままで、ゲームを閉じると元に戻ります。[詳しくはこちら](../profile-saves.md)。
 
 **動かないMODがあります。**
 まず[各ゲームで使えるもの](../compatibility-matrix.md)をご覧ください。動くはずのMODなら、MODの名前とゲームを添えて[お知らせください](https://github.com/Yokimitsuro/moogle-workshop/issues)。

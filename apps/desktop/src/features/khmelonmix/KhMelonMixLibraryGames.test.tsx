@@ -25,7 +25,7 @@ function card(shown: ProfileSummary) {
   return renderToStaticMarkup(<ProfileCard profile={shown} packages={[]} folderMods={[]} active
     busy={false} launching={false} canPlay installationChoice={null} onAddMods={nothing} onPlay={nothing}
     onActivate={nothing} onToggle={nothing} onToggleOption={nothing} onToggleFolderMod={nothing} onMove={nothing}
-    onRename={nothing} onDelete={nothing} onRemoveMod={nothing} />);
+    onRename={nothing} onDelete={nothing} onOwnSaves={nothing} onRemoveMod={nothing} />);
 }
 
 describe("the Nintendo DS games of the library", () => {

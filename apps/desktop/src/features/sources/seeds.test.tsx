@@ -11,10 +11,8 @@ it("gives each seed a name of its own", () => {
   expect(seedName("", [])).toBe("Seed");
 });
 
-it("warns about the slot that the mods of KH2 use", () => {
-  const profile = (game: string) => renderToStaticMarkup(
-    <SeedProfile game={game} name="Ana" disabled={false} onRename={() => undefined} />,
-  );
-  expect(profile("kh2-final-mix")).toContain("99");
-  expect(profile("kh1-final-mix")).not.toContain("99");
+it("says that the profile of a seed has its own saves", () => {
+  const html = renderToStaticMarkup(<SeedProfile name="Ana" disabled={false} onRename={() => undefined} />);
+  expect(html).toContain('value="Ana"');
+  expect(html).toContain(t("Cada seed tiene su propio perfil, con los mods que necesita ya en orden y sus propias partidas."));
 });

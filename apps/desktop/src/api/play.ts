@@ -27,8 +27,9 @@ export interface CodeReview {
   existingRuntime: boolean;
 }
 
-/** The game has started, or the player has to accept the code of the mods first. */
-export type PlayResult = { status: "ready" } | CodeReview;
+/** The game has started, or the player has to do something first: accept the code of the mods, or
+ * turn off the cloud of Steam. */
+export type PlayResult = { status: "ready" } | { status: "steamCloud" } | CodeReview;
 
 export function launchGame(request: {
   root: string;

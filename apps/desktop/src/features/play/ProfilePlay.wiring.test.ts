@@ -18,6 +18,11 @@ describe("Play preparation wiring", () => {
     expect(playSource).toContain("onClick={approveLua}");
     expect(playSource).not.toContain("onFocus={approveLua}");
   });
+  it("starts again only after the player says that the cloud of Steam is off", () => {
+    expect(playSource).toContain('pending?.status === "steamCloud" && !busy');
+    expect(playSource).toContain("await noteSteamCloudOff(gameId); tryAgain(acceptedKey);");
+    expect(playSource).toContain("onClick={() => void confirmCloudOff()}");
+  });
   it("dismisses the modal immediately while native cancellation continues", () => {
     expect(callSource).toContain('await invoke("cancel_profile_install"');
     expect(playSource).toContain("await cancelLaunch(operationId.current)");

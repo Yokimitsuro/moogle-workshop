@@ -18,6 +18,16 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("No hay espacio suficiente en esa carpeta.")],
   [/^A mod changed while it was being moved/i, () =>
     t("Un mod ha cambiado mientras se movía. Tus mods siguen donde estaban; vuelve a intentarlo.")],
+  [/^We could not find where the game keeps its saves/i, () =>
+    t("No encontramos dónde guarda el juego las partidas. Juega una vez sin partidas propias, guarda y vuelve a intentarlo.")],
+  [/^the saves of a profile are still in the game/i, () =>
+    t("Un juego sigue abierto con las partidas de un perfil. Ciérralo y vuelve a intentarlo.")],
+  [/^the saves could not be changed in (.+?): /i, (match) =>
+    t("No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}", { file: match[1] ?? "" })],
+  [/^the copy of your saves is not complete: (.+)$/i, (match) =>
+    t("La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}", { folder: match[1] ?? "" })],
+  [/^the save is a link to another file/i, () =>
+    t("Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.")],
   [/^Close epic\S* before preparing mods/i, () =>
     t("Cierra Epic Games Launcher del todo y vuelve a intentarlo. Suele quedarse abierto junto al reloj de Windows.")],
   [/^Close (.+?) before preparing mods/i, (match) =>

@@ -76,6 +76,16 @@ export async function setProfileInstallation(profileId: string, root: string | n
   return invoke<ProfileState>("set_profile_installation", { profileId, root });
 }
 
+export async function setProfileOwnSaves(profileId: string, ownSaves: boolean): Promise<ProfileState> {
+  if (!isDesktopRuntime()) {
+    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
+      (profile) => profile.id === profileId ? { ...profile, ownSaves } : profile,
+    ) };
+    return browserProfiles;
+  }
+  return invoke<ProfileState>("set_profile_own_saves", { profileId, ownSaves });
+}
+
 /** The mods that the player put in the folder of a game. */
 export async function loadFolderMods(root: string): Promise<FolderMod[]> {
   return isDesktopRuntime() ? invoke<FolderMod[]>("game_folder_mods", { root }) : [];
@@ -89,7 +99,7 @@ export async function setProfileFolderModEnabled(
   return invoke<ProfileState>("set_profile_folder_mod_enabled", { profileId, folder, enabled });
 }
 
-export async function deleteModProfile(profileId: string): Promise<ProfileState> {
+export async function deleteModProfile(profileId: string, deleteSaves: boolean): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
     browserProfiles = {
       activeProfile: browserProfiles.activeProfile === profileId ? null : browserProfiles.activeProfile,
@@ -97,7 +107,7 @@ export async function deleteModProfile(profileId: string): Promise<ProfileState>
     };
     return browserProfiles;
   }
-  return invoke<ProfileState>("delete_profile", { profileId });
+  return invoke<ProfileState>("delete_profile", { profileId, deleteSaves });
 }
 
 export async function activateModProfile(

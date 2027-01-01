@@ -5,6 +5,7 @@ use moogle_adapter_ports::Choices;
 use moogle_domain::{ProfileId, TransactionId};
 use moogle_library::ModProfile;
 use moogle_product_catalog::MELODY;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::Manager as _;
@@ -14,12 +15,24 @@ use super::apply::{BeforeWrite, Preparation, Request};
 use super::clients::require_stopped_clients;
 use super::jobs::{Job, Jobs, Running};
 use super::restore::take_mods_out;
+use super::saves::{self, OwnSaves, Session};
 use super::start::Game;
 use super::status::{ensure_launchable, status};
 use super::{Explain, Result, can_install_mods};
 use crate::library::storage::Storage;
 use crate::library::store::{LibraryWrite, app_library_store};
 use crate::system::host::current_host;
+
+/// What happened when the person pressed Play.
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum Launch {
+    /// The profile has its own saves, and the cloud of Steam has to be off first.
+    SteamCloud,
+    /// The game has started, or the profile needs something.
+    #[serde(untagged)]
+    Prepared(Preparation),
+}
 
 #[tauri::command]
 pub async fn run_profile_launch(
@@ -30,7 +43,7 @@ pub async fn run_profile_launch(
     profile_id: Option<String>,
     operation_id: String,
     lua_consent_key: Option<String>,
-) -> Result<Preparation> {
+) -> Result<Launch> {
     if app.state::<crate::khmelonmix::Jobs>().busy() {
         return Err("A KHMelonMix operation is already running.".into());
     }
@@ -52,7 +65,7 @@ pub async fn run_profile_launch(
             moogle_installation_pc::validate_game_executable(&product_id, &game_id, root)?;
         ensure_launchable(root)?;
         // Before any change: a game that cannot be started is left as it is.
-        let starter = Starter::find(&app, &game_id, root, executable)?;
+        let starter = Starter::find(&app, &game_id, root, executable.clone())?;
         let library_write = app.state::<LibraryWrite>();
         let _guard = library_write.lock().explain()?;
         let library = app_library_store(&app)?.load().explain()?;
@@ -65,6 +78,17 @@ pub async fn run_profile_launch(
         }
         let stage = app.path().app_cache_dir().explain()?.join("pc-hd-staging");
         require_stopped_clients(root)?;
+        let vault = saves::vault(&app)?;
+        saves::repair(&vault)?;
+        let mut profiles = library.profiles.iter();
+        let own_saves = profiles
+            .find(|one| Some(one.id) == profile)
+            .and_then(|profile| OwnSaves::of(profile, &executable));
+        if let Some(own_saves) = &own_saves
+            && own_saves.needs_cloud_off(&vault)?
+        {
+            return Ok(Launch::SteamCloud);
+        }
         let steam = moogle_store_steam::ensure_installation_idle(root)?;
         let mut before_write = || {
             require_stopped_clients(root)?;
@@ -90,13 +114,22 @@ pub async fn run_profile_launch(
         };
         let prepared = prepare_for_play(&request, &game_id, &mut before_write)?;
         if let Preparation::LuaConsent { .. } = prepared {
-            return Ok(prepared);
+            return Ok(Launch::Prepared(prepared));
         }
         before_write()?;
         ensure_launchable(root)?;
         hand_off(&job)?;
-        starter.start(&app)?;
-        Ok(Preparation::Ready)
+        let saves = own_saves
+            .map(|own_saves| own_saves.start(vault, starter.documents()))
+            .transpose()?;
+        if let Err(error) = starter.start(&app, saves.as_ref()) {
+            // No game is going to close, so the saves of the player come back now.
+            if let Some(saves) = saves {
+                saves.finish()?;
+            }
+            return Err(error);
+        }
+        Ok(Launch::Prepared(Preparation::Ready))
     })
     .await
     .explain()?
@@ -139,9 +172,17 @@ impl Starter {
         Game::find(app, root, executable).map(Self::Program)
     }
 
-    fn start(&self, app: &tauri::AppHandle) -> Result<()> {
+    /// The folders where the game may keep its saves.
+    fn documents(&self) -> &[PathBuf] {
         match self {
-            Self::Program(game) => game.start(),
+            Self::Program(game) => game.documents(),
+            Self::Store(_) => &[],
+        }
+    }
+
+    fn start(&self, app: &tauri::AppHandle, saves: Option<&Session>) -> Result<()> {
+        match self {
+            Self::Program(game) => game.start(saves),
             Self::Store(address) => app.opener().open_url(address, None::<&str>).explain(),
         }
     }
@@ -240,6 +281,13 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn the_interface_reads_every_answer_by_its_status() {
+        let status = |answer: &Launch| serde_json::to_value(answer).unwrap()["status"].clone();
+        assert_eq!(status(&Launch::SteamCloud), "steamCloud");
+        assert_eq!(status(&Launch::Prepared(Preparation::Ready)), "ready");
     }
 
     #[test]

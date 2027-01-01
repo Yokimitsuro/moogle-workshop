@@ -9,6 +9,7 @@ import {
   setProfileInstallation,
   setProfileModEnabled,
   setProfileModOptionEnabled,
+  setProfileOwnSaves,
   unassignModFromProfile,
 } from "../../api/profiles";
 import { GameFilter } from "../../shared/GameFilter";
@@ -114,7 +115,8 @@ export function ProfilesView({
               }}
               onRename={(name) => void profiles.change(() => renameModProfile(profile.id, name))}
               onRemoveMod={(modId) => void profiles.change(() => unassignModFromProfile(profile.id, modId))}
-              onDelete={() => void profiles.change(() => deleteModProfile(profile.id))}
+              onDelete={(withSaves) => void profiles.change(() => deleteModProfile(profile.id, withSaves))}
+              onOwnSaves={(own) => void profiles.change(() => setProfileOwnSaves(profile.id, own))}
               onActivate={() =>
                 void profiles.change(async () => {
                   const state = await activateModProfile(profile.id);

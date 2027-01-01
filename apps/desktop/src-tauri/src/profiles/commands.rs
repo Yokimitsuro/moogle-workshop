@@ -91,6 +91,27 @@ pub(crate) fn set_profile_installation(
     Ok(profile_state(&library))
 }
 
+/// Chooses whether a profile has saves for itself. The ones that it has are never deleted here.
+#[tauri::command(async)]
+pub(crate) fn set_profile_own_saves(
+    app: tauri::AppHandle,
+    profile_id: String,
+    own_saves: bool,
+) -> Result<ProfileState, String> {
+    let id = profile_id
+        .parse::<ProfileId>()
+        .map_err(|error| error.to_string())?;
+    let library_write = app.state::<LibraryWrite>();
+    let _write_guard = library_write.lock().map_err(|error| error.to_string())?;
+    let store = app_library_store(&app)?;
+    let mut library = store.load().map_err(|error| error.to_string())?;
+    library
+        .set_own_saves(id, own_saves)
+        .map_err(|error| error.to_string())?;
+    store.save(&library).map_err(|error| error.to_string())?;
+    Ok(profile_state(&library))
+}
+
 /// Turns on or off, for a profile, a mod that the player put in the folder of the game.
 #[tauri::command(async)]
 pub(crate) fn set_profile_folder_mod_enabled(
@@ -117,6 +138,7 @@ pub(crate) fn set_profile_folder_mod_enabled(
 pub(crate) fn delete_profile(
     app: tauri::AppHandle,
     profile_id: String,
+    delete_saves: bool,
 ) -> Result<ProfileState, String> {
     let id = profile_id
         .parse::<ProfileId>()
@@ -128,6 +150,9 @@ pub(crate) fn delete_profile(
     library
         .delete_profile(id)
         .map_err(|error| error.to_string())?;
+    if delete_saves {
+        crate::play::saves::forget(&app, id)?;
+    }
     store.save(&library).map_err(|error| error.to_string())?;
     crate::khmelonmix::forget_profile(&app, id);
     Ok(profile_state(&library))

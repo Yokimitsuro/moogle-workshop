@@ -23,6 +23,8 @@ export interface ProfileSummary {
   gameId: string | null;
   /** Folder of the game chosen for this profile. Without it, the usual one is used. */
   installation?: string | null;
+  /** Whether it has saves for itself. Null in the games where it is not possible. */
+  ownSaves?: boolean | null;
   mods: ProfileModSummary[];
   /** Mods of the folder of the game that this profile turns on or off. */
   folderMods?: Record<string, boolean>;

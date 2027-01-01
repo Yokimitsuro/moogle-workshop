@@ -2,6 +2,7 @@
 
 use moogle_domain::ProfileId;
 use moogle_library::{ModLibrary, ModProfile, PackageRecord};
+use moogle_saved_games::can_have_own_saves;
 
 use super::assign::assign_with_optional;
 use super::default_profile::only_choice;
@@ -32,6 +33,9 @@ pub fn prepare(
         .create_game_profile(name.trim(), choice.edition, choice.game.clone())
         .map_err(|error| error.to_string())?;
     assign_with_optional(&mut candidate, profile, record.key.clone(), choice.variant)?;
+    candidate
+        .set_own_saves(profile, can_have_own_saves(choice.game.as_str()))
+        .map_err(|error| error.to_string())?;
     *library = candidate;
     Ok(vec![profile])
 }

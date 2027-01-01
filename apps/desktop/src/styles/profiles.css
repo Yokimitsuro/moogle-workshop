@@ -52,6 +52,11 @@
 }
 
 .profile-delete-confirm p { margin: 0 0 4px; flex-basis: 100%; }
+.profile-delete-confirm label { flex-basis: 100%; }
+.profile-delete-confirm label, .profile-own-saves label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.profile-delete-confirm input, .profile-own-saves input { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; }
+.profile-own-saves { display: grid; gap: 6px; margin: 0 0 16px; font-size: 13px; }
+.profile-own-saves p { margin: 0 0 0 28px; color: var(--muted); }
 .profile-mod-list { display: flex; flex-direction: column; gap: 8px; }
 .profile-order-hint strong { color: var(--text-soft); }
 .profile-order-hint, .profile-empty-copy, .profile-saved-game { margin: 0 0 4px; color: var(--muted); font-size: 13px; }

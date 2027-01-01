@@ -10,6 +10,7 @@ import type { PcProductId } from "../../types";
 import type { ClientUpdate } from "../updates/useClientUpdate";
 import { ApprovedCode } from "./ApprovedCode";
 import { LanguagePanel } from "./LanguagePanel";
+import { SavesFolderPanel } from "./SavesFolderPanel";
 import { StorageFolderPanel } from "./StorageFolderPanel";
 import { ThemePanel } from "./ThemePanel";
 import { UpdatePanel } from "./UpdatePanel";
@@ -40,6 +41,7 @@ export function SettingsView({ update, onShowNews, installations, portSetup, mel
       <ApprovedCode />
       <StorageFolderPanel things="mods" run={runOperation} disabled={working} onMoved={onModsMoved} />
       <StorageFolderPanel things="tools" run={runOperation} disabled={working} onMoved={onToolsMoved} />
+      <SavesFolderPanel />
       <div className="section-heading settings-heading">
         <div>
           <h2>{t("Tus juegos")}</h2>

@@ -1,13 +1,18 @@
-//! Closes the loading screen that a game leaves behind when you exit from its menu.
-//! Normally the collection launcher closes it, but here the game starts without it.
+//! What has to be done when a game closes: give the saves of the player back, and close the
+//! loading screen that stays when you exit from the menu of the game. Normally the launcher of
+//! the collection closes it, but here the game starts without it.
 //! A small helper does it, so it also works with the application closed.
 
 #[cfg(unix)]
 use moogle_process_memory::Program;
 use moogle_process_memory::{end_program, programs, runs_from};
+use moogle_saved_games::Vault;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+use super::saves::Session;
 
 const WORKER_ARGUMENT: &str = "--moogle-game-exit";
 const LOADING_SCREEN: &str = "WaitTitleProject.exe";
@@ -15,11 +20,15 @@ const LOADING_SCREEN: &str = "WaitTitleProject.exe";
 const GAME_NAME: &str = "KINGDOM HEARTS";
 const WATCH: Duration = Duration::from_secs(15);
 const INTERVAL: Duration = Duration::from_millis(200);
+const PAUSE: Duration = Duration::from_secs(1);
+/// Another program, such as an antivirus, can be reading a save that has just been written.
+const ATTEMPTS: u32 = 30;
 
 /// `process` is the program that was started: the game, or Wine. Playing does not depend
-/// on the helper, so a failure to start it is ignored.
-pub(crate) fn watch(process: u32, game: &Path) {
-    if !game.with_file_name(LOADING_SCREEN).is_file() {
+/// on the helper, so a failure to start it is ignored: the application gives the saves back
+/// when it opens.
+pub(super) fn watch(process: Option<u32>, game: &Path, saves: Option<&Session>) {
+    if saves.is_none() && !game.with_file_name(LOADING_SCREEN).is_file() {
         return;
     }
     // The files inside an AppImage disappear when it is closed.
@@ -27,10 +36,12 @@ pub(crate) fn watch(process: u32, game: &Path) {
     let Some(application) = image.or_else(|| std::env::current_exe().ok()) else {
         return;
     };
+    let saves = saves.map(|saves| [saves.vault.folder().into(), OsString::from(&saves.id)]);
     let _ = Command::new(application)
         .arg(WORKER_ARGUMENT)
-        .arg(process.to_string())
+        .arg(process.unwrap_or_default().to_string())
         .arg(game)
+        .args(saves.into_iter().flatten())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -48,12 +59,45 @@ pub(crate) fn run_worker_if_requested() -> bool {
     }
     let process = arguments.next().and_then(|pid| pid.to_str()?.parse().ok());
     if let (Some(process), Some(game)) = (process, arguments.next().map(PathBuf::from)) {
+        let directory = game.parent().map(Path::to_owned);
         wait_for_exit(process, &game);
-        if let Some(directory) = game.parent() {
-            close_loading_screen(directory, WATCH);
+        let saves = match (arguments.next(), arguments.next()) {
+            (Some(folder), Some(id)) => Some(Session {
+                vault: Vault::new(folder.into()),
+                id: id.to_string_lossy().into_owned(),
+            }),
+            _ => None,
+        };
+        // Both are urgent: the player can open the game again at once.
+        let saves = std::thread::spawn(move || saves.map(|saves| give_back(&saves, &game)));
+        if let Some(directory) = directory {
+            close_loading_screen(&directory, WATCH);
         }
+        let _ = saves.join();
     }
     true
+}
+
+fn give_back(saves: &Session, game: &Path) {
+    while is_running(game) {
+        std::thread::sleep(PAUSE);
+    }
+    for _ in 0..ATTEMPTS {
+        if saves.finish().is_ok() {
+            return;
+        }
+        std::thread::sleep(PAUSE);
+    }
+}
+
+/// Without a list of programs, it may be.
+pub(super) fn is_running(game: &Path) -> bool {
+    let name = game.file_name().unwrap_or_default();
+    programs().map_or(true, |running| {
+        running
+            .iter()
+            .any(|program| name.eq_ignore_ascii_case(&program.name))
+    })
 }
 
 #[cfg(windows)]
@@ -64,7 +108,6 @@ fn wait_for_exit(process: u32, _: &Path) {
 /// Wine does not end while the loading screen is open, so this looks for the game itself.
 #[cfg(unix)]
 fn wait_for_exit(wine: u32, game: &Path) {
-    const PAUSE: Duration = Duration::from_secs(1);
     let name = game.file_name().unwrap_or_default();
     let is_game = |one: &Program| name.eq_ignore_ascii_case(&one.name) && runs_from(one.pid, game);
     let is_running = |running: &[Program]| running.iter().any(is_game);
@@ -126,6 +169,8 @@ fn is_game(program: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use moogle_domain::ProfileId;
+    use moogle_saved_games::{Place, Store};
     use std::process::Child;
 
     use super::*;
@@ -174,6 +219,30 @@ mod tests {
         fn drop(&mut self) {
             self.stop();
         }
+    }
+
+    #[test]
+    fn the_saves_come_back_only_when_the_game_has_closed() {
+        let temp = tempfile::tempdir().unwrap();
+        let name = "KINGDOM HEARTS with saves.exe";
+        let program = temp.path().join(name);
+        let mut game = StandIn::start(temp.path(), name);
+        assert!(is_running(&program));
+
+        let place = Place::of(temp.path(), "kh2-final-mix", Store::Epic).unwrap();
+        let vault = Vault::new(temp.path().join("vault"));
+        let profile = (ProfileId::new(), "Seed");
+        let id = vault.start(&place, profile, &program).unwrap();
+        let saves = Session { vault, id };
+        let waiting = {
+            let (saves, program) = (saves.clone(), program.clone());
+            std::thread::spawn(move || give_back(&saves, &program))
+        };
+        std::thread::sleep(INTERVAL);
+        assert!(saves.vault.playing().unwrap().is_some());
+        game.stop();
+        waiting.join().unwrap();
+        assert!(saves.vault.playing().unwrap().is_none());
     }
 
     #[test]

@@ -54,6 +54,9 @@ pub struct ModProfile {
     /// Folder of the game to play with, for people who have it twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<PathBuf>,
+    /// Whether it has saves for itself. Otherwise it uses the ones of the player.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_saves: bool,
     /// Selected mods in user-managed order.
     pub mods: Vec<ProfileMod>,
     /// Mods that the player put in the folder of the game, by the name of their folder, and

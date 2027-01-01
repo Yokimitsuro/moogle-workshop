@@ -5,10 +5,12 @@ import { gameLabels } from "../../shared/gameLabels";
 import { hasOwnSavedGame } from "../khmelonmix/khMelonMixGames";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
+import { DeleteProfile } from "./DeleteProfile";
 import { FolderModEntry } from "./FolderModEntry";
 import { listedMods } from "./folderMods";
 import { clashNotes } from "./modClashes";
 import type { ModMoveDirection, MovedMod } from "./modOrder";
+import { OwnSaves } from "./OwnSaves";
 import { ProfileModEntry } from "./ProfileModEntry";
 import { ProfilePlanDetails } from "./preview/ProfilePlanDetails";
 import { useModClashes } from "./useModClashes";
@@ -32,6 +34,7 @@ export function ProfileCard({
   onMove,
   onRename,
   onDelete,
+  onOwnSaves,
   onRemoveMod,
 }: {
   profile: ProfileSummary;
@@ -52,13 +55,13 @@ export function ProfileCard({
   /** `folders` are the shown mods of the folder, in their order. */
   onMove: (moved: MovedMod, direction: ModMoveDirection, folders: string[]) => void;
   onRename: (name: string) => void;
-  onDelete: () => void;
+  onDelete: (withSaves: boolean) => void;
+  onOwnSaves: (own: boolean) => void;
   onRemoveMod: (modId: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
-  const ownSavedGame = hasOwnSavedGame(profile);
   const allMods = listedMods(profile, folderMods);
   const enabledCount = [...profile.mods, ...folderMods].filter((mod) => mod.enabled).length;
   const clashes = useModClashes(profile, packages, busy);
@@ -139,14 +142,12 @@ export function ProfileCard({
           <button type="submit" className="primary-button" disabled={busy || !draftName.trim()}>{t("Guardar")}</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => setEditing(false)}>{t("Cancelar")}</button>
         </form>}
-        {confirmDelete && <div className="profile-delete-confirm" role="group" aria-label={t("Confirmar borrado de perfil")}>
-          <p>{t("Se borrará este perfil. Los mods importados y los archivos del juego se conservan.")}
-            {ownSavedGame && " " + t("La partida de este perfil no se borra, pero dejará de usarse.")}</p>
-          <button type="button" className="danger-button" disabled={busy} onClick={() => { onDelete(); setConfirmDelete(false); }}>{t("Sí, borrar perfil")}</button>
-          <button type="button" className="secondary-button" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>{t("Cancelar")}</button>
-        </div>}
+        {confirmDelete && <DeleteProfile profile={profile} disabled={busy}
+          onDelete={(withSaves) => { onDelete(withSaves); setConfirmDelete(false); }}
+          onCancel={() => setConfirmDelete(false)} />}
       </div>
       {installationChoice}
+      <OwnSaves profile={profile} disabled={busy} onChange={onOwnSaves} />
       {allMods.length ? (
         <div className="profile-mod-list">
           <p className="profile-order-hint">{t("Si dos mods cambian lo mismo, gana el que esté más arriba.")}</p>
@@ -182,7 +183,7 @@ export function ProfileCard({
           {t("Todavía no tiene mods. Pulsa Añadir mods para elegirlos.")}
         </p>
       )}
-      {ownSavedGame && <p className="profile-saved-game">
+      {hasOwnSavedGame(profile) && <p className="profile-saved-game">
         {t("Con mods, este perfil tiene su propia partida. La primera vez es una copia de la tuya.")}
       </p>}
       <ProfilePlanDetails profile={profile} packages={packages} busy={busy} />

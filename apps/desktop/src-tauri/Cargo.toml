@@ -43,6 +43,7 @@ moogle-product-catalog = { path = "../../../crates/product-catalog" }
 moogle-profile-planner = { path = "../../../crates/profile-planner" }
 moogle-profile-resolver = { path = "../../../crates/profile-resolver" }
 moogle-repository-import = { path = "../../../crates/repository-import" }
+moogle-saved-games = { path = "../../../crates/saved-games" }
 moogle-source-download = { path = "../../../crates/source-download" }
 moogle-store-epic = { path = "../../../crates/store-epic" }
 moogle-store-steam = { path = "../../../crates/store-steam" }

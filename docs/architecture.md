@@ -38,6 +38,7 @@ crates/
   profile-resolver/    dependencies and conflicts of a profile
   profile-planner/     opens the mods of a profile and makes its plan
   library/             mods and profiles; library-store/ saves them
+  saved-games/         the saves that a profile has for itself
   repository-import/   converts mods made for other managers
   source-download/     downloads mods
   modding-tools/       the programs to make mods: tool.yml and their folder

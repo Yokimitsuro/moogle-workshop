@@ -34,7 +34,7 @@ export function SourceTarget({ source, review, products }: {
               : <strong>{gameLabels[repository.detectedGame ?? ""] ?? repository.detectedGame}</strong>}
             {repository.canImport && repository.options.length > 0 && <OptionChoice options={repository.options}
               chosen={source.options} disabled={disabled} onChoose={source.chooseOptions} />}
-            {repository.seed && <SeedProfile game={repository.detectedGame} name={source.profileName}
+            {repository.seed && <SeedProfile name={source.profileName}
               disabled={disabled} onRename={source.nameProfile} />}
             {repository.disabledOptionalAssets > 0 && <p className="source-game-warning">
               {t("Los recursos opcionales de la colección permanecen desactivados por defecto ({count}).", {

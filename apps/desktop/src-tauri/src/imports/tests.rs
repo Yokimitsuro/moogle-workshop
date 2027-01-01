@@ -610,8 +610,10 @@ fn each_seed_has_its_own_profile_with_the_mods_in_their_order() {
         let applied = report.ordered.iter();
         let applied: Vec<_> = applied.map(|used| used.package.mod_id.as_str()).collect();
         assert_eq!(applied, ["base", "companion", seed]);
+        assert!(profile.own_saves);
     }
     // The profile of the other mods does not change.
+    assert!(!profiles[0].own_saves);
     assert_eq!(profiles[0].mods.len(), 1);
     assert_eq!(second.library.active_profile, Some(profiles[2].id));
     let summary = second.summaries.last().unwrap();

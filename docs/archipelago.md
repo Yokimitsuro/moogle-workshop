@@ -22,7 +22,8 @@ order. Moogle Workshop does that part for you.
    Workshop does not open it or replace it.
 
 Each seed gets **its own profile**, so you can have several and change from one to another without
-ordering anything again. When you finish one, delete its profile and its mod.
+ordering anything again. When you finish one, delete its profile, with its saves if you want, and
+its mod.
 
 ## The mods that a seed needs
 
@@ -39,9 +40,11 @@ of one of them, and add more mods, such as another look for Sora.
 
 ## Your saves
 
-- **Kingdom Hearts II:** Archipelago Enablers saves by itself in **slot 99**. If you have a save
-  there, copy it to another slot first.
-- Every profile uses the saves of the game, so use a different slot for each seed.
+Each seed has **its own saves**, and yours are not touched: they come back when you close the game.
+You can save in any slot. In Kingdom Hearts II, Archipelago Enablers also saves by itself in slot 99.
+
+The first time, the application asks you to turn off Steam Cloud. Here is
+[why, and how it works](profile-saves.md).
 
 ## If something does not work
 

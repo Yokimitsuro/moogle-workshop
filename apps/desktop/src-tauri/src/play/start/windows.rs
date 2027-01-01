@@ -1,23 +1,35 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use tauri::Manager as _;
+
 use crate::play::Result;
+use crate::play::saves::Session;
 
 /// A game that is ready to start.
 pub(in crate::play) struct Game {
     executable: PathBuf,
+    documents: Option<PathBuf>,
 }
 
 impl Game {
     pub(in crate::play) fn find(
-        _: &tauri::AppHandle,
+        app: &tauri::AppHandle,
         _: &Path,
         executable: PathBuf,
     ) -> Result<Self> {
-        Ok(Self { executable })
+        Ok(Self {
+            executable,
+            documents: app.path().document_dir().ok(),
+        })
     }
 
-    pub(in crate::play) fn start(&self) -> Result<()> {
+    /// The folders where the game may keep its saves.
+    pub(in crate::play) fn documents(&self) -> &[PathBuf] {
+        self.documents.as_slice()
+    }
+
+    pub(in crate::play) fn start(&self, saves: Option<&Session>) -> Result<()> {
         let directory = self
             .executable
             .parent()
@@ -26,7 +38,7 @@ impl Game {
             .current_dir(directory)
             .spawn()
             .map_err(|error| format!("No se pudo iniciar el juego: {error}"))?;
-        crate::play::game_exit::watch(child.id(), &self.executable);
+        crate::play::game_exit::watch(Some(child.id()), &self.executable, saves);
         let _ = std::thread::spawn(move || {
             let _ = child.wait();
         });

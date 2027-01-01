@@ -27,6 +27,7 @@ impl ModLibrary {
             edition,
             game: None,
             installation: None,
+            own_saves: false,
             mods: Vec::new(),
             folder_mods: BTreeMap::new(),
             folder_order: BTreeMap::new(),
@@ -67,6 +68,12 @@ impl ModLibrary {
     ) -> Result<(), LibraryError> {
         validate_installation(installation.as_deref())?;
         self.profile_mut(id)?.installation = installation;
+        Ok(())
+    }
+
+    /// Chooses whether the profile has saves for itself.
+    pub fn set_own_saves(&mut self, id: ProfileId, own: bool) -> Result<(), LibraryError> {
+        self.profile_mut(id)?.own_saves = own;
         Ok(())
     }
 

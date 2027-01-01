@@ -25,6 +25,9 @@ a helper process waits for the game to end and closes the loading screen of that
 folder. It leaves the screen alone while a launcher or another game of the same
 folder is running, and it keeps working if Moogle Workshop is closed meanwhile.
 
+The same helper gives the saves of the player back when the profile has
+[its own](profile-saves.md).
+
 ## Library and Play
 
 The library can show only one collection. This filter never changes the profile of a game.

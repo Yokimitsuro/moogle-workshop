@@ -100,8 +100,12 @@ Celui que vous voulez : chaque profil peut utiliser une installation différente
 
 **Est-ce que je peux jouer avec Archipelago ?**
 Oui, dans Kingdom Hearts, Kingdom Hearts II et Birth by Sleep. Cliquez sur **Ajouter une seed** et
-choisissez votre fichier : chaque seed a son propre profil, avec les mods nécessaires déjà dans le bon
-ordre. [Voici comment faire](../archipelago.md).
+choisissez votre fichier : chaque seed a son propre profil et ses propres sauvegardes, avec les mods
+nécessaires déjà dans le bon ordre. [Voici comment faire](../archipelago.md).
+
+**Est-ce que je peux avoir des sauvegardes à part pour un mod ?**
+Oui. Dans **Profils**, cochez **Sauvegardes propres à ce profil** : les vôtres ne sont pas touchées et
+reviennent quand vous fermez le jeu. [En savoir plus](../profile-saves.md).
 
 **Un mod ne marche pas.**
 Regardez d'abord [ce qui fonctionne dans chaque jeu](../compatibility-matrix.md). S'il devrait

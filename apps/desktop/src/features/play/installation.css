@@ -37,3 +37,7 @@
 }
 .background-restoration-progress progress { width: 100%; height: 11px; }
 .background-restoration > button { justify-self: end; }
+.steam-cloud { padding: 16px; margin: 18px 0; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--raised); }
+.steam-cloud h3 { margin-top: 0; }
+.steam-cloud ol { display: grid; gap: 6px; margin: 0 0 16px; padding-left: 22px; }
+.steam-cloud button { display: inline-flex; align-items: center; gap: 8px; }

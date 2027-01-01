@@ -40,6 +40,8 @@ pub fn run() {
             // Not needed for the first screen, so it must not delay the window.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
+                // If it fails, the next game that is opened says why.
+                let _ = play::saves::repair_or_wait(&handle);
                 let _ = imports::cleanup_stale_staging(&handle);
             });
             Ok(())
@@ -66,6 +68,9 @@ pub fn run() {
             play::commands::cancel_profile_install,
             play::commands::restore_game,
             play::launch::run_profile_launch,
+            play::saves::note_steam_cloud_off,
+            play::saves::open_steam_properties,
+            play::saves::open_saves_folder,
             play::approved_code::commands::approved_mods,
             play::approved_code::commands::forget_approved_code,
             khmelonmix::commands::khmelonmix_status,
@@ -127,6 +132,7 @@ pub fn run() {
             profiles::commands::create_profile,
             profiles::commands::rename_profile,
             profiles::commands::set_profile_installation,
+            profiles::commands::set_profile_own_saves,
             profiles::commands::set_profile_folder_mod_enabled,
             profiles::folder_mods::game_folder_mods,
             profiles::commands::delete_profile,

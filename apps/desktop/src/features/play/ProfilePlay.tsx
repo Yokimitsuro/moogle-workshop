@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cancelLaunch, getInstallProgress, launchGame,
-  type CodeReview, type InstallProgress, type PlayResult } from "../../api/play";
+  type InstallProgress, type PlayResult } from "../../api/play";
+import { noteSteamCloudOff, openSteamProperties } from "../../api/saves";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
 import { useDialog } from "../../shared/useDialog";
@@ -8,6 +9,7 @@ import type { ProfileSummary } from "../../types";
 import { BackgroundRestoration } from "./BackgroundRestoration";
 import { CodeReviewPanel } from "./CodeReviewPanel";
 import { InstallProgressPanel } from "./InstallProgressPanel";
+import { SteamCloudPanel } from "./SteamCloudPanel";
 import "./installation.css";
 
 export function profilePreparationExitAction(progress: InstallProgress | null): "cancel" | "background" {
@@ -29,8 +31,11 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [backgrounded, setBackgrounded] = useState(false);
-  const [luaConsent, setLuaConsent] = useState<CodeReview | null>(null);
-  const [acceptedKey, setAcceptedKey] = useState<string | null>(null);
+  /** What the player has to do before the game can start. */
+  const [pending, setPending] = useState<Exclude<PlayResult, { status: "ready" }> | null>(null);
+  const luaConsent = pending?.status === "luaConsent" ? pending : null;
+  const [request, setRequest] = useState<{ acceptedKey: string | null }>({ acceptedKey: null });
+  const { acceptedKey } = request;
   const [acknowledged, setAcknowledged] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -41,8 +46,8 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     });
     void execution.current.then((result) => {
       if (!alive) return;
-      if (result.status === "luaConsent") { setLuaConsent(result); setAcknowledged(false); }
-      else onClose();
+      if (result.status === "ready") onClose();
+      else { setPending(result); setAcknowledged(false); }
     }, (reason) => {
       if (!alive) return;
       const message = String(reason);
@@ -61,15 +66,24 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     }
     void poll();
     return () => { alive = false; clearTimeout(timer); };
-    // Only explicit consent can start a second request. Hover/focus/rerenders cannot.
-  }, [acceptedKey]);
-  function approveLua() {
-    if (running.current || !luaConsent || !acknowledged) return;
+    // Only an answer of the player can start a second request. Hover/focus/rerenders cannot.
+  }, [request]);
+  function tryAgain(key: string | null) {
     running.current = true;
     execution.current = null;
     operationId.current = crypto.randomUUID();
     setBusy(true); setError(null); setProgress(null); setCancelling(false);
-    setAcceptedKey(luaConsent.key); setLuaConsent(null);
+    setPending(null); setRequest({ acceptedKey: key });
+  }
+  function approveLua() {
+    if (running.current || !luaConsent || !acknowledged) return;
+    tryAgain(luaConsent.key);
+  }
+  async function confirmCloudOff() {
+    if (running.current) return;
+    running.current = true;
+    try { await noteSteamCloudOff(gameId); tryAgain(acceptedKey); }
+    catch (reason) { running.current = false; setError(String(reason)); }
   }
   async function cancel() {
     if (cancelling) return;
@@ -101,12 +115,17 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
     <h2 id="prepare-play-title">{t("Preparando el juego")}</h2>
     <p>{gameName}</p>
     <p>{t("Perfil")}: <strong>{profile?.name ?? t("Sin perfil")}</strong></p>
+    {pending?.status === "steamCloud" && !busy && <SteamCloudPanel onOpen={() => {
+      openSteamProperties(gameId).catch((reason: unknown) => setError(String(reason)));
+    }} />}
     {luaConsent && !busy && <CodeReviewPanel review={luaConsent} acknowledged={acknowledged} setAcknowledged={setAcknowledged} />}
     {busy && <InstallProgressPanel progress={progress} cancelling={cancelling} />}
     {error && <p className="installation-error" role="alert">{explainError(error)}</p>}
     <div className="profile-launch-actions">
       {luaConsent && !busy && <button type="button" className="primary-button" disabled={!acknowledged}
         onClick={approveLua}>{t("Autorizar y jugar")}</button>}
+      {pending?.status === "steamCloud" && !busy && <button type="button" className="primary-button"
+        onClick={() => void confirmCloudOff()}>{t("Ya está desactivada")}</button>}
       {busy && <button type="button" className="secondary-button" autoFocus
         disabled={cancelling} onClick={() => void cancel()}>
         {t(profilePreparationExitAction(progress) === "background" ? "Continuar en segundo plano" : "Cancelar")}

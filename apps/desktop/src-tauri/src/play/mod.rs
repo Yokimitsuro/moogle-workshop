@@ -10,6 +10,7 @@ pub(crate) mod launch;
 #[cfg(test)]
 mod pipeline_tests;
 mod restore;
+pub(crate) mod saves;
 #[cfg(test)]
 mod speed_tests;
 mod start;

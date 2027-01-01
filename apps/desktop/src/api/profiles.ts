@@ -2,13 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { reorderProfileMods, type ModMoveDirection, type MovedMod } from "../features/profiles/modOrder";
 import { t } from "../i18n";
 import { changeOption } from "../shared/optionGroups";
-import type { FolderMod, ModClash, ProfileModOptionSummary, ProfileProductId, ProfileState, ResolutionReport } from "../types";
+import type { FolderMod, ModClash, ProfileModOptionSummary, ProfileProductId, ProfileState, ProfileSummary, ResolutionReport } from "../types";
 import { isDesktopRuntime } from "./runtime";
 
 let browserProfiles: ProfileState = {
   activeProfile: null,
   profiles: [],
 };
+
+/** Without the desktop, the profiles only exist in this page. */
+function changeInBrowser(profileId: string, change: (profile: ProfileSummary) => ProfileSummary): ProfileState {
+  const profiles = browserProfiles.profiles.map((profile) => profile.id === profileId ? change(profile) : profile);
+  browserProfiles = { ...browserProfiles, profiles };
+  return browserProfiles;
+}
 
 export async function loadProfileState(): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
@@ -57,32 +64,17 @@ export async function renameModProfile(profileId: string, name: string): Promise
   if (!normalized || new TextEncoder().encode(normalized).length > 256) {
     throw new Error(t("El nombre del perfil debe tener entre 1 y 256 bytes."));
   }
-  if (!isDesktopRuntime()) {
-    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
-      (profile) => profile.id === profileId ? { ...profile, name: normalized } : profile,
-    ) };
-    return browserProfiles;
-  }
+  if (!isDesktopRuntime()) return changeInBrowser(profileId, (profile) => ({ ...profile, name: normalized }));
   return invoke<ProfileState>("rename_profile", { profileId, name: normalized });
 }
 
 export async function setProfileInstallation(profileId: string, root: string | null): Promise<ProfileState> {
-  if (!isDesktopRuntime()) {
-    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
-      (profile) => profile.id === profileId ? { ...profile, installation: root } : profile,
-    ) };
-    return browserProfiles;
-  }
+  if (!isDesktopRuntime()) return changeInBrowser(profileId, (profile) => ({ ...profile, installation: root }));
   return invoke<ProfileState>("set_profile_installation", { profileId, root });
 }
 
 export async function setProfileOwnSaves(profileId: string, ownSaves: boolean): Promise<ProfileState> {
-  if (!isDesktopRuntime()) {
-    browserProfiles = { ...browserProfiles, profiles: browserProfiles.profiles.map(
-      (profile) => profile.id === profileId ? { ...profile, ownSaves } : profile,
-    ) };
-    return browserProfiles;
-  }
+  if (!isDesktopRuntime()) return changeInBrowser(profileId, (profile) => ({ ...profile, ownSaves }));
   return invoke<ProfileState>("set_profile_own_saves", { profileId, ownSaves });
 }
 
@@ -165,17 +157,13 @@ export async function setProfileModOptionEnabled(
   enabled: boolean,
 ): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
-    browserProfiles = {
-      ...browserProfiles,
-      profiles: browserProfiles.profiles.map((profile) => profile.id !== profileId ? profile : {
-        ...profile,
-        mods: profile.mods.map((mod) => mod.id !== modId ? mod : {
-          ...mod,
-          options: withOption(mod.options ?? [], optionId, enabled),
-        }),
+    return changeInBrowser(profileId, (profile) => ({
+      ...profile,
+      mods: profile.mods.map((mod) => mod.id !== modId ? mod : {
+        ...mod,
+        options: withOption(mod.options ?? [], optionId, enabled),
       }),
-    };
-    return browserProfiles;
+    }));
   }
   return invoke<ProfileState>("set_profile_mod_option_enabled", {
     profileId,
@@ -193,15 +181,9 @@ export async function moveProfileMod(
   folders: string[],
 ): Promise<ProfileState> {
   if (!isDesktopRuntime()) {
-    const profiles = browserProfiles.profiles.map((profile) => {
-      if (profile.id !== profileId || !("package" in moved)) return profile;
-      return {
-        ...profile,
-        mods: reorderProfileMods(profile.mods, moved.package, direction),
-      };
-    });
-    browserProfiles = { ...browserProfiles, profiles };
-    return browserProfiles;
+    return changeInBrowser(profileId, (profile) => "package" in moved
+      ? { ...profile, mods: reorderProfileMods(profile.mods, moved.package, direction) }
+      : profile);
   }
   return invoke<ProfileState>("move_profile_mod", {
     profileId,

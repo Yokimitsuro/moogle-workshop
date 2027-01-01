@@ -1,0 +1,141 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setLocalePreference } from "../../i18n";
+import { explainError } from "../../shared/nativeErrors";
+import type { FoundSaves, SaveField, SaveFile, SaveSection, SaveSlot } from "../../types";
+import { CopyDialog } from "./CopyDialog";
+import { EditPanel } from "./EditPanel";
+import { SaveEditorView } from "./SaveEditorView";
+import { fill, hasMistakes, readChanges, withValue } from "./saveDraft";
+import { allSources, isForGame, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
+import type { SaveEditor } from "./useSaveEditor";
+
+const slot = (name: string, values: Partial<SaveSlot> = {}): SaveSlot => ({
+  name, number: Number(name.slice(-2)), game: "kh2-final-mix", kind: "kh2", problem: null, modified: null,
+  summary: { level: 12, munny: 3400, seconds: 3660, place: "Agrabah", character: null }, ...values,
+});
+const file = (path: string, slots: SaveSlot[], values: Partial<SaveFile> = {}): SaveFile =>
+  ({ path, slots, newSlot: null, readOnly: false, canUndo: false, ...values });
+const found = (path: string, slots: SaveSlot[], values: Partial<FoundSaves> = {}): FoundSaves =>
+  ({ game: "kh2-final-mix", store: "steam", account: "1", profile: null, file: file(path, slots), ...values });
+
+const field = (id: string, values: Partial<SaveField> = {}): SaveField =>
+  ({ id, label: "count", name: null, value: 5, min: 0, max: 99, choices: [], ...values });
+const sections: SaveSection[] = [
+  { id: "general", name: null, fields: [
+    field("munny", { label: "munny", max: 999_999 }),
+    field("difficulty", { label: "difficulty", value: 2, max: 3, choices: [{ value: 1, label: "standard" }, { value: 2, label: "proud" }] }),
+  ] },
+  { id: "summons", name: null, fields: [field("genie", { label: "owned", name: "Genie", value: 0, max: 1 })] },
+  { id: "recovery", name: null, fields: [field("potion", { name: "Potion" }), field("ether", { name: "Ether", value: 99 })] },
+  { id: "keyblades", name: null, fields: [field("oblivion", { name: "Oblivion", value: 0 }), field("key", { name: "Kingdom Key", value: 2 })] },
+];
+
+const nothing = () => undefined;
+const editor = (values: Partial<SaveEditor>): SaveEditor => ({
+  sources: [], selected: null, problems: [], editing: null, busy: false, error: null, notice: null,
+  look: async () => true, open: async () => null, clearError: nothing, select: nothing, close: nothing,
+  edit: async () => true, setDraft: nothing, stopEditing: nothing, saveChanges: async () => true,
+  copy: async () => true, exportSlot: async () => true, undo: async () => true, ...values,
+});
+
+describe("the save editor", () => {
+  beforeEach(() => setLocalePreference("en"));
+
+  it("only sends what changed, and nothing that the game cannot have", () => {
+    const [munny, difficulty] = sections[0]!.fields as [SaveField, SaveField];
+    let draft = withValue(munny, {}, "500");
+    draft = withValue(difficulty, draft, "1");
+    expect(readChanges(sections, draft)).toEqual({ munny: 500, difficulty: 1 });
+    expect(readChanges(sections, withValue(munny, draft, "5"))).toEqual({ difficulty: 1 });
+    for (const text of ["", "-1", "1000000", "1.5", "abc"]) {
+      expect(hasMistakes(sections, withValue(munny, {}, text)), text).toBe(true);
+    }
+    expect(hasMistakes(sections, draft)).toBe(false);
+  });
+  it("fills a whole section at once", () => {
+    expect(fill(sections[1]!, {})).toEqual({ genie: "1" });
+    expect(fill(sections[2]!, {})).toEqual({ potion: "99" });
+    // The ones that the player has stay.
+    expect(fill(sections[3]!, {})).toEqual({ oblivion: "1" });
+  });
+
+  it("names each file by its game, and says the account only when there are two", () => {
+    const one = found("a", []);
+    const other = found("b", [], { account: "2" });
+    const titles = (...saves: FoundSaves[]) =>
+      allSources({ saves, problems: [] }, [file("D:\\PS3\\SAVE", []), file("a", [])]).map(({ title }) => title);
+    expect(titles(one)).toEqual(["KH II · Steam", "SAVE"]);
+    expect(titles(one, other)).toEqual(["KH II · Steam · 1", "KH II · Steam · 2", "SAVE", ]);
+    expect(titles(one, { ...other, profile: "Seed" })).toEqual(["KH II · Steam", "KH II · Steam · Seed", "SAVE"]);
+  });
+  it("says which save each one is", () => {
+    expect(slotTitle(slot("USR-04"))).toBe("Save 4 · Agrabah");
+    expect(slotDetails(slot("USR-04"), true)).toBe("KH II · Level 12 · 3,400 munny · 1 h 1 min");
+    const alone = slot("PSP/SDDATA.BIN", { number: null, summary: { level: 1, munny: null, seconds: 0, place: null, character: "Aqua" } });
+    expect(slotTitle(alone)).toBe("SDDATA.BIN");
+    expect(slotDetails(alone, false)).toBe("Aqua · Level 1");
+  });
+
+  it("copies a save only to the same game", () => {
+    const save = slot("USR-00");
+    const console = file("ps3", [slot("USR-01"), slot("USR-02", { problem: "damaged" }), slot("USR-03", { kind: "kh1" })]);
+    expect(slotsToReplace(console, save).map(({ name }) => name)).toEqual(["USR-01"]);
+    const [empty, other, card, photos] = allSources(
+      { saves: [found("pc", []), found("kh1", [], { game: "kh1-final-mix" })], problems: [] },
+      [console, file("other", [slot("USR-01", { kind: "bbs" })])],
+    );
+    expect([empty, other, card, photos].map((source) => isForGame(source!, save))).toEqual([true, false, true, false]);
+  });
+  it("asks where a save goes", () => {
+    const save = slot("USR-00");
+    const sources = allSources({ saves: [
+      { ...found("pc", [save, slot("USR-01")]), file: file("pc", [save, slot("USR-01")], { newSlot: "kh2" }) },
+      found("epic", [], { store: "epic" }),
+    ], problems: [] }, [file("save.psv", [save], { readOnly: true })]);
+    const html = renderToStaticMarkup(
+      <CopyDialog slot={save} from={sources[0]!} saves={editor({ sources })} onClose={nothing} />);
+    expect(html).toContain("KH II · Steam");
+    expect(html).toContain("Save once in that game first");
+    expect(html).toContain("Saves can only be taken out of here");
+    // Nothing is chosen yet, so nothing can be copied.
+    expect(html).not.toContain("In which slot?");
+    expect(html).toMatch(/class="primary-button" disabled=""/);
+  });
+
+  it("shows every value, and the mistakes", () => {
+    const html = renderToStaticMarkup(<EditPanel busy={false} error={null} onDraft={nothing} onSave={nothing} onClose={nothing}
+      editing={{ path: "pc", slot: slot("USR-00"), sections, draft: { munny: "9999999", potion: "9" } }} />);
+    expect(html).toContain("From 0 to 999999");
+    expect(html).toContain("Unsaved changes: 2");
+    expect(html).toContain('<option value="2" selected="">Proud</option>');
+    expect(html).toContain("Genie · Obtained");
+    expect(html).toContain("One of each");
+    expect(html).toMatch(/class="primary-button" disabled=""/);
+  });
+  it("does not offer to change what can only be read", () => {
+    const view = (shown: SaveFile) => {
+      const sources = allSources(null, [shown]);
+      return renderToStaticMarkup(<SaveEditorView saves={editor({ sources, selected: sources[0]! })} />);
+    };
+    expect(view(file("card.ps2", [slot("USR-00")]))).toContain("Edit Save 0");
+    const readOnly = view(file("save.psv", [slot("USR-00")], { readOnly: true }));
+    expect(readOnly).not.toContain("Edit Save 0");
+    expect(readOnly).toContain("Copy Save 0");
+    const damaged = view(file("card.ps2", [slot("USR-00", { problem: "damaged" })]));
+    expect(damaged).toContain("This save is damaged.");
+    expect(damaged).not.toContain("Copy Save 0");
+  });
+
+  it("has errors that a player understands", () => {
+    const messages = [
+      "the save cannot be used in C:\\a.png: Access is denied. (os error 5)", "there are no saves of these games in D:\\PS3",
+      "this save is not there any more", "this save cannot be changed", "this kind of file can only be read",
+      "'0.level' cannot have that value", "these saves are of different games or versions",
+      "the game needs a save of its own first", "there is no free slot", "the save does not fit there",
+      "there is nothing to undo", "the save changed after the last edit", "the copy of the save cannot be used: invalid Zip archive",
+    ];
+    for (const message of messages) expect(explainError(message)).not.toBe(message);
+    expect(explainError(messages[0]!)).toContain("C:\\a.png");
+  });
+});

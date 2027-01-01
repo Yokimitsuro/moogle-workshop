@@ -28,6 +28,23 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}", { folder: match[1] ?? "" })],
   [/^the save is a link to another file/i, () =>
     t("Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.")],
+  [/^the save cannot be used in (.+?): /i, (match) =>
+    t("No se puede usar este archivo. Comprueba que ningún otro programa lo tenga abierto: {file}", { file: match[1] ?? "" })],
+  [/^there are no saves of these games in (.+)$/i, (match) =>
+    t("Aquí no hay partidas que podamos leer: {file}. Si son de una PS3 o una PS4, tienen que estar descifradas.", { file: match[1] ?? "" })],
+  [/^this save is not there any more/i, () => t("Esa partida ya no está ahí. Pulsa Volver a buscar.")],
+  [/^this save cannot be changed/i, () =>
+    t("Esa partida no se puede usar: está dañada o es de otra versión del juego.")],
+  [/^this kind of file can only be read/i, () => t("En este tipo de archivo no se pueden meter partidas nuevas.")],
+  [/^'(.+)' cannot have that value/i, () => t("Uno de los valores no sirve para este juego.")],
+  [/^these saves are of different games/i, () => t("Esas dos partidas son de juegos o versiones distintas.")],
+  [/^the game needs a save of its own first/i, () => t("Guarda antes una vez en ese juego y vuelve a intentarlo.")],
+  [/^there is no free slot/i, () => t("No queda ningún hueco libre. Elige una partida para ocupar su sitio.")],
+  [/^the save does not fit there/i, () => t("La partida no cabe ahí.")],
+  [/^there is nothing to undo/i, () => t("No hay ningún cambio que deshacer.")],
+  [/^the save changed after the last edit/i, () =>
+    t("El juego ha guardado después del último cambio. Si lo deshiciéramos, perderías lo que has jugado.")],
+  [/^the copy of the save cannot be used/i, () => t("La copia de antes del cambio está dañada y no se puede recuperar.")],
   [/^Close epic\S* before preparing mods/i, () =>
     t("Cierra Epic Games Launcher del todo y vuelve a intentarlo. Suele quedarse abierto junto al reloj de Windows.")],
   [/^Close (.+?) before preparing mods/i, (match) =>

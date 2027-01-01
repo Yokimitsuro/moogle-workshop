@@ -1,0 +1,66 @@
+import { currentLocale, t } from "../../i18n";
+import { shortGameLabels } from "../../shared/gameLabels";
+import type { ComputerSaves, FoundSaves, SaveFile, SaveSlot } from "../../types";
+
+/** A file with saves. `found` is null in the ones that the player opens. */
+export interface SaveSource {
+  file: SaveFile;
+  title: string;
+  found: FoundSaves | null;
+}
+
+const storeNames = { steam: "Steam", epic: "Epic" } as const;
+
+function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
+  const { game, store, profile, account } = found;
+  const hasTwin = all.some((other) => other !== found
+    && other.game === game && other.store === store && other.profile === profile);
+  return [shortGameLabels[game] ?? game, storeNames[store], profile, hasTwin && account].filter(Boolean).join(" · ");
+}
+
+/** The files of this computer go first. */
+export function allSources(computer: ComputerSaves | null, opened: readonly SaveFile[]): SaveSource[] {
+  const saves = computer?.saves ?? [];
+  const own = new Set(saves.map(({ file }) => file.path));
+  return [
+    ...saves.map((found) => ({ file: found.file, title: foundTitle(found, saves), found })),
+    ...opened.filter(({ path }) => !own.has(path)).map((file) => ({
+      file, title: file.path.split(/[\\/]/).filter(Boolean).at(-1) ?? file.path, found: null,
+    })),
+  ];
+}
+
+/** Whether a save could go to this file, when the file has room for it. */
+export function isForGame({ file, found }: SaveSource, slot: SaveSlot): boolean {
+  return found ? found.game === slot.game : slotsToReplace(file, slot).length > 0;
+}
+
+/** The saves that can leave their place to `slot`. */
+export function slotsToReplace(file: SaveFile, slot: SaveSlot): SaveSlot[] {
+  return file.slots.filter((other) => other.kind === slot.kind && other.problem === null);
+}
+
+export function playTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return t("{hours} h {minutes} min", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+}
+
+/** Its number in the game. A save that is alone in its file does not have one. */
+export function slotTitle({ number, name, summary }: SaveSlot): string {
+  const title = number === null ? name.split("/").at(-1) ?? name : t("Partida {number}", { number });
+  return summary.place ? `${title} · ${summary.place}` : title;
+}
+
+/** What helps to know which save it is. */
+export function slotDetails({ summary, modified, game }: SaveSlot, withGame: boolean): string {
+  const date = modified !== null && modified > 0
+    && new Date(modified * 1000).toLocaleString(currentLocale(), { dateStyle: "medium", timeStyle: "short" });
+  return [
+    withGame && (shortGameLabels[game] ?? game),
+    summary.character,
+    summary.level !== null && t("Nivel {level}", { level: summary.level }),
+    summary.munny !== null && t("{munny} munny", { munny: summary.munny.toLocaleString(currentLocale()) }),
+    summary.seconds !== null && summary.seconds > 0 && playTime(summary.seconds),
+    date,
+  ].filter(Boolean).join(" · ");
+}

@@ -1,0 +1,74 @@
+.save-sources { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.save-sources .game-filter { flex: 1 1 420px; margin: 0; }
+.save-open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.save-open p { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: 13px; }
+
+.save-file { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 12px; }
+.save-file:empty { display: none; }
+
+.save-slots { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.save-slots > li { display: flex; align-items: center; gap: 10px; padding: 11px 14px 11px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.save-slots > li > div { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.save-slots strong { font-size: 15px; overflow-wrap: anywhere; }
+.save-slots small { color: var(--muted); font-size: 13px; }
+
+.save-copy fieldset { display: grid; gap: 4px; margin: 0 0 16px; padding: 0; border: 0; }
+.save-copy legend { padding: 0 0 6px; font-weight: 700; }
+.save-copy label { display: flex; min-height: 44px; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 11px; cursor: pointer; }
+.save-copy label:hover { background: var(--hover); }
+.save-copy label:has(input:disabled) { color: var(--muted); cursor: default; }
+.save-copy label > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.save-copy label small { color: var(--muted); font-size: 12.5px; }
+.save-copy input { width: 18px; height: 18px; flex-shrink: 0; margin: 0; }
+.save-copy .save-open { margin-top: 6px; }
+.save-copy .save-places { max-height: 38dvh; overflow-y: auto; }
+
+.save-section { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.save-section summary { padding: 13px 18px; font-size: 15px; font-weight: 700; }
+.save-section-tools { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 18px 12px; }
+.save-section-tools p { flex: 1; margin: 0; color: var(--muted); font-size: 13px; }
+.save-fields { display: grid; gap: 8px 22px; padding: 0 18px 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.save-fields label { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-soft); font-size: 13.5px; }
+.save-fields label > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.save-fields label.changed > span { color: var(--accent); font-weight: 650; }
+.save-fields small { color: var(--danger); font-size: 12.5px; font-weight: 400; }
+.save-fields input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+
+.save-fields input[type="number"],
+.save-fields select {
+  width: 116px;
+  min-height: 38px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  outline: 0;
+  color: var(--text);
+  background: var(--sunken);
+  font: inherit;
+  font-size: 14px;
+}
+
+.save-fields select { width: 140px; }
+.save-fields input:focus, .save-fields select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
+.save-fields input[aria-invalid="true"] { border-color: var(--danger); }
+.save-items-title { margin: 26px 0 12px; font-size: 18px; }
+#saves > .search-input-label { max-width: 420px; margin-bottom: 14px; }
+
+/* Always in sight, because the page can be long. */
+.save-bar {
+  position: sticky;
+  z-index: 10;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 14px 12px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  background: var(--raised);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+}
+
+.save-bar p { min-width: 0; flex: 1; margin: 0; }

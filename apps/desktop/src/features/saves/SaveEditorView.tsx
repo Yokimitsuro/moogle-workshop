@@ -1,16 +1,96 @@
-import { Save } from "lucide-react";
+import { FileUp, FolderOpen, Save, Undo2, X } from "lucide-react";
+import { useState } from "react";
 import { t } from "../../i18n";
+import { explainError } from "../../shared/nativeErrors";
+import type { SaveSlot } from "../../types";
+import { RefreshButton } from "../catalog/RepositorySearch";
+import { CopyDialog } from "./CopyDialog";
+import { EditPanel } from "./EditPanel";
+import { SlotList } from "./SlotList";
+import type { SaveEditor } from "./useSaveEditor";
 
-/** Saves cannot be edited yet. The page only says what is coming. */
-export function SaveEditorView() {
+const GUIDE = "https://github.com/Yokimitsuro/moogle-workshop/blob/main/docs/save-editor.md";
+
+/** What to do with the saves of a console. */
+function ConsoleHelp() {
+  return <details className="catalog-help">
+    <summary>{t("¿Cómo paso una partida a una consola, o de una consola aquí?")}</summary>
+    <div>
+      <p>{t("Trae al PC el archivo o la carpeta de la partida de tu consola y ábrelo aquí. Después pulsa Copiar en la partida que quieras y elige dónde ponerla.")}</p>
+      <p>{t("En la consola tiene que haber ya una partida de ese juego: la nueva ocupa su sitio.")}</p>
+      <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de PSP, PS3 y PS4. Las de PS3 y PS4 tienen que estar descifradas; en RPCS3 ya lo están.")}</p>
+      <p><a href={GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
+    </div>
+  </details>;
+}
+
+/** Shows the saves, changes them and copies them to another place. */
+export function SaveEditorView({ saves }: { saves: SaveEditor }) {
+  const [copying, setCopying] = useState<SaveSlot | null>(null);
+  const { sources, selected, editing, busy, error, notice, problems } = saves;
+  const openAndSelect = (what: "file" | "folder") => () => void saves.open(what).then((path) => {
+    if (path) saves.select(path);
+  });
+
+  if (editing) return <section id="saves">
+    <EditPanel editing={editing} busy={busy} error={error} onDraft={saves.setDraft}
+      onSave={() => void saves.saveChanges(editing)} onClose={saves.stopEditing} />
+  </section>;
+
   return <section id="saves">
     <div className="section-heading">
-      <h1>{t("Editor de partidas")}</h1>
+      <div>
+        <h1>{t("Editor de partidas")}</h1>
+        <p>{t("Cambia tus partidas guardadas, o llévalas de un sitio a otro. Antes de cada cambio guardamos una copia.")}</p>
+      </div>
+      <RefreshButton searching={busy} onRefresh={() => void saves.look()} />
     </div>
-    <div className="empty-state">
+    <ConsoleHelp />
+
+    <div className="save-sources">
+      {sources.length > 0 && <div className="game-filter" role="group" aria-label={t("Partidas de")}>
+        {sources.map(({ file, title, found }) => <button type="button" key={file.path} title={file.path}
+          aria-pressed={file.path === selected?.file.path} onClick={() => saves.select(file.path)}>
+          {!found && <FileUp size={14} aria-hidden="true" />}
+          {title} <small>{file.slots.length}</small>
+        </button>)}
+      </div>}
+      <div className="save-open">
+        <button type="button" className="secondary-button" disabled={busy} onClick={openAndSelect("file")}>
+          <FileUp size={16} />{t("Abrir archivo")}
+        </button>
+        <button type="button" className="secondary-button" disabled={busy} onClick={openAndSelect("folder")}>
+          <FolderOpen size={16} />{t("Abrir carpeta")}
+        </button>
+      </div>
+    </div>
+
+    {error && !copying && <p className="source-error" role="alert">{explainError(error)}</p>}
+    {notice && <p className="operation-notice" role="status">{notice}</p>}
+    {problems?.map((problem) => <p className="source-hint" key={problem}>{explainError(problem)}</p>)}
+
+    {selected ? <>
+      <div className="save-file">
+        {selected.file.canUndo && <button type="button" className="secondary-button" disabled={busy}
+          onClick={() => void saves.undo(selected.file.path)}>
+          <Undo2 size={16} />{t("Deshacer el último cambio")}
+        </button>}
+        {!selected.found && <button type="button" className="icon-button" title={t("Cerrar")}
+          aria-label={t("Cerrar {name}", { name: selected.title })} onClick={() => saves.close(selected.file.path)}>
+          <X size={16} />
+        </button>}
+      </div>
+      <SlotList source={selected} busy={busy} onEdit={(slot) => void saves.edit(selected.file.path, slot)}
+        onCopy={(slot) => { saves.clearError(); setCopying(slot); }} />
+    </> : problems && <div className="empty-state">
       <Save size={34} aria-hidden="true" />
-      <strong>{t("Próximamente")}</strong>
-      <p>{t("Aquí podrás editar las partidas guardadas de tus juegos. Todavía lo estamos preparando.")}</p>
-    </div>
+      <strong>{t("No hemos encontrado partidas")}</strong>
+      <p>{t("Cuando guardes en uno de tus juegos saldrá aquí. También puedes abrir las de una consola.")}</p>
+    </div>}
+
+    {copying && selected && <CopyDialog slot={copying} from={selected} saves={saves} onClose={() => {
+      saves.clearError();
+      setCopying(null);
+    }} />}
   </section>;
 }

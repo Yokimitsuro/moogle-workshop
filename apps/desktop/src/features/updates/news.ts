@@ -12,6 +12,13 @@ export interface News {
  */
 export const allNews: readonly News[] = [
   {
+    id: 2,
+    changes: () => [
+      t("El Editor de partidas ya funciona: cambia el nivel, el munny, los objetos y más en tus partidas guardadas."),
+      t("También puedes llevar partidas de un sitio a otro: entre Steam y Epic, o entre el PC y una consola."),
+    ],
+  },
+  {
     id: 1,
     changes: () => [
       t("Ya puedes añadir mods muy grandes, como los doblajes completos, también con sus vídeos."),
@@ -21,7 +28,6 @@ export const allNews: readonly News[] = [
       t("¿Juegas con Archipelago? Pulsa Añadir seed: cada seed tiene su propio perfil, con los mods que necesita ya en orden y sus propias partidas."),
       t("Cualquier perfil puede tener sus propias partidas, sin tocar las tuyas."),
       t("El filtro de favoritos está en todos los juegos."),
-      t("Hay un apartado nuevo, Editor de partidas. Todavía no se puede usar: llegará pronto."),
     ],
   },
 ];

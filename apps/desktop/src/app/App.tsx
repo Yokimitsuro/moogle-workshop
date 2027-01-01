@@ -21,6 +21,7 @@ import { useFolderMods } from "../features/profiles/useFolderMods";
 import { useModProfiles } from "../features/profiles/useModProfiles";
 import { GlobalSearch } from "../features/search/GlobalSearch";
 import { SaveEditorView } from "../features/saves/SaveEditorView";
+import { useSaveEditor } from "../features/saves/useSaveEditor";
 import { SettingsView } from "../features/settings/SettingsView";
 import { ImportProgressPanel } from "../features/sources/importOperation";
 import { NeededModsDialog } from "../features/sources/NeededModsDialog";
@@ -75,6 +76,7 @@ export default function App() {
     run: source.operation.run, busy: source.working || !!source.operation.progress,
     toolsOpen: navigation.activeView === "tools", setError,
   });
+  const saves = useSaveEditor(products, navigation.activeView === "saves");
   const portSetup = usePortSetup({
     products, run: source.operation.run, refresh: installations.refresh, setError,
   });
@@ -172,7 +174,7 @@ export default function App() {
               filters={navigation.toolFilters}
               onFilters={navigation.setToolFilters}
             />}
-            {activeView === "saves" && <SaveEditorView />}
+            {activeView === "saves" && <SaveEditorView saves={saves} />}
             {activeView === "mods" && <ModsView
               products={products}
               melonMixGames={melonMix.games}

@@ -100,7 +100,7 @@ describe("application language", () => {
     }
   });
   it("writes every message key in Spanish, so the Spanish interface has no English text", () => {
-    const sameInBoth = new Set(["Mod", "Español", "English"]);
+    const sameInBoth = new Set(["Mod", "Español", "English", "General", "{hours} h {minutes} min", "{munny} munny"]);
     for (const [key, message] of Object.entries(english)) {
       if (!sameInBoth.has(key)) expect(message, key).not.toBe(key);
     }

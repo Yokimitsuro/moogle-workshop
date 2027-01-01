@@ -1,0 +1,79 @@
+/** A save can only be copied over one of the same kind. */
+export type SaveKind = "kh1" | "re-com" | "kh2" | "bbs" | "ddd" | "ddd3ds";
+
+export interface SaveSummary {
+  level: number | null;
+  munny: number | null;
+  /** The time of play. */
+  seconds: number | null;
+  place: string | null;
+  /** In the games that have several. */
+  character: string | null;
+}
+
+export interface SaveSlot {
+  /** Different for each one of its file. */
+  name: string;
+  /** The one that the game shows. */
+  number: number | null;
+  game: string;
+  kind: SaveKind;
+  problem: "damaged" | "other-version" | null;
+  summary: SaveSummary;
+  /** Unix time, in seconds. */
+  modified: number | null;
+}
+
+/** The saves of a file, or of a folder. */
+export interface SaveFile {
+  path: string;
+  slots: SaveSlot[];
+  /** The kind of save that can be added without losing another one. */
+  newSlot: SaveKind | null;
+  readOnly: boolean;
+  canUndo: boolean;
+}
+
+/** A file of a game of this computer. */
+export interface FoundSaves {
+  game: string;
+  store: "steam" | "epic";
+  account: string;
+  /** The saves are only for this profile. */
+  profile: string | null;
+  file: SaveFile;
+}
+
+export interface ComputerSaves {
+  saves: FoundSaves[];
+  /** Why some of them could not be read. */
+  problems: string[];
+}
+
+/** What can be changed in a save. */
+export interface SaveField {
+  id: string;
+  label: string;
+  /** What the game calls it, such as `Hi-Potion`. */
+  name: string | null;
+  value: number;
+  min: number;
+  max: number;
+  /** The only values that it can have. Empty when any number is right. */
+  choices: { value: number; label: string }[];
+}
+
+export interface SaveSection {
+  id: string;
+  /** Such as the name of a character. */
+  name: string | null;
+  fields: SaveField[];
+}
+
+/** One save of a file. */
+export interface SlotPlace {
+  path: string;
+  slot: string;
+}
+
+export type CopyTarget = "new" | { replace: string };

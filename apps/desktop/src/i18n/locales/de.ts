@@ -900,4 +900,6 @@ export const german: Record<string, string> = {
   "Sobrescribir": "Überschreiben",
   "En este PC": "Auf diesem PC",
   "Archivos abiertos": "Geöffnete Dateien",
+  "No se ha podido mostrar esta pantalla.": "Diese Seite konnte nicht angezeigt werden.",
+  "No hay espacio suficiente: hacen falta {size} libres. Libera espacio o elige otra carpeta para tus mods en Ajustes.": "Nicht genug Speicherplatz: Es müssen {size} frei sein. Gib Speicherplatz frei oder wähle in den Einstellungen einen anderen Ordner für deine Mods.",
 };

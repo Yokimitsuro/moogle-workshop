@@ -900,4 +900,6 @@ export const japanese: Record<string, string> = {
   "Sobrescribir": "上書きする",
   "En este PC": "このPC",
   "Archivos abiertos": "開いたファイル",
+  "No se ha podido mostrar esta pantalla.": "この画面を表示できませんでした。",
+  "No hay espacio suficiente: hacen falta {size} libres. Libera espacio o elige otra carpeta para tus mods en Ajustes.": "空き容量が足りません。{size} の空きが必要です。空きを増やすか、「設定」でMODのフォルダーを変更してください。",
 };

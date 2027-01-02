@@ -1,7 +1,12 @@
 import { t } from "../i18n";
+import { transferSize } from "./transferSize";
 
 /** Native errors are technical English. The ones a player can meet and solve get a plain explanation. */
 const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
+  [/^not enough free space: need (\d+) bytes$/i, (match) =>
+    t("No hay espacio suficiente: hacen falta {size} libres. Libera espacio o elige otra carpeta para tus mods en Ajustes.", { size: transferSize(Number(match[1])) })],
+  // The numbers are the ones of Windows and of the other systems.
+  [/^not enough free space|\(os error (?:112|28)\)/i, () => t("No hay espacio suficiente en el disco.")],
   [/Another loader is present: ([\w.-]+\.dll)/i, (match) =>
     t("En la carpeta del juego hay otro cargador de mods: {file}. Los dos a la vez no funcionan. Quítalo con el programa que lo puso o bórralo, y vuelve a intentarlo.", { file: match[1] ?? "" })],
   [/^The mods folder is missing: (.+)$/i, (match) =>
@@ -73,7 +78,6 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Esta seed es de una versión antigua del randomizer y todavía no es un mod. Conviértela con el programa del randomizer y añade el mod que te dé.")],
   [/^this file has the seeds of several players/i, () =>
     t("Este archivo tiene las seeds de varios jugadores. Descomprímelo y elige la tuya.")],
-  [/^not enough free space/i, () => t("No hay espacio suficiente en el disco.")],
   [/^(?:this game cannot use|Este juego no puede usar) '(.+)'$/i, (match) =>
     t("Este juego no puede usar {file}.", { file: match[1] ?? "" })],
   [/^Este mod es para (.+) de DS, y esos mods/, (match) =>

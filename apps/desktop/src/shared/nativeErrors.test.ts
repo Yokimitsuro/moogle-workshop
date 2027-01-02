@@ -12,6 +12,13 @@ describe("native errors", () => {
     expect(explainError("Close kingdom hearts final mix.exe" + suffix))
       .toBe("Cierra kingdom hearts final mix.exe y vuelve a intentarlo.");
   });
+  it("says how much space a mod needs", () => {
+    setLocalePreference("en");
+    expect(explainError("not enough free space: need 3000000000 bytes")).toContain("you need 3,000 MB free");
+    for (const error of ["not enough free space: need 5 bytes; available 1", "Espacio en disco insuficiente. (os error 112)"]) {
+      expect(explainError(error)).toBe("There is not enough free disk space.");
+    }
+  });
   it("explains a damaged file in the chosen language", () => {
     const damaged = "invalid Zip archive: Could not find EOCD";
     setLocalePreference("es");

@@ -900,4 +900,6 @@ export const portuguese: Record<string, string> = {
   "Sobrescribir": "Substituir",
   "En este PC": "Neste PC",
   "Archivos abiertos": "Arquivos abertos",
+  "No se ha podido mostrar esta pantalla.": "Não foi possível mostrar este ecrã.",
+  "No hay espacio suficiente: hacen falta {size} libres. Libera espacio o elige otra carpeta para tus mods en Ajustes.": "Não há espaço suficiente: são precisos {size} livres. Libere espaço ou escolha outra pasta para os seus mods nas Definições.",
 };

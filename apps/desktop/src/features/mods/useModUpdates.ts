@@ -35,7 +35,7 @@ export function useModUpdates({ profiles, run, busy, modsOpen, setError }: {
     void checkModVersions().then((versions) => setFound(versions.outdated)).catch(() => undefined);
   }, [loaded, modsOpen]);
 
-  useEffect(() => setNotice(null), [modsOpen]);
+  useEffect(() => { setNotice(null); }, [modsOpen]);
 
   const outdated = profiles.mods.filter((mod) => found.some((item) => isSameVersion(item, mod)));
 

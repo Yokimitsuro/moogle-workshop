@@ -14,7 +14,7 @@ export function OptionChoice({ options, chosen, disabled, onChoose }: {
 }) {
   const question = useRef<HTMLFieldSetElement>(null);
   // It appears after reading the mod, and could be out of the screen.
-  useEffect(() => question.current?.scrollIntoView({ behavior: "smooth", block: "center" }), []);
+  useEffect(() => { question.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, []);
   return <fieldset className="source-options" ref={question} disabled={disabled}>
     <legend className="source-step">{t("Partes opcionales")}</legend>
     <p>{options.every((option) => option.group)

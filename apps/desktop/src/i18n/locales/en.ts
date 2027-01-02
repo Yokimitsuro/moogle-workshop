@@ -901,4 +901,6 @@ export const english: Record<string, string> = {
   "Sobrescribir": "Overwrite",
   "En este PC": "On this PC",
   "Archivos abiertos": "Opened files",
+  "No se ha podido mostrar esta pantalla.": "This screen could not be shown.",
+  "No hay espacio suficiente: hacen falta {size} libres. Libera espacio o elige otra carpeta para tus mods en Ajustes.": "There is not enough space: you need {size} free. Free up some space or choose another folder for your mods in Settings.",
 };

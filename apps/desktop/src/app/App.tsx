@@ -39,6 +39,7 @@ import { useLocale } from "../i18n";
 import { gameLabels } from "../shared/gameLabels";
 import { backAction } from "./backAction";
 import { ErrorBanner } from "./ErrorBanner";
+import { ScreenGuard } from "./ScreenGuard";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { useNavigation } from "./useNavigation";
@@ -139,85 +140,87 @@ export default function App() {
             />}
             {error && <ErrorBanner error={error} onClose={() => setError(null)} />}
 
-            {activeView === "library" && <LibraryView
-              products={products}
-              loading={installations.loading}
-              collection={navigation.collection}
-              onCollection={navigation.setCollection}
-              profiles={profiles}
-              launch={launch}
-              melonMix={melonMix}
-              onShowMods={navigation.openMods}
-              onConfigure={() => openView("settings")}
-            />}
-            {activeView === "catalog" && <ModCatalog
-              library={profiles.mods}
-              busy={source.working}
-              filters={navigation.catalogFilters}
-              onFilters={navigation.setCatalogFilters}
-              onAdd={source.addFromCatalog}
-              onAddFile={() => openView("source")}
-              onError={setError}
-            />}
-            {activeView === "source" && <SourceView
-              source={source}
-              products={products}
-              onShowMods={() => openView("mods")}
-              onShowProfile={({ id, gameId }) =>
-                navigation.openSearchResult({ kind: "profile", profileId: id, gameId })}
-            />}
-            {activeView === "create" && <CreateModView
-              creator={creator}
-              products={products}
-              onShowMods={() => openView("mods")}
-            />}
-            {activeView === "tools" && <ToolsView
-              tools={tools}
-              filters={navigation.toolFilters}
-              onFilters={navigation.setToolFilters}
-            />}
-            {activeView === "saves" && <SaveEditorView saves={saves} />}
-            {activeView === "mods" && <ModsView
-              products={products}
-              melonMixGames={melonMix.games}
-              profiles={profiles}
-              updates={modUpdates}
-              folderMods={listedFolderMods}
-              locked={launch.locked}
-              selectedGame={navigation.selectedGame}
-              onSelectGame={navigation.setSelectedGame}
-              onlyFavorites={navigation.onlyFavoriteMods}
-              onOnlyFavorites={navigation.setOnlyFavoriteMods}
-              focusedMod={navigation.focusedMod}
-              onFocusMod={navigation.setFocusedMod}
-              onAddMods={() => openView("source")}
-              onOpenCatalog={navigation.openCatalog}
-              onShowProfiles={navigation.openProfiles}
-            />}
-            {activeView === "profiles" && <ProfilesView
-              products={products}
-              melonMixGames={melonMix.games}
-              profiles={profiles}
-              folderMods={folderMods}
-              launch={launch}
-              selectedGame={navigation.selectedGame}
-              onSelectGame={navigation.setSelectedGame}
-              choosingGame={navigation.choosingProfileGame}
-              onChoosingGame={navigation.setChoosingProfileGame}
-            />}
-            {activeView === "settings" && <SettingsView
-              update={update}
-              onShowNews={news.show}
-              installations={installations}
-              portSetup={portSetup}
-              melonMix={melonMix}
-              working={launch.locked || tools.busy}
-              runOperation={operation.run}
-              onModsMoved={profiles.reloadMods}
-              onToolsMoved={tools.reload}
-              onRestore={setRestoring}
-              onShowGames={navigation.openLibrary}
-            />}
+            <ScreenGuard page={activeView}>
+              {activeView === "library" && <LibraryView
+                products={products}
+                loading={installations.loading}
+                collection={navigation.collection}
+                onCollection={navigation.setCollection}
+                profiles={profiles}
+                launch={launch}
+                melonMix={melonMix}
+                onShowMods={navigation.openMods}
+                onConfigure={() => openView("settings")}
+              />}
+              {activeView === "catalog" && <ModCatalog
+                library={profiles.mods}
+                busy={source.working}
+                filters={navigation.catalogFilters}
+                onFilters={navigation.setCatalogFilters}
+                onAdd={source.addFromCatalog}
+                onAddFile={() => openView("source")}
+                onError={setError}
+              />}
+              {activeView === "source" && <SourceView
+                source={source}
+                products={products}
+                onShowMods={() => openView("mods")}
+                onShowProfile={({ id, gameId }) =>
+                  navigation.openSearchResult({ kind: "profile", profileId: id, gameId })}
+              />}
+              {activeView === "create" && <CreateModView
+                creator={creator}
+                products={products}
+                onShowMods={() => openView("mods")}
+              />}
+              {activeView === "tools" && <ToolsView
+                tools={tools}
+                filters={navigation.toolFilters}
+                onFilters={navigation.setToolFilters}
+              />}
+              {activeView === "saves" && <SaveEditorView saves={saves} />}
+              {activeView === "mods" && <ModsView
+                products={products}
+                melonMixGames={melonMix.games}
+                profiles={profiles}
+                updates={modUpdates}
+                folderMods={listedFolderMods}
+                locked={launch.locked}
+                selectedGame={navigation.selectedGame}
+                onSelectGame={navigation.setSelectedGame}
+                onlyFavorites={navigation.onlyFavoriteMods}
+                onOnlyFavorites={navigation.setOnlyFavoriteMods}
+                focusedMod={navigation.focusedMod}
+                onFocusMod={navigation.setFocusedMod}
+                onAddMods={() => openView("source")}
+                onOpenCatalog={navigation.openCatalog}
+                onShowProfiles={navigation.openProfiles}
+              />}
+              {activeView === "profiles" && <ProfilesView
+                products={products}
+                melonMixGames={melonMix.games}
+                profiles={profiles}
+                folderMods={folderMods}
+                launch={launch}
+                selectedGame={navigation.selectedGame}
+                onSelectGame={navigation.setSelectedGame}
+                choosingGame={navigation.choosingProfileGame}
+                onChoosingGame={navigation.setChoosingProfileGame}
+              />}
+              {activeView === "settings" && <SettingsView
+                update={update}
+                onShowNews={news.show}
+                installations={installations}
+                portSetup={portSetup}
+                melonMix={melonMix}
+                working={launch.locked || tools.busy}
+                runOperation={operation.run}
+                onModsMoved={profiles.reloadMods}
+                onToolsMoved={tools.reload}
+                onRestore={setRestoring}
+                onShowGames={navigation.openLibrary}
+              />}
+            </ScreenGuard>
           </div>
         </div>
       </main>

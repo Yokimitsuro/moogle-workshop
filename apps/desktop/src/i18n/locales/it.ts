@@ -900,4 +900,6 @@ export const italian: Record<string, string> = {
   "Sobrescribir": "Sovrascrivi",
   "En este PC": "Su questo PC",
   "Archivos abiertos": "File aperti",
+  "No se ha podido mostrar esta pantalla.": "Impossibile mostrare questa schermata.",
+  "No hay espacio suficiente: hacen falta {size} libres. Libera espacio o elige otra carpeta para tus mods en Ajustes.": "Spazio insufficiente: servono {size} liberi. Libera spazio o scegli un'altra cartella per le tue mod nelle Impostazioni.",
 };

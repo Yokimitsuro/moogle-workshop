@@ -45,7 +45,7 @@ function SearchDialog({ index, onClose, onSelect }: {
   const resultsContainer = useRef<HTMLDivElement>(null);
   const { total, results } = useMemo(() => searchLocal(index, query), [index, query]);
   useEffect(() => { resultsContainer.current?.scrollTo({ top: 0 }); }, [query]);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => { input.current?.focus(); }, []);
   const labels = { game: t("Juego"), mod: t("Mod"), "folder-mod": t("Mod"), profile: t("Perfil") };
   return <dialog ref={dialog} className="local-search-dialog" data-controller-dialog data-search-dialog
     aria-labelledby="local-search-title" onCancel={(event) => { event.preventDefault(); onClose(); }}

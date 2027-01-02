@@ -44,6 +44,16 @@ pub(crate) fn go_together(slot: &str, preview: &str) -> bool {
     }
 }
 
+/// How many the clock of KH1 counts in a second. The televisions of Europe had fewer, and their saves
+/// have a name such as `BESCES-50971-01`.
+pub(crate) fn frames(slot: &str) -> u32 {
+    if file(slot).starts_with("BES") {
+        50
+    } else {
+        60
+    }
+}
+
 /// How a computer calls the small file of a slot of KH1.
 pub(crate) fn preview(slot: &str) -> String {
     let number = slot.rsplit('-').next().unwrap_or_default();

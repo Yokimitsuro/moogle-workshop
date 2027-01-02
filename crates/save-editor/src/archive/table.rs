@@ -18,6 +18,12 @@ const GAMES: [(usize, Kind); 5] = [
     (100, Kind::Ddd),
 ];
 
+/// How many files a list can have, and the room of each one.
+fn sizes() -> impl Iterator<Item = (usize, usize)> {
+    let games = GAMES.into_iter();
+    games.filter_map(|(count, kind)| Some((count, kind.game().room()?)))
+}
+
 /// How long is what the list says of each file.
 const COMPUTER_ENTRY: usize = 0x158;
 const CONSOLE_ENTRY: usize = 0x58;
@@ -76,8 +82,7 @@ fn length(mark: usize, entry: usize, count: usize, room: usize) -> usize {
 }
 
 fn is_list(mark: usize, entry: usize, bytes: usize) -> bool {
-    let mut games = GAMES.iter();
-    games.any(|(count, kind)| length(mark, entry, *count, kind.room()) == bytes)
+    sizes().any(|(count, room)| length(mark, entry, count, room) == bytes)
 }
 
 impl Table {
@@ -106,9 +111,8 @@ impl Table {
         };
         let start = if store.is_some() { SUM } else { 0 };
         let place = picture.clone().unwrap_or(start..bytes.len());
-        let mut games = GAMES.iter().map(|(count, kind)| (*count, kind.room()));
         let (count, room) =
-            games.find(|(count, room)| length(mark, entry, *count, *room) == place.len())?;
+            sizes().find(|(count, room)| length(mark, entry, *count, *room) == place.len())?;
         let list = &mut bytes[place.clone()];
         let cover = match (picture, store) {
             (Some(_), _) => {

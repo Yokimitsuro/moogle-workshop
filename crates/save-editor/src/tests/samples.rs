@@ -5,7 +5,7 @@ use md5::{Digest as _, Md5};
 use std::io::Write as _;
 
 use crate::bytes::{crc32, put};
-use crate::games::{kh1, seal};
+use crate::games::ds::{DAYS, RECODED};
 use crate::kind::Kind;
 use crate::lock::{KH02, KH3, Lock};
 
@@ -15,22 +15,24 @@ const TICKS: i64 = (DATE + 62_135_596_800) * 10_000_000;
 
 /// A save that the game would take, with a different number in every few bytes.
 pub(super) fn slot(kind: Kind) -> Vec<u8> {
-    let length = match kind {
-        Kind::Bbs => 0x11E50,
-        other => other.length(),
-    };
-    let mut data: Vec<u8> = (0..length).map(|at| (at / 7 % 251) as u8).collect();
+    let game = kind.game();
+    let mut data: Vec<u8> = (0..game.length()).map(|at| (at / 7 % 251) as u8).collect();
     let start: &[u8] = match kind {
         Kind::Kh1 => &[5, 0, 0, 0],
+        Kind::Kh1First => &[4, 0, 0, 0],
+        Kind::Com | Kind::ComRiku => b"KHCOM",
         Kind::ReCom => &[7, 0, 0, 0, 0, 0, 0, 0, 0x20, 0x36, 0, 0, 0, 0, 0, 0],
         Kind::Kh2 => b"KH2J\x3A\0\0\0",
+        Kind::Kh2First => b"KH2U\x2D\0\0\0",
+        Kind::Kh2Japan => b"KH2J\x2A\0\0\0",
         Kind::Bbs => b"BBSD\x1D\0\0\0\x50\x1E\x01\0",
+        Kind::BbsFirst => b"BBSD\x1C\0\0\0\x40\x1B\x01\0",
         Kind::Ddd => b"SOMD\x14",
         Kind::Ddd3ds => b"SOMD\x10",
         Kind::Kh02 => &[5, 0, 0, 0, 1],
         Kind::Kh3 => b"S@vE\xD8\xF4\x94\0",
-        Kind::Days => &crate::games::ds::DAYS.mark,
-        Kind::Recoded => &crate::games::ds::RECODED.mark,
+        Kind::Days => &DAYS.mark,
+        Kind::Recoded => &RECODED.mark,
         Kind::Melody => unreachable!("it has its own samples"),
     };
     put(&mut data, 0, start).unwrap();
@@ -42,21 +44,26 @@ pub(super) fn slot(kind: Kind) -> Vec<u8> {
         }
         _ => {}
     }
-    if kind == Kind::Kh1 {
+    if kind.kh1().is_some() {
         data[0x2040..0x2044].copy_from_slice(&[3, 0, 0, 0]);
     }
-    seal(kind, &mut data).unwrap();
+    game.seal(&mut data).unwrap();
     data
 }
 
 /// The small file of a slot of KH1, that says that the player is in `Capilla`.
 pub(super) fn preview(slot: &[u8]) -> Vec<u8> {
+    preview_of(Kind::Kh1, slot)
+}
+
+pub(super) fn preview_of(kind: Kind, slot: &[u8]) -> Vec<u8> {
     let mut data = vec![0xCC; 0x400];
     data[..0x80].fill(0);
     put(&mut data, 0, b"KHSQ").unwrap();
     put(&mut data, 0x10, &(3600_u32 * 60).to_le_bytes()).unwrap();
     put(&mut data, 0x14, b"\x2D\x45\x54\x4D\x50\x50\x45").unwrap();
-    kh1::update_preview(&mut data, slot).unwrap();
+    let game = kind.kh1().unwrap();
+    game.update_preview(&mut data, slot).unwrap();
     data
 }
 
@@ -64,7 +71,8 @@ type Files<'a> = &'a [(&'a str, &'a [u8])];
 
 fn table(kind: Kind, mark: usize, entry: usize, files: Files) -> Vec<u8> {
     let count = if kind == Kind::Kh1 { 200 } else { 100 };
-    let length = (mark + count * (entry + kind.room())).next_multiple_of(0x400);
+    let room = kind.game().room().unwrap();
+    let length = (mark + count * (entry + room)).next_multiple_of(0x400);
     let mut list = vec![0; length];
     for (index, (name, data)) in files.iter().enumerate() {
         let at = mark + index * entry;
@@ -72,7 +80,7 @@ fn table(kind: Kind, mark: usize, entry: usize, files: Files) -> Vec<u8> {
         put(&mut list, at + 0x40, &DATE.to_le_bytes()).unwrap();
         put(&mut list, at + 0x48, &DATE.to_le_bytes()).unwrap();
         put(&mut list, at + 0x50, &(data.len() as u32).to_le_bytes()).unwrap();
-        let start = mark + count * entry + index * kind.room();
+        let start = mark + count * entry + index * room;
         put(&mut list, start, data).unwrap();
     }
     list
@@ -86,9 +94,14 @@ fn hide(bytes: &mut [u8], key: &[u8; 16]) {
 
 /// The picture that a game has on a computer.
 pub(super) fn computer(kind: Kind, files: Files) -> Vec<u8> {
+    computer_of(b"this is a person", kind, files)
+}
+
+/// The one of a person. Each one also has a different key.
+pub(super) fn computer_of(person: &[u8; 16], kind: Kind, files: Files) -> Vec<u8> {
     let mut list = table(kind, 0x10, 0x158, files);
-    list[..0x10].copy_from_slice(b"this is a person");
-    hide(&mut list[0x10..0x100], b"a key of 16 byte");
+    list[..0x10].copy_from_slice(person);
+    hide(&mut list[0x10..0x100], &person.map(|byte| byte ^ 0x5A));
     picture(&list)
 }
 

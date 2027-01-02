@@ -26,7 +26,7 @@ fn a_game_is_changed_and_goes_to_another_computer() {
         let before = microsoft(kind, &files);
         fs::write(&path, &before).unwrap();
         let mut file = SaveFile::open(&path).unwrap();
-        assert_eq!(file.game(), Some(kind.game()));
+        assert_eq!(file.game(), Some(kind.game().id()));
         let name = file.slots()[0].name.clone();
         let changes = Changes::from([("munny".to_owned(), 777)]);
         file.change(&name, &changes, DATE).unwrap();

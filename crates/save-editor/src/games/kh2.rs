@@ -1,48 +1,114 @@
-//! Kingdom Hearts II Final Mix.
+//! Kingdom Hearts II, with and without Final Mix. Each version keeps the same things in the same order,
+//! with more or less room between them.
 
-use super::{DIFFICULTIES, Names, Summary, items, name_of};
+use std::ops::RangeInclusive;
+
+use super::{DIFFICULTIES, Game, Names, Summary, items, name_of};
 use crate::bytes::{number, part, put, u32_at};
 use crate::field::{Field, Section};
 
-pub(crate) const LENGTH: usize = 0x10FC0;
-/// The first version of the game, that is not Final Mix.
-pub(crate) const FIRST_LENGTH: usize = 0xB4E0;
 /// The letters of the region and the version. They come before the check.
-pub(crate) const HEADER: usize = 8;
-pub(crate) const COMPUTER_HEADER: [u8; HEADER] = *b"KH2J\x3A\0\0\0";
+const HEADER: usize = 8;
 
-const ITEMS: &str = include_str!("../../data/kh2-items.txt");
-const INVENTORY: usize = 0x3580;
+/// Where each version has its things. The next ones are measured from these places.
+pub(crate) struct Kh2 {
+    length: usize,
+    header: [u8; HEADER],
+    general: usize,
+    sora: usize,
+    forms: usize,
+    /// How much there is from one form to the next one.
+    form: usize,
+    drive: usize,
+    inventory: usize,
+    is_final_mix: bool,
+}
+
+pub(crate) const FINAL_MIX: Kh2 = Kh2 {
+    length: 0x10FC0,
+    header: *b"KH2J\x3A\0\0\0",
+    general: 0x2440,
+    sora: 0x24F4,
+    forms: 0x32F4,
+    form: 0x38,
+    drive: 0x3524,
+    inventory: 0x3580,
+    is_final_mix: true,
+};
+/// The first one of America and Europe.
+pub(crate) const FIRST: Kh2 = Kh2 {
+    length: 0xB4E0,
+    header: *b"KH2U\x2D\0\0\0",
+    general: 0x1600,
+    sora: 0x1664,
+    forms: 0x22C4,
+    form: 0x28,
+    drive: 0x242C,
+    inventory: 0x2488,
+    is_final_mix: false,
+};
+/// The first one of Japan, that came before.
+pub(crate) const JAPAN: Kh2 = Kh2 {
+    length: 0xB830,
+    header: *b"KH2J\x2A\0\0\0",
+    general: 0x1600,
+    sora: 0x1664,
+    forms: 0x2360,
+    form: 0x28,
+    drive: 0x24C8,
+    inventory: 0x2524,
+    is_final_mix: false,
+};
+
 const WORLD: usize = 0x0C;
-const MUNNY: usize = 0x2440;
-const TIME: usize = 0x2444;
-const LEVEL: usize = 0x24FF;
 
+// From the general part.
+const MUNNY: usize = 0;
+const TIME: usize = 4;
+const DIFFICULTY: usize = 0x58;
+
+// From the one of Sora.
+/// The most that it can be, and then what it is now. Both get the same.
+const HP: [usize; 2] = [1, 0];
+const MP: [usize; 2] = [3, 2];
+const AP_BOOSTS: usize = 4;
+const STRENGTH_BOOSTS: usize = 5;
+const MAGIC_BOOSTS: usize = 6;
+const DEFENSE_BOOSTS: usize = 7;
+const LEVEL: usize = 0xB;
+
+// From the one of the drive gauge.
+const SUMMON_LEVEL: usize = 2;
+const DRIVE: [usize; 2] = [6, 5];
+
+// From the inventory. The bits of what Sora has are after it.
+const ITEMS: &str = include_str!("../../data/kh2-items.txt");
 const SPELLS: [(&str, usize); 6] = [
-    ("Fire", 0x3594),
-    ("Blizzard", 0x3595),
-    ("Thunder", 0x3596),
-    ("Cure", 0x3597),
-    ("Magnet", 0x35CF),
-    ("Reflect", 0x35D0),
+    ("Fire", 0x14),
+    ("Blizzard", 0x15),
+    ("Thunder", 0x16),
+    ("Cure", 0x17),
+    ("Magnet", 0x4F),
+    ("Reflect", 0x50),
 ];
+const EXPERIENCE: usize = 0x160;
 
 /// The name of each form, and the bit that says that Sora has it.
 const FORMS: [(&str, usize, u8); 5] = [
-    ("Valor Form", 0x36C0, 1),
-    ("Wisdom Form", 0x36C0, 2),
-    ("Limit Form", 0x36CA, 3),
-    ("Master Form", 0x36C0, 6),
-    ("Final Form", 0x36C0, 4),
+    ("Valor Form", 0x140, 1),
+    ("Wisdom Form", 0x140, 2),
+    (LIMIT_FORM, 0x14A, 3),
+    ("Master Form", 0x140, 6),
+    ("Final Form", 0x140, 4),
 ];
-const FIRST_FORM: usize = 0x32F4;
-const NEXT_FORM: usize = 0x38;
+/// Only Final Mix has it.
+const LIMIT_FORM: &str = "Limit Form";
 
 const SUMMONS: [(&str, usize, u8); 4] = [
-    ("Chicken Little", 0x36C0, 3),
-    ("Stitch", 0x36C0, 0),
-    ("Genie", 0x36C4, 4),
-    ("Peter Pan", 0x36C4, 5),
+    ("Chicken Little", 0x140, 3),
+    ("Stitch", 0x140, 0),
+    ("Genie", 0x144, 4),
+    ("Peter Pan", 0x144, 5),
 ];
 
 const WORLDS: &Names = &[
@@ -66,63 +132,149 @@ const WORLDS: &Names = &[
     (0x12, "The World That Never Was"),
 ];
 
-pub(crate) fn sections() -> Vec<Section> {
-    let general = vec![
-        Field::long("munny", &[MUNNY], 0..=999_999),
-        Field::byte("difficulty", &[0x2498], 0..=3).one_of(&DIFFICULTIES),
-    ];
-    let sora = vec![
-        Field::byte("level", &[LEVEL], 1..=99),
-        Field::long("experience", &[0x36E0], 0..=9_999_999),
-        Field::byte("hp", &[0x24F5, 0x24F4], 1..=255),
-        Field::byte("mp", &[0x24F7, 0x24F6], 0..=255),
-        Field::byte("ap-boosts", &[0x24F8], 0..=100),
-        Field::byte("strength-boosts", &[0x24F9], 0..=100),
-        Field::byte("magic-boosts", &[0x24FA], 0..=100),
-        Field::byte("defense-boosts", &[0x24FB], 0..=100),
-        Field::byte("drive", &[0x352A, 0x3529], 0..=9),
-    ];
-    let magic = SPELLS.map(|(name, at)| Field::byte("level", &[at], 0..=3).named(name).of(name));
-    let forms = FORMS.into_iter().enumerate();
-    let forms = forms.flat_map(|(index, (name, at, bit))| {
-        let level = FIRST_FORM + index * NEXT_FORM + 2;
-        [
-            Field::bit("owned", at, bit).named(name).of(name),
-            Field::byte("level", &[level], 1..=7).of(name),
-        ]
-    });
-    let owned = |(name, at, bit)| Field::bit("owned", at, bit).named(name).of(name);
-    let mut summons = SUMMONS.map(owned).to_vec();
-    summons.push(Field::byte("level", &[0x3526], 1..=7).of("summons"));
-    let mut sections = vec![
-        Section::new("general", general),
-        Section::new("character", sora).named("Sora"),
-        Section::new("magic", magic.to_vec()),
-        Section::new("forms", forms.collect()),
-        Section::new("summons", summons),
-    ];
-    sections.extend(items::sections(ITEMS, INVENTORY));
-    sections
+impl Game for Kh2 {
+    fn id(&self) -> &'static str {
+        "kh2-final-mix"
+    }
+
+    fn length(&self) -> usize {
+        self.length
+    }
+
+    fn room(&self) -> Option<usize> {
+        self.is_final_mix.then_some(self.length)
+    }
+
+    fn numbers(&self) -> Option<RangeInclusive<u16>> {
+        self.is_final_mix.then_some(0..=98)
+    }
+
+    fn shown(&self, number: u16) -> u16 {
+        number + 1
+    }
+
+    /// The game only loads the saves of its own region.
+    fn header(&self) -> &[u8] {
+        &self.header
+    }
+
+    fn sections(&self) -> Vec<Section> {
+        let difficulties = if self.is_final_mix {
+            &DIFFICULTIES[..]
+        } else {
+            &DIFFICULTIES[..3]
+        };
+        let most = difficulties.len() as u32 - 1;
+        let difficulty = Field::byte("difficulty", &[self.general + DIFFICULTY], 0..=most);
+        let general = vec![
+            Field::long("munny", &[self.general + MUNNY], 0..=999_999),
+            difficulty.one_of(difficulties),
+        ];
+        let mut sections = vec![
+            Section::new("general", general),
+            Section::new("character", self.sora()).named("Sora"),
+            Section::new("magic", self.magic()),
+            Section::new("forms", self.forms()),
+            Section::new("summons", self.summons()),
+        ];
+        let has = |item| self.is_final_mix || !is_of_final_mix(item);
+        sections.extend(items::sections(ITEMS, self.inventory, has));
+        sections
+    }
+
+    fn summary(&self, data: &[u8]) -> Summary {
+        let world = data.get(WORLD).and_then(|world| name_of(WORLDS, *world));
+        let frames = self.frames(data);
+        Summary {
+            level: number(data, self.sora + LEVEL, 1),
+            munny: u32_at(data, self.general + MUNNY),
+            seconds: u32_at(data, self.general + TIME).map(|time| time / frames),
+            place: world.map(str::to_owned),
+            ..Summary::default()
+        }
+    }
+
+    fn seal(&self, data: &mut [u8]) -> Option<()> {
+        let check = check(data)?;
+        put(data, HEADER, &check.to_le_bytes())
+    }
 }
 
-pub(crate) fn summary(data: &[u8]) -> Summary {
-    let world = data.get(WORLD).and_then(|world| name_of(WORLDS, *world));
-    Summary {
-        level: number(data, LEVEL, 1),
-        munny: u32_at(data, MUNNY),
-        seconds: u32_at(data, TIME).map(|time| time / 60),
-        place: world.map(str::to_owned),
-        ..Summary::default()
+impl Kh2 {
+    /// Whether a save is of this version. Each one has its own length.
+    pub(crate) fn is_version_of(&self, data: &[u8]) -> bool {
+        data.len() == self.length
     }
+
+    fn sora(&self) -> Vec<Field> {
+        let both = |places: [usize; 2], start: usize| places.map(|place| start + place);
+        let at = |place: usize| [self.sora + place];
+        vec![
+            Field::byte("level", &at(LEVEL), 1..=99),
+            Field::long("experience", &[self.inventory + EXPERIENCE], 0..=9_999_999),
+            Field::byte("hp", &both(HP, self.sora), 1..=255),
+            Field::byte("mp", &both(MP, self.sora), 0..=255),
+            Field::byte("ap-boosts", &at(AP_BOOSTS), 0..=100),
+            Field::byte("strength-boosts", &at(STRENGTH_BOOSTS), 0..=100),
+            Field::byte("magic-boosts", &at(MAGIC_BOOSTS), 0..=100),
+            Field::byte("defense-boosts", &at(DEFENSE_BOOSTS), 0..=100),
+            Field::byte("drive", &both(DRIVE, self.drive), 0..=9),
+        ]
+    }
+
+    fn magic(&self) -> Vec<Field> {
+        let spells = SPELLS.iter().map(|(name, at)| {
+            let level = Field::byte("level", &[self.inventory + at], 0..=3);
+            level.named(name).of(name)
+        });
+        spells.collect()
+    }
+
+    fn forms(&self) -> Vec<Field> {
+        let forms = FORMS.iter();
+        let forms = forms.filter(|(name, ..)| self.is_final_mix || *name != LIMIT_FORM);
+        let forms = forms.enumerate().flat_map(|(index, form)| {
+            let level = self.forms + index * self.form + 2;
+            [
+                self.owned(form),
+                Field::byte("level", &[level], 1..=7).of(form.0),
+            ]
+        });
+        forms.collect()
+    }
+
+    fn summons(&self) -> Vec<Field> {
+        let level = Field::byte("level", &[self.drive + SUMMON_LEVEL], 1..=7).of("summons");
+        let owned = SUMMONS.iter().map(|summon| self.owned(summon));
+        owned.chain([level]).collect()
+    }
+
+    fn owned(&self, (name, at, bit): &(&'static str, usize, u8)) -> Field {
+        Field::bit("owned", self.inventory + at, *bit)
+            .named(name)
+            .of(name)
+    }
+
+    /// How many the time counts in a second. The televisions of Europe had fewer.
+    fn frames(&self, data: &[u8]) -> u32 {
+        if !self.is_final_mix && data.starts_with(b"KH2E") {
+            50
+        } else {
+            60
+        }
+    }
+}
+
+/// The items that the first versions do not have.
+fn is_of_final_mix(item: usize) -> bool {
+    matches!(
+        item,
+        0x32 | 0x37 | 0x39 | 0x3B | 0x52..=0x54 | 0xE1..=0xE3 | 0xEE..=0xF0 | 0x118..=0x137
+    )
 }
 
 pub(crate) fn is_right(data: &[u8]) -> bool {
     check(data).is_some_and(|check| u32_at(data, HEADER) == Some(check))
-}
-
-pub(crate) fn seal(data: &mut [u8]) -> Option<()> {
-    let check = check(data)?;
-    put(data, HEADER, &check.to_le_bytes())
 }
 
 /// A CRC-32 from the first bit, over everything except itself.

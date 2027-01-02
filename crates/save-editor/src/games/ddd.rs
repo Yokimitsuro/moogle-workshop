@@ -1,22 +1,22 @@
 //! Kingdom Hearts Dream Drop Distance.
 
-use super::{DIFFICULTIES, Names, Summary, name_of};
+use super::{DIFFICULTIES, Game, Names, Summary, name_of};
 use crate::bytes::{number, u32_at};
 use crate::field::{Field, Section};
 
 /// Where a version has its things.
-pub(crate) struct Places {
+pub(crate) struct Ddd {
     sora: usize,
     riku: usize,
     munny: usize,
 }
 
-pub(crate) const COMPUTER: Places = Places {
+pub(crate) const COMPUTER: Ddd = Ddd {
     sora: 0xD1F0,
     riku: 0xD26C,
     munny: 0xD2EC,
 };
-pub(crate) const NINTENDO_3DS: Places = Places {
+pub(crate) const NINTENDO_3DS: Ddd = Ddd {
     sora: 0xD1CC,
     riku: 0xD248,
     munny: 0xD2C8,
@@ -42,35 +42,49 @@ const WORLDS: &Names = &[
     (0xE, "Traverse Town"),
 ];
 
-pub(crate) fn sections(places: &Places) -> Vec<Section> {
-    let general = vec![
-        Field::long("munny", &[places.munny], 0..=999_999),
-        // The second one is for the list of the game.
-        Field::byte("difficulty", &[0x92, 0x20], 0..=3).one_of(&DIFFICULTIES),
-    ];
-    let character = |name, start: usize, experience: &[usize]| {
-        let fields = vec![
-            Field::byte("level", &[start + LEVEL], 1..=99),
-            Field::long("experience", experience, 0..=9_999_999),
-            Field::short("drop-points", &[start + DROP_POINTS], 0..=9999),
-        ];
-        let fields = fields.into_iter().map(|field| field.of(name)).collect();
-        Section::new("character", fields).named(name)
-    };
-    vec![
-        Section::new("general", general),
-        character("Sora", places.sora, &[places.sora, 0x28]),
-        character("Riku", places.riku, &[places.riku]),
-    ]
-}
+impl Game for Ddd {
+    fn id(&self) -> &'static str {
+        "kh-dream-drop-distance-hd"
+    }
 
-pub(crate) fn summary(data: &[u8], places: &Places) -> Summary {
-    let world = data.get(WORLD).and_then(|world| name_of(WORLDS, *world));
-    Summary {
-        level: number(data, places.sora + LEVEL, 1),
-        munny: u32_at(data, places.munny),
-        seconds: None,
-        place: world.map(str::to_owned),
-        ..Summary::default()
+    fn length(&self) -> usize {
+        0x16600
+    }
+
+    fn room(&self) -> Option<usize> {
+        Some(0x16600)
+    }
+
+    fn sections(&self) -> Vec<Section> {
+        let general = vec![
+            Field::long("munny", &[self.munny], 0..=999_999),
+            // The second one is for the list of the game.
+            Field::byte("difficulty", &[0x92, 0x20], 0..=3).one_of(&DIFFICULTIES),
+        ];
+        let character = |name, start: usize, experience: &[usize]| {
+            let fields = vec![
+                Field::byte("level", &[start + LEVEL], 1..=99),
+                Field::long("experience", experience, 0..=9_999_999),
+                Field::short("drop-points", &[start + DROP_POINTS], 0..=9999),
+            ];
+            let fields = fields.into_iter().map(|field| field.of(name)).collect();
+            Section::new("character", fields).named(name)
+        };
+        vec![
+            Section::new("general", general),
+            character("Sora", self.sora, &[self.sora, 0x28]),
+            character("Riku", self.riku, &[self.riku]),
+        ]
+    }
+
+    fn summary(&self, data: &[u8]) -> Summary {
+        let world = data.get(WORLD).and_then(|world| name_of(WORLDS, *world));
+        Summary {
+            level: number(data, self.sora + LEVEL, 1),
+            munny: u32_at(data, self.munny),
+            seconds: None,
+            place: world.map(str::to_owned),
+            ..Summary::default()
+        }
     }
 }

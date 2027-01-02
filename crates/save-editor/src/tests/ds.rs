@@ -49,7 +49,7 @@ fn days(owned: &[(usize, u8)], set: &[u16]) -> Vec<u8> {
     for (index, number) in set.iter().enumerate() {
         put(&mut data, 0x18 + 0xEE0 + index * 2, &number.to_le_bytes()).unwrap();
     }
-    crate::games::seal(Kind::Days, &mut data).unwrap();
+    Kind::Days.game().seal(&mut data).unwrap();
     data
 }
 

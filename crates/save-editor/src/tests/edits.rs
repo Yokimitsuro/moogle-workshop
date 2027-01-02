@@ -155,20 +155,23 @@ fn a_damaged_save_or_another_version_is_only_shown() {
         data[at] ^= 1;
         data
     };
-    let mut kh1 = slot(Kind::Kh1);
-    kh1[0] = 4;
     let mut playstation_3 = to_playstation_3(&slot(Kind::ReCom)).unwrap();
     playstation_3[0x3000] ^= 1;
-    let kh2 = slot(Kind::Kh2)[..0xB4E0].to_vec();
-    let mut bbs = slot(Kind::Bbs);
-    bbs[4] = 0x1C;
+    let mut bbs = slot(Kind::BbsFirst);
+    bbs[4] = 0x18;
+    let mut ddd = slot(Kind::Ddd);
+    ddd[4] = 0x11;
     let cases = [
         (broken(Kind::Kh2, 0x5000), Kind::Kh2, Problem::Damaged),
         (broken(Kind::ReCom, 0x3000), Kind::ReCom, Problem::Damaged),
         (broken(Kind::Bbs, 0x3000), Kind::Bbs, Problem::Damaged),
-        (kh1, Kind::Kh1, Problem::OtherVersion),
+        (
+            broken(Kind::Kh2First, 0x5000),
+            Kind::Kh2First,
+            Problem::Damaged,
+        ),
         (playstation_3, Kind::ReCom, Problem::Damaged),
-        (kh2, Kind::Kh2, Problem::OtherVersion),
+        (ddd, Kind::Ddd, Problem::OtherVersion),
         (bbs, Kind::Bbs, Problem::OtherVersion),
     ];
     for (data, kind, problem) in cases {

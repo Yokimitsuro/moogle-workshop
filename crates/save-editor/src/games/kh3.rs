@@ -1,6 +1,6 @@
 //! Kingdom Hearts III, with what Re Mind added.
 
-use super::{DIFFICULTIES, Summary};
+use super::{DIFFICULTIES, Game, Summary, unreal_date};
 use crate::bytes::{crc32, name, number, part, put, put_number, size_at, u32_at};
 use crate::field::{Field, Section};
 
@@ -23,7 +23,7 @@ const TIME: usize = 0x20;
 const EXPERIENCE: usize = 0x24;
 const MUNNY: usize = 0x28;
 const LEVEL: usize = 0x2C;
-pub(crate) const DATE: usize = 0x58;
+const DATE: usize = 0x58;
 /// All the munny that the player has had, and what was spent of it.
 const EARNED: usize = 0x840;
 const SPENT: usize = 0x844;
@@ -69,28 +69,58 @@ pub(crate) fn version(data: &[u8]) -> Option<Version> {
     })
 }
 
-pub(crate) fn sections() -> Vec<Section> {
-    let general = vec![
-        Field::long("munny", &[MUNNY], 0..=9_999_999),
-        Field::byte("difficulty", &[DIFFICULTY], 0..=3).one_of(&DIFFICULTIES),
-    ];
-    let character = vec![
-        Field::byte("level", &[LEVEL], 1..=99),
-        Field::long("experience", &[EXPERIENCE], 0..=99_999_999),
-    ];
-    vec![
-        Section::new("general", general),
-        Section::new("character", character),
-    ]
-}
+pub(crate) struct Kh3;
 
-pub(crate) fn summary(data: &[u8]) -> Summary {
-    Summary {
-        level: number(data, LEVEL, 1),
-        munny: u32_at(data, MUNNY),
-        seconds: u32_at(data, TIME),
-        place: world(data).map(str::to_owned),
-        ..Summary::default()
+impl Game for Kh3 {
+    fn id(&self) -> &'static str {
+        "kh3-remind"
+    }
+
+    fn length(&self) -> usize {
+        LENGTH
+    }
+
+    fn date(&self, data: &[u8]) -> Option<i64> {
+        unreal_date(data, DATE)
+    }
+
+    fn is_complete(&self, data: &[u8]) -> bool {
+        is_right(data)
+    }
+
+    fn sections(&self) -> Vec<Section> {
+        let general = vec![
+            Field::long("munny", &[MUNNY], 0..=9_999_999),
+            Field::byte("difficulty", &[DIFFICULTY], 0..=3).one_of(&DIFFICULTIES),
+        ];
+        let character = vec![
+            Field::byte("level", &[LEVEL], 1..=99),
+            Field::long("experience", &[EXPERIENCE], 0..=99_999_999),
+        ];
+        vec![
+            Section::new("general", general),
+            Section::new("character", character),
+        ]
+    }
+
+    fn summary(&self, data: &[u8]) -> Summary {
+        Summary {
+            level: number(data, LEVEL, 1),
+            munny: u32_at(data, MUNNY),
+            seconds: u32_at(data, TIME),
+            place: world(data).map(str::to_owned),
+            ..Summary::default()
+        }
+    }
+
+    fn seal(&self, data: &mut [u8]) -> Option<()> {
+        if is_right(data) {
+            return Some(());
+        }
+        let earned = u32_at(data, MUNNY)?.saturating_add(u32_at(data, SPENT)?);
+        put_number(data, EARNED, 4, earned)?;
+        let check = check(data)?;
+        put(data, CHECK, &check.to_le_bytes())
     }
 }
 
@@ -105,16 +135,6 @@ fn check(data: &[u8]) -> Option<u32> {
     Some(crc32(&[part(data, HEADER, BODY)?]))
 }
 
-pub(crate) fn is_right(data: &[u8]) -> bool {
+fn is_right(data: &[u8]) -> bool {
     check(data).is_some_and(|check| u32_at(data, CHECK) == Some(check))
-}
-
-pub(crate) fn seal(data: &mut [u8]) -> Option<()> {
-    if is_right(data) {
-        return Some(());
-    }
-    let earned = u32_at(data, MUNNY)?.saturating_add(u32_at(data, SPENT)?);
-    put_number(data, EARNED, 4, earned)?;
-    let check = check(data)?;
-    put(data, CHECK, &check.to_le_bytes())
 }

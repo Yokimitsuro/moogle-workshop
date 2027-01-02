@@ -13,7 +13,7 @@ use crate::{EditError, SaveFile, Target};
 fn rich(kind: Kind, at: usize, munny: u32) -> Vec<u8> {
     let mut data = slot(kind);
     data[at..at + 4].copy_from_slice(&munny.to_le_bytes());
-    crate::games::seal(kind, &mut data).unwrap();
+    kind.game().seal(&mut data).unwrap();
     data
 }
 
@@ -57,7 +57,7 @@ fn the_region_of_kh2_is_the_one_of_the_place_where_it_goes() {
     let place = Place::new();
     let mut american = slot(Kind::Kh2);
     american[..8].copy_from_slice(b"KH2U\x2D\0\0\0");
-    crate::games::seal(Kind::Kh2, &mut american).unwrap();
+    Kind::Kh2.game().seal(&mut american).unwrap();
     let name = "BASLUS-21005FM-03";
     let card = place.file(
         "save.psu",

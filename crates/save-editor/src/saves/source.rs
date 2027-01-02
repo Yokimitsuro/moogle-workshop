@@ -13,7 +13,7 @@ use crate::lock::Accounts;
 
 /// The largest memory card, with room to spare.
 pub(super) const LARGEST_FILE: u64 = 160 * 1024 * 1024;
-/// The one of a cartridge of Nintendo DS, when it only has what the game uses.
+/// The one of a cartridge, when it only has what the game uses.
 const SHORTEST_LIST: u64 = 0x8000;
 /// Someone can choose the folder of everything by mistake.
 const MOST_FILES: usize = 5_000;
@@ -134,7 +134,7 @@ impl Source {
     /// Whether the file is the one of this game.
     pub(super) fn is_of(&self, kind: Kind) -> bool {
         match self {
-            Self::Archive(_, archive) => archive.room() == Some(kind.room()),
+            Self::Archive(_, archive) => archive.is_of(kind),
             Self::Loose(files) => kind == Kind::Kh3 && files.iter().any(Loose::is_large),
         }
     }
@@ -153,6 +153,14 @@ impl Source {
         match self {
             Self::Archive(_, archive) => archive.add(files, now),
             Self::Loose(_) => Err(EditError::ReadOnly),
+        }
+    }
+
+    /// The whole file, when its saves cannot go alone.
+    pub(super) fn whole(&self) -> Option<&[u8]> {
+        match self {
+            Self::Archive(_, archive) => archive.whole(),
+            Self::Loose(_) => None,
         }
     }
 

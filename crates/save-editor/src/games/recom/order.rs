@@ -1,8 +1,9 @@
 //! PlayStation 3 writes the numbers of this game from the other end. What is not in these lists is
 //! text, or numbers of only one byte, and is the same everywhere.
 
-use super::{CHECK, LENGTH, VERSION, check, seal};
+use super::{CHECK, LENGTH, ReCom, VERSION, check};
 use crate::bytes::{part, put};
+use crate::games::Game as _;
 
 /// Where some numbers start, how many bytes each one has, and how many there are.
 type Numbers = (usize, usize, usize);
@@ -58,7 +59,7 @@ pub(crate) fn from_playstation_3(data: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let mut data = turn(data)?;
-    seal(&mut data).map(|()| data)
+    ReCom.seal(&mut data).map(|()| data)
 }
 
 pub(crate) fn to_playstation_3(data: &[u8]) -> Option<Vec<u8>> {

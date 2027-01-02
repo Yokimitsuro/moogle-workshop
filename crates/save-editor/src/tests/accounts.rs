@@ -99,7 +99,7 @@ fn a_save_of_kh3_keeps_the_lock_of_its_account() {
     let mut data = slot(Kind::Kh3);
     data[0x844..0x848].copy_from_slice(&500_u32.to_le_bytes());
     data[0x0C] ^= 0xFF;
-    crate::games::seal(Kind::Kh3, &mut data).unwrap();
+    Kind::Kh3.game().seal(&mut data).unwrap();
     let path = place.file("1234/data/KHIII_slot3.bin", &kh3_of(ACCOUNT, &data));
     place.file("1234/data/KHIII_system.bin", &[7; 0x7B29]);
     let folder = path.parent().unwrap();

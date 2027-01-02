@@ -49,6 +49,8 @@ export function useModCreator({ products, profiles, needed, run }: {
   /** The option that was just removed, when its files are in another folder now. */
   const [removed, setRemoved] = useState<{ name: string; folder: string } | null>(null);
   const chosenGame = useRef("");
+  /** What was written for the other games, in case the player goes back to them. */
+  const drafts = useRef<Record<string, ModDraft>>({});
 
   async function attempt(action: () => Promise<void>) {
     setWorking(true);
@@ -86,7 +88,8 @@ export function useModCreator({ products, profiles, needed, run }: {
     if (game === draft.game) return;
     chosenGame.current = game;
     const { author, folders, choices } = loadMemory();
-    setDraft({
+    drafts.current[draft.game] = draft;
+    setDraft(drafts.current[game] ?? {
       ...emptyDraft, game, author: draft.author || author, folder: folders[game] ?? null, ...choices[game],
     });
     setInfo(null);

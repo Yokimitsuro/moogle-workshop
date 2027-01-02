@@ -1,6 +1,8 @@
 import { t } from "../i18n";
 import { transferSize } from "./transferSize";
 
+const otherSave = /^this save is not the one that was shown/i;
+
 /** Native errors are technical English. The ones a player can meet and solve get a plain explanation. */
 const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^not enough free space: need (\d+) bytes$/i, (match) =>
@@ -44,6 +46,8 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^these saves are locked with an account/i, () =>
     t("Estas partidas van ligadas a una cuenta de Steam o de Epic Games. Ábrelas en la carpeta donde las guarda el juego.")],
   [/^this save is not there any more/i, () => t("Esa partida ya no está ahí. Pulsa Volver a buscar.")],
+  [otherSave, () => t("Esa partida ha cambiado desde que la miraste. Ya ves la de ahora: revísala y vuelve a intentarlo.")],
+  [/^the game keeps its save there/i, () => t("Ahí es donde el juego guarda sus partidas. Elige otra carpeta u otro nombre.")],
   [/^this save cannot be changed/i, () =>
     t("Esa partida no se puede usar: está dañada o es de otra versión del juego.")],
   [/^this kind of file can only be read/i, () => t("En este tipo de archivo no se pueden meter partidas nuevas.")],
@@ -124,8 +128,8 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este perfil tiene mods incompatibles entre sí. Mira la vista previa de cambios para ver cuáles.")],
   [/^Installing mods for this game is not supported yet/i, () =>
     t("Todavía no se pueden instalar mods en este juego.")],
-  [/^Wait until the game is ready before updating/i, () =>
-    t("Espera a que termine la preparación del juego y vuelve a pulsar Reintentar.")],
+  [/^Wait until the work in progress ends before updating/i, () =>
+    t("Espera a que termine lo que está en marcha y vuelve a pulsar Reintentar.")],
   [/^Open this collection once from Steam/i, () =>
     t("Abre esta colección una vez desde Steam para que prepare Proton. Después ciérrala y vuelve a intentarlo.")],
   [/^Open Steam before playing/i, () => t("Abre Steam antes de jugar. En Linux los juegos lo necesitan.")],
@@ -213,6 +217,9 @@ export function explainError(message: string): string {
   }
   return t(message);
 }
+
+/** Whether the game has saved since the player saw the save. */
+export const isOtherSave = (reason: unknown) => otherSave.test(reason instanceof Error ? reason.message : String(reason));
 
 export function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);

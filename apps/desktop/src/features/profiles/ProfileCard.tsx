@@ -54,7 +54,8 @@ export function ProfileCard({
   onToggleFolderMod: (folder: string, enabled: boolean) => void;
   /** `folders` are the shown mods of the folder, in their order. */
   onMove: (moved: MovedMod, direction: ModMoveDirection, folders: string[]) => void;
-  onRename: (name: string) => void;
+  /** Returns whether it was done. */
+  onRename: (name: string) => Promise<boolean>;
   onDelete: (withSaves: boolean) => void;
   onOwnSaves: (own: boolean) => void;
   onRemoveMod: (modId: string) => void;
@@ -133,7 +134,8 @@ export function ProfileCard({
         {editing && <form className="profile-edit" onSubmit={(event) => {
           event.preventDefault();
           if (!draftName.trim() || busy) return;
-          onRename(draftName.trim()); setEditing(false);
+          // What was written stays when the name is not valid.
+          void onRename(draftName.trim()).then((done) => { if (done) setEditing(false); });
         }}>
           <label>{t("Nombre del perfil")}
             <input autoFocus value={draftName} maxLength={256} disabled={busy}

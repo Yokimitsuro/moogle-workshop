@@ -276,7 +276,7 @@ fn the_decks_of_re_chain_of_memories_have_the_letters_of_their_region() {
     let file = SaveFile::open(&game).unwrap();
     for name in [&new, name] {
         let alone = place.folder.path().join("alone");
-        file.export(name, &alone).unwrap();
+        file.export(name, &alone, &place.backups).unwrap();
         assert!(fs::read(&alone).unwrap() == expected, "{name}");
     }
 }

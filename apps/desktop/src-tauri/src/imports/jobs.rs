@@ -27,6 +27,21 @@ pub struct Jobs(Mutex<Option<Active>>);
 struct Active {
     id: String,
     state: Arc<AtomicU8>,
+    must_finish: bool,
+}
+
+impl Jobs {
+    pub(crate) fn is_busy(&self) -> bool {
+        self.0.lock().map_or(true, |active| active.is_some())
+    }
+
+    /// Whether closing now would leave something halfway that nobody cleans.
+    pub(crate) fn must_finish(&self) -> bool {
+        let active = self.0.lock();
+        active.map_or(true, |active| {
+            active.as_ref().is_some_and(|job| job.must_finish)
+        })
+    }
 }
 
 pub(crate) struct Job {
@@ -71,6 +86,7 @@ impl Job {
         *active = Some(Active {
             id: id.clone(),
             state: state.clone(),
+            must_finish: false,
         });
         let job = Self {
             app: app.clone(),
@@ -79,6 +95,16 @@ impl Job {
         };
         job.progress("starting", 0, None);
         Ok(job)
+    }
+
+    /// The application waits for this one to close.
+    pub(crate) fn keep_open(&self) {
+        let jobs = self.app.state::<Jobs>();
+        if let Ok(mut active) = jobs.0.lock()
+            && let Some(active) = active.as_mut()
+        {
+            active.must_finish = true;
+        }
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {

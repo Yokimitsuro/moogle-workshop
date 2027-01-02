@@ -113,7 +113,7 @@ export function ProfilesView({
                 }
                 if (product && profile.gameId) launch.play(product, profile.gameId, profile);
               }}
-              onRename={(name) => void profiles.change(() => renameModProfile(profile.id, name))}
+              onRename={(name) => profiles.change(() => renameModProfile(profile.id, name))}
               onRemoveMod={(modId) => void profiles.change(() => unassignModFromProfile(profile.id, modId))}
               onDelete={(withSaves) => void profiles.change(() => deleteModProfile(profile.id, withSaves))}
               onOwnSaves={(own) => void profiles.change(() => setProfileOwnSaves(profile.id, own))}

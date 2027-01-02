@@ -1,5 +1,6 @@
 import { CheckCircle2, RefreshCw, TriangleAlert, DownloadCloud } from "lucide-react";
 import { t } from "../../i18n";
+import { explainError } from "../../shared/nativeErrors";
 import type { ProductSlot, ProfileSummary } from "../../types";
 import type { ExternalSourceReview } from "./externalSources";
 import { SeedResult } from "./SeedResult";
@@ -72,6 +73,7 @@ export function SourceReviewPanel({ source, review, products, onShowMods, onShow
                 : source.repository || source.pak ? t("Añadir") : t("Descargar y añadir")}
           </button>
         </div>}
+      {source.error && <p className="source-error" role="alert">{explainError(source.error)}</p>}
       {download && (source.repository?.seed
         ? <SeedResult imported={source.importedMods} onShow={onShowProfile} />
         : <SourceResult download={download} imported={source.importedMods} onShowMods={onShowMods} />)}

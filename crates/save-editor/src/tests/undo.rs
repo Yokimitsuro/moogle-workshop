@@ -116,3 +116,25 @@ fn a_file_in_use_leaves_everything_as_it_was() {
     assert_eq!(fs::read_to_string(&used).unwrap(), "one");
     assert!(!backups.can_undo(folder.path()));
 }
+
+/// Some players keep their saves in another folder, such as one in the cloud, with a link.
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_save_is_still_a_link() {
+    let folder = tempfile::tempdir().unwrap();
+    let backups = Backups::new(folder.path().join("copies"));
+    let (cloud, game) = (folder.path().join("cloud"), folder.path().join("game"));
+    fs::create_dir_all(&cloud).unwrap();
+    fs::create_dir_all(&game).unwrap();
+    let (real, link) = (cloud.join("USR-01"), game.join("USR-01"));
+    let original = slot(Kind::Kh2);
+    fs::write(&real, &original).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+
+    set_munny(&link, "USR-01", 1, &backups);
+    assert!(link.is_symlink());
+    assert!(fs::read(&real).unwrap() != original);
+    backups.undo(&link).unwrap();
+    assert!(link.is_symlink());
+    assert!(fs::read(&real).unwrap() == original);
+}

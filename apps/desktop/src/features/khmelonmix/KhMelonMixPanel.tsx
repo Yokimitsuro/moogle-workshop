@@ -13,19 +13,15 @@ import { InstallChoice } from "./InstallChoice";
 import { needsRoms } from "./khMelonMixGames";
 import { OperationProgress } from "./OperationProgress";
 import { OptionalAssets } from "./OptionalAssets";
-import { useKhMelonMixTool } from "./useKhMelonMixTool";
-import type { KhMelonMixStatus } from "../../types";
+import type { KhMelonMix } from "./useKhMelonMix";
 
 const KH_MELON_MIX_RELEASES = "https://github.com/vitor251093/KHMelonMix/releases";
 
-export function KhMelonMixPanel({ root, onStatusChange }: {
-  root: string | null;
-  onStatusChange?: (status: KhMelonMixStatus) => void;
-}) {
+export function KhMelonMixPanel({ tool }: { tool: KhMelonMix }) {
   const {
-    status, error, update, progress, busy, mode, setMode, standaloneRoot, chooseStandaloneRoot,
+    root, status, error, update, progress, busy, mode, setMode, standaloneRoot, chooseStandaloneRoot,
     confirmReplacement, setConfirmReplacement, installRoot, needsConfirmation, run, chooseRoms,
-  } = useKhMelonMixTool(root, onStatusChange);
+  } = tool;
 
   return (
     <section className="tool-panel" aria-labelledby="khmelonmix-title" aria-busy={busy}>
@@ -65,7 +61,7 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
         </div>
       )}
 
-      {progress && <OperationProgress progress={progress} />}
+      {progress && <OperationProgress progress={progress} cancelling={tool.cancelling} onCancel={() => void tool.cancel()} />}
 
       <div className="tool-actions">
         {!status?.installed ? (
@@ -101,7 +97,7 @@ export function KhMelonMixPanel({ root, onStatusChange }: {
       {status?.installed && status.romDirectory && <code className="tool-path">{status.romDirectory}</code>}
 
       {status?.installed && (
-        <OptionalAssets installed={status.assetsInstalled} busy={busy}
+        <OptionalAssets installed={status.assetsInstalled} busy={busy} onDownload={tool.openAssets}
           onInstall={() => void run((id) => installKhMelonMixAssets(id))} />
       )}
     </section>

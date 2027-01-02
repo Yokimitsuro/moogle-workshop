@@ -17,8 +17,8 @@ use super::messages::InstalledMod;
 use super::operations::{mark_installed, mark_used};
 use super::publish::{Choices, Purpose, add_to_library, needed_first, stage_local_package};
 use super::staging::{
-    STALE_STAGING_AGE, cleanup_stale_staging_root, is_download_name, is_owned_install_staging_name,
-    is_owned_staging_name, remove_downloads,
+    LEFTOVER_AGE, cleanup_stale_staging_root, is_download_name, is_owned_install_staging_name,
+    is_owned_staging_name, remove_downloads, remove_unfinished_copies,
 };
 use crate::library::store::open_local_package;
 use crate::profiles::fixture;
@@ -33,16 +33,11 @@ fn stale_staging_cleanup_is_scoped_to_owned_old_directories() {
     fs::create_dir_all(&unrelated).unwrap();
     fs::write(old.join("payload.bin"), b"old").unwrap();
 
-    let after_retention = SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1);
+    let next_start = SystemTime::now() + LEFTOVER_AGE + Duration::from_secs(1);
 
     assert_eq!(
-        cleanup_stale_staging_root(
-            root.path(),
-            after_retention,
-            STALE_STAGING_AGE,
-            is_owned_staging_name
-        )
-        .unwrap(),
+        cleanup_stale_staging_root(root.path(), next_start, LEFTOVER_AGE, is_owned_staging_name)
+            .unwrap(),
         1
     );
     assert!(!old.exists());
@@ -60,7 +55,7 @@ fn stale_staging_cleanup_preserves_recent_jobs() {
         cleanup_stale_staging_root(
             root.path(),
             SystemTime::now(),
-            STALE_STAGING_AGE,
+            LEFTOVER_AGE,
             is_owned_staging_name
         )
         .unwrap(),
@@ -81,7 +76,7 @@ fn an_interrupted_preparation_does_not_keep_its_work_folder_forever() {
         cleanup_stale_staging_root(
             root.path(),
             now,
-            STALE_STAGING_AGE,
+            LEFTOVER_AGE,
             is_owned_install_staging_name,
         )
         .unwrap()
@@ -90,7 +85,7 @@ fn an_interrupted_preparation_does_not_keep_its_work_folder_forever() {
     assert_eq!(clean(SystemTime::now()), 0);
     assert!(interrupted.exists());
     assert_eq!(
-        clean(SystemTime::now() + STALE_STAGING_AGE + Duration::from_secs(1)),
+        clean(SystemTime::now() + LEFTOVER_AGE + Duration::from_secs(1)),
         1
     );
     assert!(!interrupted.exists());
@@ -102,6 +97,21 @@ fn an_interrupted_preparation_does_not_keep_its_work_folder_forever() {
     ] {
         assert!(!is_owned_install_staging_name(name), "accepted {name}");
     }
+}
+
+#[test]
+fn a_mod_that_was_being_copied_does_not_stay_in_the_folder() {
+    let root = tempfile::tempdir().unwrap();
+    for name in [".tmpAb12cd", "a mod.khmod", ".tmp-notes.txt"] {
+        fs::write(root.path().join(name), b"gigabytes").unwrap();
+    }
+    fs::create_dir(root.path().join(".tmpEf34gh")).unwrap();
+    // This one is of the application that has just started.
+    assert_eq!(remove_unfinished_copies(root.path(), SystemTime::now()), 0);
+    let next_start = SystemTime::now() + LEFTOVER_AGE + Duration::from_secs(1);
+    assert_eq!(remove_unfinished_copies(root.path(), next_start), 1);
+    assert!(!root.path().join(".tmpAb12cd").exists());
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 3);
 }
 
 #[test]

@@ -85,11 +85,11 @@ fn a_save_of_kh02_goes_from_a_console_to_a_new_slot_of_the_computer() {
     assert_eq!(levels, expected);
     // It is not one of the game itself any more.
     let alone = place.folder.path().join("alone");
-    file.export("KH0.2-01", &alone).unwrap();
+    file.export("KH0.2-01", &alone, &place.backups).unwrap();
     assert_eq!(fs::read(&alone).unwrap()[0], 5);
     let first = Target::Replace("KH0.2-00".to_owned());
     copy(&mut file, first).unwrap();
-    file.export("KH0.2-00", &alone).unwrap();
+    file.export("KH0.2-00", &alone, &place.backups).unwrap();
     assert_eq!(fs::read(&alone).unwrap()[0], 1);
 }
 
@@ -115,7 +115,7 @@ fn a_save_of_kh3_keeps_the_lock_of_its_account() {
     let file = SaveFile::open(folder).unwrap();
     assert_eq!(file.slots()[0].summary.level, Some(42));
     let alone = place.folder.path().join("alone.bin");
-    file.export(&save.name, &alone).unwrap();
+    file.export(&save.name, &alone, &place.backups).unwrap();
     let after = fs::read(&alone).unwrap();
     assert_eq!(after[0x2C], 42);
 

@@ -24,6 +24,8 @@ struct Portable {
     kind: Kind,
     data: Vec<u8>,
     preview: Option<Vec<u8>>,
+    /// How many the clock of its small file counts in a second.
+    frames: u32,
 }
 
 impl SaveFile {
@@ -61,6 +63,7 @@ impl SaveFile {
             kind,
             data: kind.game().useful(&data).to_vec(),
             preview: preview.transpose()?,
+            frames: names::frames(name),
         })
     }
 
@@ -80,7 +83,7 @@ impl SaveFile {
         let old = self.source.data(file)?;
         let data = save.data_with(Some(&old), Some(&old))?;
         if let Some(preview) = preview {
-            let text = save.preview_over(self.source.data(preview)?)?;
+            let text = save.preview_over(self.source.data(preview)?, name)?;
             self.source.replace(preview, &text, now)?;
         }
         self.source.replace(file, &data, now)?;
@@ -97,7 +100,7 @@ impl SaveFile {
         let mut files = vec![(name.clone(), data)];
         if save.kind.kh1().is_some() {
             let other = self.previews().next().ok_or(EditError::SaveFirst)?;
-            let text = save.preview_over(self.source.data(other.index)?)?;
+            let text = save.preview_over(self.source.data(other.index)?, &name)?;
             files.push((names::preview(&name), text));
         }
         self.source.add(&files, now)?;
@@ -113,10 +116,22 @@ impl SaveFile {
         let start = self.source.start_of_names().or(start);
         let start = start.filter(|_| is_of_game).ok_or(EditError::SaveFirst)?;
         let numbers = numbers.map(|number| format!("{start}{number:02}"));
-        // A save whose number cannot be read most likely has the first one that seems to be free.
-        let hidden = all.iter().filter(|name| name.contains(names::UNKNOWN));
-        let free = numbers.filter(|name| !all.contains(&name.as_str()));
-        { free }.nth(hidden.count()).ok_or(EditError::Full)
+        // Two saves with the same number would hide one of them. The number of the first save may not
+        // be known, but its small file says it.
+        let has_preview = |name: &str| all.contains(&names::preview(name).as_str());
+        let is_used = |name: &str| {
+            let mut known = all.iter().filter(|other| !names::is_unknown(other));
+            known.any(|other| names::can_be(name, other)) || has_preview(name)
+        };
+        let mut free = numbers.filter(|name| !is_used(name));
+        let is_unknown = all.iter().any(|name| names::is_unknown(name));
+        let name = if is_unknown && self.previews().next().is_none() {
+            // It is the last one that the player can have.
+            free.next_back()
+        } else {
+            free.next()
+        };
+        name.ok_or(EditError::Full)
     }
 }
 
@@ -134,15 +149,19 @@ impl Portable {
         let mut data = self.data.clone();
         let named = other.map_or(Some(()), |other| game.use_letters_of(&mut data, other));
         named.ok_or(EditError::NotEditable)?;
+        let fitted = game.fit_clock(&mut data, header);
+        fitted.ok_or(EditError::NotEditable)?;
         put(&mut data, 0, header).ok_or(EditError::NotEditable)?;
         game.seal(&mut data).ok_or(EditError::NotEditable)?;
         Ok(data)
     }
 
-    fn preview_over(&self, old: Vec<u8>) -> Result<Vec<u8>> {
+    /// `name` is the one of the slot where it goes.
+    fn preview_over(&self, old: Vec<u8>, name: &str) -> Result<Vec<u8>> {
         let mut text = old;
         let game = self.kind.kh1().ok_or(EditError::NotEditable)?;
-        let taken = game.take_preview(&mut text, &self.data, self.preview.as_deref());
+        let clock = (self.frames, names::frames(name));
+        let taken = game.take_preview(&mut text, &self.data, self.preview.as_deref(), clock);
         taken.ok_or(EditError::NotEditable)?;
         Ok(text)
     }

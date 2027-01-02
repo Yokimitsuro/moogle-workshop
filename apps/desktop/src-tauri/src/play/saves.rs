@@ -5,6 +5,7 @@ use moogle_library::ModProfile;
 use moogle_product_catalog::{game_by_id, product_by_id};
 use moogle_saved_games::{Place, SavesError, Store, Vault, can_have_own_saves};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tauri::Manager as _;
 use tauri_plugin_opener::OpenerExt as _;
 
@@ -23,12 +24,20 @@ pub(crate) fn vault(app: &tauri::AppHandle) -> Result<Vault> {
     Ok(Vault::new(folder.join(FOLDER)))
 }
 
-/// Gives the saves of the player back after a power cut. An open game still needs the others.
+/// How long Wine can need to open a game. On Windows, it is there at once.
+const START: Duration = Duration::from_secs(if cfg!(windows) { 0 } else { 90 });
+
+/// Gives the saves of the player back after a power cut. An open game still needs the others, also
+/// the one that is about to appear.
 pub(super) fn repair(vault: &Vault) -> Result<()> {
-    match vault.playing().explain()? {
-        Some(playing) if !game_exit::is_running(&playing.program) => vault.finish(None).explain(),
-        _ => Ok(()),
+    let Some(playing) = vault.playing().explain()? else {
+        return Ok(());
+    };
+    let is_starting = vault.age().is_some_and(|age| age < START);
+    if is_starting || game_exit::is_running(&playing.program) {
+        return Ok(());
     }
+    vault.finish(None).explain()
 }
 
 /// The same when the application opens. The helper of an open game may not be there any more.
@@ -216,6 +225,14 @@ mod tests {
         let session = start().unwrap();
         assert!(!save.exists());
         fs::write(&save, "seed").unwrap();
+        if !START.is_zero() {
+            repair(&vault).unwrap();
+            assert_eq!(fs::read_to_string(&save).unwrap(), "seed");
+            let notes = vault.folder().join("playing.json");
+            let notes = fs::File::options().write(true).open(notes).unwrap();
+            let earlier = std::time::SystemTime::now() - START;
+            notes.set_modified(earlier).unwrap();
+        }
         repair(&vault).unwrap();
         assert_eq!(fs::read_to_string(&save).unwrap(), "mine");
         session.finish().unwrap();

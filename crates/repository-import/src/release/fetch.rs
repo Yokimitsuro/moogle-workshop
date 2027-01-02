@@ -73,8 +73,9 @@ impl Fetcher<'_> {
         }
         let package = parts.iter().map(Part::size).sum();
         self.keep_finished(&mut parts)?;
-        self.reuse_installed(&mut parts)?;
+        // The files of the installed version are also copied, so it looks before.
         self.check_space(&parts, package)?;
+        self.reuse_installed(&mut parts)?;
         done.set(0);
         total.set(Some(parts.iter().map(Part::left).sum()));
         for part in &mut parts {
@@ -181,7 +182,7 @@ impl Fetcher<'_> {
 
     /// The package of the mod needs as much space as its files.
     fn check_space(&self, parts: &[Part<'_>], package: u64) -> Result<(), ImportError> {
-        let missing: u64 = parts.iter().map(Part::size).sum();
+        let missing: u64 = parts.iter().map(Part::space).sum();
         let required = missing + package + SPACE_MARGIN;
         if fs2::available_space(self.downloads)? < required {
             return Err(ImportError::NoSpace { required });
@@ -237,6 +238,19 @@ impl Part<'_> {
     /// The size of the missing files once they are out of the ZIP.
     fn size(&self) -> u64 {
         self.missing.iter().map(|entry| entry.size).sum()
+    }
+
+    /// The space that they still need. A file without a ZIP can have its first part there.
+    fn space(&self) -> u64 {
+        let files = self.files();
+        let there = self.missing.iter().filter(|_| self.archive.is_none());
+        let there = there.filter_map(|entry| {
+            let length = fs::metadata(repository_path(&files, &entry.name))
+                .ok()?
+                .len();
+            (length <= entry.size).then_some(length)
+        });
+        self.size() - there.sum::<u64>()
     }
 
     /// The bytes that must be downloaded.

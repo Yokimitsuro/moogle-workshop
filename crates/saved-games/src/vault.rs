@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use uuid::Uuid;
 
 use crate::error::{At as _, SavesError};
@@ -59,6 +60,13 @@ impl Vault {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             text => Ok(Some(serde_json::from_slice(&text.at(&path)?)?)),
         }
+    }
+
+    /// How long ago the saves of a profile were put in their game.
+    #[must_use]
+    pub fn age(&self) -> Option<Duration> {
+        let notes = fs::metadata(self.0.join(NOTES)).ok()?;
+        notes.modified().ok()?.elapsed().ok()
     }
 
     /// Puts the saves of a profile in a closed game. The first time there are none, and the game

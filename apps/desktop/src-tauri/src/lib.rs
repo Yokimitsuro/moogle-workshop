@@ -16,7 +16,8 @@ mod system;
 mod tools;
 mod updates;
 
-use tauri::Manager;
+use std::time::SystemTime;
+use tauri::{Emitter as _, Manager as _};
 
 use library::store::LibraryWrite;
 
@@ -45,23 +46,25 @@ pub fn run() {
         .manage(play::Jobs::default())
         .manage(khmelonmix::Jobs::default())
         .setup(|app| {
+            let started = SystemTime::now();
             links::listen(app.handle());
             // Not needed for the first screen, so it must not delay the window.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // If it fails, the next game that is opened says why.
                 let _ = play::saves::repair_or_wait(&handle);
-                let _ = imports::cleanup_stale_staging(&handle);
+                let _ = imports::cleanup_stale_staging(&handle, started);
                 links::register(&handle);
             });
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && (window.state::<play::Jobs>().busy()
-                    || window.state::<khmelonmix::Jobs>().busy())
+                && updates::must_stay_open(window.app_handle())
             {
                 api.prevent_close();
+                // The interface says why.
+                let _ = window.emit("stays-open", ());
             }
         })
         .plugin(tauri_plugin_process::init())

@@ -38,6 +38,10 @@ fn interrupted_cleanup_tombstone_is_ignored_and_retried_safely() {
     engine.rollback(id, &mut keep_going).unwrap();
     let discarded = engine.workspace.join(format!("{DISCARDED}{id}"));
     fs::rename(engine.directory(id), &discarded).unwrap();
+    // The computer was turned off while the journal was being written.
+    for name in [".tmpAb12cd", ".tmpEf34gh"] {
+        fs::write(discarded.join(name), b"{").unwrap();
+    }
 
     assert!(engine.transactions().unwrap().is_empty());
     assert_eq!(engine.prune_rolled_back().unwrap(), 0);

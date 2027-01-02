@@ -3,7 +3,7 @@
 
 use std::ops::RangeInclusive;
 
-use super::{DIFFICULTIES, Game, Names, Summary, items, name_of};
+use super::{DIFFICULTIES, Game, Names, Summary, at_clock, items, name_of};
 use crate::bytes::{number, part, put, u32_at};
 use crate::field::{Field, Section};
 
@@ -192,6 +192,12 @@ impl Game for Kh2 {
             place: world.map(str::to_owned),
             ..Summary::default()
         }
+    }
+
+    fn fit_clock(&self, data: &mut [u8], header: &[u8]) -> Option<()> {
+        let clock = (self.frames(data), self.frames(header));
+        let time = at_clock(u32_at(data, self.general + TIME)?, clock)?;
+        put(data, self.general + TIME, &time.to_le_bytes())
     }
 
     fn seal(&self, data: &mut [u8]) -> Option<()> {

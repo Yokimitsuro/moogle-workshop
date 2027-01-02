@@ -8,7 +8,7 @@ export function followModLinks(onMod: (repository: string) => void): () => void 
   let stopped = false;
   const ask = () => void invoke<string | null>("linked_mod").then((repository) => {
     if (repository && !stopped) onMod(repository);
-  });
+  }).catch(() => undefined);
   const listening = listen("mod-link", ask);
   // The link that started the application came before the interface.
   void listening.then(ask);

@@ -24,7 +24,7 @@ fn of_a_friend(kind: Kind) -> Vec<u8> {
 fn send(place: &Place, from: &Path, name: &str) -> PathBuf {
     let sent = place.folder.path().join("sent.bin");
     let file = SaveFile::open(from).unwrap();
-    file.export(name, &sent).unwrap();
+    file.export(name, &sent, &place.backups).unwrap();
     sent
 }
 

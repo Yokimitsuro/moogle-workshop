@@ -250,11 +250,94 @@ fn a_save_can_be_taken_out_alone() {
     );
     let alone = place.folder.path().join("my save.bin");
     let file = SaveFile::open(&computer).unwrap();
-    file.export(name, &alone).unwrap();
+    file.export(name, &alone, &place.backups).unwrap();
     assert!(fs::read(&alone).unwrap() == data);
     let slots = SaveFile::open(&alone).unwrap().slots();
     assert_eq!(slots[0].name, "my save.bin");
     assert_eq!(slots[0].game, "kh2-final-mix");
+}
+
+#[test]
+fn a_save_taken_out_never_goes_over_the_ones_of_the_game() {
+    let place = Place::new();
+    let data = slot(Kind::Kh2);
+    let name = "BISLPM-66675FM-00";
+    let files = [SETTINGS, (name, &data[..])];
+    let game = place.file("KHIIFM.png", &computer(Kind::Kh2, &files));
+    let console = place.file("PS3/USR-00", &data);
+    let console = console.parent().unwrap();
+    for (from, name, to) in [
+        (&*game, name, game.clone()),
+        (console, "USR-00", console.join("USR-00")),
+    ] {
+        let before = fs::read(&to).unwrap();
+        let file = SaveFile::open(from).unwrap();
+        let error = file.export(name, &to, &place.backups);
+        assert!(matches!(error, Err(EditError::OwnPlace)));
+        assert!(fs::read(&to).unwrap() == before);
+    }
+    // What another file had can come back.
+    let other = place.file("other.bin", b"of another program");
+    let file = SaveFile::open(&game).unwrap();
+    file.export(name, &other, &place.backups).unwrap();
+    assert!(fs::read(&other).unwrap() == data);
+    place.backups.undo(&other).unwrap();
+    assert_eq!(fs::read(&other).unwrap(), b"of another program");
+}
+
+#[test]
+fn a_save_that_changed_is_not_the_one_that_was_shown() {
+    let place = Place::new();
+    let console = place.file("USR-00", &slot(Kind::Kh2));
+    let shown = SaveFile::open(&console).unwrap().slots().remove(0);
+    let check = || SaveFile::open(&console)?.expect("USR-00", &shown.mark);
+    check().unwrap();
+    place.change(&console, "USR-00", "munny", 9).unwrap();
+    assert!(matches!(check(), Err(EditError::Different)));
+    place.backups.undo(&console).unwrap();
+    check().unwrap();
+    let file = SaveFile::open(&console).unwrap();
+    let gone = file.expect("USR-01", &shown.mark);
+    assert!(matches!(gone, Err(EditError::NoSlot)));
+}
+
+#[test]
+fn the_time_of_play_is_the_same_on_a_console_with_another_clock() {
+    let place = Place::new();
+    let time = |path: &Path| {
+        let slots = SaveFile::open(path).unwrap().slots();
+        slots[0].summary.seconds
+    };
+    // The televisions of Europe had 50 pictures in a second.
+    let mut save = slot(Kind::Kh1First);
+    let card = |name: &str, save: &[u8], clock: u32| {
+        let mut small = preview(save);
+        small[0x10..0x14].copy_from_slice(&(7200 * clock).to_le_bytes());
+        let files: [(&str, &[u8]); 2] = [("system.bin", &small), (name, save)];
+        place.file(&format!("{name}.psu"), &psu(name, &files))
+    };
+    let europe = card("BESCES-50971-01", &save, 50);
+    save[0x1000] ^= 1;
+    let america = card("BASLUS-20370-01", &save, 60);
+    assert_eq!((time(&europe), time(&america)), (Some(7200), Some(7200)));
+    let target = replace("BASLUS-20370-01");
+    let from = (&*europe, "BESCES-50971-01");
+    place.copy(from, &america, &target).unwrap();
+    assert_eq!(time(&america), Some(7200));
+
+    let kh2 = |region: &[u8; 4], clock: u32| {
+        let mut save = slot(Kind::Kh2First);
+        save[..4].copy_from_slice(region);
+        save[0x1604..0x1608].copy_from_slice(&(7200 * clock).to_le_bytes());
+        Kind::Kh2First.game().seal(&mut save).unwrap();
+        save
+    };
+    let europe = place.file("europe", &kh2(b"KH2E", 50));
+    let america = place.file("america", &kh2(b"KH2U", 60));
+    assert_eq!((time(&europe), time(&america)), (Some(7200), Some(7200)));
+    let target = replace("america");
+    place.copy((&europe, "europe"), &america, &target).unwrap();
+    assert_eq!(time(&america), Some(7200));
 }
 
 #[test]

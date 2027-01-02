@@ -18,7 +18,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use clients::require_closed_emulator;
+pub(crate) use clients::{require_closed_emulator, require_closed_melon_mix};
 pub use jobs::Jobs;
 pub(crate) use start::documents_of;
 

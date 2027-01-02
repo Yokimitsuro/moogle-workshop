@@ -7,12 +7,12 @@ import { CopyDialog } from "./CopyDialog";
 import { EditPanel } from "./EditPanel";
 import { ImportDialog } from "./ImportDialog";
 import { SaveEditorView } from "./SaveEditorView";
-import { fill, hasMistakes, readChanges, withValue } from "./saveDraft";
+import { fill, findMistake, readChanges, stillChanged, withValue } from "./saveDraft";
 import { allSources, fileNameOf, isForGame, isOfOtherVersion, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
 import type { SaveEditor } from "./useSaveEditor";
 
 const slot = (name: string, values: Partial<SaveSlot> = {}): SaveSlot => ({
-  name, number: Number(name.slice(-2)), game: "kh2-final-mix", kind: "kh2", problem: null, modified: null,
+  name, number: Number(name.slice(-2)), game: "kh2-final-mix", kind: "kh2", problem: null, modified: null, mark: "1",
   summary: { level: 12, munny: 3400, seconds: 3660, place: "Agrabah", day: null, character: null }, ...values,
 });
 const file = (path: string, slots: SaveSlot[], values: Partial<SaveFile> = {}): SaveFile =>
@@ -53,10 +53,25 @@ describe("the save editor", () => {
     expect(readChanges(sections, draft)).toEqual({ munny: 500, difficulty: 1 });
     expect(readChanges(sections, withValue(munny, draft, "5"))).toEqual({ difficulty: 1 });
     for (const text of ["", "-1", "1000000", "1.5", "abc"]) {
-      expect(hasMistakes(sections, withValue(munny, {}, text)), text).toBe(true);
+      expect(findMistake(sections, withValue(munny, {}, text))?.id, text).toBe("munny");
     }
-    expect(hasMistakes(sections, draft)).toBe(false);
+    expect(findMistake(sections, draft)).toBeUndefined();
   });
+
+  it("keeps what was typed when the game saves in between", () => {
+    const now: SaveSection[] = [{ id: "general", name: null, fields: [
+      field("munny", { label: "munny", value: 900, max: 999_999 }), field("potion", { name: "Potion", value: 7 }),
+    ] }];
+    expect(stillChanged(now, { munny: "500", potion: "7", gone: "1", ether: "" })).toEqual({ munny: "500" });
+  });
+
+  it("says which number is not valid, because it can be out of sight", () => {
+    const shown = renderToStaticMarkup(<EditPanel busy={false} error={null} onDraft={nothing} onSave={nothing} onClose={nothing}
+      editing={{ path: "a", slot: slot("01"), sections, draft: { potion: "150" } }} />);
+    expect(shown).toContain("Check Potion: From 0 to 99");
+    expect(shown).not.toContain("Unsaved changes");
+  });
+
   it("fills a whole section at once", () => {
     expect(fill(sections[1]!, {})).toEqual({ genie: "1" });
     expect(fill(sections[2]!, {})).toEqual({ potion: "99" });
@@ -201,7 +216,7 @@ describe("the save editor", () => {
     const html = renderToStaticMarkup(<EditPanel busy={false} error={null} onDraft={nothing} onSave={nothing} onClose={nothing}
       editing={{ path: "pc", slot: slot("USR-00"), sections, draft: { munny: "9999999", potion: "9" } }} />);
     expect(html).toContain("From 0 to 999999");
-    expect(html).toContain("Unsaved changes: 2");
+    expect(html).toContain("Check Munny: From 0 to 999999");
     expect(html).toContain('<option value="2" selected="">Proud</option>');
     expect(html).toContain("<span>Genie</span>");
     expect(html).toContain("One of each");

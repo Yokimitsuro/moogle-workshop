@@ -38,7 +38,9 @@ export function useModProfiles(
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
-  const [modAction, setModAction] = useState<ModAction | null>(null);
+  /** Only the first one is shown. The others wait, because several mods can be added at once. */
+  const [modActions, setModActions] = useState<ModAction[]>([]);
+  const modAction = modActions.at(0) ?? null;
   const [pickerProfileId, setPickerProfileId] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
@@ -69,17 +71,26 @@ export function useModProfiles(
     setState(library.profiles);
   }
 
-  /** One change at a time, and none while a game is starting. */
-  async function save(action: () => Promise<void>, onFailure: (message: string) => void | Promise<void>) {
-    if (launchLock.current || saving.current) return;
+  function nextModAction() {
+    setDialogError(null);
+    setModActions((current) => current.slice(1));
+  }
+
+  /** One change at a time, and none while a game is starting. Returns whether it was done. */
+  async function save(
+    action: () => Promise<void>, onFailure: (message: string) => void | Promise<void>,
+  ): Promise<boolean> {
+    if (launchLock.current || saving.current) return false;
     saving.current = true;
     setBusy(true);
     setDialogError(null);
     setError(null);
     try {
       await action();
+      return true;
     } catch (reason) {
       await onFailure(errorText(reason));
+      return false;
     } finally {
       saving.current = false;
       setBusy(false);
@@ -89,14 +100,15 @@ export function useModProfiles(
   function change(action: () => Promise<ProfileState>) {
     return save(async () => setState(await action()), (message) => {
       setError(message);
-      if (modAction || pickerProfileId) setDialogError(message);
+      // A dialog covers the page, so it says it too.
+      setDialogError(message);
     });
   }
 
   function openModAction(kind: "assign" | "remove", mod: ModSummary) {
     return save(async () => {
       setState(await loadProfileState());
-      setModAction({ kind, mod });
+      setModActions((current) => [...current, { kind, mod }]);
     }, setError);
   }
 
@@ -104,7 +116,7 @@ export function useModProfiles(
     return save(async () => {
       showLibrary(await removeModPackage(mod.id, mod.version,
         profilesUsingRelease(state.profiles, mod).map((profile) => profile.id)));
-      setModAction(null);
+      nextModAction();
     }, async (message) => {
       setDialogError(message);
       try { setState(await loadProfileState()); } catch { /* Keep the original error. */ }
@@ -149,7 +161,7 @@ export function useModProfiles(
     for (const { gameId, id } of prepared) if (gameId) remember(gameId, id);
     if (mod.needsProfile || !prepared.length) {
       setDialogError(null);
-      setModAction({ kind: "assign", mod, options });
+      setModActions((current) => [...current, { kind: "assign", mod, options }]);
     }
     return prepared;
   }
@@ -160,7 +172,7 @@ export function useModProfiles(
   }
 
   function closeModAction() {
-    if (!saving.current) setModAction(null);
+    if (!saving.current) nextModAction();
   }
 
   function closePicker() {

@@ -212,11 +212,11 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
 
   async function chooseFile(onlySeeds = false) {
     setChoosingFile(true);
-    setImportedMods([]);
     setError(null);
     try {
       const path = await (onlySeeds ? chooseSeed() : chooseModPackage());
       if (!path) return;
+      setImportedMods([]);
       const name = path.toLowerCase();
       const isZip = name.endsWith(".zip");
       if (!onlySeeds && (isZip || name.endsWith(".pak")) && await reviewPak(path, isZip)) return;
@@ -225,7 +225,7 @@ export function useSourceImport({ profiles, isPlayable, showSource, setError }: 
         return;
       }
       // This file needs no review, so nothing from an earlier link should stay on screen.
-      update({ url: "", review: null, download: null });
+      setSource(emptySource);
       const added = await needed.addWith(null, async () => ({
         importedMod: await operation.run((run) => importModPackage(path, run)),
       }));

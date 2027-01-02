@@ -110,10 +110,20 @@ pub(crate) trait Game: Sync {
         Some(())
     }
 
+    /// Changes the time of play to the clock of the place where it goes, that has saves with `header`.
+    fn fit_clock(&self, _data: &mut [u8], _header: &[u8]) -> Option<()> {
+        Some(())
+    }
+
     /// The save as it is in a file of its own.
     fn alone(&self, data: Vec<u8>) -> Option<Vec<u8>> {
         Some(data)
     }
+}
+
+/// The same time of play for a clock that counts more or less in a second.
+fn at_clock(time: u32, (from, to): (u32, u32)) -> Option<u32> {
+    u32::try_from(u64::from(time) * u64::from(to) / u64::from(from)).ok()
 }
 
 /// The games made with Unreal count from the year 1.

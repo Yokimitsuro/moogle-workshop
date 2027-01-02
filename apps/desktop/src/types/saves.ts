@@ -26,6 +26,8 @@ export interface SaveSlot {
   summary: SaveSummary;
   /** Unix time, in seconds. */
   modified: number | null;
+  /** It changes with the save. */
+  mark: string;
 }
 
 /** The saves of a file, or of a folder. */
@@ -82,6 +84,8 @@ export interface SaveSection {
 export interface SlotPlace {
   path: string;
   slot: string;
+  /** The one of the save that the player sees. Nothing is done when the game has saved in its place. */
+  mark: string;
 }
 
 export type CopyTarget = "new" | { replace: string };

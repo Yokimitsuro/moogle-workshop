@@ -6,10 +6,12 @@ import type { PcProductId, ProductSlot } from "../../types";
 import { isImportCancelled, type ImportOperationRunner } from "../sources/importOperation";
 
 /** Gets the games that are not in the stores: with their installer, or from their page. */
-export function usePortSetup({ products, run, refresh, setError }: {
+export function usePortSetup({ products, run, refresh, isChoosing, setError }: {
   products: ProductSlot[];
   run: ImportOperationRunner;
   refresh: () => Promise<void>;
+  /** The player is choosing a folder. What is wrong with it must not disappear. */
+  isChoosing: boolean;
   setError: (error: string | null) => void;
 }) {
   const [working, setWorking] = useState<PcProductId | null>(null);
@@ -18,11 +20,11 @@ export function usePortSetup({ products, run, refresh, setError }: {
 
   // The installer is another program: the game is looked for when the player comes back.
   useEffect(() => {
-    if (!isWaiting) return undefined;
+    if (!isWaiting || isChoosing) return undefined;
     const lookAgain = () => void refresh();
     window.addEventListener("focus", lookAgain);
     return () => window.removeEventListener("focus", lookAgain);
-  }, [isWaiting, refresh]);
+  }, [isWaiting, isChoosing, refresh]);
 
   async function get({ id, download }: ProductSlot) {
     setError(null);

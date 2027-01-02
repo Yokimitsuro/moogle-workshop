@@ -3,7 +3,8 @@ import { useState } from "react";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
 import type { SaveField, SaveSection, SaveSlot } from "../../types";
-import { fill, fillingOf, hasMistakes, isItems, isValid, shownValue, withValue, type Draft } from "./saveDraft";
+import { LeaveQuestion } from "./LeaveQuestion";
+import { fill, fillingOf, findMistake, isItems, isValid, shownValue, withValue, type Draft } from "./saveDraft";
 import { choiceLabel, fieldLabel, fillingLabel, sectionLabel } from "./saveLabels";
 import { slotDetails, slotTitle } from "./saveSources";
 import type { Editing } from "./useSaveEditor";
@@ -36,8 +37,16 @@ function Field({ field, draft, onDraft }: { field: SaveField; draft: Draft; onDr
   return <label className={className}>
     <span>{label}{isWrong && <small role="alert">{limits(field)}</small>}</span>
     <input type="number" min={field.min} max={field.max} step={1} value={text} aria-invalid={isWrong}
+      // The wheel moves the page. It must not change a number.
+      onWheel={(event) => event.currentTarget.blur()}
       onChange={(event) => change(event.target.value)} />
   </label>;
+}
+
+/** What is missing before the changes can be saved. */
+function pendingText(count: number, mistake: SaveField | undefined): string {
+  if (mistake) return t("Revisa {name}: {limits}", { name: fieldLabel(mistake), limits: limits(mistake) });
+  return count === 0 ? t("Sin cambios") : t("Cambios sin guardar: {count}", { count });
 }
 
 function Section({ section, draft, isOpen, onDraft }: {
@@ -85,11 +94,13 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
+  const [isLeaving, setIsLeaving] = useState(false);
   const { slot, sections, draft } = editing;
   const items = sections.filter(isItems);
   const others = sections.filter((section) => !isItems(section));
   const found = search(items, text);
   const count = Object.keys(draft).length;
+  const mistake = findMistake(sections, draft);
   // A game with many characters would fill the page.
   const firstCharacter = others.find(({ id }) => id === "character");
   const aboutLevel = levelHelp(slot.kind);
@@ -100,12 +111,15 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
         <h1>{slotTitle(slot)}</h1>
         <p>{slotDetails(slot, true)}</p>
       </div>
-      <button type="button" className="secondary-button" onClick={onClose}>
+      <button type="button" className="secondary-button" disabled={busy}
+        onClick={() => count === 0 ? onClose() : setIsLeaving(true)}>
         <ArrowLeft size={16} />{t("Volver a las partidas")}
       </button>
     </div>
-    {others.map((section) => <Section key={section.id + (section.name ?? "")} section={section} draft={draft} onDraft={onDraft}
-      isOpen={section.id !== "character" || section === firstCharacter} />)}
+    <fieldset className="save-sections" disabled={busy}>
+      {others.map((section) => <Section key={section.id + (section.name ?? "")} section={section} draft={draft} onDraft={onDraft}
+        isOpen={section.id !== "character" || section === firstCharacter} />)}
+    </fieldset>
     {aboutLevel && <p className="source-hint">{aboutLevel}</p>}
     {items.length > 0 && <>
       <h2 className="save-items-title">{t("Objetos")}</h2>
@@ -114,8 +128,10 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
         <input type="search" value={text} placeholder={t("Buscar un objeto")} aria-label={t("Buscar un objeto")}
           onChange={(event) => setText(event.target.value)} />
       </label>
-      {found.map((section) => <Section key={section.id + String(text.trim() !== "")} section={section} draft={draft} onDraft={onDraft}
-        isOpen={text.trim() !== ""} />)}
+      <fieldset className="save-sections" disabled={busy}>
+        {found.map((section) => <Section key={section.id + String(text.trim() !== "")} section={section} draft={draft} onDraft={onDraft}
+          isOpen={text.trim() !== ""} />)}
+      </fieldset>
       {found.length === 0 && <p className="source-hint">{t("No hay objetos con ese nombre.")}</p>}
       {slot.kind !== "melody" && <p className="source-hint">
         {t("Los objetos clave no salen, porque cambiarlos podría estropear la historia.")}
@@ -124,13 +140,14 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
     <div className="save-bar">
       {error
         ? <p className="source-error" role="alert">{explainError(error)}</p>
-        : <p>{count === 0 ? t("Sin cambios") : t("Cambios sin guardar: {count}", { count })}</p>}
+        : <p className={mistake && "source-error"}>{pendingText(count, mistake)}</p>}
       <button type="button" className="secondary-button" disabled={busy || count === 0} onClick={() => onDraft({})}>
         {t("Descartar")}
       </button>
-      <button type="button" className="primary-button" disabled={busy || count === 0 || hasMistakes(sections, draft)} onClick={onSave}>
+      <button type="button" className="primary-button" disabled={busy || count === 0 || !!mistake} onClick={onSave}>
         <Save size={16} />{t("Guardar cambios")}
       </button>
     </div>
+    {isLeaving && <LeaveQuestion onStay={() => setIsLeaving(false)} onLeave={onClose} />}
   </>;
 }

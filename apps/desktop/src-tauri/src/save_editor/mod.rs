@@ -34,13 +34,22 @@ pub(crate) struct FileView {
 pub(crate) struct SlotPlace {
     path: String,
     slot: String,
+    /// The one that the save had when the player saw it.
+    mark: String,
+}
+
+impl SlotPlace {
+    /// Fails when the game, or someone else, has saved there since the player saw it.
+    fn check(&self, file: &SaveFile) -> Result<()> {
+        file.expect(&self.slot, &self.mark).map_err(explain)
+    }
 }
 
 fn explain(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn local(path: String) -> Result<PathBuf> {
+fn local(path: &str) -> Result<PathBuf> {
     let is_long = path.len() > 4096;
     let path = PathBuf::from(path);
     if is_long || !path.is_absolute() {
@@ -49,7 +58,7 @@ fn local(path: String) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn open(path: String) -> Result<SaveFile> {
+fn open(path: &str) -> Result<SaveFile> {
     SaveFile::open(&local(path)?).map_err(explain)
 }
 
@@ -71,7 +80,7 @@ fn view(file: &SaveFile, backups: &Backups) -> FileView {
 /// Changes a file, and says how it is after it.
 fn edit(
     app: &tauri::AppHandle,
-    path: String,
+    path: &str,
     change: impl FnOnce(&mut SaveFile, i64) -> Result<()>,
 ) -> Result<FileView> {
     require_idle(app)?;
@@ -93,7 +102,7 @@ fn edit(
 /// Nintendo Switch has a file for each game.
 #[tauri::command(async)]
 pub(crate) fn open_saves(app: tauri::AppHandle, path: String) -> Result<Vec<FileView>> {
-    let files = SaveFile::open_all(&local(path)?).map_err(explain)?;
+    let files = SaveFile::open_all(&local(&path)?).map_err(explain)?;
     let backups = backups(&app)?;
     Ok(files.iter().map(|file| view(file, &backups)).collect())
 }
@@ -101,7 +110,9 @@ pub(crate) fn open_saves(app: tauri::AppHandle, path: String) -> Result<Vec<File
 /// What can be changed in a save.
 #[tauri::command(async)]
 pub(crate) fn save_sections(place: SlotPlace) -> Result<Vec<SectionView>> {
-    open(place.path)?.sections(&place.slot).map_err(explain)
+    let file = open(&place.path)?;
+    place.check(&file)?;
+    file.sections(&place.slot).map_err(explain)
 }
 
 #[tauri::command(async)]
@@ -110,21 +121,29 @@ pub(crate) fn change_save(
     place: SlotPlace,
     changes: Changes,
 ) -> Result<FileView> {
-    edit(&app, place.path, |file, now| {
+    edit(&app, &place.path, |file, now| {
+        place.check(file)?;
         file.change(&place.slot, &changes, now).map_err(explain)
     })
 }
 
-/// Copies a save to the file `to`, that can be the same one.
+/// Copies a save to the file `to`, that can be the same one. `replaced` is the mark of the save that is
+/// lost.
 #[tauri::command(async)]
 pub(crate) fn copy_save(
     app: tauri::AppHandle,
     place: SlotPlace,
     to: String,
     target: Target,
+    replaced: Option<String>,
 ) -> Result<FileView> {
-    let from = open(place.path)?;
-    edit(&app, to, |file, now| {
+    let from = open(&place.path)?;
+    place.check(&from)?;
+    edit(&app, &to, |file, now| {
+        if let Target::Replace(name) = &target {
+            let mark = replaced.unwrap_or_default();
+            file.expect(name, &mark).map_err(explain)?;
+        }
         let copied = file.copy_from(&from, &place.slot, &target, now);
         copied.map(|_| ()).map_err(explain)
     })
@@ -132,16 +151,18 @@ pub(crate) fn copy_save(
 
 /// Writes a save in a new file for itself.
 #[tauri::command(async)]
-pub(crate) fn export_save(place: SlotPlace, to: String) -> Result<()> {
-    let file = open(place.path)?;
-    file.export(&place.slot, &local(to)?).map_err(explain)
+pub(crate) fn export_save(app: tauri::AppHandle, place: SlotPlace, to: String) -> Result<()> {
+    let file = open(&place.path)?;
+    place.check(&file)?;
+    let (to, backups) = (local(&to)?, backups(&app)?);
+    file.export(&place.slot, &to, &backups).map_err(explain)
 }
 
 /// Gives back what was there before the last change.
 #[tauri::command(async)]
 pub(crate) fn undo_save(app: tauri::AppHandle, path: String) -> Result<FileView> {
     require_idle(&app)?;
-    let (path, backups) = (local(path)?, backups(&app)?);
+    let (path, backups) = (local(&path)?, backups(&app)?);
     backups.undo(&path).map_err(explain)?;
     Ok(view(&SaveFile::open(&path).map_err(explain)?, &backups))
 }

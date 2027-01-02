@@ -6,7 +6,7 @@ use moogle_transaction::{
 use sha2::{Digest as _, Sha256};
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::assets::MAX_ASSET_BYTES;
 use super::jobs::Job;
@@ -137,6 +137,8 @@ pub(super) fn restore_scope(root: &Path, scope: InstallerScope, job: &Job) -> Re
             .rollback(transaction, &mut |event| job.event(event))
             .map_err(|error| error.to_string())?;
     }
+    // The copies that stay do no harm, but they can be very large.
+    let _ = installer.prune_rolled_back();
     Ok(())
 }
 
@@ -176,12 +178,28 @@ pub(super) fn replace_assets(
     job: &Job,
 ) -> Result<TransactionId> {
     let scope = InstallerScope::ExternalAssets;
+    check_space(root, staging, &changes)?;
     if remove_previous(root, scope, job)? {
         for change in &mut changes {
             change.original_digest = original_digest(root, &change.destination, MAX_ASSET_BYTES)?;
         }
     }
     install_staged_files(root, staging, changes, scope, job)
+}
+
+/// The previous files only go when the new ones fit. They leave their own space.
+fn check_space(root: &Path, staging: &Path, changes: &[StagedChange]) -> Result<()> {
+    let size = |path: PathBuf| std::fs::metadata(path).map_or(0, |file| file.len());
+    let (mut new, mut old) = (0, 0);
+    for change in changes {
+        new += size(staging.join(change.staged_path.as_path()));
+        old += size(root.join(change.destination.as_path()));
+    }
+    let free = fs2::available_space(root).map_err(|error| error.to_string())?;
+    if free.saturating_add(old) < new {
+        return Err("Not enough free space for the files of KHMelonMix".into());
+    }
+    Ok(())
 }
 
 pub(super) fn original_digest(
@@ -225,7 +243,7 @@ pub(super) fn install_staged_files(
             |snapshot| {
                 for change in &snapshot.changes {
                     let candidate = snapshot.staging_root.join(change.staged_path.as_path());
-                    let digest = digest_file(&candidate, 512 * 1024 * 1024).map_err(|_| {
+                    let digest = digest_file(&candidate, MAX_ASSET_BYTES).map_err(|_| {
                         moogle_transaction::InstallError::Invalid("invalid KHMelonMix snapshot")
                     })?;
                     if digest != change.new_digest {

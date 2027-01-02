@@ -3,12 +3,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { setLocalePreference } from "../../i18n";
 import { InstallChoice } from "./InstallChoice";
 import { KhMelonMixPanel } from "./KhMelonMixPanel";
+import { useKhMelonMix } from "./useKhMelonMix";
+
+function Panel() {
+  return <KhMelonMixPanel tool={useKhMelonMix(null, true, () => undefined)} />;
+}
 
 describe("KHMelonMix settings panel", () => {
   beforeEach(() => setLocalePreference("en"));
 
   it("offers standalone setup when a collection is unavailable", () => {
-    const html = renderToStaticMarkup(<KhMelonMixPanel root={null} />);
+    const html = renderToStaticMarkup(<Panel />);
     expect(html).toContain("KHMelonMix");
     expect(html).toContain("Without the collection");
     expect(html).toContain("Integrated with the collection");

@@ -182,7 +182,7 @@ fn a_save_of_kh3_is_compressed_on_a_switch_2() {
 
     let sent = place.folder.path().join("sent.bin");
     let file = SaveFile::open(&path).unwrap();
-    file.export("slot1.z", &sent).unwrap();
+    file.export("slot1.z", &sent, &place.backups).unwrap();
     assert!(fs::read(&sent).unwrap() == other);
     fs::write(&path, &bytes[..bytes.len() - 9]).unwrap();
     assert!(place.change(&path, "slot1.z", "level", 5).is_err());

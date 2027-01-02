@@ -49,7 +49,7 @@ export function CopyDialog({ slot, from, saves, isImport = false, onClose }: Cop
   });
 
   return <dialog ref={dialog} className="profile-launch-dialog save-copy" data-controller-dialog
-    aria-labelledby="copy-save-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    aria-labelledby="copy-save-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h2 id="copy-save-title">{isImport ? t("Importar partida") : t("Copiar {name}", { name: slotTitle(slot) })}</h2>
     {isImport && <p className="save-imported"><strong>{slotPlace(slot)}</strong>{slotDetails(slot, true)}</p>}
     {only ? <p>{t("Irá a {title}.", { title: only.title })}</p> : <fieldset>
@@ -97,7 +97,7 @@ export function CopyDialog({ slot, from, saves, isImport = false, onClose }: Cop
         onClick={() => void saves.exportSlot(from.file.path, slot).then((done) => { if (done) onClose(); })}>
         <Save size={15} />{t("Guardar en un archivo")}
       </button>}
-      <button type="button" className="secondary-button" data-close-question onClick={onClose}>{t("Cancelar")}</button>
+      <button type="button" className="secondary-button" data-close-question disabled={busy} onClick={onClose}>{t("Cancelar")}</button>
       <button type="button" className="primary-button" disabled={busy || !destination || !target} onClick={() => {
         if (!destination || !target) return;
         void saves.copy(from.file.path, slot, destination.file.path, target).then((done) => { if (done) onClose(); });

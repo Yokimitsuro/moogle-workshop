@@ -3,7 +3,7 @@
 use super::letters::Letters;
 use super::{FIRST_CHARACTER, Kh1, MUNNY, ROOM, Summary, WORLD, WORLDS, name_of};
 use crate::bytes::{number, part, put, put_number, u32_at};
-use crate::games::wide;
+use crate::games::{at_clock, wide};
 
 pub(crate) const PREVIEW_LENGTH: usize = 0x400;
 
@@ -67,15 +67,18 @@ impl Kh1 {
     }
 
     /// The same for a slot that comes from another place. `other` is its small file there, if it has
-    /// one. Without the name of the place, the list says the world.
+    /// one. Without the name of the place, the list says the world. `clock` is how many each one counts
+    /// in a second.
     pub(crate) fn take_preview(
         &self,
         preview: &mut [u8],
         slot: &[u8],
         other: Option<&[u8]>,
+        clock: (u32, u32),
     ) -> Option<()> {
         let list = self.list(preview);
         let time = other.and_then(|it| u32_at(it, TIME));
+        let time = time.and_then(|time| at_clock(time, clock));
         let letters = Letters::of(list.name(preview)?);
         let fits = |name: &Vec<u8>| {
             let can_show = list.has_japanese || !wide::are_japanese(name);

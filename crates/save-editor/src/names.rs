@@ -36,13 +36,28 @@ pub(crate) fn number_of_file(path: &str) -> Option<u16> {
 /// on a computer, the folder only has the number.
 pub(crate) fn go_together(slot: &str, preview: &str) -> bool {
     match (folder(slot), folder(preview)) {
-        (Some(one), Some(other)) => one == other,
+        (Some(one), Some(other)) => {
+            // On a PlayStation 3, all the slots can be in one folder.
+            let other_number = number(preview);
+            one == other && (other_number.is_none() || number(slot) == other_number)
+        }
         (None, other) => {
             let other = two_digits(file(preview)).or_else(|| two_digits(other?));
             other.is_some() && number(slot) == other
         }
         (Some(_), None) => false,
     }
+}
+
+/// Whether the number of a name can be the one of `hidden`, of which one digit is known.
+pub(crate) fn can_be(name: &str, hidden: &str) -> bool {
+    let mut letters = name.chars().zip(hidden.chars());
+    name.len() == hidden.len() && letters.all(|(one, other)| one == other || other == UNKNOWN)
+}
+
+/// Whether nothing of the number can be known.
+pub(crate) fn is_unknown(name: &str) -> bool {
+    name.chars().rev().take(2).all(|letter| letter == UNKNOWN)
 }
 
 /// How many the clock of KH1 counts in a second. The televisions of Europe had fewer, and their saves
@@ -109,7 +124,17 @@ mod tests {
         ));
         assert!(!go_together(&inside("x-01"), "BASLUS-20370-01/system.bin"));
         assert!(!go_together("SDDATA.BIN", "system.bin"));
+        // The folder of a PlayStation 3, when the player opens the one that has it.
+        assert!(go_together("SAVE/USR-02", "SAVE/SYS-02"));
+        assert!(!go_together("SAVE/USR-02", "SAVE/SYS-01"));
         assert_eq!(preview("BISLPS-25198-01"), "-01/system.bin");
+    }
+
+    #[test]
+    fn a_hidden_number_can_be_any_with_its_known_digit() {
+        assert!(can_be("XB1-BBS-04", "XB1-BBS-?4") && can_be("XB1-BBS-14", "XB1-BBS-?4"));
+        assert!(!can_be("XB1-BBS-03", "XB1-BBS-?4") && !can_be("XB1-BBS-04", "XB1-BBS-4"));
+        assert!(is_unknown("XB1-BBS-??") && !is_unknown("XB1-BBS-?4"));
     }
 
     #[test]

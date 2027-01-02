@@ -32,6 +32,7 @@
 .save-copy .save-warning svg { flex-shrink: 0; margin-top: 2px; color: var(--warning); }
 .save-pick .save-slots { max-height: 56dvh; margin: 0 0 16px; overflow-y: auto; }
 
+.save-sections { display: contents; }
 .save-section { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .save-section summary { padding: 13px 18px; font-size: 15px; font-weight: 700; }
 .save-section-tools { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 18px 12px; }

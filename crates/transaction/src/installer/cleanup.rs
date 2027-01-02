@@ -8,8 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(super) const DISCARDED: &str = ".discard-";
-/// A transaction has its journal and three folders.
-const TRANSACTION_ENTRIES: usize = 4;
+/// How the journal starts to be written. A power cut can leave it there.
+const UNFINISHED: &str = ".tmp";
 
 /// The transaction of a folder that was being deleted.
 pub(super) fn discarded_id(name: &str) -> Option<TransactionId> {
@@ -74,13 +74,14 @@ fn remove_transaction(directory: &Path) -> Result<(), InstallError> {
     if !exists(directory)? {
         return Ok(());
     }
-    let entries = list(directory, TRANSACTION_ENTRIES)?;
-    let is_known = |name: &str| matches!(name, "journal.json" | "staged" | "backups" | "working");
+    let entries = list(directory, MAX_ENTRIES)?;
+    let is_file = |name: &str| name == "journal.json" || name.starts_with(UNFINISHED);
+    let is_known = |name: &str| is_file(name) || matches!(name, "staged" | "backups" | "working");
     if !entries.iter().all(|(name, _)| is_known(name)) {
         return Err(InstallError::Invalid("discarded transaction entry"));
     }
     for (name, path) in entries {
-        if name == "journal.json" {
+        if is_file(&name) {
             node(&path, false)?;
             fs::remove_file(path)?;
         } else {

@@ -15,7 +15,7 @@ import { StorageFolderPanel } from "./StorageFolderPanel";
 import { ThemePanel } from "./ThemePanel";
 import { UpdatePanel } from "./UpdatePanel";
 
-export function SettingsView({ update, onShowNews, installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onRestore, onShowGames }: {
+export function SettingsView({ update, onShowNews, installations, portSetup, melonMix, working, runOperation, onModsMoved, onToolsMoved, onError, onRestore, onShowGames }: {
   update: ClientUpdate;
   onShowNews: () => void;
   installations: Installations;
@@ -26,6 +26,7 @@ export function SettingsView({ update, onShowNews, installations, portSetup, mel
   runOperation: ImportOperationRunner;
   onModsMoved: () => void;
   onToolsMoved: () => void;
+  onError: (message: string) => void;
   onRestore: (root: string) => void;
   onShowGames: (product: PcProductId) => void;
 }) {
@@ -39,8 +40,8 @@ export function SettingsView({ update, onShowNews, installations, portSetup, mel
       <LanguagePanel />
       <UpdatePanel update={update} onShowNews={onShowNews} />
       <ApprovedCode />
-      <StorageFolderPanel things="mods" run={runOperation} disabled={working} onMoved={onModsMoved} />
-      <StorageFolderPanel things="tools" run={runOperation} disabled={working} onMoved={onToolsMoved} />
+      <StorageFolderPanel things="mods" run={runOperation} disabled={working} onMoved={onModsMoved} onError={onError} />
+      <StorageFolderPanel things="tools" run={runOperation} disabled={working} onMoved={onToolsMoved} onError={onError} />
       <SavesFolderPanel />
       <div className="section-heading settings-heading">
         <div>
@@ -86,7 +87,7 @@ export function SettingsView({ update, onShowNews, installations, portSetup, mel
               />
             ))}
       </section>
-      <KhMelonMixPanel root={melonMix.root} onStatusChange={melonMix.setStatus} />
+      <KhMelonMixPanel tool={melonMix} />
 
       {warnings.length > 0 && (
         <details className="warning-panel">

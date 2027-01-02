@@ -29,7 +29,7 @@ struct Note {
     files: Vec<(PathBuf, String)>,
 }
 
-fn hash(data: &[u8]) -> String {
+pub(crate) fn hash(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 
@@ -39,6 +39,10 @@ fn explain(error: impl std::fmt::Display) -> EditError {
 
 /// The new file takes the place of the old one only when it is complete.
 pub(crate) fn write(path: &Path, data: &[u8]) -> Result<()> {
+    // A link stays, and the file that it goes to is the one that changes.
+    let is_link = path.symlink_metadata().is_ok_and(|info| info.is_symlink());
+    let linked = is_link.then(|| path.canonicalize().ok()).flatten();
+    let path = linked.as_deref().unwrap_or(path);
     let folder = path.parent().unwrap_or(path);
     let publish = || {
         let mut file = NamedTempFile::new_in(folder)?;

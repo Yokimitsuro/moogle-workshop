@@ -6,7 +6,7 @@ import { artworkThumbnail } from "../../shared/artworkThumbnail";
 import { FavoriteButton } from "../../shared/FavoriteButton";
 import { useFavorites } from "../../shared/favorites";
 import { guideUrl } from "../../shared/guides";
-import { explainError } from "../../shared/nativeErrors";
+import { PageError } from "../../shared/PageError";
 import { t } from "../../i18n";
 import type { ToolDetails } from "../../types";
 import { gameTags } from "../catalog/catalogFilters";
@@ -90,7 +90,7 @@ export function ToolsView({ tools, filters, onFilters }: {
         </button>)}
       </div>
       <RepositorySearch label={t("Buscar herramientas")} listed={owned} filters={filters} onFilters={onFilters} />
-      {error && <p className="source-error" role="alert">{explainError(error)}</p>}
+      {error && <PageError error={error} />}
       {shown.length > 0
         ? <div className="catalog-grid">
             {shown.map((tool) => <VisibleCard key={tool.repository} tool={tool} tools={tools} onAsk={setQuestion} />)}

@@ -21,7 +21,7 @@ vi.mock("@tauri-apps/plugin-updater", () => ({
 }));
 
 const { checkForClientUpdate, installClientUpdate, updatesAreOff } = await import("./clientUpdate");
-const busy = "Wait until the game is ready before updating.";
+const busy = "Wait until the work in progress ends before updating.";
 
 beforeEach(async () => {
   vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });

@@ -25,8 +25,15 @@ export function readChanges(sections: readonly SaveSection[], draft: Draft): Rec
   return Object.fromEntries(changedFields(sections, draft).map(({ id }) => [id, Number(draft[id])]));
 }
 
-export function hasMistakes(sections: readonly SaveSection[], draft: Draft): boolean {
-  return changedFields(sections, draft).some((field) => !isValid(field, draft[field.id] ?? ""));
+/** The first field with something that the game cannot have. */
+export function findMistake(sections: readonly SaveSection[], draft: Draft): SaveField | undefined {
+  return changedFields(sections, draft).find((field) => !isValid(field, draft[field.id] ?? ""));
+}
+
+/** What is still a change when the save is read again. */
+export function stillChanged(sections: readonly SaveSection[], draft: Draft): Draft {
+  const fields = changedFields(sections, draft).filter((field) => draft[field.id] !== String(field.value));
+  return Object.fromEntries(fields.map(({ id }) => [id, draft[id] ?? ""]));
 }
 
 /** The groups with things that are only useful once. */

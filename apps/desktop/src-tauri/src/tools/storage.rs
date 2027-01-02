@@ -122,6 +122,7 @@ pub(crate) async fn move_tools_folder(
         if folder.as_deref() == current.chosen() {
             return Ok(current.describe());
         }
+        job.keep_open();
         let (next, copies) = current.copy_to(folder, &mut |done, total| {
             job.progress("moving-tools", done, Some(total));
             job.check().is_ok()

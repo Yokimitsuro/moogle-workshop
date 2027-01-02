@@ -6,6 +6,8 @@ import type { ImportOperationRunner } from "./importOperation";
 import type { NeededQuestion } from "./NeededModsDialog";
 import { suggestedOptions } from "./sourceOptions";
 
+const cannotAdd = (name: string) => t("No se puede añadir {name}. Mira en su página qué le falta.", { name });
+
 /** Asks for the other mods that one needs, and adds them before it. */
 export function useNeededMods({ run, onAdded }: {
   run: ImportOperationRunner;
@@ -23,7 +25,7 @@ export function useNeededMods({ run, onAdded }: {
     const found = await run((operation) => inspectRepositorySource(url, true, operation));
     const target = found.detectedGame ?? game;
     if (!found.canImport || !target) {
-      throw new Error(t("No se puede añadir {name}. Mira en su página qué le falta.", { name }));
+      throw new Error(cannotAdd(name));
     }
     const options = suggestedOptions(found);
     const answers = { game: target, places: [target], options, more: false, profile: null };
@@ -40,7 +42,11 @@ export function useNeededMods({ run, onAdded }: {
     if (!mod?.needed?.length) return result;
     if (!await ask(mod.name, mod.needed)) return null;
     for (const needed of mod.needed) await add(needed, game ?? mod.variants.at(0)?.games.at(0) ?? null);
-    return bring();
+    const again = await bring();
+    // The address of its author can be the one of a mod for another game.
+    const missing = again?.importedMod?.needed?.at(0);
+    if (missing) throw new Error(cannotAdd(missing.name));
+    return again;
   }
 
   return { question, ask, addWith };

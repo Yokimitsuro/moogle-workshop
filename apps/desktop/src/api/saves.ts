@@ -46,9 +46,11 @@ export async function changeSave(place: SlotPlace, changes: Record<string, numbe
   return invoke<SaveFile>("change_save", { place, changes });
 }
 
-/** Returns the file `to` as it is now. */
-export async function copySave(place: SlotPlace, to: string, target: CopyTarget): Promise<SaveFile> {
-  return invoke<SaveFile>("copy_save", { place, to, target });
+/** Returns the file `to` as it is now. `replaced` is the mark of the save that is lost. */
+export async function copySave(
+  place: SlotPlace, to: string, target: CopyTarget, replaced: string | null,
+): Promise<SaveFile> {
+  return invoke<SaveFile>("copy_save", { place, to, target, replaced });
 }
 
 /** Asks where to write a save in a file for itself. False when nothing was chosen. */

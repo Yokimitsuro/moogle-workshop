@@ -117,7 +117,7 @@ fn a_save_goes_to_the_cartridge_of_another_person() {
     // Nothing of a cartridge can go alone, so what is sent is all of it.
     let alone = place.folder.path().join("sent.sav");
     let file = SaveFile::open(&from).unwrap();
-    file.export("SORA-01", &alone).unwrap();
+    file.export("SORA-01", &alone, &place.backups).unwrap();
     let copy = |target: &Target| place.copy((&alone, "SORA-01"), &to, target);
     copy(&replace("SORA-02")).unwrap();
     let after = cartridge(&[("SORA-02", &sent), ("RIKU-01", &riku)]);

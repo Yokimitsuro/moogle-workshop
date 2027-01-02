@@ -1,8 +1,9 @@
 import { FileDown, FileUp, FolderOpen, Save, Undo2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../../i18n";
 import { guideUrl } from "../../shared/guides";
 import { explainError } from "../../shared/nativeErrors";
+import { PageError } from "../../shared/PageError";
 import type { SaveSlot } from "../../types";
 import { RefreshButton } from "../catalog/RepositorySearch";
 import { CopyDialog } from "./CopyDialog";
@@ -50,6 +51,12 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
   const [copying, setCopying] = useState<SaveSlot | null>(null);
   const [importing, setImporting] = useState<{ paths: string[]; isNew: boolean } | null>(null);
   const { sources, selected, editing, busy, error, notice, problems } = saves;
+  const isEditing = editing !== null;
+  const listError = isEditing || copying || importing ? null : error;
+  // The save can be far down the list, and the result is said at the top.
+  useEffect(() => {
+    document.querySelector(".content")?.scrollTo({ top: 0 });
+  }, [isEditing, notice]);
   const openAndSelect = (what: "file" | "folder") => () => void saves.open(what).then((files) => {
     const first = files.find(({ slots }) => slots.length > 0) ?? files.at(0);
     if (first) saves.select(first.path);
@@ -107,7 +114,7 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
       </div>
     </div>
 
-    {error && !copying && !importing && <p className="source-error" role="alert">{explainError(error)}</p>}
+    {listError && <PageError error={listError} />}
     {notice && <p className="operation-notice" role="status">{notice}</p>}
     {problems?.map((problem) => <p className="source-hint" key={problem}>{explainError(problem)}</p>)}
 

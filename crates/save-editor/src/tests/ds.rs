@@ -120,7 +120,8 @@ fn a_save_of_its_own_is_a_whole_cartridge() {
         let path = place.file("game.sav", &cartridge(game, &[&[], &[], &save, &save]));
         let alone = place.folder.path().join("alone.sav");
         let file = SaveFile::open(&path).unwrap();
-        file.export(&format!("{}02", game.name), &alone).unwrap();
+        file.export(&format!("{}02", game.name), &alone, &place.backups)
+            .unwrap();
         assert_eq!(fs::read(alone).unwrap(), cartridge(game, &[&save, &save]));
     }
 }

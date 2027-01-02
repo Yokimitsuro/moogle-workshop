@@ -126,7 +126,7 @@ export function ProfilePlay({ root, productId, gameId, gameName, profile, onClos
         onClick={approveLua}>{t("Autorizar y jugar")}</button>}
       {pending?.status === "steamCloud" && !busy && <button type="button" className="primary-button"
         onClick={() => void confirmCloudOff()}>{t("Ya está desactivada")}</button>}
-      {busy && <button type="button" className="secondary-button" autoFocus
+      {busy && <button type="button" className="secondary-button" autoFocus data-close-question
         disabled={cancelling} onClick={() => void cancel()}>
         {t(profilePreparationExitAction(progress) === "background" ? "Continuar en segundo plano" : "Cancelar")}
       </button>}

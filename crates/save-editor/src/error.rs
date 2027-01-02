@@ -14,6 +14,10 @@ pub enum EditError {
     OtherAccount,
     #[error("this save is not there any more")]
     NoSlot,
+    #[error("this save is not the one that was shown")]
+    Different,
+    #[error("the game keeps its save there")]
+    OwnPlace,
     #[error("this save cannot be changed")]
     NotEditable,
     #[error("this kind of file can only be read")]

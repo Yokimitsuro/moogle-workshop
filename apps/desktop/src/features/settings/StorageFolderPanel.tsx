@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderOpen, HardDrive, RotateCcw, Wrench } from "lucide-react";
 import {
   chooseStorageFolder, loadStorageFolder, moveStorageFolder, openStorageFolder,
@@ -29,16 +29,24 @@ const words = {
 };
 
 /** Shows where the mods or the tools are, and moves them to another folder. */
-export function StorageFolderPanel({ things, run, disabled, onMoved }: {
+export function StorageFolderPanel({ things, run, disabled, onMoved, onError }: {
   things: StoredThings;
   run: ImportOperationRunner;
   disabled: boolean;
   onMoved: () => void;
+  /** Says what went wrong when the player is already on another page. */
+  onError: (message: string) => void;
 }) {
   const [folder, setFolder] = useState<StorageFolder | null>(null);
   const [busy, setBusy] = useState(false);
   const [moved, setMoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isShown = useRef(true);
+
+  useEffect(() => {
+    isShown.current = true;
+    return () => { isShown.current = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -52,7 +60,9 @@ export function StorageFolderPanel({ things, run, disabled, onMoved }: {
   async function attempt(action: () => Promise<void>) {
     setBusy(true); setError(null); setMoved(false);
     try { await action(); }
-    catch (reason) { if (!isImportCancelled(reason)) setError(errorText(reason)); }
+    catch (reason) {
+      if (!isImportCancelled(reason)) (isShown.current ? setError : onError)(errorText(reason));
+    }
     finally { setBusy(false); }
   }
 

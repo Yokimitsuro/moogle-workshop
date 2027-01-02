@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { t } from "../../../i18n";
 import { previewProfilePlan } from "../../../api/plans";
 import { resolveModProfile } from "../../../api/profiles";
-import { errorText } from "../../../shared/nativeErrors";
+import { errorText, explainError } from "../../../shared/nativeErrors";
 import { PlanPreviewPanel } from "./PlanPreviewPanel";
 import { profilePreviewKey } from "./profilePreviewKey";
 import { describeIssue } from "./resolutionIssues";
@@ -49,7 +49,7 @@ export function ProfilePlanDetails({ profile, packages, busy }: {
         : !hasMods ? <p>{t("Este perfil no tiene mods activados.")}</p>
         : busy || !current ? <p role="status"><RefreshCw className="spinning" size={14} /> {t("Verificando paquetes…")}</p>
         : current.error ? <div role="alert">
-          <p>{t("No se pudo calcular la vista previa.")}</p><p>{t(current.error)}</p>
+          <p>{t("No se pudo calcular la vista previa.")}</p><p>{explainError(current.error)}</p>
           <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>{t("Reintentar")}</button>
         </div> : current.report?.issues.length ? <div role="alert">
           <strong>{t("Problemas de compatibilidad")}</strong>

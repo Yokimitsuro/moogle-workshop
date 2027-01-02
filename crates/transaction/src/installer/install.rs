@@ -54,7 +54,11 @@ impl FileInstaller {
             InstallControl::Continue
         });
         Err(match undone {
-            Ok(()) => cause,
+            Ok(()) => {
+                // The copies can be very large. If they cannot go now, they go the next time.
+                let _ = self.prune_rolled_back();
+                cause
+            }
             Err(recovery) => InstallError::recovery_required(id, &cause, &recovery),
         })
     }

@@ -58,6 +58,14 @@ pub(crate) async fn move_mods_folder(
         if next.chosen() == current.chosen() {
             return Ok(describe(&current));
         }
+        // An open emulator would go on saving in the old folder.
+        let has_ds_saves = current.ds_games().is_dir();
+        let require_closed = || {
+            let is_closed = || crate::play::require_closed_melon_mix();
+            has_ds_saves.then(is_closed).unwrap_or(Ok(()))
+        };
+        require_closed()?;
+        job.keep_open();
         let store = app_library_store(&app)?;
         let library = store.load().map_err(|error| error.to_string())?;
         let copies = Copies::make(&library, &current, &next, &mut |done, total| {
@@ -66,6 +74,7 @@ pub(crate) async fn move_mods_folder(
         })?;
         let library_write = app.state::<LibraryWrite>();
         let _guard = library_write.lock().map_err(|error| error.to_string())?;
+        require_closed()?;
         job.commit()?;
         copies.use_them(&store, &current, &next)?;
         Ok(describe(&next))

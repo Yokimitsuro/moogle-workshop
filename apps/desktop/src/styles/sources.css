@@ -46,6 +46,7 @@
 
 .external-warning svg { flex-shrink: 0; margin-top: 1px; color: var(--warning); }
 .source-error { color: var(--danger); overflow-wrap: anywhere; }
+.source-result > .source-error { margin: 0; grid-column: 1 / -1; }
 .source-result { display: grid; align-items: center; gap: 14px; padding-top: 18px; border-top: 1px solid var(--line); grid-template-columns: minmax(0, 1fr) auto; }
 .source-origin { display: flex; min-width: 0; align-items: center; gap: 11px; color: var(--success); }
 .source-origin svg { flex-shrink: 0; }

@@ -65,11 +65,15 @@ impl Reporter {
             || last.1.elapsed() >= Duration::from_millis(100)
             || total == Some(completed)
         {
-            let _ = write_message(&Message::Progress {
+            let message = Message::Progress {
                 stage: stage.to_owned(),
                 completed,
                 total,
-            });
+            };
+            if write_message(&message).is_err() {
+                // The application was closed, so nobody is waiting for this any more.
+                std::process::exit(1);
+            }
             *last = (stage.to_owned(), Instant::now());
         }
     }

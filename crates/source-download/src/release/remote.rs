@@ -156,6 +156,9 @@ impl Seek for RemoteFile<'_> {
     }
 }
 
+/// What a power cut can leave without writing, at the end of a file.
+const UNSURE: u64 = 16 * 1024 * 1024;
+
 /// Downloads a whole file to `output`. If it is there from another time, only the rest is
 /// downloaded. `received` gets the size of each part, also of the one that was there.
 pub fn save_file(
@@ -171,8 +174,12 @@ pub fn save_file(
         .create(true)
         .truncate(false)
         .open(output)?;
-    if saved.metadata()?.len() > file.size {
+    let length = saved.metadata()?.len();
+    if length > file.size {
         saved.set_len(0)?;
+    } else if file.sha256.is_none() {
+        // Nothing would say that its end is not right.
+        saved.set_len(length.saturating_sub(UNSURE))?;
     }
     let mut digest = Sha256::new();
     let done = copy(&mut saved, &mut digest, &mut io::sink(), received)?;
@@ -298,6 +305,21 @@ mod tests {
         // It is complete, so nothing is asked.
         assert_eq!(server.save(&output).unwrap(), 10);
         assert_eq!(server.asked.borrow().len(), 1);
+    }
+
+    #[test]
+    fn the_end_of_a_file_without_a_digest_is_downloaded_again() {
+        let server = Unstable::new(b"0123456789", 100);
+        let file = ReleaseFile {
+            sha256: None,
+            ..server.file()
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let output = temp.path().join("Voices.pak");
+        // The computer was turned off while it was being written.
+        fs::write(&output, b"0123\0\0").unwrap();
+        save_file(&server, &file, &output, Duration::ZERO, &|_| ()).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), b"0123456789");
     }
 
     #[test]

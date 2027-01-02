@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useControllerNavigation } from "../controller/useControllerNavigation";
 import { ModCatalog } from "../features/catalog/ModCatalog";
 import { CreateModView } from "../features/creator/CreateModView";
@@ -62,7 +62,8 @@ export default function App() {
   const { products } = installations;
   const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
   const melonMix = useKhMelonMix(
-    mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null, setError);
+    mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null,
+    navigation.activeView === "settings", setError);
   const source = useSourceImport({
     profiles,
     isPlayable: (game) => melonMix.games.includes(game)
@@ -81,7 +82,8 @@ export default function App() {
   });
   const saves = useSaveEditor(products, navigation.activeView === "saves");
   const portSetup = usePortSetup({
-    products, run: source.operation.run, refresh: installations.refresh, setError,
+    products, run: source.operation.run, refresh: installations.refresh,
+    isChoosing: installations.busyProduct !== null, setError,
   });
   const creator = useModCreator({ products, profiles, needed: source.needed, run: source.operation.run });
   const folderMods = useFolderMods(products, profiles, launch);
@@ -99,6 +101,8 @@ export default function App() {
 
   const { activeView, openView } = navigation;
   const { operation } = source;
+  const { clearNotice } = operation;
+  useEffect(() => { clearNotice(); }, [activeView, clearNotice]);
   const { modAction, picker } = profiles;
   return (
     <div className="app-shell">
@@ -217,6 +221,7 @@ export default function App() {
                 runOperation={operation.run}
                 onModsMoved={profiles.reloadMods}
                 onToolsMoved={tools.reload}
+                onError={setError}
                 onRestore={setRestoring}
                 onShowGames={navigation.openLibrary}
               />}
@@ -238,6 +243,7 @@ export default function App() {
         }}
       />}
       {modAction && <ModProfileActions
+        key={`${modAction.kind} ${modAction.mod.id}`}
         kind={modAction.kind}
         mod={modAction.mod}
         profiles={profiles.all}

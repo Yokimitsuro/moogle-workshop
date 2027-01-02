@@ -1,5 +1,4 @@
 import { X } from "lucide-react";
-import { cancelKhMelonMixOperation } from "../../api/khMelonMix";
 import { t } from "../../i18n";
 import { transferSize } from "../../shared/transferSize";
 import type { KhMelonMixProgress } from "../../types";
@@ -23,7 +22,9 @@ function progressLabel(phase: string): string {
   return t(labels[phase] ?? phase);
 }
 
-export function OperationProgress({ progress }: { progress: KhMelonMixProgress }) {
+export function OperationProgress({ progress, cancelling, onCancel }: {
+  progress: KhMelonMixProgress; cancelling: boolean; onCancel: () => void;
+}) {
   const percent = progress.total
     ? Math.min(100, Math.round((progress.completed / progress.total) * 100))
     : null;
@@ -33,8 +34,8 @@ export function OperationProgress({ progress }: { progress: KhMelonMixProgress }
         : percent === null ? "…" : `${percent}%`}</span></div>
       <progress max={progress.total || undefined} value={progress.total ? progress.completed : undefined} />
       {progress.cancellable && (
-        <button type="button" className="secondary-button" onClick={() => void cancelKhMelonMixOperation(progress.operationId)}>
-          <X size={16} /> {t("Cancelar")}
+        <button type="button" className="secondary-button" disabled={cancelling} onClick={onCancel}>
+          <X size={16} /> {cancelling ? t("Cancelando y limpiando…") : t("Cancelar")}
         </button>
       )}
     </div>

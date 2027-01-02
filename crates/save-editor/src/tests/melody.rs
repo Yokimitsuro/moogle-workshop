@@ -212,7 +212,7 @@ fn a_save_goes_to_another_account_and_to_a_console() {
 
     let alone = place.folder.path().join("alone");
     let file = SaveFile::open(&mine).unwrap();
-    file.export(NAME, &alone).unwrap();
+    file.export(NAME, &alone, &place.backups).unwrap();
     assert!(fs::read(&alone).unwrap() == save(500, 7, 0));
     assert_eq!(file.new_slot(), None);
 }

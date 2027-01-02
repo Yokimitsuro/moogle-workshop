@@ -12,7 +12,8 @@ export function SourceView({ source, products, onShowMods, onShowProfile }: {
   onShowMods: () => void;
   onShowProfile: (profile: ProfileSummary) => void;
 }) {
-  const importedMod = source.importedMods.at(0);
+  // The ones that it needs are added before it.
+  const importedMod = source.importedMods.at(-1);
   return (
     <section id="browse">
       <div className="section-heading">
@@ -50,7 +51,7 @@ export function SourceView({ source, products, onShowMods, onShowProfile }: {
         <p className="source-hint">
           {t("Funciona con GitHub y otros repositorios Git, y con archivos .khmod, .pak y de KHPCPatchManager.")}
         </p>
-        {source.error && (
+        {source.error && !source.review && (
           <span className="source-error" role="alert">
             {explainError(source.error)}
           </span>

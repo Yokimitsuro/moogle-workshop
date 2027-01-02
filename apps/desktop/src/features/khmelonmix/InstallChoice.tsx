@@ -1,6 +1,6 @@
 import { FolderOpen, HardDriveDownload, PackageCheck, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
-import type { InstallMode } from "./useKhMelonMixTool";
+import type { InstallMode } from "./useKhMelonMix";
 
 /** Where to install it: with the collection or in a folder of its own. */
 export function InstallChoice({

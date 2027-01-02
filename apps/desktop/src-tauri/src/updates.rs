@@ -24,11 +24,18 @@ fn same_folder(program: &Path) -> Option<OsString> {
     Some(argument)
 }
 
-/// An update closes the application, so it has to wait until the game files are complete.
+/// What cannot stop halfway: the files of a game, or the folder of the mods.
+pub(crate) fn must_stay_open(app: &tauri::AppHandle) -> bool {
+    app.state::<crate::play::Jobs>().busy()
+        || app.state::<crate::khmelonmix::Jobs>().busy()
+        || app.state::<crate::imports::Jobs>().must_finish()
+}
+
+/// An update closes the application, so it has to wait for everything.
 #[tauri::command]
 pub(crate) fn ready_to_update(app: tauri::AppHandle) -> Result<(), String> {
-    if app.state::<crate::play::Jobs>().busy() || app.state::<crate::khmelonmix::Jobs>().busy() {
-        return Err("Wait until the game is ready before updating.".into());
+    if must_stay_open(&app) || app.state::<crate::imports::Jobs>().is_busy() {
+        return Err("Wait until the work in progress ends before updating.".into());
     }
     Ok(())
 }

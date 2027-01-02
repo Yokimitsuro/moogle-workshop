@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { cancelImport, type ImportOperation, type ImportProgress } from "../../api/operations";
 import { t } from "../../i18n";
 import { transferSize } from "../../shared/transferSize";
@@ -17,6 +17,7 @@ export function useImportOperation() {
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const clearNotice = useCallback(() => setNotice(null), []);
 
   async function run<T>(
     action: (operation: ImportOperation) => Promise<T>,
@@ -65,7 +66,7 @@ export function useImportOperation() {
     }
   }
 
-  return { progress, cancelling, notice, run, cancel };
+  return { progress, cancelling, notice, clearNotice, run, cancel };
 }
 
 export type ImportOperationRunner = ReturnType<typeof useImportOperation>["run"];

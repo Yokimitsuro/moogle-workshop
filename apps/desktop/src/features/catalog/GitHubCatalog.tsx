@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { getCatalogDetails } from "../../api/catalog";
 import { openRepository } from "../../api/github";
 import { artworkThumbnail } from "../../shared/artworkThumbnail";
-import { explainError } from "../../shared/nativeErrors";
+import { PageError } from "../../shared/PageError";
 import { t } from "../../i18n";
 import type { Catalog, CatalogDetails, CatalogMod, ModSummary } from "../../types";
 import { CatalogCard } from "./CatalogCard";
@@ -39,12 +39,12 @@ export function GitHubCatalog({ catalog, library, busy, filters, onFilters, onAd
     waiting={t("Buscando mods en GitHub…")} failed={t("No se ha podido cargar el catálogo")} />;
   return <>
     <RepositorySearch label={t("Buscar en el catálogo")} listed={mods} filters={filters} onFilters={onFilters} />
-    {error && <p className="source-error" role="alert">{explainError(error)}</p>}
+    {error && <PageError error={error} />}
     {shown.length > 0
       ? <div className="catalog-grid">
           {shown.map((mod) => <VisibleCard key={mod.repository} mod={mod} owned={isInLibrary(mod, library)} busy={busy}
             onAdd={() => onAdd(mod)}
-            onOpen={() => { openRepository(mod.repository).catch((reason: unknown) => setError(String(reason))); }} />)}
+            onOpen={() => { setError(null); openRepository(mod.repository).catch((reason: unknown) => setError(String(reason))); }} />)}
         </div>
       : <div className="empty-state">
           <Search size={34} aria-hidden="true" />

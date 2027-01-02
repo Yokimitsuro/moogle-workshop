@@ -193,12 +193,7 @@ pub async fn install_khmelonmix_assets(
         crate::play::require_closed_emulator(&root)?;
         recover_incomplete(&root, &job)?;
         migrate_legacy_transactions(&root, installation.mode)?;
-        let staging = tempfile::TempDir::new_in(
-            app.path()
-                .app_cache_dir()
-                .map_err(|error| error.to_string())?,
-        )
-        .map_err(|error| error.to_string())?;
+        let staging = crate::imports::asset_session(&app)?;
         let downloads = app
             .path()
             .download_dir()

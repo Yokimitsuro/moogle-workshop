@@ -11,7 +11,7 @@ mod zipped;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-use crate::backups::{Backups, write};
+use crate::backups::{Backups, hash, write};
 use crate::error::{EditError, Result};
 use crate::field::{Changes, SectionView, change};
 use crate::games::Summary;
@@ -36,6 +36,8 @@ pub struct Slot {
     pub summary: Summary,
     /// Unix time, in seconds.
     pub modified: Option<i64>,
+    /// It changes with the save.
+    pub mark: String,
 }
 
 #[derive(Debug)]
@@ -160,9 +162,20 @@ impl SaveFile {
                 problem,
                 summary,
                 modified: date.or_else(|| self.source.modified(file.index)),
+                mark: hash(&start),
             })
         };
         self.files.iter().filter_map(slot).collect()
+    }
+
+    /// Whether a save is the one that the player saw. The game can have saved in its place, or the
+    /// file can be another one now.
+    pub fn expect(&self, name: &str, mark: &str) -> Result<()> {
+        let mut files = self.files.iter();
+        let file = files.find(|file| file.name == name);
+        let file = file.ok_or(EditError::NoSlot)?;
+        let is_same = hash(&self.source.start(file.index)) == mark;
+        is_same.then_some(()).ok_or(EditError::Different)
     }
 
     /// What can be changed in a save, with what it has now.
@@ -191,14 +204,31 @@ impl SaveFile {
         self.source.replace(file.index, &data, now)
     }
 
-    /// Writes one save in a file for itself.
-    pub fn export(&self, name: &str, to: &Path) -> Result<()> {
-        let (file, kind) = self.slot(name)?;
-        if let Some(all) = self.source.whole() {
-            return write(to, all);
+    /// Writes one save in a file for itself. What another file had is kept first.
+    pub fn export(&self, name: &str, to: &Path, backups: &Backups) -> Result<()> {
+        // The one of the game has more saves, or it is locked with the account of the player.
+        let old = to.canonicalize();
+        if old.is_ok_and(|old| old.starts_with(self.real_path())) {
+            return Err(EditError::OwnPlace);
         }
-        let data = kind.game().alone(self.whole(file, kind)?);
-        write(to, &data.ok_or(EditError::NotEditable)?)
+        let (file, kind) = self.slot(name)?;
+        let data = match self.source.whole() {
+            Some(all) => all.to_vec(),
+            None => {
+                let data = kind.game().alone(self.whole(file, kind)?);
+                data.ok_or(EditError::NotEditable)?
+            }
+        };
+        if to.exists() {
+            return backups.replace(to, &[(to.to_owned(), data)]);
+        }
+        write(to, &data)
+    }
+
+    /// The one of the disk, also when it is inside a `.zip`.
+    fn real_path(&self) -> PathBuf {
+        let path = zipped::split(&self.path).map_or(self.path(), |(zip, _)| zip);
+        path.canonicalize().unwrap_or_else(|_| path.to_owned())
     }
 
     /// Writes the changes. What was there before is kept first.
@@ -237,8 +267,22 @@ impl SaveFile {
         }
         let mut previews = self.previews();
         let own = previews.find(|preview| names::go_together(&file.name, &preview.name));
+        let own = own.or_else(|| self.preview_of_hidden(file, &is_kh1));
         // A save that was taken out of a memory card only has one of each.
         let is_alone = self.files.iter().filter(is_kh1).count() == 1;
         own.or_else(|| self.previews().next().filter(|_| is_alone))
+    }
+
+    /// The only small file without a slot is the one of the slot whose number cannot be read.
+    fn preview_of_hidden(&self, file: &Found, is_slot: &dyn Fn(&&Found) -> bool) -> Option<&Found> {
+        if !file.name.contains(names::UNKNOWN) {
+            return None;
+        }
+        let has_slot = |preview: &&Found| {
+            let mut slots = self.files.iter().filter(is_slot);
+            slots.any(|slot| names::go_together(&slot.name, &preview.name))
+        };
+        let mut free = self.previews().filter(|preview| !has_slot(preview));
+        free.next().filter(|_| free.next().is_none())
     }
 }

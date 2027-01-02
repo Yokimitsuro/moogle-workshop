@@ -21,13 +21,27 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
 }
 
 /// The emulators and the ports, by the start of the name of their program.
-const OTHERS_WITH_SAVES: [&str; 8] = [
+const OTHERS_WITH_SAVES: [&str; 22] = [
     "pcsx2",
     "rpcs3",
     "ppsspp",
     "shadps4",
     "melonds",
     "desmume",
+    "mgba",
+    "visualboyadvance",
+    "vbam",
+    "retroarch",
+    "citra",
+    "azahar",
+    "lime3ds",
+    "ryujinx",
+    "yuzu",
+    "suyu",
+    "sudachi",
+    "citron",
+    "torzu",
+    "eden",
     "khdays-native",
     "recoded pc",
 ];
@@ -73,6 +87,20 @@ pub(crate) fn require_closed_emulator(root: &Path) -> Result<()> {
     }
 }
 
+/// KHMelonMix alone. Its saves can be in the folder of the mods.
+pub(crate) fn require_closed_melon_mix() -> Result<()> {
+    match running()?.iter().find(|name| is_melon_mix(name)) {
+        Some(_) => Err(close_first("KHMelonMix")),
+        None => Ok(()),
+    }
+}
+
+fn is_melon_mix(program: &str) -> bool {
+    let program = program.to_ascii_lowercase();
+    let is_mac = cfg!(target_os = "macos") && program == "melonds";
+    is_mac || ["melonmix.exe", "melonmix.appimage", "melonmix"].contains(&program.as_str())
+}
+
 pub(super) fn require_closed_port(programs: &[String], game: &str) -> Result<()> {
     if programs.is_empty() {
         return Err(NO_PROGRAMS.into());
@@ -102,7 +130,7 @@ pub(super) fn require_closed_games(programs: &[String], steam_owned: bool) -> Re
         if name.starts_with("kingdom hearts")
             || (!steam_owned && is_epic(&name))
             || name.starts_with("kh_")
-            || ["melonmix.exe", "melonmix.appimage", "melonmix"].contains(&name.as_str())
+            || is_melon_mix(&name)
         {
             return Err(close_first(&name));
         }

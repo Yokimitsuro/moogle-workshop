@@ -8,3 +8,4 @@ export type * from "./sources";
 export type * from "./profiles";
 export type * from "./saves";
 export type * from "./plans";
+export type * from "./reports";

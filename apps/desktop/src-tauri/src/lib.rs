@@ -11,6 +11,7 @@ mod library;
 mod links;
 mod play;
 mod profiles;
+mod reports;
 mod save_editor;
 mod system;
 mod tools;
@@ -167,6 +168,8 @@ pub fn run() {
             profiles::clashes::profile_clashes,
             profiles::plan::preview_profile_plan,
             profiles::plan::preview_plan_page,
+            reports::check_report_file,
+            reports::send_report,
             updates::ready_to_update
         ])
         .run(tauri::generate_context!())

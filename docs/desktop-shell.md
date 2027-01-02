@@ -66,6 +66,20 @@ Each game of the library can have a picture too, at most 960 pixels wide or high
 `localStorage`, one for each game, as `moogle-workshop.game-picture.<game>`. The colors of the
 card stay the ones of the game.
 
+## Report a problem
+
+The form is in `src/features/reports`, and `src-tauri/src/reports.rs` sends it to the website, which opens an
+issue with it. The application cannot have the key for that, because anybody could take it out of the program.
+
+It sends what the player wrote, the game and its store, the pictures, the version of the application, the
+system and the language. Nothing else, and only when the player presses **Send**. The pictures are made again
+before that, so they lose the place and the camera that a file can say.
+
+It can also send one file, such as a save, of at most 25 MB. It goes in a ZIP after the rest. The issue has a
+link to it, but only the maker of the application can open it, because a save can say whose it is.
+
+If it cannot be sent, the form stays as it was, with a link that opens GitHub with the same text.
+
 ## Icon
 
 The app icon is stored as `app-icon.png`: the logo of `src/assets/logo-mw.png` on

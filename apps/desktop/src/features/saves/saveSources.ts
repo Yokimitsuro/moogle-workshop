@@ -1,5 +1,6 @@
 import { currentLocale, t } from "../../i18n";
 import { shortGameLabels } from "../../shared/gameLabels";
+import { nameInPath } from "../../shared/nameInPath";
 import type { ComputerSaves, FoundSaves, SaveFile, SaveKind, SaveSlot } from "../../types";
 
 /** A file with saves. `found` is null in the ones that the player opens. */
@@ -52,7 +53,7 @@ function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
 }
 
 function openedTitle({ from, file }: OpenedSaves): string {
-  const name = from.split(/[\\/]/).filter(Boolean).at(-1) ?? from;
+  const name = nameInPath(from);
   const games = new Set(file.game ? [gameLabel(file.game)] : file.slots.map(gameOf));
   return games.size === 1 ? `${[...games].join()} · ${name}` : name;
 }

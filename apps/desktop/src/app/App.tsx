@@ -19,6 +19,8 @@ import { allFolderMods } from "../features/profiles/folderMods";
 import { ProfilesView } from "../features/profiles/ProfilesView";
 import { useFolderMods } from "../features/profiles/useFolderMods";
 import { useModProfiles } from "../features/profiles/useModProfiles";
+import { ReportDialog } from "../features/reports/ReportDialog";
+import { useReport } from "../features/reports/useReport";
 import { GlobalSearch } from "../features/search/GlobalSearch";
 import { SaveEditorView } from "../features/saves/SaveEditorView";
 import { useSaveEditor } from "../features/saves/useSaveEditor";
@@ -61,6 +63,10 @@ export default function App() {
 
   const { products } = installations;
   const mainCollection = products.find((product) => product.id === "kh-1.5-2.5");
+  const report = useReport(update.currentVersion, (game) => {
+    const product = products.find(({ games }) => games.includes(game));
+    return product ? preferredInstallation(product)?.store ?? null : null;
+  });
   const melonMix = useKhMelonMix(
     mainCollection ? preferredInstallation(mainCollection)?.root ?? null : null,
     navigation.activeView === "settings", setError);
@@ -113,7 +119,7 @@ export default function App() {
         toolCount={tools.installed.length}
         hasToolUpdates={tools.outdated.length > 0}
         profileCount={profiles.all.length}
-        version={update.currentVersion}
+        onReport={report.open}
         onOpen={(view) => view === "library" ? navigation.openLibrary() : openView(view)}
       />
 
@@ -256,6 +262,7 @@ export default function App() {
       />}
       {source.needed.question && <NeededModsDialog question={source.needed.question} />}
       {news.shown && <NewsDialog version={update.currentVersion} news={news.shown} onClose={news.close} />}
+      {report.isOpen && <ReportDialog report={report} />}
       {restoring && <GameRecovery root={restoring} onClose={() => setRestoring(null)} />}
       {launch.pending && <ProfilePlay
         root={launch.pending.root}

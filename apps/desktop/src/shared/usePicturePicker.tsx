@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 
 /** Asks for a picture of the computer. `keep` returns false when there is no room for it. */
 export function usePicturePicker(keep: (file: File) => Promise<boolean>) {
@@ -17,6 +17,8 @@ export function usePicturePicker(keep: (file: File) => Promise<boolean>) {
 
   return {
     error,
+    /** For a picture that is already here, such as one that was pasted. */
+    use,
     choose: () => input.current?.click(),
     /** It is not seen, but it has to be in the page. */
     picker: <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp,image/avif,image/bmp,image/gif"

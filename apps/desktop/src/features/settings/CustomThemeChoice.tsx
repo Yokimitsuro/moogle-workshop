@@ -1,8 +1,8 @@
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { t } from "../../i18n";
+import { usePicturePicker } from "../../shared/usePicturePicker";
 import { readPicture } from "../themes/picture";
 import { themeStyle, useTheme } from "../themes/themes";
-import { usePicturePicker } from "../themes/usePicturePicker";
 
 /** The theme with a picture of the player. It goes after the other ones, in the same grid. */
 export function CustomThemeChoice() {

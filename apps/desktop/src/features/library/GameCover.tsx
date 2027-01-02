@@ -1,8 +1,8 @@
 import { ImagePlus, Undo2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "../../i18n";
+import { usePicturePicker } from "../../shared/usePicturePicker";
 import { readGamePicture } from "../themes/picture";
-import { usePicturePicker } from "../themes/usePicturePicker";
 import { setGamePicture, useGamePicture } from "./gamePictures";
 
 /** The picture of a game, with its short name on top. */

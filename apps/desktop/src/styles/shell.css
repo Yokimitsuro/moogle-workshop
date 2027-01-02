@@ -75,7 +75,6 @@
 .nav-notice { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
 .sidebar-footer { display: flex; margin-top: auto; flex-direction: column; gap: 4px; padding-top: 14px; }
-.sidebar-footer a { text-decoration: none; }
 
 /* The artwork fills the corner behind both the bar and the page that scrolls below it. */
 .workspace {

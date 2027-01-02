@@ -1,0 +1,28 @@
+.report-field { display: grid; gap: 6px; margin-bottom: 16px; color: var(--text-soft); font-size: 13px; font-weight: 650; }
+
+.report-field textarea,
+.report-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  outline: 0;
+  color: var(--text);
+  background: var(--sunken);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.report-field textarea { resize: vertical; }
+.report-field textarea:focus, .report-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
+.report-pictures { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.report-pictures > span { position: relative; display: flex; }
+.report-pictures img { width: 120px; height: 78px; border: 1px solid var(--line-strong); border-radius: 11px; object-fit: cover; }
+.report-pictures > span button { position: absolute; top: 4px; right: 4px; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; background: rgb(0 0 0 / 0.66); color: #fff; }
+.report-file { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--raised); color: var(--muted); font-size: 13px; }
+.report-file svg { flex-shrink: 0; }
+.report-file > span { display: grid; min-width: 0; flex: 1; }
+.report-file strong { color: var(--text); font-size: 14px; }
+.report-note { margin: 16px 0 0; color: var(--muted); font-size: 13px; }

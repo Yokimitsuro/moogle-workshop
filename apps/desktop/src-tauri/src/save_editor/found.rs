@@ -2,12 +2,13 @@
 
 use moogle_library::ModProfile;
 use moogle_save_editor::{Backups, EditError, SaveFile};
-use moogle_saved_games::{Place, Store, Vault, can_have_own_saves, kh3, microsoft};
+use moogle_saved_games::{Place, Store, Vault, accounts, can_have_own_saves, days_port, microsoft};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
 
 use super::{FileView, Result, backups, explain, view};
+use crate::khmelonmix::SavedGame;
 use crate::library::store::app_library_store;
 use crate::play::documents_of;
 use crate::play::saves::vault;
@@ -19,13 +20,15 @@ pub(crate) struct Found {
     problems: Vec<String>,
 }
 
-/// Where a game was bought.
+/// Where a game was bought, or the program that plays it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Origin {
     Steam,
     Epic,
     Microsoft,
+    Melonmix,
+    Port,
 }
 
 impl From<Store> for Origin {
@@ -41,7 +44,8 @@ impl From<Store> for Origin {
 pub(crate) struct FoundSaves {
     game: String,
     store: Origin,
-    /// The folder of the account in the store. A family can have several.
+    /// The folder of the account in the store. A family can have several. In a game without
+    /// accounts, the numbers of its saves.
     account: String,
     /// The name of the profile, when the saves are only for it.
     profile: Option<String>,
@@ -58,7 +62,15 @@ pub(crate) fn find_saves(app: tauri::AppHandle, roots: Vec<String>) -> Result<Fo
     let backups = backups(&app)?;
     let mut found = look(places, &backups);
     for folder in &documents {
-        look_in_kh3(folder, &backups, &mut found);
+        look_in_accounts(folder, &backups, &mut found);
+    }
+    let emulated = crate::khmelonmix::saved_games(&app, &library);
+    match emulated {
+        Ok(files) => look_in_emulator(files, &backups, &mut found),
+        Err(error) => found.problems.push(error),
+    }
+    for root in &roots {
+        look_in_days_port(root, &backups, &mut found);
     }
     // Only Windows has this store.
     if let Ok(local) = app.path().local_data_dir() {
@@ -115,20 +127,50 @@ fn look(places: Vec<OwnedPlace>, backups: &Backups) -> Found {
     found
 }
 
-fn look_in_kh3(documents: &Path, backups: &Backups, found: &mut Found) {
-    for account in kh3::accounts(documents) {
-        match SaveFile::open(&account.folder) {
-            Ok(file) => found.saves.push(FoundSaves {
-                game: kh3::GAME.to_owned(),
-                store: account.store.into(),
-                account: account.name,
-                profile: None,
-                file: view(&file, backups),
-            }),
-            // It may only have the settings.
+impl Found {
+    /// A game can have a file without any save, such as the one of its settings.
+    fn add(&mut self, path: &Path, saves: impl FnOnce(SaveFile) -> FoundSaves) {
+        match SaveFile::open(path) {
+            Ok(file) => self.saves.push(saves(file)),
             Err(EditError::NoSaves(_)) => {}
-            Err(error) => found.problems.push(explain(error)),
+            Err(error) => self.problems.push(explain(error)),
         }
+    }
+}
+
+fn look_in_accounts(documents: &Path, backups: &Backups, found: &mut Found) {
+    for account in accounts(documents) {
+        found.add(&account.saves, |file| FoundSaves {
+            game: account.game.to_owned(),
+            store: account.store.into(),
+            account: account.name,
+            profile: None,
+            file: view(&file, backups),
+        });
+    }
+}
+
+fn look_in_emulator(files: Vec<SavedGame>, backups: &Backups, found: &mut Found) {
+    for saved in files {
+        found.add(&saved.file, |file| FoundSaves {
+            game: saved.game.to_owned(),
+            store: Origin::Melonmix,
+            account: String::new(),
+            profile: saved.profile,
+            file: view(&file, backups),
+        });
+    }
+}
+
+fn look_in_days_port(root: &Path, backups: &Backups, found: &mut Found) {
+    for (path, numbers) in days_port::files(root) {
+        found.add(&path, |file| FoundSaves {
+            game: days_port::GAME.to_owned(),
+            store: Origin::Port,
+            account: numbers.to_owned(),
+            profile: None,
+            file: view(&file, backups),
+        });
     }
 }
 
@@ -238,13 +280,53 @@ mod tests {
         write(&data("5678").join("KHIII_system.bin"), b"settings");
 
         let mut found = look(Vec::new(), &backups);
-        look_in_kh3(temp.path(), &backups, &mut found);
+        look_in_accounts(temp.path(), &backups, &mut found);
         assert!(found.problems.is_empty());
         let [one] = &found.saves[..] else {
             panic!("only one account has saves");
         };
         assert_eq!((&*one.game, &*one.account), ("kh3-remind", "1234"));
         assert_eq!(one.file.slots[0].number, Some(2));
+    }
+
+    #[test]
+    fn the_saves_of_the_ds_games_are_found_in_the_emulator_and_in_the_port() {
+        let temp = tempfile::tempdir().unwrap();
+        let backups = Backups::new(temp.path().join("copies"));
+        // A cartridge where nobody has saved yet.
+        let mut cartridge = b"KH358DAY".repeat(4);
+        cartridge.resize(0x1_0000, 0);
+        let (rom, port) = (temp.path().join("days.sav"), temp.path().join("port"));
+        write(&rom, &cartridge);
+        write(&port.join("saves/khdays.sav"), &cartridge);
+        fs::create_dir(port.join("saves/slots")).unwrap();
+        let of_emulator = |file: PathBuf| SavedGame {
+            game: "kh-358-2-days",
+            profile: None,
+            file,
+        };
+
+        let mut found = look(Vec::new(), &backups);
+        let new = temp.path().join("recoded.sav");
+        write(&new, &[0xFF; 0x1_0000]);
+        look_in_emulator(
+            vec![of_emulator(rom), of_emulator(new)],
+            &backups,
+            &mut found,
+        );
+        look_in_days_port(&port, &backups, &mut found);
+        assert!(found.problems.is_empty(), "{:?}", found.problems);
+        let saves: Vec<_> = found
+            .saves
+            .iter()
+            .map(|one| (one.game.as_str(), one.store, one.account.as_str()))
+            .collect();
+        let expected = [
+            ("kh-358-2-days", Origin::Melonmix, ""),
+            ("kh-358-2-days-port", Origin::Port, "1–3"),
+        ];
+        assert_eq!(saves, expected);
+        assert_eq!(found.saves[1].file.game, Some("kh-358-2-days"));
     }
 
     #[test]

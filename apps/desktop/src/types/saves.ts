@@ -1,5 +1,6 @@
 /** A save can only be copied over one of the same kind. */
-export type SaveKind = "kh1" | "re-com" | "kh2" | "bbs" | "ddd" | "ddd3ds" | "kh02" | "kh3";
+export type SaveKind =
+  | "kh1" | "re-com" | "kh2" | "bbs" | "ddd" | "ddd3ds" | "kh02" | "kh3" | "melody" | "days" | "recoded";
 
 export interface SaveSummary {
   level: number | null;
@@ -7,6 +8,8 @@ export interface SaveSummary {
   /** The time of play. */
   seconds: number | null;
   place: string | null;
+  /** The day of the story, in 358/2 Days. */
+  day: number | null;
   /** In the games that have several. */
   character: string | null;
 }
@@ -39,7 +42,9 @@ export interface SaveFile {
 /** A file of a game of this computer. */
 export interface FoundSaves {
   game: string;
-  store: "steam" | "epic" | "microsoft";
+  /** Where the game was bought, or the program that plays it. */
+  store: "steam" | "epic" | "microsoft" | "melonmix" | "port";
+  /** What is different in two files of the same game. */
   account: string;
   /** The saves are only for this profile. */
   profile: string | null;

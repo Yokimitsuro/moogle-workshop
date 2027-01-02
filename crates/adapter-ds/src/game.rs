@@ -105,15 +105,17 @@ impl ModdedGame {
         Ok(())
     }
 
+    /// Where the emulator keeps the saved game of this copy.
+    #[must_use]
+    pub fn saved_game(&self, saves: Option<&Path>) -> PathBuf {
+        saved_game_of(&self.file(ROM), saves)
+    }
+
     /// The first time, the profile goes on from the saved game of the player. Later it has its
-    /// own. `saves` is the folder of the emulator for them, if it does not use the one of the ROM.
+    /// own.
     pub fn start_saved_game(&self, original: &Rom, saves: Option<&Path>) -> Result<()> {
-        let beside = self.file(SAVED_GAME);
-        let source = original.path().with_extension(SAVED_GAME);
-        let (source, target) = match saves {
-            Some(saves) => (moved_to(saves, &source), moved_to(saves, &beside)),
-            None => (source, beside),
-        };
+        let source = saved_game_of(original.path(), saves);
+        let target = self.saved_game(saves);
         if target.try_exists()? || !source.is_file() {
             return Ok(());
         }
@@ -138,8 +140,15 @@ impl ModdedGame {
     }
 }
 
-fn moved_to(folder: &Path, file: &Path) -> PathBuf {
-    folder.join(file.file_name().unwrap_or_default())
+/// Where the emulator keeps the saved game of a ROM. `saves` is its folder for all of them, if it
+/// does not put each one beside its ROM.
+#[must_use]
+pub fn saved_game_of(rom: &Path, saves: Option<&Path>) -> PathBuf {
+    let beside = rom.with_extension(SAVED_GAME);
+    match saves {
+        Some(saves) => saves.join(beside.file_name().unwrap_or_default()),
+        None => beside,
+    }
 }
 
 /// It is different when the ROM or any file of the mods is.

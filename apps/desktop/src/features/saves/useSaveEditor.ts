@@ -7,7 +7,7 @@ import { errorText } from "../../shared/nativeErrors";
 import type { ComputerSaves, CopyTarget, ProductSlot, SaveFile, SaveSection, SaveSlot } from "../../types";
 import { checkedInstallations } from "../installations/products";
 import { readChanges, type Draft } from "./saveDraft";
-import { allSources, type OpenedSaves } from "./saveSources";
+import { allSources, fileNameOf, type OpenedSaves } from "./saveSources";
 
 /** The save that is being edited. What was typed stays when the player looks at another page. */
 export interface Editing {
@@ -128,8 +128,7 @@ export function useSaveEditor(products: ProductSlot[], isOpen: boolean) {
       setNotice(t("Partida copiada. Si algo no te gusta, pulsa Deshacer."));
     }),
     exportSlot: (path: string, slot: SaveSlot) => work(async () => {
-      const name = slot.name.split("/").at(-1) ?? slot.name;
-      if (await exportSave({ path, slot: slot.name }, name)) setNotice(t("Partida guardada en su propio archivo."));
+      if (await exportSave({ path, slot: slot.name }, fileNameOf(slot))) setNotice(t("Partida guardada en su propio archivo."));
     }),
     undo: (path: string) => work(async () => {
       keep(await undoSave(path));

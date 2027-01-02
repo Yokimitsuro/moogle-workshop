@@ -13,6 +13,7 @@ use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
 use super::mods::{Played, prepare};
+use super::saves::find;
 use super::tests::job;
 use crate::library::storage::Storage;
 
@@ -193,4 +194,27 @@ fn the_saved_games_can_be_in_the_folder_chosen_in_the_emulator() {
     assert!(!name.exists());
     let save = saves.join(name.file_name().unwrap());
     assert_eq!(fs::read(save).unwrap(), b"chosen");
+}
+
+#[test]
+fn the_saved_games_of_the_player_and_of_the_profiles_are_found() {
+    let f = Fixture::new();
+    let emulator = f.temp.path().join("emulator");
+    let find = || {
+        let roms = vec![(DAYS_DS, f.original())];
+        find(&f.library, &f.storage, &emulator, roms)
+    };
+    // The profile has none until it is played.
+    let found = find();
+    let [own] = &found[..] else {
+        panic!("only the player has one: {found:?}");
+    };
+    assert_eq!((own.game, own.profile.as_deref()), (DAYS_DS, None));
+    assert_eq!(fs::read(&own.file).unwrap(), b"player");
+
+    let copy = f.play(DAYS_DS).unwrap();
+    let found = find();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[1].profile.as_deref(), Some("Mods"));
+    assert_eq!(found[1].file, copy.with_extension("sav"));
 }

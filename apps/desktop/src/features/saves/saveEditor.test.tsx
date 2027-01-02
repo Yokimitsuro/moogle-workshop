@@ -7,12 +7,12 @@ import { CopyDialog } from "./CopyDialog";
 import { EditPanel } from "./EditPanel";
 import { SaveEditorView } from "./SaveEditorView";
 import { fill, hasMistakes, readChanges, withValue } from "./saveDraft";
-import { allSources, isForGame, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
+import { allSources, fileNameOf, isForGame, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
 import type { SaveEditor } from "./useSaveEditor";
 
 const slot = (name: string, values: Partial<SaveSlot> = {}): SaveSlot => ({
   name, number: Number(name.slice(-2)), game: "kh2-final-mix", kind: "kh2", problem: null, modified: null,
-  summary: { level: 12, munny: 3400, seconds: 3660, place: "Agrabah", character: null }, ...values,
+  summary: { level: 12, munny: 3400, seconds: 3660, place: "Agrabah", day: null, character: null }, ...values,
 });
 const file = (path: string, slots: SaveSlot[], values: Partial<SaveFile> = {}): SaveFile =>
   ({ path, game: null, slots, newSlot: null, readOnly: false, canUndo: false, ...values });
@@ -72,6 +72,18 @@ describe("the save editor", () => {
     expect(titles(one, other)).toEqual(["KH II · Steam · 1", "KH II · Steam · 2", "SAVE", ]);
     expect(titles(one, { ...other, profile: "Seed" })).toEqual(["KH II · Steam", "KH II · Steam · Seed", "SAVE"]);
   });
+  it("names the saves of the DS games by the program that plays them", () => {
+    const emulator = found("roms", [], { game: "kh-358-2-days", store: "melonmix", account: "" });
+    const port = found("saves", [], { game: "kh-358-2-days-port", store: "port", account: "1–3" });
+    const more = { ...port, account: "4–99", file: file("slots", []) };
+    const titles = (...saves: FoundSaves[]) => allSources({ saves, problems: [] }, []).map(({ title }) => title);
+    expect(titles(emulator, port)).toEqual(["Days · KHMelonMix", "Days PC"]);
+    expect(titles({ ...emulator, profile: "Jared" }, port, more))
+      .toEqual(["Days · KHMelonMix · Jared", "Days PC · Saves 1–3", "Days PC · Saves 4–99"]);
+    const save = slot("DAYS-02", { kind: "days", summary: { ...slot("USR-00").summary, place: null, day: 357 } });
+    expect(slotTitle(save)).toBe("Save 2 · Day 357");
+    expect([save, slot("USR-02")].map(fileNameOf)).toEqual(["DAYS-02.sav", "USR-02"]);
+  });
   it("names every game of the copy of a console", () => {
     const from = "D:\\copies\\My copy.zip";
     const inside = (name: string, game: string) => ({ from, file: file(`${from}\\KH\\${name}`, [], { game }) });
@@ -83,7 +95,7 @@ describe("the save editor", () => {
   it("says which save each one is", () => {
     expect(slotTitle(slot("USR-04"))).toBe("Save 4 · Agrabah");
     expect(slotDetails(slot("USR-04"), true)).toBe("KH II · Level 12 · 3,400 munny · 1 h 1 min");
-    const alone = slot("PSP/SDDATA.BIN", { number: null, summary: { level: 1, munny: null, seconds: 0, place: null, character: "Aqua" } });
+    const alone = slot("PSP/SDDATA.BIN", { number: null, summary: { level: 1, munny: null, seconds: 0, place: null, day: null, character: "Aqua" } });
     expect(slotTitle(alone)).toBe("SDDATA.BIN");
     expect(slotDetails(alone, false)).toBe("Aqua · Level 1");
   });
@@ -102,6 +114,7 @@ describe("the save editor", () => {
     const summary = { ...slot("USR-00").summary, place: null };
     expect(slotTitle(slot("KH0.2-00", { kind: "kh02", summary }))).toBe("Autosave");
     expect(slotTitle(slot("KH0.2-01", { kind: "kh02", summary }))).toBe("Save 1");
+    expect(slotTitle(slot("backup.inf", { kind: "melody", number: null, summary }))).toBe("Your save");
     expect(slotTitle(slot("XB1-BBS-??", { kind: "bbs", number: null, summary }))).toBe("Save without a number");
   });
   it("shows the hour that the game wrote, wherever the player is", () => {
@@ -130,9 +143,28 @@ describe("the save editor", () => {
     expect(html).toContain("From 0 to 999999");
     expect(html).toContain("Unsaved changes: 2");
     expect(html).toContain('<option value="2" selected="">Proud</option>');
-    expect(html).toContain("Genie · Obtained");
+    expect(html).toContain("<span>Genie</span>");
     expect(html).toContain("One of each");
     expect(html).toMatch(/class="primary-button" disabled=""/);
+  });
+  it("explains the limits of a game", () => {
+    const view = (kind: SaveSlot["kind"], all: SaveSection[], draft = {}) => renderToStaticMarkup(
+      <EditPanel busy={false} error={null} onDraft={nothing} onSave={nothing} onClose={nothing}
+        editing={{ path: "pc", slot: slot("USR-00", { kind }), sections: all, draft }} />);
+    const levels: SaveSection = { id: "levels", name: null, fields: [
+      field("up", { name: "Level Up", min: 40, value: 50 }), field("more", { name: "Slot Releaser", max: 105 }),
+    ] };
+    const days = view("days", [levels], { up: "3" });
+    expect(days).toContain("From 40 to 99. In use: 40");
+    expect(days).toContain("Everything at maximum");
+    expect(days).toContain("Your level depends on the Level Up panels");
+    const songs: SaveSection = { id: "materials", name: null, fields: [field("shard", { name: "Lucid Shard", max: 999 })] };
+    const melody = view("melody", [songs]);
+    expect(melody).toContain("999 of each");
+    expect(melody).not.toContain("Key items");
+    // The Keyblade that Sora has in his hand.
+    const worn = field("key", { label: "owned", name: "Kingdom Key 3.0", value: 1, min: 1, max: 1 });
+    expect(view("recoded", [{ id: "keyblade-versions", name: null, fields: [worn] }])).toMatch(/type="checkbox" disabled=""/);
   });
   it("does not offer to change what can only be read", () => {
     const view = (shown: SaveFile) => {
@@ -160,5 +192,6 @@ describe("the save editor", () => {
     ];
     for (const message of messages) expect(explainError(message)).not.toBe(message);
     expect(explainError(messages[0]!)).toContain("C:\\a.png");
+    expect(explainError("there are no saves of these games in D:\\copy.rar")).toContain("Unpack this file first");
   });
 });

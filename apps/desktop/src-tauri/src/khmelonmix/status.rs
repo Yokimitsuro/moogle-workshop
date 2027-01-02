@@ -221,11 +221,7 @@ pub(super) fn status_for(
     let installed = configured && is_valid && managed;
     issue = issue.or_else(|| executable_issue(configured, is_present, is_valid, &executable));
 
-    let legacy_rom = load_config(app)?
-        .rom_directories
-        .get(&display_path(&root))
-        .cloned();
-    let roms = Roms::inspect(installation.rom_directory.or(legacy_rom).map(PathBuf::from));
+    let roms = Roms::inspect(load_config(app)?.rom_directory(&installation, &root));
     // The folder can only be chosen when the program is installed.
     if installed {
         issue = issue.or(roms.issue);

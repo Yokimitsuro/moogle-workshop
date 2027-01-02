@@ -2,11 +2,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::Manager;
 
 use super::release::{pinned_executable_sha256, pinned_executable_size, tool_version};
 use super::{InstallMode, Result};
+use crate::system::host::display_path;
 
 const MAX_CONFIG_BYTES: u64 = 128 * 1024;
 
@@ -34,6 +35,19 @@ pub(super) struct InstallationConfig {
     pub(super) executable_sha256: String,
     #[serde(default)]
     pub(super) rom_directory: Option<String>,
+}
+
+impl Config {
+    /// The folder with the ROMs. Older versions saved it in another place.
+    pub(super) fn rom_directory(
+        &self,
+        installation: &InstallationConfig,
+        root: &Path,
+    ) -> Option<PathBuf> {
+        let old = || self.rom_directories.get(&display_path(root));
+        let folder = installation.rom_directory.as_ref().or_else(old)?;
+        Some(PathBuf::from(folder))
+    }
 }
 
 const fn schema_version() -> u32 {

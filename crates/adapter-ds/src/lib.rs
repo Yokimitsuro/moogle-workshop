@@ -11,5 +11,5 @@ mod rom;
 mod tests;
 
 pub use error::Error;
-pub use game::{ModdedGame, is_saved_game};
+pub use game::{ModdedGame, is_saved_game, saved_game_of};
 pub use rom::Rom;

@@ -2,11 +2,18 @@ import { ArrowLeft, Save, Search } from "lucide-react";
 import { useState } from "react";
 import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
-import type { SaveField, SaveSection } from "../../types";
+import type { SaveField, SaveSection, SaveSlot } from "../../types";
 import { fill, fillingOf, hasMistakes, isItems, isValid, shownValue, withValue, type Draft } from "./saveDraft";
 import { choiceLabel, fieldLabel, fillingLabel, sectionLabel } from "./saveLabels";
 import { slotDetails, slotTitle } from "./saveSources";
 import type { Editing } from "./useSaveEditor";
+
+/** Some things are being used in the game, so there cannot be less. */
+function limits({ label, min, max }: SaveField): string {
+  return label === "count" && min > 0
+    ? t("De {min} a {max}. En uso: {min}", { min, max })
+    : t("De {min} a {max}", { min, max });
+}
 
 function Field({ field, draft, onDraft }: { field: SaveField; draft: Draft; onDraft: (draft: Draft) => void }) {
   const text = shownValue(field, draft);
@@ -21,13 +28,13 @@ function Field({ field, draft, onDraft }: { field: SaveField; draft: Draft; onDr
       {field.choices.map((choice) => <option key={choice.value} value={choice.value}>{choiceLabel(choice.label)}</option>)}
     </select>
   </label>;
-  if (field.min === 0 && field.max === 1) return <label className={className}>
+  if (field.max === 1) return <label className={className}>
     <span>{label}</span>
-    <input type="checkbox" checked={text === "1"} onChange={(event) => change(event.target.checked ? "1" : "0")} />
+    <input type="checkbox" checked={text === "1"} disabled={field.min === 1} onChange={(event) => change(event.target.checked ? "1" : "0")} />
   </label>;
   const isWrong = field.id in draft && !isValid(field, text);
   return <label className={className}>
-    <span>{label}{isWrong && <small role="alert">{t("De {min} a {max}", { min: field.min, max: field.max })}</small>}</span>
+    <span>{label}{isWrong && <small role="alert">{limits(field)}</small>}</span>
     <input type="number" min={field.min} max={field.max} step={1} value={text} aria-invalid={isWrong}
       onChange={(event) => change(event.target.value)} />
   </label>;
@@ -43,7 +50,7 @@ function Section({ section, draft, isOpen, onDraft }: {
     {(filling || isMagic) && <div className="save-section-tools">
       {isMagic && <p>{t("0 es sin aprender.")}</p>}
       {filling && <button type="button" className="secondary-button" onClick={() => onDraft(fill(section, draft))}>
-        {fillingLabel(filling)}
+        {fillingLabel(filling, section)}
       </button>}
     </div>}
     <div className="save-fields">
@@ -59,6 +66,13 @@ function search(sections: SaveSection[], text: string): SaveSection[] {
   return sections
     .map((section) => ({ ...section, fields: section.fields.filter(({ name }) => name?.toLowerCase().includes(words)) }))
     .filter(({ fields }) => fields.length > 0);
+}
+
+/** In these games the level is not a number of the save. */
+function levelHelp(kind: SaveSlot["kind"]): string | null {
+  if (kind === "days") return t("Tu nivel depende de los paneles Level Up que coloques en el juego.");
+  if (kind === "recoded") return t("Tu nivel depende de los chips Level Up que coloques en el juego.");
+  return null;
 }
 
 /** Changes one save. Nothing is written until the player says so. */
@@ -78,6 +92,7 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
   const count = Object.keys(draft).length;
   // A game with many characters would fill the page.
   const firstCharacter = others.find(({ id }) => id === "character");
+  const aboutLevel = levelHelp(slot.kind);
 
   return <>
     <div className="section-heading">
@@ -91,6 +106,7 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
     </div>
     {others.map((section) => <Section key={section.id + (section.name ?? "")} section={section} draft={draft} onDraft={onDraft}
       isOpen={section.id !== "character" || section === firstCharacter} />)}
+    {aboutLevel && <p className="source-hint">{aboutLevel}</p>}
     {items.length > 0 && <>
       <h2 className="save-items-title">{t("Objetos")}</h2>
       <label className="search-input-label">
@@ -101,7 +117,9 @@ export function EditPanel({ editing, busy, error, onDraft, onSave, onClose }: {
       {found.map((section) => <Section key={section.id + String(text.trim() !== "")} section={section} draft={draft} onDraft={onDraft}
         isOpen={text.trim() !== ""} />)}
       {found.length === 0 && <p className="source-hint">{t("No hay objetos con ese nombre.")}</p>}
-      <p className="source-hint">{t("Faltan a propósito los objetos clave, porque podrían romper la historia.")}</p>
+      {slot.kind !== "melody" && <p className="source-hint">
+        {t("Los objetos clave no salen, porque cambiarlos podría estropear la historia.")}
+      </p>}
     </>}
     <div className="save-bar">
       {error

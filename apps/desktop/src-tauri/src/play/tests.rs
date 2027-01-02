@@ -1,7 +1,7 @@
 use moogle_transaction::{InstallControl, InstallEvent, TransactionState};
 use std::sync::Arc;
 
-use super::clients::{require_closed_emulators, require_closed_games, require_closed_port};
+use super::clients::{require_closed_games, require_closed_others, require_closed_port};
 use super::jobs::Job;
 use super::status::status;
 
@@ -221,12 +221,14 @@ fn preparation_progress_never_resets_for_a_new_stream_or_phase() {
 
 #[test]
 fn a_save_does_not_change_while_an_emulator_is_open() {
-    let check = |program: &str| require_closed_emulators(&["explorer.exe".into(), program.into()]);
+    let check = |program: &str| require_closed_others(&["explorer.exe".into(), program.into()]);
     for program in [
         "pcsx2-qt.exe",
         "RPCS3.exe",
         "PPSSPPWindows64.exe",
         "pcsx2-v2.2.0-li",
+        "khdays-native.exe",
+        "Recoded PC.exe",
     ] {
         assert!(check(program).unwrap_err().contains(program));
     }

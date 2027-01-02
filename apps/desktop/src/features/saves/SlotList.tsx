@@ -19,7 +19,7 @@ export function SlotList({ source, busy, onEdit, onCopy }: {
   const { file, found } = source;
   if (file.slots.length === 0) return <div className="empty-state">
     <strong>{t("Este juego todavía no tiene partidas")}</strong>
-    <p>{t("Para traer una de otro sitio, guarda antes una vez en el juego.")}</p>
+    {!file.newSlot && <p>{t("Para traer una de otro sitio, guarda antes una vez en el juego.")}</p>}
   </div>;
   return <>
     {file.readOnly && <p className="source-hint">

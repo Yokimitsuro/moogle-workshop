@@ -30,8 +30,10 @@ export function hasMistakes(sections: readonly SaveSection[], draft: Draft): boo
 }
 
 /** The groups with things that are only useful once. */
-const equipment = ["keyblades", "staffs", "shields", "armor", "accessories"];
-const supplies = ["recovery", "boosts", "materials"];
+const equipment = ["keyblades", "staffs", "shields", "armor", "accessories", "gears", "abilities", "finishers"];
+const supplies = [
+  "recovery", "boosts", "materials", "levels", "chips", "spells", "stage-items", "song-materials",
+];
 const powers = ["magic", "forms", "summons"];
 
 export type Filling = "one" | "many" | "most";
@@ -44,13 +46,13 @@ export function fillingOf(section: SaveSection): Filling | null {
 }
 
 export function isItems(section: SaveSection): boolean {
-  return equipment.includes(section.id) || supplies.includes(section.id);
+  return [...equipment, ...supplies, "keyblade-versions"].includes(section.id);
 }
 
 export function fill(section: SaveSection, draft: Draft): Draft {
   const one = fillingOf(section) === "one";
   return section.fields.reduce((current, field) => {
-    const value = one ? Math.max(1, Number(shownValue(field, current)) || 0) : field.max;
+    const value = one ? Math.max(1, field.min, Number(shownValue(field, current)) || 0) : field.max;
     return withValue(field, current, String(value));
   }, draft);
 }

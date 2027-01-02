@@ -15,13 +15,17 @@ export interface OpenedSaves {
   file: SaveFile;
 }
 
-const storeNames = { steam: "Steam", epic: "Epic", microsoft: "Microsoft Store" } as const;
+/** The name of a port already says that it is one. */
+const storeNames = {
+  steam: "Steam", epic: "Epic", microsoft: "Microsoft Store", melonmix: "KHMelonMix", port: null,
+} as const;
 
 function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
   const { game, store, profile, account } = found;
   const hasTwin = all.some((other) => other !== found
     && other.game === game && other.store === store && other.profile === profile);
-  return [shortGameLabels[game] ?? game, storeNames[store], profile, hasTwin && account].filter(Boolean).join(" · ");
+  const which = store === "port" ? t("Partidas {numbers}", { numbers: account }) : account;
+  return [shortGameLabels[game] ?? game, storeNames[store], profile, hasTwin && which].filter(Boolean).join(" · ");
 }
 
 function openedTitle({ from, file }: OpenedSaves): string {
@@ -60,6 +64,8 @@ export function playTime(seconds: number): string {
 function numberTitle({ number, name, kind }: SaveSlot): string {
   if (kind === "kh02" && number === 0) return t("Guardado automático");
   if (number !== null) return t("Partida {number}", { number });
+  // This game only has one for each account.
+  if (kind === "melody") return t("Tu partida");
   // Some computers hide the number of the first save.
   return name.includes("?") ? t("Partida sin número") : name.split("/").at(-1) ?? name;
 }
@@ -67,7 +73,14 @@ function numberTitle({ number, name, kind }: SaveSlot): string {
 export function slotTitle(slot: SaveSlot): string {
   const { summary } = slot;
   const title = numberTitle(slot);
-  return summary.place ? `${title} · ${summary.place}` : title;
+  const where = summary.place ?? (summary.day !== null && t("Día {day}", { day: summary.day }));
+  return where ? `${title} · ${where}` : title;
+}
+
+/** What the file of a save alone is called. Other programs look at how it ends. */
+export function fileNameOf({ name, kind }: SaveSlot): string {
+  const own = name.split("/").at(-1) ?? name;
+  return kind === "days" || kind === "recoded" ? `${own}.sav` : own;
 }
 
 /** These games already write the time of the clock that the player saw. */

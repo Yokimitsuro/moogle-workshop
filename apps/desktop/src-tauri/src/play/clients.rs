@@ -20,22 +20,32 @@ pub(crate) fn require_stopped_clients(root: &Path) -> Result<()> {
     require_closed_games(&programs, steam_owned)
 }
 
-/// A console on the computer, by the start of the name of its program.
-const EMULATORS: [&str; 4] = ["pcsx2", "rpcs3", "ppsspp", "shadps4"];
+/// The emulators and the ports, by the start of the name of their program.
+const OTHERS_WITH_SAVES: [&str; 8] = [
+    "pcsx2",
+    "rpcs3",
+    "ppsspp",
+    "shadps4",
+    "melonds",
+    "desmume",
+    "khdays-native",
+    "recoded pc",
+];
 
 /// An open game would write its own saves over the ones that change.
 pub(super) fn require_closed_for_saves() -> Result<()> {
     let programs = running()?;
     require_closed_games(&programs, true)?;
-    require_closed_emulators(&programs)
+    require_closed_others(&programs)
 }
 
-pub(super) fn require_closed_emulators(programs: &[String]) -> Result<()> {
-    let is_emulator = |program: &&String| {
+pub(super) fn require_closed_others(programs: &[String]) -> Result<()> {
+    let has_saves = |program: &&String| {
         let name = program.to_ascii_lowercase();
-        EMULATORS.iter().any(|start| name.starts_with(start))
+        let mut others = OTHERS_WITH_SAVES.iter();
+        others.any(|start| name.starts_with(start))
     };
-    match programs.iter().find(is_emulator) {
+    match programs.iter().find(has_saves) {
         Some(program) => Err(close_first(program)),
         None => Ok(()),
     }

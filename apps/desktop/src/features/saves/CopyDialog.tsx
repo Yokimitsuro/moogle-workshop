@@ -65,7 +65,7 @@ export function CopyDialog({ slot, from, saves, onClose }: {
         </button>
       </div>
       {to && !destination && <p className="source-error" role="alert">
-        {t("En ese archivo no hay ninguna partida de este juego a la que quitarle el sitio.")}
+        {t("En ese archivo no hay ninguna partida de este juego que se pueda sustituir.")}
       </p>}
     </fieldset>
     {destination && <fieldset className="save-places">

@@ -8,6 +8,7 @@ import { RefreshButton } from "../catalog/RepositorySearch";
 import { CopyDialog } from "./CopyDialog";
 import { EditPanel } from "./EditPanel";
 import { ImportDialog } from "./ImportDialog";
+import { type SaveSource } from "./saveSources";
 import { SlotList } from "./SlotList";
 import type { SaveEditor } from "./useSaveEditor";
 
@@ -24,6 +25,24 @@ function ConsoleHelp() {
       <p><a href={SAVES_GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
     </div>
   </details>;
+}
+
+/** Whose saves are shown: a game of this computer, or a file that the player opened. */
+function SourcePicker({ sources, selected, onSelect }: {
+  sources: readonly SaveSource[]; selected: SaveSource; onSelect: (path: string) => void;
+}) {
+  const groups = [
+    { name: t("En este PC"), sources: sources.filter(({ found }) => found) },
+    { name: t("Archivos abiertos"), sources: sources.filter(({ found }) => !found) },
+  ].filter((group) => group.sources.length > 0);
+  return <select aria-label={t("Partidas de")} title={selected.file.path} value={selected.file.path}
+    onChange={(event) => onSelect(event.target.value)}>
+    {groups.map((group) => <optgroup key={group.name} label={group.name}>
+      {group.sources.map(({ file, title }) => <option key={file.path} value={file.path}>
+        {title} ({file.slots.length})
+      </option>)}
+    </optgroup>)}
+  </select>;
 }
 
 /** Shows the saves, changes them and copies them to another place. */
@@ -69,13 +88,15 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
     <ConsoleHelp />
 
     <div className="save-sources">
-      {sources.length > 0 && <div className="game-filter" role="group" aria-label={t("Partidas de")}>
-        {sources.map(({ file, title, found }) => <button type="button" key={file.path} title={file.path}
-          aria-pressed={file.path === selected?.file.path} onClick={() => saves.select(file.path)}>
-          {!found && <FileUp size={14} aria-hidden="true" />}
-          {title} <small>{file.slots.length}</small>
-        </button>)}
-      </div>}
+      {selected && <SourcePicker sources={sources} selected={selected} onSelect={saves.select} />}
+      {selected && !selected.found && <button type="button" className="icon-button" title={t("Cerrar")}
+        aria-label={t("Cerrar {name}", { name: selected.title })} onClick={() => saves.close(selected.file.path)}>
+        <X size={16} />
+      </button>}
+      {selected?.file.canUndo && <button type="button" className="secondary-button" disabled={busy}
+        onClick={() => void saves.undo(selected.file.path)}>
+        <Undo2 size={16} />{t("Deshacer el último cambio")}
+      </button>}
       <div className="save-open">
         <button type="button" className="secondary-button" disabled={busy} onClick={openAndSelect("file")}>
           <FileUp size={16} />{t("Abrir archivo")}
@@ -90,20 +111,8 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
     {notice && <p className="operation-notice" role="status">{notice}</p>}
     {problems?.map((problem) => <p className="source-hint" key={problem}>{explainError(problem)}</p>)}
 
-    {selected ? <>
-      <div className="save-file">
-        {selected.file.canUndo && <button type="button" className="secondary-button" disabled={busy}
-          onClick={() => void saves.undo(selected.file.path)}>
-          <Undo2 size={16} />{t("Deshacer el último cambio")}
-        </button>}
-        {!selected.found && <button type="button" className="icon-button" title={t("Cerrar")}
-          aria-label={t("Cerrar {name}", { name: selected.title })} onClick={() => saves.close(selected.file.path)}>
-          <X size={16} />
-        </button>}
-      </div>
-      <SlotList source={selected} busy={busy} onEdit={(slot) => void saves.edit(selected.file.path, slot)}
-        onCopy={(slot) => { saves.clearError(); setCopying(slot); }} />
-    </> : problems && <div className="empty-state">
+    {selected ? <SlotList source={selected} busy={busy} onEdit={(slot) => void saves.edit(selected.file.path, slot)}
+      onCopy={(slot) => { saves.clearError(); setCopying(slot); }} /> : problems && <div className="empty-state">
       <Save size={34} aria-hidden="true" />
       <strong>{t("No hemos encontrado partidas")}</strong>
       <p>{t("Cuando guardes en uno de tus juegos saldrá aquí. También puedes abrir las de una consola.")}</p>

@@ -24,6 +24,10 @@ interface HeldAction {
   nextRepeatAt: number;
 }
 
+/** What is folded still has a size, but it cannot have the focus. */
+const isFolded = (element: HTMLElement) =>
+  element.tagName !== "SUMMARY" && element.closest("details:not([open])") !== null;
+
 function focusableElements(): HTMLElement[] {
   const scope = document.querySelector<HTMLDialogElement>("dialog[data-controller-dialog][open]")
     ?? document.querySelector<HTMLElement>("[data-controller-popover]") ?? document;
@@ -36,7 +40,8 @@ function focusableElements(): HTMLElement[] {
         style.display !== "none" &&
         rect.width > 0 &&
         rect.height > 0 &&
-        !element.closest("[inert]")
+        !element.closest("[inert]") &&
+        !isFolded(element)
       );
     });
 }
@@ -107,9 +112,12 @@ function moveFocus(direction: Direction) {
   const originX = origin.left + origin.width / 2;
   const originY = origin.top + origin.height / 2;
   let best: { element: HTMLElement; score: number } | null = null;
+  // Up and down stay in the menu or in the page. Left and right go from one to the other.
+  const isVertical = direction === "up" || direction === "down";
+  const menu = current.closest(".sidebar");
 
   for (const element of elements) {
-    if (element === current) {
+    if (element === current || (isVertical && element.closest(".sidebar") !== menu)) {
       continue;
     }
     const rect = element.getBoundingClientRect();
@@ -129,6 +137,15 @@ function moveFocus(direction: Direction) {
   }
 }
 
+/** The one after `current`. After the last one comes the first. */
+export const nextIndex = (current: number, count: number) => count === 0 ? -1 : (current + 1) % count;
+
+/** A page cannot open a list without the mouse or the keyboard, so each press goes to the next choice. */
+function chooseNext(list: HTMLSelectElement) {
+  list.selectedIndex = nextIndex(list.selectedIndex, list.options.length);
+  list.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function activateFocusedElement() {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement)) {
@@ -139,7 +156,8 @@ function activateFocusedElement() {
     moveFocus("down");
     return;
   }
-  active.click();
+  if (active instanceof HTMLSelectElement) chooseNext(active);
+  else active.click();
 }
 
 export function pressedActions(

@@ -168,7 +168,7 @@ describe("the save editor", () => {
 
     it("goes to the game of the player without asking, when there is only one", () => {
       const html = show([own("steam"), found("kh1", [], { game: "kh1-final-mix" })], slot("USR-07"));
-      expect(html).toContain("Import Save 7 · Agrabah");
+      expect(html).toContain("<strong>Agrabah</strong>KH II · Level 12");
       expect(html).toContain("It will go to KH II · Steam.");
       expect(html).not.toContain("Where to?");
       expect(html).toContain("In which slot?");
@@ -224,6 +224,17 @@ describe("the save editor", () => {
     // The Keyblade that Sora has in his hand.
     const worn = field("key", { label: "owned", name: "Kingdom Key 3.0", value: 1, min: 1, max: 1 });
     expect(view("recoded", [{ id: "keyblade-versions", name: null, fields: [worn] }])).toMatch(/type="checkbox" disabled=""/);
+  });
+  it("chooses the game from a list", () => {
+    const sources = allSources({ saves: [found("pc", [slot("USR-00")]), found("epic", [], { store: "epic" })], problems: [] },
+      [opened("D:\\card.ps2", [slot("USR-00")])]);
+    const view = (selected: number) => renderToStaticMarkup(
+      <SaveEditorView saves={editor({ sources, selected: sources[selected]! })} />);
+    expect(view(0)).toMatch(/<optgroup label="On this PC"><option value="pc" selected="">KH II · Steam \(1\)<\/option>/);
+    expect(view(0)).toContain('<optgroup label="Opened files">');
+    // Only what the player opened can be closed.
+    expect(view(0)).not.toContain("Close card.ps2");
+    expect(view(2)).toContain("Close card.ps2");
   });
   it("does not offer to change what can only be read", () => {
     const view = (shown: SaveFile) => {

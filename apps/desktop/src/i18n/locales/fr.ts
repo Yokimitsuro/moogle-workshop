@@ -899,4 +899,6 @@ export const french: Record<string, string> = {
   "Se va a sobrescribir {name}.": "{name} va être écrasée.",
   "Guardamos antes una copia: si te arrepientes, pulsa Deshacer.": "Nous gardons d’abord une copie : si vous changez d’avis, cliquez sur Annuler.",
   "Sobrescribir": "Écraser",
+  "En este PC": "Sur ce PC",
+  "Archivos abiertos": "Fichiers ouverts",
 };

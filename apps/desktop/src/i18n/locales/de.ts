@@ -899,4 +899,6 @@ export const german: Record<string, string> = {
   "Se va a sobrescribir {name}.": "{name} wird überschrieben.",
   "Guardamos antes una copia: si te arrepientes, pulsa Deshacer.": "Wir sichern vorher eine Kopie: Wenn du es dir anders überlegst, drücke Rückgängig.",
   "Sobrescribir": "Überschreiben",
+  "En este PC": "Auf diesem PC",
+  "Archivos abiertos": "Geöffnete Dateien",
 };

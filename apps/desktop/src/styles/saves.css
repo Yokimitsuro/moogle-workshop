@@ -1,10 +1,7 @@
-.save-sources { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.save-sources .game-filter { flex: 1 1 420px; margin: 0; }
+.save-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
+.save-sources .save-open { margin-left: auto; }
 .save-open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .save-open p { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: 13px; }
-
-.save-file { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 12px; }
-.save-file:empty { display: none; }
 
 .save-slots { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .save-slots > li { display: flex; align-items: center; gap: 10px; padding: 11px 14px 11px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -22,6 +19,7 @@
 .save-copy input { width: 18px; height: 18px; flex-shrink: 0; margin: 0; }
 .save-copy .save-open { margin-top: 6px; }
 .save-copy .save-places { max-height: 38dvh; overflow-y: auto; }
+.save-copy .save-imported { display: grid; gap: 2px; }
 .save-copy .save-warning {
   display: flex;
   align-items: flex-start;
@@ -45,11 +43,9 @@
 .save-fields small { color: var(--danger); font-size: 12.5px; font-weight: 400; }
 .save-fields input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
 
+.save-sources select,
 .save-fields input[type="number"],
 .save-fields select {
-  width: 116px;
-  min-height: 38px;
-  flex-shrink: 0;
   padding: 6px 10px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
@@ -60,8 +56,11 @@
   font-size: 14px;
 }
 
+.save-sources select { width: 340px; max-width: 100%; min-height: 44px; font-weight: 650; }
+.save-fields input[type="number"],
+.save-fields select { width: 116px; min-height: 38px; flex-shrink: 0; }
 .save-fields select { width: 140px; }
-.save-fields input:focus, .save-fields select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
+.save-sources select:focus, .save-fields input:focus, .save-fields select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); }
 .save-fields input[aria-invalid="true"] { border-color: var(--danger); }
 .save-items-title { margin: 26px 0 12px; font-size: 18px; }
 #saves > .search-input-label { max-width: 420px; margin-bottom: 14px; }

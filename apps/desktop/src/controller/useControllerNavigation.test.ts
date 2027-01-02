@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   directionalScore,
+  nextIndex,
   keyboardAction,
   pressedActions,
 } from "./useControllerNavigation";
@@ -57,6 +58,11 @@ describe("directional navigation", () => {
     expect(aligned).not.toBeNull();
     expect(diagonal).not.toBeNull();
     expect(aligned!).toBeLessThan(diagonal!);
+  });
+
+  it("goes around the choices of a list", () => {
+    expect([nextIndex(0, 3), nextIndex(2, 3), nextIndex(0, 1)]).toEqual([1, 0, 0]);
+    expect(nextIndex(-1, 0)).toBe(-1);
   });
 
   it("maps arrow keys and Escape consistently", () => {

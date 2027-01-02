@@ -899,4 +899,6 @@ export const japanese: Record<string, string> = {
   "Se va a sobrescribir {name}.": "{name}は上書きされます。",
   "Guardamos antes una copia: si te arrepientes, pulsa Deshacer.": "先にコピーを残しておくので、やり直したいときは「元に戻す」を押してください。",
   "Sobrescribir": "上書きする",
+  "En este PC": "このPC",
+  "Archivos abiertos": "開いたファイル",
 };

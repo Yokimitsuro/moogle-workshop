@@ -900,4 +900,6 @@ export const english: Record<string, string> = {
   "Se va a sobrescribir {name}.": "{name} will be overwritten.",
   "Guardamos antes una copia: si te arrepientes, pulsa Deshacer.": "We keep a copy first: if you change your mind, press Undo.",
   "Sobrescribir": "Overwrite",
+  "En este PC": "On this PC",
+  "Archivos abiertos": "Opened files",
 };

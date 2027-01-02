@@ -111,10 +111,14 @@ function numberTitle({ number, name, kind }: SaveSlot): string {
   return name.includes("?") ? t("Partida sin número") : name.split("/").at(-1) ?? name;
 }
 
+/** Where the player was: a world, or a day in the games that count them. */
+export function slotPlace({ summary }: SaveSlot): string | null {
+  return summary.place ?? (summary.day === null ? null : t("Día {day}", { day: summary.day }));
+}
+
 export function slotTitle(slot: SaveSlot): string {
-  const { summary } = slot;
   const title = numberTitle(slot);
-  const where = summary.place ?? (summary.day !== null && t("Día {day}", { day: summary.day }));
+  const where = slotPlace(slot);
   return where ? `${title} · ${where}` : title;
 }
 

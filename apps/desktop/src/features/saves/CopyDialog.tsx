@@ -5,7 +5,7 @@ import { explainError } from "../../shared/nativeErrors";
 import { useDialog } from "../../shared/useDialog";
 import type { CopyTarget, SaveSlot } from "../../types";
 import {
-  canReceive, hasRoom, isForGame, isOfOtherVersion, placesIn, slotDetails, slotTitle, type SaveSource,
+  canReceive, hasRoom, isForGame, isOfOtherVersion, placesIn, slotDetails, slotPlace, slotTitle, type SaveSource,
 } from "./saveSources";
 import type { SaveEditor } from "./useSaveEditor";
 
@@ -48,11 +48,10 @@ export function CopyDialog({ slot, from, saves, isImport = false, onClose }: Cop
     setTarget(null);
   });
 
-  const title = { name: slotTitle(slot) };
   return <dialog ref={dialog} className="profile-launch-dialog save-copy" data-controller-dialog
     aria-labelledby="copy-save-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <h2 id="copy-save-title">{isImport ? t("Importar {name}", title) : t("Copiar {name}", title)}</h2>
-    {isImport && <p>{slotDetails(slot, true)}</p>}
+    <h2 id="copy-save-title">{isImport ? t("Importar partida") : t("Copiar {name}", { name: slotTitle(slot) })}</h2>
+    {isImport && <p className="save-imported"><strong>{slotPlace(slot)}</strong>{slotDetails(slot, true)}</p>}
     {only ? <p>{t("Irá a {title}.", { title: only.title })}</p> : <fieldset>
       {destinations.length > 0 && <legend>{t("¿A dónde?")}</legend>}
       {destinations.map((source) => <Destination key={source.file.path} source={source} busy={busy}

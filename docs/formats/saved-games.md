@@ -3,7 +3,8 @@
 Status: independently specified, with synthetic tests. The places marked with * were checked with
 real saves; the others come from public documentation.
 
-Numbers are little-endian. Places are from the start of the save.
+Numbers are little-endian, except in Re:Chain of Memories for PlayStation 3. Places are from the start
+of the save.
 
 ## Files
 
@@ -59,6 +60,22 @@ that come from the number of the account and from a text that each game has; see
 of one (`.psu`, and `.psv` only to read). A slot is a folder with a file of the same name. In a `.psv`
 the length of the last file can be zero: it goes to the end.
 
+**Nintendo DS.*** The whole memory of the cartridge, `0x10000` bytes. The PC ports have the same file. It
+starts with the title of the game four times: `KH358DAY` or `KHRECODE`. From `0x20` go the saves, and each
+one is there twice, one copy after the other. The game uses the second one when the first is damaged, so
+both are always written. An empty place has 32 zeros. The 358/2 Days port has more saves, from the
+fourth on, in `saves/slots/slotNN.sav`: only the two copies.
+
+| Game | Saves | Length of a copy | Room of a copy |
+|---|---|---|---|
+| 358/2 Days | 3 | `0x1CC4` | `0x2018` |
+| Re:coded | 2 | `0x3778` | `0x3C18` |
+
+**Melody of Memory.*** `backup.inf` is [MessagePack](https://msgpack.org), made small with Deflate and
+encrypted with AES-256, with a password that comes from the number of the account. Before it goes its
+length (`u32`). Next to it there are a second copy, `backup.inf.mrr`, and the MD5 of each one, with `.sum`
+at the end of its name. See `crates/save-editor/src/games/melody/cover.rs`.
+
 ## Slots
 
 | Game | How it is known | Check |
@@ -70,6 +87,9 @@ the length of the last file can be zero: it goes to the end.
 | 0.2 Birth by Sleep * | Length `0x3B40`, the first bit is set | None. The MD5 of the file is enough |
 | Kingdom Hearts III | Starts with `S@vE`, `0x94F4D8` at `4` | At `0xC`: CRC of what goes after `0x10` |
 | Dream Drop Distance | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS * | None |
+| 358/2 Days * | Starts with `A6 92 F5 C8` | At `4`: SHA-1 of what goes after `0x18` |
+| Re:coded * | Starts with `A3 93 F7 C3` | At `4`: SHA-1 of what goes after `0x18` |
+| Melody of Memory * | By the names of its values, such as `itemInfo` and `partyInfo` | None. The MD5 of the file is enough |
 
 - Kingdom Hearts also has a small file for each slot, `-NN/system.bin`, with what its list shows:
   level, munny, time, place and difficulty. Both change together.
@@ -79,6 +99,10 @@ the length of the last file can be zero: it goes to the end.
   different: each number is moved 255 times, not 8.
 - Kingdom Hearts II has its region in the first 8 bytes. A copy takes the ones of the place where it
   goes.
+- Re:Chain of Memories for PlayStation 3 has the same save, but its numbers are big-endian. The ones to
+  turn are in `crates/save-editor/src/games/recom/order.rs`.
+- 358/2 Days also keeps which items the player has ever had. A new item is noted there too. The panels
+  that are placed also count as owned, so there cannot be fewer than those.
 - Birth by Sleep has more room on some consoles. The rest is zeros. Its difficulty is only the two highest
   bits of its byte.*
 - Kingdom Hearts III also keeps all the munny that the player has had, and what was spent. The munny is the

@@ -928,10 +928,10 @@ export const french: Record<string, string> = {
   "Enviando…": "Envoi…",
   "¡Gracias por avisar!": "Merci de nous l'avoir dit !",
   "Elige tu partida u otro archivo": "Choisissez votre sauvegarde ou un autre fichier",
-  "No se publica: solo lo puede ver quien hace la app.": "Il n’est pas publié : seule la personne qui crée l’application peut le voir.",
   "Ayuda mucho una captura, que puedes pegar con {keys}, o tu partida.": "Une capture, que vous pouvez coller avec {keys}, ou votre sauvegarde aide beaucoup.",
   "Allí tendrás que volver a añadir las fotos y el archivo.": "Là-bas, vous devrez ajouter de nouveau les photos et le fichier.",
   "El archivo ocupa demasiado. El máximo son 25 MB.": "Le fichier est trop volumineux. Le maximum est de 25 Mo.",
   "Añadir archivo": "Ajouter un fichier",
   "¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo. Puedes añadir fotos o tu partida.": "Quelque chose ne va pas ? Cliquez sur Signaler un problème, au-dessus de Paramètres, et dites-le-nous. Vous pouvez ajouter des photos ou votre sauvegarde.",
+  "También se publica: cualquiera podrá descargarlo.": "Il est publié lui aussi : tout le monde pourra le télécharger.",
 };

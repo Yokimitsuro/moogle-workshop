@@ -928,10 +928,10 @@ export const japanese: Record<string, string> = {
   "Enviando…": "送信中…",
   "¡Gracias por avisar!": "お知らせありがとうございます！",
   "Elige tu partida u otro archivo": "セーブデータなどのファイルを選択",
-  "No se publica: solo lo puede ver quien hace la app.": "公開されません。見られるのはアプリの開発者だけです。",
   "Ayuda mucho una captura, que puedes pegar con {keys}, o tu partida.": "スクリーンショット({keys}で貼り付け可能)やセーブデータがあると、とても助かります。",
   "Allí tendrás que volver a añadir las fotos y el archivo.": "そちらでは、画像とファイルをもう一度追加してください。",
   "El archivo ocupa demasiado. El máximo son 25 MB.": "ファイルが大きすぎます。上限は25 MBです。",
   "Añadir archivo": "ファイルを追加",
   "¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo. Puedes añadir fotos o tu partida.": "うまく動かないときは、「設定」の上にある「問題を報告」を押してお知らせください。画像やセーブデータも付けられます。",
+  "También se publica: cualquiera podrá descargarlo.": "ファイルも公開されます。だれでもダウンロードできます。",
 };

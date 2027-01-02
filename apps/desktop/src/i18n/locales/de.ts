@@ -928,10 +928,10 @@ export const german: Record<string, string> = {
   "Enviando…": "Wird gesendet…",
   "¡Gracias por avisar!": "Danke für den Hinweis!",
   "Elige tu partida u otro archivo": "Wähle deinen Spielstand oder eine andere Datei",
-  "No se publica: solo lo puede ver quien hace la app.": "Wird nicht veröffentlicht: Nur wer die App entwickelt, kann sie sehen.",
   "Ayuda mucho una captura, que puedes pegar con {keys}, o tu partida.": "Ein Screenshot, den du mit {keys} einfügen kannst, oder dein Spielstand hilft sehr.",
   "Allí tendrás que volver a añadir las fotos y el archivo.": "Dort musst du die Bilder und die Datei noch einmal hinzufügen.",
   "El archivo ocupa demasiado. El máximo son 25 MB.": "Die Datei ist zu groß. Das Maximum sind 25 MB.",
   "Añadir archivo": "Datei hinzufügen",
   "¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo. Puedes añadir fotos o tu partida.": "Etwas läuft nicht? Klicke auf „Problem melden“ über den Einstellungen und erzähl uns davon. Du kannst Bilder oder deinen Spielstand hinzufügen.",
+  "También se publica: cualquiera podrá descargarlo.": "Sie wird auch veröffentlicht: Jeder kann sie herunterladen.",
 };

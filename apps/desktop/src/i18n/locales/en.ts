@@ -929,10 +929,10 @@ export const english: Record<string, string> = {
   "Enviando…": "Sending…",
   "¡Gracias por avisar!": "Thanks for telling us!",
   "Elige tu partida u otro archivo": "Choose your save or another file",
-  "No se publica: solo lo puede ver quien hace la app.": "It is not published: only the maker of the app can see it.",
   "Ayuda mucho una captura, que puedes pegar con {keys}, o tu partida.": "A screenshot, which you can paste with {keys}, or your save helps a lot.",
   "Allí tendrás que volver a añadir las fotos y el archivo.": "There you have to add the pictures and the file again.",
   "El archivo ocupa demasiado. El máximo son 25 MB.": "The file is too large. The most is 25 MB.",
   "Añadir archivo": "Add file",
   "¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo. Puedes añadir fotos o tu partida.": "Is something wrong? Press Report a problem, above Settings, and tell us. You can add pictures or your save.",
+  "También se publica: cualquiera podrá descargarlo.": "It is published too: anybody can download it.",
 };

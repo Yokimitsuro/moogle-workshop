@@ -75,7 +75,7 @@ function ReportFields({ report, canAdd, pictures }: {
       <Paperclip size={15} aria-hidden="true" />
       <span>
         <strong>{nameInPath(draft.file)}</strong>
-        {t("No se publica: solo lo puede ver quien hace la app.")}
+        {t("También se publica: cualquiera podrá descargarlo.")}
       </span>
       <button type="button" className="icon-button" disabled={sending} title={t("Quitar")}
         aria-label={t("Quitar") + ": " + nameInPath(draft.file)} onClick={() => write({ file: null })}>

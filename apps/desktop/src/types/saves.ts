@@ -1,5 +1,5 @@
 /** A save can only be copied over one of the same kind. */
-export type SaveKind = "kh1" | "re-com" | "kh2" | "bbs" | "ddd" | "ddd3ds";
+export type SaveKind = "kh1" | "re-com" | "kh2" | "bbs" | "ddd" | "ddd3ds" | "kh02" | "kh3";
 
 export interface SaveSummary {
   level: number | null;

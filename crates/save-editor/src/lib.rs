@@ -10,6 +10,8 @@ mod error;
 mod field;
 mod games;
 mod kind;
+mod lock;
+mod names;
 mod saves;
 #[cfg(test)]
 mod tests;

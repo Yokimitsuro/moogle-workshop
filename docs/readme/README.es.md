@@ -56,7 +56,7 @@ clic.
 - **Descubrir mods** en el catálogo, que también te lleva a la página de cada juego en Nexus Mods.
 - **Aprovechar los mods que ya tienes.** Funcionan los que llevan un `mod.yml` y los parches de
   KHPCPatchManager, sin instalar nada más.
-- **Editar tus partidas** y llevarlas de un sitio a otro: Steam, Epic, Switch, PS2, PS3, PS4 o PSP. Es
+- **Editar tus partidas** y llevarlas de un sitio a otro: Steam, Epic, Microsoft Store, Switch, PS2, PS3, PS4 o PSP. Es
   nuevo, y las de consola [todavía no se han probado](../save-editor.md).
 - **Dejarlo a tu gusto.** Ratón, teclado o mando, siete idiomas y dieciséis temas, o tu propia imagen
   de fondo.

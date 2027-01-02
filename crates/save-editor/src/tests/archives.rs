@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::samples::{DATE, card, computer, playstation_4, psu, psv, slot};
 use crate::archive::Archive;
 use crate::kind::Kind;
+use crate::lock::Accounts;
 use crate::{Backups, Changes, EditError, SaveFile};
 
 const NAME: &str = "BISLPM-66675FM-04";
@@ -27,6 +28,10 @@ fn all(data: &[u8]) -> Vec<(&'static str, Vec<u8>, String)> {
     ]
 }
 
+fn nobody() -> Accounts {
+    Accounts::of(Path::new(""))
+}
+
 fn write(folder: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = folder.join(name);
     fs::write(&path, bytes).unwrap();
@@ -36,8 +41,8 @@ fn write(folder: &Path, name: &str, bytes: &[u8]) -> PathBuf {
 #[test]
 fn a_file_is_the_same_when_nothing_changes() {
     for (name, bytes, _) in all(&slot(Kind::Kh2)) {
-        let archive = Archive::read(bytes.clone()).unwrap();
-        let after = archive.finish();
+        let archive = Archive::read(bytes.clone(), &nobody()).unwrap();
+        let after = archive.finish().unwrap();
         if name == "Mcd001.ps2" {
             // The ones of this test do not have their checks.
             assert_eq!(after.len(), bytes.len());
@@ -86,11 +91,11 @@ fn a_save_can_be_changed_inside_every_file() {
 fn a_picture_keeps_its_account_and_its_check() {
     let data = slot(Kind::Kh2);
     let bytes = computer(Kind::Kh2, &[SETTINGS, (NAME, &data)]);
-    let mut archive = Archive::read(bytes.clone()).unwrap();
+    let mut archive = Archive::read(bytes.clone(), &nobody()).unwrap();
     archive
         .replace(0, b"KH2SJP\x01\0 others", DATE + 1)
         .unwrap();
-    let after = archive.finish();
+    let after = archive.finish().unwrap();
     let list = 8 + 12 + 13 + 8;
     assert_eq!(after[list..list + 16], bytes[list..list + 16]);
     assert_ne!(
@@ -107,10 +112,10 @@ fn the_checks_of_a_memory_card_are_right_after_a_change() {
     let inside = format!("{NAME}/{NAME}");
     let data = vec![0; slot(Kind::Kh2).len()];
     let bytes = card(true, &[(&inside, &data)]);
-    let mut archive = Archive::read(bytes.clone()).unwrap();
+    let mut archive = Archive::read(bytes.clone(), &nobody()).unwrap();
     // One bit in the sixth byte of the first page.
     archive.replace(0, &[0, 0, 0, 0, 0, 1], DATE).unwrap();
-    let after = archive.finish();
+    let after = archive.finish().unwrap();
     let page = after.chunks(528).find(|page| page[5] == 1 && page[0] == 0);
     let empty = [0x77, 0x7F, 0x7F];
     let expected = [[0x77 ^ 0b111, 5, 0x7F ^ 5], empty, empty, empty].concat();
@@ -127,7 +132,7 @@ fn the_last_file_of_a_psv_can_have_no_length() {
     let mut bytes = psv(&files);
     let length = 0xA0 + 0x3C + 0x10;
     bytes[length..length + 4].fill(0);
-    let archive = Archive::read(bytes).unwrap();
+    let archive = Archive::read(bytes, &nobody()).unwrap();
     let found = archive.files.iter();
     let found: Vec<_> = found
         .map(|file| (file.name.as_str(), archive.data(file)))
@@ -140,7 +145,7 @@ fn the_last_file_of_a_psv_can_have_no_length() {
 fn a_file_that_is_cut_or_wrong_is_not_used() {
     for (name, bytes, _) in all(&slot(Kind::Kh2)) {
         for length in [0, 7, 40, 300, bytes.len() / 2] {
-            let archive = Archive::read(bytes[..length].to_vec());
+            let archive = Archive::read(bytes[..length].to_vec(), &nobody());
             assert!(archive.is_err(), "{name} {length}");
         }
     }
@@ -156,5 +161,5 @@ fn a_file_that_is_cut_or_wrong_is_not_used() {
     let at = 9 * 0x400 + first * 4;
     let next = (first as u32 | 0x8000_0000).to_le_bytes();
     bytes[at..at + 4].copy_from_slice(&next);
-    assert!(Archive::read(bytes).unwrap().files.is_empty());
+    assert!(Archive::read(bytes, &nobody()).unwrap().files.is_empty());
 }

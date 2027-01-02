@@ -1,8 +1,8 @@
 //! The saves that the games of this computer have.
 
 use moogle_library::ModProfile;
-use moogle_save_editor::{Backups, SaveFile};
-use moogle_saved_games::{Place, Store, Vault, can_have_own_saves, microsoft};
+use moogle_save_editor::{Backups, EditError, SaveFile};
+use moogle_saved_games::{Place, Store, Vault, can_have_own_saves, kh3, microsoft};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::Manager as _;
@@ -57,6 +57,9 @@ pub(crate) fn find_saves(app: tauri::AppHandle, roots: Vec<String>) -> Result<Fo
     let places = places(&documents, &vault(&app)?, &library.profiles);
     let backups = backups(&app)?;
     let mut found = look(places, &backups);
+    for folder in &documents {
+        look_in_kh3(folder, &backups, &mut found);
+    }
     // Only Windows has this store.
     if let Ok(local) = app.path().local_data_dir() {
         for player in microsoft::players(&local) {
@@ -112,6 +115,23 @@ fn look(places: Vec<OwnedPlace>, backups: &Backups) -> Found {
     found
 }
 
+fn look_in_kh3(documents: &Path, backups: &Backups, found: &mut Found) {
+    for account in kh3::accounts(documents) {
+        match SaveFile::open(&account.folder) {
+            Ok(file) => found.saves.push(FoundSaves {
+                game: kh3::GAME.to_owned(),
+                store: account.store.into(),
+                account: account.name,
+                profile: None,
+                file: view(&file, backups),
+            }),
+            // It may only have the settings.
+            Err(EditError::NoSaves(_)) => {}
+            Err(error) => found.problems.push(explain(error)),
+        }
+    }
+}
+
 /// Nothing in these files says which game they are of, so all of them are tried.
 fn look_in_microsoft(player: &Path, backups: &Backups, found: &mut Found) {
     let folders: Vec<_> = microsoft::folders(player).collect();
@@ -133,7 +153,7 @@ fn look_in_microsoft(player: &Path, backups: &Backups, found: &mut Found) {
     if saves.is_empty() && !folders.is_empty() {
         let player = player.display();
         found.problems.push(format!(
-            "the saves of the Microsoft Store cannot be read yet: {player}"
+            "the saves of the Microsoft Store could not be read: {player}"
         ));
     }
     found.saves.extend(saves);
@@ -203,6 +223,28 @@ mod tests {
         );
         assert_eq!(found.problems.len(), 1);
         assert!(found.problems[0].contains("KHFM_WW.png"));
+    }
+
+    #[test]
+    fn the_saves_of_kh3_are_found_without_the_folders_that_have_none() {
+        let temp = tempfile::tempdir().unwrap();
+        let backups = Backups::new(temp.path().join("copies"));
+        let steam = temp.path().join("My Games/KINGDOM HEARTS III/Steam");
+        let data = |account: &str| steam.join(account).join("SaveGames/kh3sv2/data");
+        // A save of the first version of the game, as a console has it.
+        let mut save = vec![0; 0x94_E8F0];
+        save[..8].copy_from_slice(b"S@vE\xE0\xE8\x94\0");
+        write(&data("1234").join("KHIII_slot2.bin"), &save);
+        write(&data("5678").join("KHIII_system.bin"), b"settings");
+
+        let mut found = look(Vec::new(), &backups);
+        look_in_kh3(temp.path(), &backups, &mut found);
+        assert!(found.problems.is_empty());
+        let [one] = &found.saves[..] else {
+            panic!("only one account has saves");
+        };
+        assert_eq!((&*one.game, &*one.account), ("kh3-remind", "1234"));
+        assert_eq!(one.file.slots[0].number, Some(2));
     }
 
     #[test]

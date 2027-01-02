@@ -2,14 +2,21 @@
 //! memory cards.
 
 mod card;
+mod hidden;
+mod numbered;
 mod packed;
 mod png;
+mod store;
 mod table;
 
 use std::io::{self, Read};
 use std::ops::Range;
 
+use crate::bytes::put;
 use crate::error::{EditError, Result};
+use crate::kind::Kind;
+use crate::lock::Accounts;
+use numbered::Numbered;
 use table::Table;
 
 /// A file that is inside another one.
@@ -37,6 +44,7 @@ impl Inner {
 enum Format {
     /// The games on a computer, on Nintendo Switch and on PlayStation 4.
     Table(Table),
+    Numbered(Numbered),
     Card(card::Card),
     /// A save that was taken out of a memory card.
     Packed,
@@ -51,11 +59,26 @@ pub(crate) struct Archive {
     pub(crate) files: Vec<Inner>,
 }
 
+/// Why some bytes are not one of these files.
+#[derive(Debug)]
+pub(crate) enum NotRead {
+    /// It is something else, and here it is back.
+    Other(Vec<u8>),
+    /// It is of an account that nobody knows.
+    Locked,
+}
+
 impl Archive {
-    /// Gives the bytes back when they are not one of these files.
-    pub(crate) fn read(mut bytes: Vec<u8>) -> std::result::Result<Self, Vec<u8>> {
+    pub(crate) fn read(
+        mut bytes: Vec<u8>,
+        accounts: &Accounts,
+    ) -> std::result::Result<Self, NotRead> {
         let found = Table::find(&mut bytes)
             .map(|(table, files)| (Format::Table(table), files))
+            .or_else(|| {
+                let found = Numbered::find(&mut bytes, accounts);
+                found.map(|(numbered, files)| (Format::Numbered(numbered), files))
+            })
             .or_else(|| card::read(&bytes).map(|(card, files)| (Format::Card(card), files)))
             .or_else(|| packed::psu(&bytes).map(|files| (Format::Packed, files)))
             .or_else(|| packed::psv(&bytes).map(|files| (Format::Signed, files)));
@@ -65,7 +88,8 @@ impl Archive {
                 format,
                 files,
             }),
-            None => Err(bytes),
+            None if numbered::is_locked(&bytes) => Err(NotRead::Locked),
+            None => Err(NotRead::Other(bytes)),
         }
     }
 
@@ -73,7 +97,8 @@ impl Archive {
     pub(crate) fn can_be_list(file: impl Read, length: u64) -> io::Result<bool> {
         let mut start = Vec::new();
         file.take(png::FIRST).read_to_end(&mut start)?;
-        Ok(png::is_list(&start) || Table::has_length(length))
+        let is_numbered = length == numbered::LENGTH as u64;
+        Ok(png::is_list(&start) || is_numbered || Table::has_length(length))
     }
 
     pub(crate) fn is_read_only(&self) -> bool {
@@ -82,13 +107,14 @@ impl Archive {
 
     /// The names of its files have the number of the slot of the game.
     pub(crate) fn has_slots(&self) -> bool {
-        matches!(self.format, Format::Table(_))
+        matches!(self.format, Format::Table(_) | Format::Numbered(_))
     }
 
     /// The room of each slot, that is different in each game.
     pub(crate) fn room(&self) -> Option<usize> {
         match &self.format {
             Format::Table(table) => Some(table.room),
+            Format::Numbered(_) => Some(Kind::Kh02.room()),
             _ => None,
         }
     }
@@ -118,8 +144,10 @@ impl Archive {
 
     /// Adds files with these names in the places that are free.
     pub(crate) fn add(&mut self, files: &[(String, Vec<u8>)], now: i64) -> Result<()> {
-        let Format::Table(table) = &self.format else {
-            return Err(EditError::ReadOnly);
+        let table = match &self.format {
+            Format::Table(table) => table,
+            Format::Numbered(_) => return self.add_numbered(files),
+            _ => return Err(EditError::ReadOnly),
         };
         let free: Vec<_> = table.free(&self.bytes).take(files.len()).collect();
         if free.len() < files.len() {
@@ -132,13 +160,24 @@ impl Archive {
         Ok(())
     }
 
+    /// Their place is the one that their name says.
+    fn add_numbered(&mut self, files: &[(String, Vec<u8>)]) -> Result<()> {
+        for (name, data) in files {
+            let place = numbered::place_of(name).ok_or(EditError::Full)?;
+            put(&mut self.bytes, place.start, data).ok_or(EditError::TooLarge)?;
+            self.files.push(Inner::whole(name, None, place));
+        }
+        Ok(())
+    }
+
     /// The whole file, with its checks right again.
-    pub(crate) fn finish(mut self) -> Vec<u8> {
-        match &self.format {
-            Format::Table(table) => table.finish(&mut self.bytes),
+    pub(crate) fn finish(mut self) -> Result<Vec<u8>> {
+        match self.format {
+            Format::Table(table) => table.finish(&mut self.bytes)?,
+            Format::Numbered(numbered) => return Ok(numbered.finish(self.bytes)),
             Format::Card(card) => card.finish(&mut self.bytes, &self.files),
             Format::Packed | Format::Signed => {}
         }
-        self.bytes
+        Ok(self.bytes)
     }
 }

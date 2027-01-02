@@ -8,8 +8,8 @@ change** puts it back.
 
 ## Change a save
 
-1. Open **Save editor**. It finds the saves of your Steam and Epic games, and the ones of the
-   profiles with [saves of their own](profile-saves.md).
+1. Open **Save editor**. It finds the saves of your games of Steam, Epic and the Microsoft Store, and
+   the ones of the profiles with [saves of their own](profile-saves.md).
 2. Choose a game, and press **Edit** on a save.
 3. Change what you want and press **Save changes**.
 
@@ -20,25 +20,33 @@ change** puts it back.
 | Kingdom Hearts II Final Mix | Munny, difficulty, level, boosts, magic, Drive Forms, summons and items |
 | Birth by Sleep Final Mix | Munny, difficulty, level, experience, medals and Arena Level |
 | Dream Drop Distance | Munny, difficulty, and the level, experience and Drop Points of Sora and Riku |
+| 0.2 Birth by Sleep | Difficulty, level, experience and the items that heal |
+| Kingdom Hearts III | Munny, difficulty, level and experience |
 
 - A level does not change the rest. If you want the HP and the strength of level 99, change them too.
 - Key items are not in the list, because they could break the story.
 - If Steam asks which saves you want to keep, choose the ones of this computer.
 
-0.2 and Kingdom Hearts III have their saves encrypted, so they are not here.
+- On a PC, 0.2 and Kingdom Hearts III lock their saves with the number of your account. The application
+  reads it from the folder where the game keeps them, so open them there. To use the save of another
+  person, put it in a folder with the number of their Steam account as its name.
+- Some computers hide the name of the first save of a game. It is in the list as **Save without a
+  number**, and you can use it like the others.
+
+Melody of Memory is not here. Its saves are encrypted, and nobody has published how.
 
 ## Move a save
 
-Press **Copy** on a save and choose where it goes. In the games of the PC and of Nintendo Switch it can
-go to a new slot, or take the place of another save. The game must have saved there at least once.
+Press **Copy** on a save and choose where it goes. On the PC, Nintendo Switch and PlayStation 4 it can go
+to a new slot, or take the place of another save. The game must have saved there at least once.
 
-On the other consoles, the new save always takes the place of one that is already there, because each
-console signs its own files. Save in any slot of the game first, and use that one.
+On the other consoles, and in Kingdom Hearts III, the new save always takes the place of one that is
+already there. Save in any slot of the game first, and use that one.
 
 | From or to | What to open | Games |
 |---|---|---|
 | Nintendo Switch | The copy that JKSV makes: its folder, or the `.zip` | Final Mix, Re:Chain of Memories, II Final Mix and Birth by Sleep Final Mix |
-| Nintendo Switch 2 | The same | All the ones of the table above |
+| Nintendo Switch 2 | The same. For Kingdom Hearts III, the folder | All the ones of the table above |
 | PCSX2 | The memory card, such as `Mcd001.ps2`, or its folder | Final Mix and II Final Mix+ |
 | PlayStation 2 | The save as `.psu`, or the whole memory card | Final Mix and II Final Mix+ |
 | PSP and PPSSPP | The folder of the save, decrypted | Birth by Sleep Final Mix |
@@ -77,14 +85,11 @@ The console does not let you take the saves out, so you need one with custom fir
 
 ### Microsoft Store
 
-The saves of the Xbox app for Windows are looked for in
-`%LOCALAPPDATA%\Packages\39EA002F.KH1.52.5_n746a19ndrrjg\SystemAppData\wgs`. Nobody has published what
-is inside them, so they may not be readable yet. If the application says so, you can help: open
-[an issue](https://github.com/Yokimitsuro/moogle-workshop/issues) and attach the largest files of that
-folder. The name of the folder has the number of your account, so leave it out.
+The saves of the Xbox app for Windows are in the list with the others, and can be copied from there to
+another place. They are not changed in their place, because the cloud of Xbox would not know about it.
 
-When they can be read, saves can be copied from there to another place. They are not changed in their
-place, because the cloud of Xbox would not know about it.
+If you take one of its files out with another program, such as
+[wgs-exporter](https://github.com/13xforever/wgs-exporter), you can change it and copy saves to it.
 
 ## What has been tried
 
@@ -94,12 +99,15 @@ Nothing has been tried by playing yet, so keep a copy of the saves of your conso
 |---|---|
 | Kingdom Hearts, Re:Chain of Memories and Birth by Sleep on PC | Real saves of Steam: read, changed, copied and undone. The checks of the files are right |
 | Kingdom Hearts II on PC | Two real saves, one of the start of the game and one of level 99, the same way |
+| 0.2 Birth by Sleep on PC | Real saves of Steam: read, changed and copied. Only what was asked for changes |
 | Kingdom Hearts and II on PlayStation 2 | A real save of each one, as `.ps2`, `.psu` and `.psv`: changed, and copied to the PC and back |
 | Birth by Sleep on PSP | A real save: copied to the PC and back, and it is the same |
 | Dream Drop Distance on Nintendo 3DS | A real save: read and changed |
 | Nintendo Switch | Invented copies, as a folder and as `.zip`. Other people have used [saves of Steam](https://github.com/franciscoovc/kh-steam-to-switch) on a real console, and its files are the same |
-| Nintendo Switch 2 and Microsoft Store | Nothing yet |
-| Dream Drop Distance on PC, PlayStation 3 and PlayStation 4 | Invented saves, made from what other people have published |
+| Kingdom Hearts and II on PlayStation 4 | A real save of each one: changed, and copied to the PC and back |
+| Kingdom Hearts, II and Birth by Sleep on PlayStation 3 | A real save of each one: read |
+| Nintendo Switch 2 | Nothing yet |
+| Microsoft Store, Kingdom Hearts III, Dream Drop Distance on PC, and the games of 2.8 on PlayStation 4 | Invented saves, made from what other people have published |
 
 If one does not work, [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues).
 

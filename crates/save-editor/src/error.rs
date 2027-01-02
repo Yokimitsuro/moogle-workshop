@@ -10,6 +10,8 @@ pub enum EditError {
     File { path: PathBuf, error: io::Error },
     #[error("there are no saves of these games in {0}")]
     NoSaves(PathBuf),
+    #[error("these saves are locked with an account that is not in their folder")]
+    OtherAccount,
     #[error("this save is not there any more")]
     NoSlot,
     #[error("this save cannot be changed")]

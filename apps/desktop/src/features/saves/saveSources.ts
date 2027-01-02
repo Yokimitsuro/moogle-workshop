@@ -1,6 +1,6 @@
 import { currentLocale, t } from "../../i18n";
 import { shortGameLabels } from "../../shared/gameLabels";
-import type { ComputerSaves, FoundSaves, SaveFile, SaveSlot } from "../../types";
+import type { ComputerSaves, FoundSaves, SaveFile, SaveKind, SaveSlot } from "../../types";
 
 /** A file with saves. `found` is null in the ones that the player opens. */
 export interface SaveSource {
@@ -57,15 +57,27 @@ export function playTime(seconds: number): string {
 }
 
 /** Its number in the game. A save that is alone in its file does not have one. */
-export function slotTitle({ number, name, summary }: SaveSlot): string {
-  const title = number === null ? name.split("/").at(-1) ?? name : t("Partida {number}", { number });
+function numberTitle({ number, name, kind }: SaveSlot): string {
+  if (kind === "kh02" && number === 0) return t("Guardado automático");
+  if (number !== null) return t("Partida {number}", { number });
+  // Some computers hide the number of the first save.
+  return name.includes("?") ? t("Partida sin número") : name.split("/").at(-1) ?? name;
+}
+
+export function slotTitle(slot: SaveSlot): string {
+  const { summary } = slot;
+  const title = numberTitle(slot);
   return summary.place ? `${title} · ${summary.place}` : title;
 }
 
+/** These games already write the time of the clock that the player saw. */
+const withLocalTime: readonly SaveKind[] = ["kh02", "kh3"];
+
 /** What helps to know which save it is. */
-export function slotDetails({ summary, modified, game }: SaveSlot, withGame: boolean): string {
+export function slotDetails({ summary, modified, game, kind }: SaveSlot, withGame: boolean): string {
+  const timeZone = withLocalTime.includes(kind) ? "UTC" : undefined;
   const date = modified !== null && modified > 0
-    && new Date(modified * 1000).toLocaleString(currentLocale(), { dateStyle: "medium", timeStyle: "short" });
+    && new Date(modified * 1000).toLocaleString(currentLocale(), { dateStyle: "medium", timeStyle: "short", timeZone });
   return [
     withGame && (shortGameLabels[game] ?? game),
     summary.character,

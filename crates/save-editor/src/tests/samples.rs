@@ -1,10 +1,17 @@
 //! Makes saves, and the files where each console keeps them.
 
+use flate2::{Compression, write::ZlibEncoder};
+use md5::{Digest as _, Md5};
+use std::io::Write as _;
+
 use crate::bytes::{crc32, put};
 use crate::games::{kh1, seal};
 use crate::kind::Kind;
+use crate::lock::{KH02, KH3, Lock};
 
 pub(super) const DATE: i64 = 1_700_000_000;
+/// The same one, as the games made with Unreal write it.
+const TICKS: i64 = (DATE + 62_135_596_800) * 10_000_000;
 
 /// A save that the game would take, with a different number in every few bytes.
 pub(super) fn slot(kind: Kind) -> Vec<u8> {
@@ -20,8 +27,18 @@ pub(super) fn slot(kind: Kind) -> Vec<u8> {
         Kind::Bbs => b"BBSD\x1D\0\0\0\x50\x1E\x01\0",
         Kind::Ddd => b"SOMD\x14",
         Kind::Ddd3ds => b"SOMD\x10",
+        Kind::Kh02 => &[5, 0, 0, 0, 1],
+        Kind::Kh3 => b"S@vE\xD8\xF4\x94\0",
     };
     put(&mut data, 0, start).unwrap();
+    match kind {
+        Kind::Kh02 => put(&mut data, 0x28, &TICKS.to_le_bytes()).unwrap(),
+        Kind::Kh3 => {
+            put(&mut data, 0x58, &TICKS.to_le_bytes()).unwrap();
+            put(&mut data, 0xBBA0, b"/Game/Levels/he/he_01/he_01\0").unwrap();
+        }
+        _ => {}
+    }
     if kind == Kind::Kh1 {
         data[0x2040..0x2044].copy_from_slice(&[3, 0, 0, 0]);
     }
@@ -58,18 +75,69 @@ fn table(kind: Kind, mark: usize, entry: usize, files: Files) -> Vec<u8> {
     list
 }
 
+fn hide(bytes: &mut [u8], key: &[u8; 16]) {
+    for (byte, key) in bytes.iter_mut().zip(key.iter().cycle()) {
+        *byte ^= key;
+    }
+}
+
 /// The picture that a game has on a computer.
 pub(super) fn computer(kind: Kind, files: Files) -> Vec<u8> {
     let mut list = table(kind, 0x10, 0x158, files);
     list[..0x10].copy_from_slice(b"this is a person");
-    let key = b"a key of 16 byte";
-    for (byte, key) in list[0x10..0x100].iter_mut().zip(key.iter().cycle()) {
-        *byte ^= key;
+    hide(&mut list[0x10..0x100], b"a key of 16 byte");
+    picture(&list)
+}
+
+/// The same when the first file has its name and its dates hidden.
+pub(super) fn computer_with_hidden(kind: Kind, files: Files) -> Vec<u8> {
+    let mut list = table(kind, 0x10, 0x158, files);
+    for part in [0x10..0x22, 0x50..0x5E] {
+        hide(&mut list[part], b"another 16 bytes");
     }
+    hide(&mut list[0x10..0x100], b"a key of 16 byte");
+    picture(&list)
+}
+
+/// What the Microsoft Store keeps of a game.
+pub(super) fn microsoft(kind: Kind, files: Files) -> Vec<u8> {
+    let mut list = table(kind, 0, 0x158, files);
+    if kind == Kind::Kh1 {
+        let mut encoder = ZlibEncoder::new(vec![0; 16], Compression::fast());
+        encoder.write_all(&list).unwrap();
+        list = encoder.finish().unwrap();
+        let length = list.len() as u32 - 16;
+        put(&mut list, 0, &length.to_le_bytes()).unwrap();
+        list.resize(0x100_0000 - 16, 0);
+    }
+    [&Md5::digest(&list)[..], &list].concat()
+}
+
+/// The saves of 0.2 on a console, by their place.
+pub(super) fn numbered(saves: &[(usize, &[u8])]) -> Vec<u8> {
+    let mut all = vec![0; 0xB0 + 100 * 0x3B40];
+    put(&mut all, 0, b"SAVE\x01\0\0\0").unwrap();
+    for (place, data) in saves {
+        put(&mut all, 0xB0 + place * 0x3B40, data).unwrap();
+    }
+    all
+}
+
+/// The same on a computer. The game adds a number to the one of the account.
+pub(super) fn numbered_of(account: &str, saves: &[(usize, &[u8])]) -> Vec<u8> {
+    picture(&Lock::new(&KH02, &format!("{account}1")).close(&numbered(saves)))
+}
+
+/// A save of KH III on a computer.
+pub(super) fn kh3_of(account: &str, data: &[u8]) -> Vec<u8> {
+    Lock::new(&KH3, account).close(data)
+}
+
+fn picture(list: &[u8]) -> Vec<u8> {
     let mut picture = b"\x89PNG\r\n\x1a\n".to_vec();
     let parts: [(&[u8], &[u8]); 4] = [
         (b"IHDR", &[1; 13]),
-        (b"sqEX", &list),
+        (b"sqEX", list),
         (b"IDAT", &[2; 99]),
         (b"IEND", &[]),
     ];

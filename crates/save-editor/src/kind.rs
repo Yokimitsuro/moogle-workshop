@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
 use crate::bytes::{size_at, u32_at};
-use crate::games::{bbs, kh1, kh2, recom};
+use crate::games::{bbs, kh1, kh02, kh2, kh3, recom};
 
 /// The saves of the same kind are the same in every console that has them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +18,8 @@ pub enum Kind {
     Ddd,
     /// The one of Nintendo 3DS keeps its things in other places.
     Ddd3ds,
+    Kh02,
+    Kh3,
 }
 
 /// Why a save can be seen but not used.
@@ -39,13 +41,15 @@ pub(crate) enum Content {
 }
 
 impl Kind {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Kh1,
         Self::ReCom,
         Self::Kh2,
         Self::Bbs,
         Self::Ddd,
         Self::Ddd3ds,
+        Self::Kh02,
+        Self::Kh3,
     ];
 
     /// The game in the catalog of the application.
@@ -56,15 +60,17 @@ impl Kind {
             Self::Kh2 => "kh2-final-mix",
             Self::Bbs => "kh-birth-by-sleep-final-mix",
             Self::Ddd | Self::Ddd3ds => "kh-dream-drop-distance-hd",
+            Self::Kh02 => "kh-0.2-birth-by-sleep",
+            Self::Kh3 => "kh3-remind",
         }
     }
 
     /// The numbers that a new slot can have in its name. None when nobody knows them.
     pub(crate) fn numbers(self) -> Option<RangeInclusive<u16>> {
         match self {
-            Self::Kh1 | Self::ReCom | Self::Bbs => Some(1..=99),
+            Self::Kh1 | Self::ReCom | Self::Bbs | Self::Kh02 => Some(1..=99),
             Self::Kh2 => Some(0..=98),
-            Self::Ddd | Self::Ddd3ds => None,
+            Self::Ddd | Self::Ddd3ds | Self::Kh3 => None,
         }
     }
 
@@ -81,6 +87,8 @@ impl Kind {
             Self::Kh2 => 0x10FC0,
             Self::Bbs => 0x13C00,
             Self::Ddd | Self::Ddd3ds => 0x16600,
+            Self::Kh02 => kh02::LENGTH,
+            Self::Kh3 => kh3::LENGTH,
         }
     }
 
@@ -92,11 +100,14 @@ impl Kind {
             Self::Kh2 => kh2::LENGTH,
             Self::Bbs => 0x12000,
             Self::Ddd | Self::Ddd3ds => 0x16600,
+            Self::Kh02 => kh02::LENGTH,
+            Self::Kh3 => kh3::LENGTH,
         }
     }
 }
 
-/// `None` when it is not a slot of these games, such as their settings.
+/// `None` when it is not a slot of these games, such as their settings. The start of a save of KH III
+/// is enough.
 pub(crate) fn recognize(data: &[u8]) -> Option<Content> {
     use Content::{Bad, Slot};
     use Problem::OtherVersion;
@@ -122,12 +133,18 @@ pub(crate) fn recognize(data: &[u8]) -> Option<Content> {
             0x10 => Some(Slot(Kind::Ddd3ds)),
             _ => Some(Bad(Kind::Ddd, OtherVersion)),
         },
-        // These two do not have letters. The length has to be the exact one.
+        b"S@vE" => match kh3::version(data)? {
+            kh3::Version::Last => Some(Slot(Kind::Kh3)),
+            kh3::Version::Other => Some(Bad(Kind::Kh3, OtherVersion)),
+            kh3::Version::Settings => None,
+        },
+        // These ones do not have letters. The length has to be the exact one.
         _ if data.len() == kh1::LENGTH => match start {
             5 => Some(Slot(Kind::Kh1)),
             4 => Some(Bad(Kind::Kh1, OtherVersion)),
             _ => None,
         },
+        _ if kh02::is_used(data) => Some(Slot(Kind::Kh02)),
         _ if data.len() == recom::LENGTH => match (start, size_at(data, 8)?) {
             (7, recom::CHECKED) => checked(Kind::ReCom, recom::is_right(data)),
             // PlayStation 3 writes the numbers of this game the other way round.

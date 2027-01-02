@@ -4,6 +4,7 @@
 mod cloud;
 mod error;
 mod files;
+pub mod kh3;
 pub mod microsoft;
 mod place;
 #[cfg(test)]

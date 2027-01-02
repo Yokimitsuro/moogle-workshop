@@ -4,8 +4,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// How the packages of the two collections start. What goes after it is the maker.
-const PACKAGES: [&str; 2] = ["39EA002F.KH1.5", "39EA002F.KH2.8"];
+/// How the packages of the games start. What goes after it is the maker.
+const PACKAGES: [&str; 3] = ["39EA002F.KH1.5", "39EA002F.KH2.8", "39EA002F.KH3"];
 /// Where Windows keeps the saves of any game.
 const SAVES: [&str; 2] = ["SystemAppData", "wgs"];
 

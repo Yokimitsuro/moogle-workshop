@@ -98,6 +98,16 @@ describe("the save editor", () => {
     );
     expect([empty, other, card, photos].map((source) => isForGame(source!.file, save))).toEqual([true, false, true, false]);
   });
+  it("names the saves that have no number, and the ones of the game itself", () => {
+    const summary = { ...slot("USR-00").summary, place: null };
+    expect(slotTitle(slot("KH0.2-00", { kind: "kh02", summary }))).toBe("Autosave");
+    expect(slotTitle(slot("KH0.2-01", { kind: "kh02", summary }))).toBe("Save 1");
+    expect(slotTitle(slot("XB1-BBS-??", { kind: "bbs", number: null, summary }))).toBe("Save without a number");
+  });
+  it("shows the hour that the game wrote, wherever the player is", () => {
+    const modified = Date.UTC(2023, 5, 1, 23, 30) / 1000;
+    expect(slotDetails(slot("KH0.2-01", { kind: "kh02", modified }), false)).toMatch(/Jun 1, 2023.*11:30/);
+  });
   it("asks where a save goes", () => {
     const save = slot("USR-00");
     const sources = allSources({ saves: [
@@ -143,7 +153,8 @@ describe("the save editor", () => {
       "the save cannot be used in C:\\a.png: Access is denied. (os error 5)", "there are no saves of these games in D:\\PS3",
       "this save is not there any more", "this save cannot be changed", "this kind of file can only be read",
       "'0.level' cannot have that value", "these saves are of different games or versions",
-      "the game needs a save of its own first", "the saves of the Microsoft Store cannot be read yet: C:\\a",
+      "the game needs a save of its own first", "the saves of the Microsoft Store could not be read: C:\\a",
+      "these saves are locked with an account that is not in their folder",
       "there is no free slot", "the save does not fit there",
       "there is nothing to undo", "the save changed after the last edit", "the copy of the save cannot be used: invalid Zip archive",
     ];

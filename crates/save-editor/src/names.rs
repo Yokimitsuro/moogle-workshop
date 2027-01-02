@@ -2,6 +2,8 @@
 
 /// What the settings of a game have instead of a number.
 const SETTINGS: &str = "SYS";
+/// What goes in the place of a digit that nobody can read.
+pub(crate) const UNKNOWN: char = '?';
 
 fn file(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
@@ -17,13 +19,19 @@ fn two_digits(text: &str) -> Option<u16> {
     is_number.then(|| number.parse().ok()).flatten()
 }
 
-pub(super) fn number(path: &str) -> Option<u16> {
+pub(crate) fn number(path: &str) -> Option<u16> {
     two_digits(file(path))
+}
+
+/// KH III has a file for each slot, such as `KHIII_slot7.bin`.
+pub(crate) fn number_of_kh3(path: &str) -> Option<u16> {
+    let (_, number) = path.strip_suffix(".bin")?.rsplit_once("slot")?;
+    number.parse().ok()
 }
 
 /// Whether this is the small file of a slot of KH1. On a memory card they are in the same folder;
 /// on a computer, the folder only has the number.
-pub(super) fn go_together(slot: &str, preview: &str) -> bool {
+pub(crate) fn go_together(slot: &str, preview: &str) -> bool {
     match (folder(slot), folder(preview)) {
         (Some(one), Some(other)) => one == other,
         (None, other) => {
@@ -35,13 +43,13 @@ pub(super) fn go_together(slot: &str, preview: &str) -> bool {
 }
 
 /// How a computer calls the small file of a slot of KH1.
-pub(super) fn preview(slot: &str) -> String {
+pub(crate) fn preview(slot: &str) -> String {
     let number = slot.rsplit('-').next().unwrap_or_default();
     format!("-{number}/system.bin")
 }
 
 /// What all the slots have before their number.
-pub(super) fn start(name: &str) -> Option<&str> {
+pub(crate) fn start(name: &str) -> Option<&str> {
     let (start, end) = name.split_at_checked(name.rfind('-')? + 1)?;
     (start.len() > 1 && (end == SETTINGS || two_digits(name).is_some())).then_some(start)
 }
@@ -62,6 +70,15 @@ mod tests {
             "7",
         ] {
             assert_eq!(number(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_files_of_kh3_also_have_their_number() {
+        assert_eq!(number_of_kh3("data/KHIII_slot12.bin"), Some(12));
+        assert_eq!(number_of_kh3("slot0.bin"), Some(0));
+        for other in ["KHIII_system.bin", "slot.bin", "slot1.bak"] {
+            assert_eq!(number_of_kh3(other), None, "{other}");
         }
     }
 

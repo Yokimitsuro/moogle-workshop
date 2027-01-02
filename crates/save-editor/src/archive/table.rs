@@ -3,7 +3,8 @@
 
 use std::ops::Range;
 
-use super::{Inner, png};
+use super::store::{SUM, Store};
+use super::{Inner, hidden, png};
 use crate::bytes::{i64_at, name, part, put, size_at};
 use crate::error::{EditError, Result};
 use crate::kind::Kind;
@@ -31,13 +32,23 @@ const BLOCK: usize = 0x400;
 pub(super) struct Table {
     /// Where the list is inside the file.
     place: Range<usize>,
-    /// The mark of the account. A console does not have it.
+    /// The mark of the account. Only the pictures have it.
     mark: usize,
     /// How long is what it says of each file.
     entry: usize,
     count: usize,
     pub(super) room: usize,
-    key: Option<Key>,
+    cover: Cover,
+    /// The name of the first file is hidden, so nothing that the list says of it can change.
+    is_first_hidden: bool,
+}
+
+/// What a file has besides the list.
+#[derive(Debug)]
+enum Cover {
+    Nothing,
+    Picture(Key),
+    Store(Store),
 }
 
 /// A computer hides the first bytes. The key is there, because what it hides at the end is zero.
@@ -64,43 +75,65 @@ fn length(mark: usize, entry: usize, count: usize, room: usize) -> usize {
     (mark + count * (entry + room)).next_multiple_of(BLOCK)
 }
 
+fn is_list(mark: usize, entry: usize, bytes: usize) -> bool {
+    let mut games = GAMES.iter();
+    games.any(|(count, kind)| length(mark, entry, *count, kind.room()) == bytes)
+}
+
 impl Table {
     /// Whether a file that is not a picture is as long as the one of a game.
     pub(super) fn has_length(bytes: u64) -> bool {
-        let mut games = GAMES.iter();
-        games.any(|(count, kind)| length(0, CONSOLE_ENTRY, *count, kind.room()) as u64 == bytes)
+        usize::try_from(bytes)
+            .is_ok_and(|bytes| is_list(0, CONSOLE_ENTRY, bytes) || Store::has_length(bytes))
+    }
+
+    /// The same for the list of the Microsoft Store, without its MD5.
+    pub(super) fn is_list_of_store(bytes: usize) -> bool {
+        is_list(0, COMPUTER_ENTRY, bytes)
     }
 
     /// Leaves the names of the files in sight.
-    pub(super) fn find(bytes: &mut [u8]) -> Option<(Self, Vec<Inner>)> {
+    pub(super) fn find(bytes: &mut Vec<u8>) -> Option<(Self, Vec<Inner>)> {
         let picture = png::find(bytes);
-        let (mark, entry) = if picture.is_some() {
-            (0x10, COMPUTER_ENTRY)
-        } else {
-            (0, CONSOLE_ENTRY)
+        let store = match picture {
+            Some(_) => None,
+            None => Store::open(bytes),
         };
-        let place = picture.clone().unwrap_or(0..bytes.len());
+        let (mark, entry) = match (&picture, &store) {
+            (Some(_), _) => (0x10, COMPUTER_ENTRY),
+            (_, Some(_)) => (0, COMPUTER_ENTRY),
+            _ => (0, CONSOLE_ENTRY),
+        };
+        let start = if store.is_some() { SUM } else { 0 };
+        let place = picture.clone().unwrap_or(start..bytes.len());
         let mut games = GAMES.iter().map(|(count, kind)| (*count, kind.room()));
         let (count, room) =
             games.find(|(count, room)| length(mark, entry, *count, *room) == place.len())?;
         let list = &mut bytes[place.clone()];
-        let key = match picture {
-            Some(_) => Some(Key::find(list)?),
-            None => None,
+        let cover = match (picture, store) {
+            (Some(_), _) => {
+                let key = Key::find(list)?;
+                key.apply(list);
+                Cover::Picture(key)
+            }
+            (_, Some(store)) => Cover::Store(store),
+            _ => Cover::Nothing,
         };
-        if let Some(key) = &key {
-            key.apply(list);
-        }
-        let table = Self {
+        let mut table = Self {
             place,
             mark,
             entry,
             count,
             room,
-            key,
+            cover,
+            is_first_hidden: false,
         };
         let files = (0..count).filter_map(|index| table.file(bytes, index));
-        let files = files.collect();
+        let mut files: Vec<_> = files.collect();
+        if let Some(first) = table.hidden_file(bytes, &files) {
+            table.is_first_hidden = true;
+            files.insert(0, first);
+        }
         Some((table, files))
     }
 
@@ -121,6 +154,21 @@ impl Table {
         Some(Inner::whole(name, modified, start..start + length))
     }
 
+    /// The first one, when its name is there but cannot be read.
+    fn hidden_file(&self, bytes: &[u8], others: &[Inner]) -> Option<Inner> {
+        let entry = part(bytes, self.entry(0), self.entry)?;
+        let is_seen = name(&entry[..NAME_LENGTH]).is_some();
+        let is_empty = entry.iter().all(|byte| *byte == 0);
+        let is_hidden = matches!(self.cover, Cover::Picture(_)) && !is_seen && !is_empty;
+        is_hidden.then_some(())?;
+        let name = hidden::name(entry, others.iter().map(|file| file.name.as_str()))?;
+        // The game does not always say how long it is.
+        let length = size_at(entry, LENGTH).filter(|length| *length > 0);
+        let length = length.unwrap_or(self.room).min(self.room);
+        let start = self.data(0);
+        Some(Inner::whole(&name, None, start..start + length))
+    }
+
     pub(super) fn replace(
         &self,
         bytes: &mut [u8],
@@ -131,6 +179,11 @@ impl Table {
         let start = file.parts[0].start;
         let index = (start - self.data(0)) / self.room;
         let length = file.parts[0].len().max(data.len());
+        if index == 0 && self.is_first_hidden {
+            let room = &mut bytes[file.parts[0].clone()];
+            room.fill(0);
+            return put(room, 0, data).ok_or(EditError::TooLarge);
+        }
         self.write(bytes, index, data, length, now)
             .ok_or(EditError::TooLarge)?;
         *file = Inner::whole(&file.name, Some(now), start..start + length);
@@ -179,10 +232,15 @@ impl Table {
         put(bytes, start, data)
     }
 
-    pub(super) fn finish(&self, bytes: &mut [u8]) {
-        if let Some(key) = &self.key {
-            key.apply(&mut bytes[self.place.clone()]);
-            png::check(bytes, &self.place);
+    pub(super) fn finish(&self, bytes: &mut Vec<u8>) -> Result<()> {
+        match &self.cover {
+            Cover::Nothing => Ok(()),
+            Cover::Picture(key) => {
+                key.apply(&mut bytes[self.place.clone()]);
+                png::check(bytes, &self.place);
+                Ok(())
+            }
+            Cover::Store(store) => store.close(bytes),
         }
     }
 }

@@ -16,7 +16,9 @@ Numbers are little-endian. Places are from the start of the save.
 | After the entries | The room of each entry, in the same order |
 
 The bytes from `0x10` to `0x100` are mixed (XOR) with the 16 bytes at `0xF0`, which are zero before
-mixing. The length of the chunk is a multiple of `0x400`, and the chunk has the usual check of PNG.
+mixing. On some computers the name and the dates of the first entry are mixed again with another key,
+that is not written anywhere.* Most of it can be worked out from the names of the other saves, but not
+the number. The length of the chunk is a multiple of `0x400`, and the chunk has the usual check of PNG.
 
 | Game | Entries | Room |
 |---|---|---|
@@ -30,12 +32,28 @@ mixing. The length of the chunk is a multiple of `0x400`, and the chunk has the 
 `KHFM_WW.png`. The four games of the collection are in one folder, `KINGDOM HEARTS HD 1.5+2.5 ReMIX`.
 
 **Microsoft Store.** The usual containers of Windows, in `SystemAppData\wgs`: a folder for each game with
-a file of names, `container.N`, and the files themselves, whose names are numbers. Kingdom Hearts has
-`KH1SaveData/SAVE0.DAT`. What is inside is not known. It is not the picture of the computer.
+a file of names, `container.N`, and the files themselves, whose names are numbers. After a header of 8
+bytes, each name has 128 bytes of UTF-16, the code of the file in the cloud and the one of its name here.
+
+Each game has one file, such as `KH1SaveData/SAVE0.DAT`: the MD5 of the rest (16 bytes), and the same list
+as on a computer, without the mark and without mixing. The one of Kingdom Hearts always has 16 MiB: after
+the MD5 go the length of the compressed data (`u32`), 12 zeros, and the list compressed with zlib.
 
 **PlayStation 4.** The same list without picture, mark or mixing, and with entries of `0x58` bytes.
 
-**PlayStation 3.** A folder where each slot is a file `USR-NN`.
+**PlayStation 3.*** A folder where each slot is a file `USR-NN`, or `SAVEDATA.DAT` in Birth by Sleep.
+
+**0.2 Birth by Sleep.*** One file with all the slots: `SAVE`, two numbers, and from `0xB0` a hundred rooms
+of `0x3B40` bytes. The first one is for what the game saves by itself. On PlayStation 4 the file is like
+that. On a computer it is locked, and inside a picture like the ones of the other games.
+
+**Kingdom Hearts III.** One file for each slot, `KHIII_slotN.bin` on a computer. On a console, and on the
+Microsoft Store, it starts with `S@vE`. On a computer it is locked.
+
+**The lock.*** The data, with zeros until its length is a multiple of 16, encrypted with AES-256 in ECB mode.
+Then go how many zeros were added (one byte) and the MD5 of the data without them. The key has 32 letters
+that come from the number of the account and from a text that each game has; see
+`crates/save-editor/src/lock.rs`. Everybody has the same account in Kingdom Hearts III of Epic Games.
 
 **PlayStation 2.*** Memory cards (`.ps2`), with or without the check of each page, and saves taken out
 of one (`.psu`, and `.psv` only to read). A slot is a folder with a file of the same name. In a `.psv`
@@ -49,6 +67,8 @@ the length of the last file can be zero: it goes to the end.
 | Re:Chain of Memories * | Length `0x3630`, starts with `7`, `0x3620` at `8` | At `4`: CRC of what goes after `0x10` |
 | Kingdom Hearts II Final Mix * | Length `0x10FC0`, starts with `KH2J`, `KH2U` or `KH2E` | At `8`: CRC of `0..8` and of what goes after `12` |
 | Birth by Sleep Final Mix * | Starts with `BBSD`, version `0x1D`, `0x11E50` at `8` | At `0xC`: the sum of the numbers of what goes after `0x10` |
+| 0.2 Birth by Sleep * | Length `0x3B40`, the first bit is set | None. The MD5 of the file is enough |
+| Kingdom Hearts III | Starts with `S@vE`, `0x94F4D8` at `4` | At `0xC`: CRC of what goes after `0x10` |
 | Dream Drop Distance | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS * | None |
 
 - Kingdom Hearts also has a small file for each slot, `-NN/system.bin`, with what its list shows:
@@ -59,7 +79,11 @@ the length of the last file can be zero: it goes to the end.
   different: each number is moved 255 times, not 8.
 - Kingdom Hearts II has its region in the first 8 bytes. A copy takes the ones of the place where it
   goes.
-- Birth by Sleep has more room on some consoles. The rest is zeros.
+- Birth by Sleep has more room on some consoles. The rest is zeros. Its difficulty is only the two highest
+  bits of its byte.*
+- Kingdom Hearts III also keeps all the munny that the player has had, and what was spent. The munny is the
+  difference, so the three have to agree.
+- 0.2 and Kingdom Hearts III write their date in the save, with the clock of the player.
 
 The places of each value are in `crates/save-editor/src/games`, one file for each game.
 
@@ -71,5 +95,6 @@ whose lists of items are used [with its licence](../../crates/save-editor/data/L
 [kh2fm-save-converter](https://github.com/dexedrne/kh2fm-save-converter);
 [apollo-patches](https://github.com/bucanero/apollo-patches);
 [kh-steam-to-switch](https://github.com/franciscoovc/kh-steam-to-switch);
-[wgs-exporter](https://github.com/13xforever/wgs-exporter); and
-[GPSaveConverter](https://github.com/Fr33dan/GPSaveConverter/issues/308).
+[wgs-exporter](https://github.com/13xforever/wgs-exporter); [GPSaveConverter](https://github.com/Fr33dan/GPSaveConverter/issues/308);
+[savebridge](https://github.com/furqanagwan/savebridge); and
+[kh3-save-editor](https://github.com/thirteenth-order/kh3-save-editor).

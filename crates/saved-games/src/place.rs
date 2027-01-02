@@ -15,36 +15,49 @@ struct Game {
     collection: &'static str,
     /// Its only file has all the slots. Some versions add a region: `KHFM_WW.png`.
     file: &'static str,
+    /// Whether a profile can have its own ones.
+    can_be_apart: bool,
 }
 
 const KH_1_5_2_5: &str = "KINGDOM HEARTS HD 1.5+2.5 ReMIX";
 const KH_2_8: &str = "KINGDOM HEARTS HD 2.8 Final Chapter Prologue";
 
-const GAMES: [Game; 5] = [
+const GAMES: [Game; 6] = [
     Game {
         id: "kh1-final-mix",
         collection: KH_1_5_2_5,
         file: "KHFM",
+        can_be_apart: true,
     },
     Game {
         id: "kh-re-chain-of-memories",
         collection: KH_1_5_2_5,
         file: "KHReCoM",
+        can_be_apart: true,
     },
     Game {
         id: "kh2-final-mix",
         collection: KH_1_5_2_5,
         file: "KHIIFM",
+        can_be_apart: true,
     },
     Game {
         id: "kh-birth-by-sleep-final-mix",
         collection: KH_1_5_2_5,
         file: "KHBbSFM",
+        can_be_apart: true,
     },
     Game {
         id: "kh-dream-drop-distance-hd",
         collection: KH_2_8,
         file: "KH3DHD",
+        can_be_apart: true,
+    },
+    Game {
+        id: "kh-0.2-birth-by-sleep",
+        collection: KH_2_8,
+        file: "KH0.2BbS",
+        can_be_apart: false,
     },
 ];
 
@@ -54,7 +67,7 @@ fn known(game: &str) -> Option<&'static Game> {
 
 #[must_use]
 pub fn can_have_own_saves(game: &str) -> bool {
-    known(game).is_some()
+    known(game).is_some_and(|game| game.can_be_apart)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

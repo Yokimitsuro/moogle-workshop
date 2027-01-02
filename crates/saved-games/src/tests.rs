@@ -282,6 +282,9 @@ fn each_store_has_its_folder_and_its_names() {
         documents.join("My Games/KINGDOM HEARTS HD 2.8 Final Chapter Prologue/Steam")
     );
     assert!(Place::of(documents, "kh3-remind", Store::Steam).is_none());
+    // The saves of this one can be seen, but a profile cannot have its own ones yet.
+    assert!(Place::of(documents, "kh-0.2-birth-by-sleep", Store::Steam).is_some());
+    assert!(!can_have_own_saves("kh-0.2-birth-by-sleep"));
     assert!(can_have_own_saves(KH2) && !can_have_own_saves("kh-coded"));
 
     let temp = tempfile::tempdir().unwrap();

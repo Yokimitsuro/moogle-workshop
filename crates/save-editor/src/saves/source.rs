@@ -2,17 +2,16 @@
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
-use super::zipped;
-use crate::archive::Archive;
+use super::loose::{LARGEST_SAVE, Loose, is_of_kh3};
+use super::{store, zipped};
+use crate::archive::{Archive, NotRead};
 use crate::error::{At as _, EditError, Result};
 use crate::kind::Kind;
+use crate::lock::Accounts;
 
 /// The largest memory card, with room to spare.
 pub(super) const LARGEST_FILE: u64 = 160 * 1024 * 1024;
-/// No save of these games is longer.
-const LARGEST_SAVE: u64 = 0x20000;
 /// Someone can choose the folder of everything by mistake.
 const MOST_FILES: usize = 5_000;
 const MOST_FOLDERS: usize = 3;
@@ -23,35 +22,29 @@ pub(super) enum Source {
     Loose(Vec<Loose>),
 }
 
-#[derive(Debug)]
-pub(super) struct Loose {
-    path: PathBuf,
-    /// From the folder that the player chose.
-    name: String,
-    data: Vec<u8>,
-    modified: Option<i64>,
-    is_changed: bool,
-}
-
 impl Source {
     pub(super) fn open(path: &Path) -> Result<Self> {
+        let accounts = Accounts::of(path);
         if let Some((zip, name)) = zipped::split(path) {
-            let archive = Archive::read(zipped::read(zip, name)?);
-            let archive = archive.map_err(|_| EditError::NoSaves(path.to_owned()))?;
-            return Ok(Self::Archive(path.to_owned(), archive));
+            return match Archive::read(zipped::read(zip, name)?, &accounts) {
+                Ok(archive) => Ok(Self::Archive(path.to_owned(), archive)),
+                Err(NotRead::Locked) => Err(EditError::OtherAccount),
+                Err(NotRead::Other(_)) => Err(EditError::NoSaves(path.to_owned())),
+            };
         }
         let info = fs::metadata(path).at(path)?;
         if info.is_dir() {
             let mut files = Vec::new();
+            let names = store::names(path);
             walk(path, "", MOST_FOLDERS, &mut |file, name, length| {
-                if length > LARGEST_SAVE {
+                if length > LARGEST_SAVE && !is_of_kh3(length) {
                     return Ok(());
                 }
                 if files.len() == MOST_FILES {
                     return Err(EditError::NoSaves(path.to_owned()));
                 }
-                let data = fs::read(&file).at(&file)?;
-                files.push(Loose::new(&file, name, data));
+                let name = names.get(&name).cloned().unwrap_or(name);
+                files.push(Loose::read(&file, name, &accounts)?);
                 Ok(())
             })?;
             return Ok(Self::Loose(files));
@@ -59,12 +52,15 @@ impl Source {
         if info.len() > LARGEST_FILE {
             return Err(EditError::NoSaves(path.to_owned()));
         }
-        Ok(match Archive::read(fs::read(path).at(path)?) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.into_owned();
+        if is_of_kh3(info.len()) {
+            return Ok(Self::Loose(vec![Loose::read(path, name, &accounts)?]));
+        }
+        Ok(match Archive::read(fs::read(path).at(path)?, &accounts) {
             Ok(archive) => Self::Archive(path.to_owned(), archive),
-            Err(data) => {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                Self::Loose(vec![Loose::new(path, name.into_owned(), data)])
-            }
+            Err(NotRead::Locked) => return Err(EditError::OtherAccount),
+            Err(NotRead::Other(data)) => Self::Loose(vec![Loose::new(path, name, data)]),
         })
     }
 
@@ -82,10 +78,18 @@ impl Source {
         }
     }
 
-    pub(super) fn data(&self, index: usize) -> Vec<u8> {
+    /// Enough to know what it is, and what the list of saves shows.
+    pub(super) fn start(&self, index: usize) -> Vec<u8> {
         match self {
             Self::Archive(_, archive) => archive.data(&archive.files[index]),
-            Self::Loose(files) => files[index].data.clone(),
+            Self::Loose(files) => files[index].start.clone(),
+        }
+    }
+
+    pub(super) fn data(&self, index: usize) -> Result<Vec<u8>> {
+        match self {
+            Self::Archive(_, archive) => Ok(archive.data(&archive.files[index])),
+            Self::Loose(files) => files[index].data(),
         }
     }
 
@@ -115,7 +119,7 @@ impl Source {
     pub(super) fn is_of(&self, kind: Kind) -> bool {
         match self {
             Self::Archive(_, archive) => archive.room() == Some(kind.room()),
-            Self::Loose(_) => false,
+            Self::Loose(files) => kind == Kind::Kh3 && files.iter().any(Loose::is_large),
         }
     }
 
@@ -141,41 +145,13 @@ impl Source {
         Ok(match self {
             Self::Archive(path, archive) => vec![match zipped::split(&path) {
                 Some((zip, name)) => {
-                    let data = zipped::replace(zip, name, &archive.finish())?;
+                    let data = zipped::replace(zip, name, &archive.finish()?)?;
                     (zip.to_owned(), data)
                 }
-                None => (path, archive.finish()),
+                None => (path, archive.finish()?),
             }],
-            Self::Loose(files) => {
-                let files = files.into_iter().filter(|file| file.is_changed);
-                files.map(|file| (file.path, file.data)).collect()
-            }
+            Self::Loose(files) => files.into_iter().filter_map(Loose::finish).collect(),
         })
-    }
-}
-
-impl Loose {
-    fn new(path: &Path, name: String, data: Vec<u8>) -> Self {
-        let date = fs::metadata(path).and_then(|file| file.modified()).ok();
-        let date = date.and_then(|date| date.duration_since(UNIX_EPOCH).ok());
-        Self {
-            path: path.to_owned(),
-            name,
-            data,
-            modified: date.and_then(|date| i64::try_from(date.as_secs()).ok()),
-            is_changed: false,
-        }
-    }
-
-    /// A console expects the same length as before.
-    fn replace(&mut self, data: &[u8]) -> Result<()> {
-        if data.len() > self.data.len() {
-            return Err(EditError::TooLarge);
-        }
-        self.data.fill(0);
-        self.data[..data.len()].copy_from_slice(data);
-        self.is_changed = true;
-        Ok(())
     }
 }
 

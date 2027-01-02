@@ -1,17 +1,20 @@
 //! The saves of a file or a folder, whatever console they are from.
 
-mod names;
+mod loose;
 mod source;
+mod store;
 mod zipped;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use crate::backups::{Backups, write};
+use crate::bytes::put;
 use crate::error::{EditError, Result};
 use crate::field::{Changes, SectionView, change};
-use crate::games::{self, Summary, kh1, kh2};
+use crate::games::{self, Summary, kh1, kh02, kh2};
 use crate::kind::{Content, Kind, Problem, recognize};
+use crate::names;
 use source::Source;
 
 /// A save that the player can see in the list.
@@ -69,7 +72,7 @@ impl SaveFile {
     pub fn open(path: &Path) -> Result<Self> {
         let source = Source::open(path)?;
         let files = (0..source.len()).filter_map(|index| {
-            let content = recognize(&source.data(index))?;
+            let content = recognize(&source.start(index))?;
             let name = source.name(index).to_owned();
             Some(Found {
                 index,
@@ -82,7 +85,10 @@ impl SaveFile {
             files: files.collect(),
             source,
         };
-        file.files.sort_by(|one, other| one.name.cmp(&other.name));
+        file.files.sort_by_cached_key(|file| {
+            let number = names::number_of_kh3(&file.name);
+            (number, file.name.clone())
+        });
         // A game on a computer has its file before the first save.
         if file.source.names_of_slots().is_none() && file.slots().is_empty() {
             return Err(EditError::NoSaves(path.to_owned()));
@@ -100,8 +106,18 @@ impl SaveFile {
             Vec::new()
         };
         // There are more pictures like these, such as the one of the videos that the player saw.
-        let files = lists.iter().filter_map(|list| Self::open(list).ok());
-        let mut files: Vec<_> = files.collect();
+        let mut files = Vec::new();
+        let mut is_locked = false;
+        for list in &lists {
+            match Self::open(list) {
+                Ok(file) => files.push(file),
+                Err(EditError::OtherAccount) => is_locked = true,
+                Err(_) => {}
+            }
+        }
+        if files.is_empty() && is_locked {
+            return Err(EditError::OtherAccount);
+        }
         if files.is_empty() {
             return Self::open(path).map(|file| vec![file]);
         }
@@ -143,20 +159,26 @@ impl SaveFile {
                 Content::Bad(kind, problem) => (kind, Some(problem)),
                 Content::Kh1Preview => return None,
             };
+            let start = self.source.start(file.index);
             let summary = if problem.is_none() {
-                let preview = self.preview_of(file).map(|it| self.source.data(it.index));
-                games::summary(kind, &self.source.data(file.index), preview.as_deref())
+                let preview = self.preview_of(file).map(|it| self.source.start(it.index));
+                games::summary(kind, &start, preview.as_deref())
             } else {
                 Summary::default()
             };
+            let number = match kind {
+                Kind::Kh3 => names::number_of_kh3(&file.name),
+                _ => names::number(&file.name),
+            };
+            let date = games::date(kind, &start);
             Some(Slot {
                 name: file.name.clone(),
-                number: names::number(&file.name).map(|number| kind.shown(number)),
+                number: number.map(|number| kind.shown(number)),
                 game: kind.game(),
                 kind,
                 problem,
                 summary,
-                modified: self.source.modified(file.index),
+                modified: date.or_else(|| self.source.modified(file.index)),
             })
         };
         self.files.iter().filter_map(slot).collect()
@@ -165,7 +187,7 @@ impl SaveFile {
     /// What can be changed in a save, with what it has now.
     pub fn sections(&self, name: &str) -> Result<Vec<SectionView>> {
         let (file, kind) = self.slot(name)?;
-        let data = self.source.data(file.index);
+        let data = self.source.start(file.index);
         let sections = games::sections(kind);
         Ok(sections.iter().map(|section| section.view(&data)).collect())
     }
@@ -174,11 +196,11 @@ impl SaveFile {
     pub fn change(&mut self, name: &str, changes: &Changes, now: i64) -> Result<()> {
         let (file, kind) = self.slot(name)?;
         let file = file.clone();
-        let mut data = self.source.data(file.index);
+        let mut data = self.whole(&file, kind)?;
         change(&games::sections(kind), &mut data, changes)?;
         games::seal(kind, &mut data).ok_or(EditError::NotEditable)?;
         if let Some(preview) = self.preview_of(&file).map(|preview| preview.index) {
-            let mut text = self.source.data(preview);
+            let mut text = self.source.data(preview)?;
             kh1::update_preview(&mut text, &data).ok_or(EditError::NotEditable)?;
             self.source.replace(preview, &text, now)?;
         }
@@ -205,8 +227,8 @@ impl SaveFile {
 
     /// Writes one save in a file for itself.
     pub fn export(&self, name: &str, to: &Path) -> Result<()> {
-        let (file, _) = self.slot(name)?;
-        write(to, &self.source.data(file.index))
+        let (file, kind) = self.slot(name)?;
+        write(to, &self.whole(file, kind)?)
     }
 
     /// Writes the changes. What was there before is kept first.
@@ -222,6 +244,13 @@ impl SaveFile {
             Some(_) => Err(EditError::NotEditable),
             None => Err(EditError::NoSlot),
         }
+    }
+
+    /// A long one is only looked at completely when it is going to be used.
+    fn whole(&self, file: &Found, kind: Kind) -> Result<Vec<u8>> {
+        let data = self.source.data(file.index)?;
+        let is_complete = games::is_complete(kind, &data);
+        is_complete.then_some(data).ok_or(EditError::NotEditable)
     }
 
     fn all(&self, content: Content) -> impl Iterator<Item = &Found> {
@@ -247,12 +276,13 @@ impl SaveFile {
 
     fn take(&self, name: &str) -> Result<Portable> {
         let (file, kind) = self.slot(name)?;
-        let data = self.source.data(file.index);
+        let data = self.whole(file, kind)?;
         let preview = self.preview_of(file);
+        let preview = preview.map(|preview| self.source.data(preview.index));
         Ok(Portable {
             kind,
             data: games::useful(kind, &data).to_vec(),
-            preview: preview.map(|preview| self.source.data(preview.index)),
+            preview: preview.transpose()?,
         })
     }
 
@@ -269,10 +299,9 @@ impl SaveFile {
             return Err(EditError::OtherGame);
         }
         let (file, preview) = (file.index, self.preview_of(file).map(|it| it.index));
-        let header = self.source.data(file);
-        let data = save.data_with(header.get(..kh2::HEADER).unwrap_or_default())?;
+        let data = save.data_with(Some(&self.source.start(file)))?;
         if let Some(preview) = preview {
-            let text = save.preview_over(self.source.data(preview))?;
+            let text = save.preview_over(self.source.data(preview)?)?;
             self.source.replace(preview, &text, now)?;
         }
         self.source.replace(file, &data, now)?;
@@ -281,13 +310,13 @@ impl SaveFile {
 
     fn put_new(&mut self, save: &Portable, now: i64) -> Result<String> {
         let name = self.new_name(save.kind)?;
-        let mut data = save.data_with(&kh2::COMPUTER_HEADER)?;
+        let mut data = save.data_with(None)?;
         data.resize(save.kind.length().max(data.len()), 0);
         let mut files = vec![(name.clone(), data)];
         if save.kind == Kind::Kh1 {
             let other = self.all(Content::Kh1Preview).next();
             let other = other.ok_or(EditError::SaveFirst)?;
-            let text = save.preview_over(self.source.data(other.index))?;
+            let text = save.preview_over(self.source.data(other.index)?)?;
             files.push((names::preview(&name), text));
         }
         self.source.add(&files, now)?;
@@ -301,20 +330,29 @@ impl SaveFile {
         let is_of_game = self.source.is_of(kind);
         let start = all.iter().find_map(|name| names::start(name));
         let start = start.filter(|_| is_of_game).ok_or(EditError::SaveFirst)?;
-        let mut names = numbers.map(|number| format!("{start}{number:02}"));
-        names
-            .find(|name| !all.contains(&name.as_str()))
-            .ok_or(EditError::Full)
+        let numbers = numbers.map(|number| format!("{start}{number:02}"));
+        // A save whose number cannot be read most likely has the first one that seems to be free.
+        let hidden = all.iter().filter(|name| name.contains(names::UNKNOWN));
+        let free = numbers.filter(|name| !all.contains(&name.as_str()));
+        { free }.nth(hidden.count()).ok_or(EditError::Full)
     }
 }
 
 impl Portable {
-    /// KH2 says the region in its first bytes, and only loads the ones of its own.
-    fn data_with(&self, header: &[u8]) -> Result<Vec<u8>> {
+    /// KH2 says the region in its first bytes, and only loads the ones of its own. In 0.2, they say
+    /// whether the game saved it by itself. So they are the ones of the save that was there.
+    fn data_with(&self, old: Option<&[u8]>) -> Result<Vec<u8>> {
+        let header: (usize, &[u8]) = match self.kind {
+            Kind::Kh2 => (kh2::HEADER, &kh2::COMPUTER_HEADER),
+            Kind::Kh02 => (kh02::HEADER.len(), &kh02::HEADER),
+            _ => (0, &[]),
+        };
+        let header = match old {
+            Some(old) => old.get(..header.0).ok_or(EditError::NotEditable)?,
+            None => header.1,
+        };
         let mut data = self.data.clone();
-        if self.kind == Kind::Kh2 {
-            crate::bytes::put(&mut data, 0, header).ok_or(EditError::NotEditable)?;
-        }
+        put(&mut data, 0, header).ok_or(EditError::NotEditable)?;
         games::seal(self.kind, &mut data).ok_or(EditError::NotEditable)?;
         Ok(data)
     }

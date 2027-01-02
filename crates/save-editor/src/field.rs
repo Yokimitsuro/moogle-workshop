@@ -17,6 +17,8 @@ enum Form {
     Number(usize),
     /// One bit of a byte.
     Bit(u8),
+    /// The two highest bits of a byte. The others are for something else.
+    HighBits,
     /// A spell of KH1: its level, and a bit in each place where it is learned. Zero is not learned.
     Spell(u8, &'static [usize]),
 }
@@ -99,6 +101,10 @@ impl Field {
         Self::new(label, &[at], Form::Bit(bit), 0..=1)
     }
 
+    pub(crate) fn high_bits(label: &'static str, at: usize) -> Self {
+        Self::new(label, &[at], Form::HighBits, 0..=3)
+    }
+
     pub(crate) fn spell(at: usize, bit: u8, learned: &'static [usize]) -> Self {
         Self::new("level", &[at], Form::Spell(bit, learned), 0..=3)
     }
@@ -124,6 +130,7 @@ impl Field {
         match self.form {
             Form::Number(length) => number(data, at, length),
             Form::Bit(bit) => Some(u32::from(data.get(at)? >> bit & 1)),
+            Form::HighBits => Some(u32::from(data.get(at)? >> 6)),
             Form::Spell(bit, learned) => {
                 let learned = data.get(*learned.first()?)? >> bit & 1 == 1;
                 Some(if learned { number(data, at, 1)? } else { 0 })
@@ -148,6 +155,11 @@ impl Field {
         match self.form {
             Form::Number(length) => put_number(data, at, length, value),
             Form::Bit(bit) => mark(data, at, bit, value > 0),
+            Form::HighBits => {
+                let byte = data.get_mut(at)?;
+                *byte = *byte & 0x3F | u8::try_from(value).ok()? << 6;
+                Some(())
+            }
             Form::Spell(bit, learned) => {
                 for place in learned {
                     mark(data, *place, bit, value > 0)?;

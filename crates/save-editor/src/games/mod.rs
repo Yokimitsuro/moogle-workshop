@@ -3,13 +3,16 @@
 pub(crate) mod bbs;
 pub(crate) mod ddd;
 mod items;
+pub(crate) mod kh02;
 pub(crate) mod kh1;
 pub(crate) mod kh2;
+pub(crate) mod kh3;
 mod letters;
 pub(crate) mod recom;
 
 use serde::Serialize;
 
+use crate::bytes::i64_at;
 use crate::field::Section;
 use crate::kind::Kind;
 
@@ -44,6 +47,8 @@ pub(crate) fn sections(kind: Kind) -> Vec<Section> {
         Kind::Bbs => bbs::sections(),
         Kind::Ddd => ddd::sections(&ddd::COMPUTER),
         Kind::Ddd3ds => ddd::sections(&ddd::NINTENDO_3DS),
+        Kind::Kh02 => kh02::sections(),
+        Kind::Kh3 => kh3::sections(),
     }
 }
 
@@ -56,7 +61,24 @@ pub(crate) fn summary(kind: Kind, data: &[u8], preview: Option<&[u8]>) -> Summar
         Kind::Bbs => bbs::summary(data),
         Kind::Ddd => ddd::summary(data, &ddd::COMPUTER),
         Kind::Ddd3ds => ddd::summary(data, &ddd::NINTENDO_3DS),
+        Kind::Kh02 => kh02::summary(data),
+        Kind::Kh3 => kh3::summary(data),
     }
+}
+
+/// When it was saved, in Unix seconds, for the games that write it inside. It is the time of the
+/// clock that the player saw.
+pub(crate) fn date(kind: Kind, data: &[u8]) -> Option<i64> {
+    /// From the year 1, as Unreal counts.
+    const UNIX: i64 = 62_135_596_800;
+    const SECOND: i64 = 10_000_000;
+    let at = match kind {
+        Kind::Kh02 => kh02::DATE,
+        Kind::Kh3 => kh3::DATE,
+        _ => return None,
+    };
+    let date = i64_at(data, at)? / SECOND - UNIX;
+    (date > 0).then_some(date)
 }
 
 /// Writes again the check that some games have. Without it, the game says that the save is damaged.
@@ -65,16 +87,23 @@ pub(crate) fn seal(kind: Kind, data: &mut [u8]) -> Option<()> {
         Kind::ReCom => recom::seal(data),
         Kind::Kh2 => kh2::seal(data),
         Kind::Bbs => bbs::seal(data),
+        Kind::Kh02 => kh02::seal(data),
+        Kind::Kh3 => kh3::seal(data),
         Kind::Kh1 | Kind::Ddd | Kind::Ddd3ds => Some(()),
     }
 }
 
+/// Whether its own check is right. The ones that are not here are looked at when they are opened.
+pub(crate) fn is_complete(kind: Kind, data: &[u8]) -> bool {
+    kind != Kind::Kh3 || kh3::is_right(data)
+}
+
 /// Without what the computer adds at the end and the consoles do not have.
 pub(crate) fn useful(kind: Kind, data: &[u8]) -> &[u8] {
-    let length = if kind == Kind::Bbs {
-        bbs::LENGTH
-    } else {
-        data.len()
+    let length = match kind {
+        Kind::Bbs => bbs::LENGTH,
+        Kind::Kh3 => kh3::LENGTH,
+        _ => data.len(),
     };
     data.get(..length).unwrap_or(data)
 }

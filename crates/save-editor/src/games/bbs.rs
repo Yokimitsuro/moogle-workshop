@@ -1,6 +1,6 @@
 //! Kingdom Hearts Birth by Sleep Final Mix.
 
-use super::{Names, Summary, name_of};
+use super::{DIFFICULTIES, Names, Summary, name_of};
 use crate::bytes::{number, numbers, part, put, size_at, u32_at};
 use crate::field::{Field, Section};
 
@@ -16,13 +16,6 @@ const EXPERIENCE: usize = 0x59D0;
 const MUNNY: usize = 0x59D4;
 const MEDALS: usize = 0x59D8;
 const LEVEL: usize = 0x59DC;
-
-const DIFFICULTIES: [(u32, &str); 4] = [
-    (0x08, "beginner"),
-    (0x48, "standard"),
-    (0x88, "proud"),
-    (0xC8, "critical"),
-];
 
 const CHARACTERS: &Names = &[
     (1, "Ventus"),
@@ -56,7 +49,7 @@ pub(crate) fn sections() -> Vec<Section> {
     let general = vec![
         Field::long("munny", &[MUNNY], 0..=999_999),
         Field::long("medals", &[MEDALS], 0..=99_999),
-        Field::byte("difficulty", &[0x5CAC], 0..=255).one_of(&DIFFICULTIES),
+        Field::high_bits("difficulty", 0x5CAC).one_of(&DIFFICULTIES),
     ];
     let character = vec![
         Field::short("level", &[LEVEL], 1..=99),

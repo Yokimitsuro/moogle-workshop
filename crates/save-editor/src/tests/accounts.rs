@@ -129,6 +129,44 @@ fn a_save_of_kh3_keeps_the_lock_of_its_account() {
 }
 
 #[test]
+fn the_saves_of_kh3_of_a_playstation_4_open_next_to_its_photos() {
+    let place = Place::new();
+    let data = slot(Kind::Kh3Ps4);
+    let path = place.file("kh3sv2/data/slot0.bin", &data);
+    let other = place.file("kh3sv2/data/slot7.bin", &data);
+    place.file("kh3sv2/data/system.bin", b"S@vE\x08\x7B\0\0");
+    place.file("kh3sv2/photos/103.jpg", b"\xFF\xD8\xFF\xE0 a photo");
+    let folder = place.folder.path().join("kh3sv2");
+
+    let files = SaveFile::open_all(&folder).unwrap();
+    let [file] = &files[..] else {
+        panic!("there is only one game");
+    };
+    assert_eq!(file.game(), Some("kh3-remind"));
+    let slots = file.slots();
+    let numbers: Vec<_> = slots.iter().map(|it| (it.number, it.problem)).collect();
+    assert_eq!(numbers, [(Some(0), None), (Some(7), None)]);
+    assert_eq!(slots[0].summary.place.as_deref(), Some("Olympus"));
+
+    place.change(&folder, &slots[0].name, "level", 42).unwrap();
+    let after = fs::read(&path).unwrap();
+    assert_eq!((after[0x2C], after.len()), (42, data.len()));
+    let mut file = SaveFile::open(&folder).unwrap();
+    let target = Target::Replace(slots[1].name.clone());
+    file.copy_inside(&slots[0].name, &target, DATE).unwrap();
+    file.save(&place.backups).unwrap();
+    assert!(fs::read(&other).unwrap() == after);
+
+    // The game of a computer has longer saves.
+    let computer = place.file("1234/KHIII_slot1.bin", &kh3_of(ACCOUNT, &slot(Kind::Kh3)));
+    let mut computer = SaveFile::open(&computer).unwrap();
+    let ps4 = SaveFile::open(&path).unwrap();
+    let target = Target::Replace("KHIII_slot1.bin".to_owned());
+    let copied = computer.copy_from(&ps4, "slot0.bin", &target, DATE);
+    assert!(matches!(copied, Err(EditError::OtherGame)));
+}
+
+#[test]
 fn a_save_of_kh3_that_is_damaged_or_old_is_not_touched() {
     let place = Place::new();
     let data = slot(Kind::Kh3);
@@ -144,8 +182,8 @@ fn a_save_of_kh3_that_is_damaged_or_old_is_not_touched() {
         assert!(&fs::read(&path).unwrap() == bytes);
     }
 
-    let mut old = data[..data.len() - 480].to_vec();
-    old[4..8].copy_from_slice(&0x94_F2F8_u32.to_le_bytes());
+    let mut old = data[..data.len() - 0xBF8].to_vec();
+    old[4..8].copy_from_slice(&0x94_E8E0_u32.to_le_bytes());
     let path = place.file("1234/old.bin", &kh3_of(ACCOUNT, &old));
     let slots = SaveFile::open(&path).unwrap().slots();
     assert_eq!(slots[0].problem, Some(Problem::OtherVersion));

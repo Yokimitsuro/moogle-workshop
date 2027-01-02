@@ -7,11 +7,9 @@ use crate::field::{Field, Section};
 /// How every file of this game starts.
 pub(crate) const MARK: &[u8] = b"S@vE";
 const HEADER: usize = 0x10;
-/// What goes after the header in the last version of the game.
-const BODY: usize = 0x94_F4D8;
-pub(crate) const LENGTH: usize = HEADER + BODY;
-/// The first version had less.
+/// The first version of the game had the shortest ones.
 pub(crate) const SHORTEST: usize = 0x94_E8E0;
+pub(crate) const LONGEST: usize = HEADER + LAST.body;
 /// The same file also keeps the settings.
 const SETTINGS: usize = 0x7B08;
 /// Everything that the list of saves shows is before this. The rest are photos.
@@ -49,23 +47,33 @@ const WORLDS: [(&str, &str); 19] = [
     ("yt", "The Mysterious Tower"),
 ];
 
-/// What a file that starts like one of this game is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Version {
-    Last,
-    Other,
-    Settings,
+/// How long the save is without its header.
+fn body(data: &[u8]) -> Option<usize> {
+    size_at(data, 4)
 }
 
-pub(crate) fn version(data: &[u8]) -> Option<Version> {
-    Some(match size_at(data, 4)? {
-        BODY => Version::Last,
-        SETTINGS => Version::Settings,
-        _ => Version::Other,
-    })
+pub(crate) fn is_settings(data: &[u8]) -> bool {
+    body(data) == Some(SETTINGS)
 }
 
-pub(crate) struct Kh3;
+pub(crate) struct Kh3 {
+    body: usize,
+}
+
+/// The one of a computer and of Nintendo Switch 2.
+pub(crate) const LAST: Kh3 = Kh3 { body: 0x94_F4D8 };
+/// The last version of PlayStation 4 is a little shorter. What the editor uses is in the same place.
+pub(crate) const PLAYSTATION_4: Kh3 = Kh3 { body: 0x94_F2F8 };
+
+impl Kh3 {
+    pub(crate) fn is_version_of(&self, data: &[u8]) -> bool {
+        body(data) == Some(self.body)
+    }
+
+    fn check(&self, data: &[u8]) -> Option<u32> {
+        Some(crc32(&[part(data, HEADER, self.body)?]))
+    }
+}
 
 impl Game for Kh3 {
     fn id(&self) -> &'static str {
@@ -73,7 +81,7 @@ impl Game for Kh3 {
     }
 
     fn length(&self) -> usize {
-        LENGTH
+        HEADER + self.body
     }
 
     fn date(&self, data: &[u8]) -> Option<i64> {
@@ -81,7 +89,8 @@ impl Game for Kh3 {
     }
 
     fn is_complete(&self, data: &[u8]) -> bool {
-        is_right(data)
+        let check = self.check(data);
+        check.is_some_and(|check| u32_at(data, CHECK) == Some(check))
     }
 
     fn sections(&self) -> Vec<Section> {
@@ -105,7 +114,7 @@ impl Game for Kh3 {
     }
 
     fn seal(&self, data: &mut [u8]) -> Option<()> {
-        let check = check(data)?;
+        let check = self.check(data)?;
         put(data, CHECK, &check.to_le_bytes())
     }
 }
@@ -115,12 +124,4 @@ fn world(data: &[u8]) -> Option<&'static str> {
     let code = map.strip_prefix(MAPS)?.split('/').next()?;
     let mut worlds = WORLDS.iter();
     worlds.find(|(id, _)| *id == code).map(|(_, name)| *name)
-}
-
-fn check(data: &[u8]) -> Option<u32> {
-    Some(crc32(&[part(data, HEADER, BODY)?]))
-}
-
-fn is_right(data: &[u8]) -> bool {
-    check(data).is_some_and(|check| u32_at(data, CHECK) == Some(check))
 }

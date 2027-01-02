@@ -266,6 +266,15 @@ describe("the save editor", () => {
     expect(damaged).not.toContain("Copy Save 0");
   });
 
+  it("only speaks of the saves of this computer next to them", () => {
+    const sources = allSources({ saves: [found("pc", [slot("USR-00")])], problems: [] }, [opened("D:\\PS4\\kh3", [slot("slot0.bin")])]);
+    const problems = ["these saves are locked with an account that is not in their folder"];
+    const view = (own: boolean) => renderToStaticMarkup(<SaveEditorView
+      saves={editor({ sources, problems, selected: sources.find((source) => !source.found !== own)! })} />);
+    expect(view(true)).toContain("belong to an account");
+    expect(view(false)).not.toContain("belong to an account");
+  });
+
   it("has errors that a player understands", () => {
     const messages = [
       "the save cannot be used in C:\\a.png: Access is denied. (os error 5)", "there are no saves of these games in D:\\PS3",
@@ -278,6 +287,8 @@ describe("the save editor", () => {
     ];
     for (const message of messages) expect(explainError(message)).not.toBe(message);
     expect(explainError(messages[0]!)).toContain("C:\\a.png");
-    expect(explainError("there are no saves of these games in D:\\copy.rar")).toContain("Unpack this file first");
+    for (const file of ["copy.rar", "CUSA12031.zip"]) {
+      expect(explainError(`there are no saves of these games in D:\\${file}`)).toContain("Unpack this file first");
+    }
   });
 });

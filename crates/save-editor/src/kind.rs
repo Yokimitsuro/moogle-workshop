@@ -29,6 +29,8 @@ pub enum Kind {
     Ddd3ds,
     Kh02,
     Kh3,
+    /// The game has another version there.
+    Kh3Ps4,
     Melody,
     Days,
     Recoded,
@@ -53,7 +55,7 @@ pub(crate) enum Content {
 }
 
 impl Kind {
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 18] = [
         Self::Kh1,
         Self::Kh1First,
         Self::ReCom,
@@ -68,6 +70,7 @@ impl Kind {
         Self::Ddd3ds,
         Self::Kh02,
         Self::Kh3,
+        Self::Kh3Ps4,
         Self::Melody,
         Self::Days,
         Self::Recoded,
@@ -88,7 +91,8 @@ impl Kind {
             Self::Ddd => &ddd::COMPUTER,
             Self::Ddd3ds => &ddd::NINTENDO_3DS,
             Self::Kh02 => &kh02::Kh02,
-            Self::Kh3 => &kh3::Kh3,
+            Self::Kh3 => &kh3::LAST,
+            Self::Kh3Ps4 => &kh3::PLAYSTATION_4,
             Self::Melody => &melody::Melody,
             Self::Days => &days::Days,
             Self::Recoded => &recoded::Recoded,
@@ -147,11 +151,13 @@ pub(crate) fn recognize(data: &[u8]) -> Option<Content> {
         melody::OTHER_MARK => Some(Bad(Kind::Melody, OtherVersion)),
         start if *start == ds::DAYS.mark => checked(Kind::Days, ds::DAYS.is_right(data)),
         start if *start == ds::RECODED.mark => checked(Kind::Recoded, ds::RECODED.is_right(data)),
-        b"S@vE" => match kh3::version(data)? {
-            kh3::Version::Last => Some(Slot(Kind::Kh3)),
-            kh3::Version::Other => Some(Bad(Kind::Kh3, OtherVersion)),
-            kh3::Version::Settings => None,
-        },
+        b"S@vE" if kh3::is_settings(data) => None,
+        b"S@vE" => {
+            let versions = [(Kind::Kh3, &kh3::LAST), (Kind::Kh3Ps4, &kh3::PLAYSTATION_4)];
+            let mut versions = versions.into_iter();
+            let version = versions.find(|(_, version)| version.is_version_of(data));
+            Some(version.map_or(Bad(Kind::Kh3, OtherVersion), |(kind, _)| Slot(kind)))
+        }
         // These ones do not have letters. The length has to be the exact one.
         _ if data.len() == kh1::LENGTH => {
             let mut versions = [Kind::Kh1, Kind::Kh1First].into_iter();

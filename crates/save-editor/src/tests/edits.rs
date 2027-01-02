@@ -73,6 +73,7 @@ fn a_value_without_a_known_limit_cannot_be_changed() {
         (Kind::Kh1First, "9.mp"),
         (Kind::Kh3, "munny"),
         (Kind::Kh3, "experience"),
+        (Kind::Kh3Ps4, "munny"),
         (Kind::Com, "experience"),
         (Kind::ComRiku, "experience"),
     ];

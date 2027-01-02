@@ -31,6 +31,7 @@ pub(super) fn slot(kind: Kind) -> Vec<u8> {
         Kind::Ddd3ds => b"SOMD\x10",
         Kind::Kh02 => &[5, 0, 0, 0, 1],
         Kind::Kh3 => b"S@vE\xD8\xF4\x94\0",
+        Kind::Kh3Ps4 => b"S@vE\xF8\xF2\x94\0",
         Kind::Days => &DAYS.mark,
         Kind::Recoded => &RECODED.mark,
         Kind::Melody => unreachable!("it has its own samples"),
@@ -38,7 +39,7 @@ pub(super) fn slot(kind: Kind) -> Vec<u8> {
     put(&mut data, 0, start).unwrap();
     match kind {
         Kind::Kh02 => put(&mut data, 0x28, &TICKS.to_le_bytes()).unwrap(),
-        Kind::Kh3 => {
+        Kind::Kh3 | Kind::Kh3Ps4 => {
             put(&mut data, 0x58, &TICKS.to_le_bytes()).unwrap();
             put(&mut data, 0xBBA0, b"/Game/Levels/he/he_01/he_01\0").unwrap();
         }

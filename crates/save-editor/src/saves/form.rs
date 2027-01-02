@@ -30,7 +30,7 @@ pub(super) enum Form {
 }
 
 pub(super) fn has_length_of_kh3(length: u64) -> bool {
-    let lengths = kh3::SHORTEST..=kh3::LENGTH + LARGEST_END;
+    let lengths = kh3::SHORTEST..=kh3::LONGEST + LARGEST_END;
     usize::try_from(length).is_ok_and(|length| lengths.contains(&length))
 }
 

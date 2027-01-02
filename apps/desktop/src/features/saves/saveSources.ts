@@ -140,7 +140,7 @@ export function fileNameOf({ name, kind }: SaveSlot): string {
 }
 
 /** These games already write the time of the clock that the player saw. */
-const withLocalTime: readonly SaveKind[] = ["kh02", "kh3"];
+const withLocalTime: readonly SaveKind[] = ["kh02", "kh3", "kh3-ps4"];
 
 /** What helps to know which save it is. */
 export function slotDetails(slot: SaveSlot, withGame: boolean): string {

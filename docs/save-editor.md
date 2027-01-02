@@ -63,7 +63,7 @@ place of one that is already there. Save in any slot of the game first, and use 
 | PSP and PPSSPP | The folder of the save, decrypted | Birth by Sleep, with and without Final Mix |
 | RPCS3 | The folder of the save, in `dev_hdd0/home/00000001/savedata` | Final Mix, Re:Chain of Memories, II Final Mix and Birth by Sleep Final Mix |
 | PlayStation 3 | The folder of the save, decrypted | The same as RPCS3 |
-| PlayStation 4 | The file of the game, decrypted | The ones of 1.5+2.5 and 2.8, and Kingdom Hearts III |
+| PlayStation 4 | The file of the game, decrypted. For Kingdom Hearts III, the folder | The ones of 1.5+2.5 and 2.8, and Kingdom Hearts III |
 | Nintendo DS, and its emulators | The `.sav` file | 358/2 Days and Re:coded |
 | Game Boy Advance, and its emulators | The `.sav` file | Chain of Memories |
 | PC ports of the DS games | `saves/khdays.sav` or `saves/recoded.sav`, in the folder of the port | The same. The file is like the one of the DS |
@@ -82,10 +82,11 @@ place of one that is already there. Save in any slot of the game first, and use 
 - In both Chain of Memories, the names of your decks go with the save, also to another region. Only a name
   in Japanese cannot go to the other versions, which do not have those letters: it will be `Deck 1`,
   `Deck 2` or `Deck 3`.
-- A copy in a `.rar` or `.7z` has to be unpacked first.
+- A copy in a `.rar` or `.7z` has to be unpacked first, and so does a `.zip` of Kingdom Hearts III.
 - Melody of Memory is also on consoles. Its saves can be opened when they are not encrypted, but we have
   not seen a real one yet.
-- The Nintendo 3DS version of Dream Drop Distance can be changed, but not taken to the PC.
+- The Nintendo 3DS version of Dream Drop Distance can be changed, but not taken to the PC. The same goes
+  for Kingdom Hearts III on PlayStation 4.
 
 **Save to a file** writes one save in a file of its own, to keep it or to give it to someone. Open it
 later with **Open file**. In Chain of Memories, the file has the four saves of the cartridge.
@@ -146,6 +147,7 @@ them yet. Keep a copy of the saves of your console.
 | Chain of Memories on Game Boy Advance | A real cartridge of America, one of Europe and one of Japan: changed, and copied from each one to the others |
 | Nintendo Switch | Invented copies, as a folder and as `.zip`. Other people have used [saves of Steam](https://github.com/franciscoovc/kh-steam-to-switch) on a real console, and its files are the same |
 | Kingdom Hearts and II on PlayStation 4 | A real save of each one: changed, and copied to the PC and back |
+| Kingdom Hearts III on PlayStation 4 | Real saves of its last version: changed, and copied from one slot to another |
 | Kingdom Hearts, II and Birth by Sleep on PlayStation 3 | A real save of each one: read |
 | Nintendo Switch 2 | Real copies with saves of Kingdom Hearts, II, Birth by Sleep, Dream Drop Distance, 0.2 and III: changed. The ones of Kingdom Hearts, II, Birth by Sleep and 0.2 also copied to the PC and back |
 | Re:Chain of Memories on PlayStation 3 | A real save: read, changed and copied to the PC |

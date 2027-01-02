@@ -51,7 +51,10 @@ that. On a computer it is locked, and inside a picture like the ones of the othe
 
 **Kingdom Hearts III.** One file for each slot, `KHIII_slotN.bin` on a computer. On a console, and on the
 Microsoft Store, it starts with `S@vE`. On a computer it is locked. On Nintendo Switch 2* it is
-`data/slotN.z`: the length of the save (`u32`), and the save compressed with zlib.
+`data/slotN.z`: the length of the save (`u32`), and the save compressed with zlib. The last version of
+PlayStation 4 is `data/slotN.bin`, `0x1E0` bytes shorter than the others. What the editor uses is in the
+same place, but nobody has said where those bytes go, so a save cannot go from one to the other. Next to
+them, `system.bin` has the settings, and there is a folder with the photos.
 
 **The lock.*** The data, with zeros until its length is a multiple of 16, encrypted with AES-256 in ECB mode.
 Then go how many zeros were added (one byte) and the MD5 of the data without them. The key has 32 letters
@@ -105,7 +108,7 @@ at the end of its name. See `crates/save-editor/src/games/melody/cover.rs`.
 | Birth by Sleep Final Mix * | Starts with `BBSD`, version `0x1D`, `0x11E50` at `8` | At `0xC`: the sum of the numbers of what goes after `0x10` |
 | Birth by Sleep, the first one * | Version `0x1C`, `0x11B40` at `8`. The one of Japan is `0x18`, and nobody has said how it is | The same |
 | 0.2 Birth by Sleep * | Length `0x3B40`, the first bit is set | None. The MD5 of the file is enough |
-| Kingdom Hearts III * | Starts with `S@vE`, `0x94F4D8` at `4` | At `0xC`: CRC of what goes after `0x10` |
+| Kingdom Hearts III * | Starts with `S@vE`, and at `4` has `0x94F4D8`, or `0x94F2F8` on PlayStation 4 | At `0xC`: CRC of what goes after `0x10` |
 | Dream Drop Distance * | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS | None |
 | 358/2 Days * | Starts with `A6 92 F5 C8` | At `4`: SHA-1 of what goes after `0x18` |
 | Re:coded * | Starts with `A3 93 F7 C3` | At `4`: SHA-1 of what goes after `0x18` |

@@ -53,6 +53,8 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
   const { sources, selected, editing, busy, error, notice, problems } = saves;
   const isEditing = editing !== null;
   const listError = isEditing || copying || importing ? null : error;
+  // They are about the games of this computer, not about a file that the player opened.
+  const ownProblems = selected && !selected.found ? [] : problems ?? [];
   // The save can be far down the list, and the result is said at the top.
   useEffect(() => {
     document.querySelector(".content")?.scrollTo({ top: 0 });
@@ -116,7 +118,7 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
 
     {listError && <PageError error={listError} />}
     {notice && <p className="operation-notice" role="status">{notice}</p>}
-    {problems?.map((problem) => <p className="source-hint" key={problem}>{explainError(problem)}</p>)}
+    {ownProblems.map((problem) => <p className="source-hint" key={problem}>{explainError(problem)}</p>)}
 
     {selected ? <SlotList source={selected} busy={busy} onEdit={(slot) => void saves.edit(selected.file.path, slot)}
       onCopy={(slot) => { saves.clearError(); setCopying(slot); }} /> : problems && <div className="empty-state">

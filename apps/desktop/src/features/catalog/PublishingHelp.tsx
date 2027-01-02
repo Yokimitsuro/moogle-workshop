@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import { MODS_GUIDE } from "../../shared/branding";
+import { guideUrl } from "../../shared/guides";
 import { gameTags } from "./catalogFilters";
 
 /** How the author of a mod gets it into the catalog. */
@@ -39,7 +39,7 @@ export function PublishingHelp() {
         </figure>
       </div>
       <p>{t("El ZIP lleva las mismas carpetas que pondrías en el juego. Cada vez que cambies los archivos, publica otra Release: así avisamos a quien ya tiene el mod.")}</p>
-      <p><a href={MODS_GUIDE + "#large-files"} target="_blank" rel="noopener noreferrer">{t("Más ejemplos en la guía (en inglés)")}</a></p>
+      <p><a href={guideUrl("modOptions")} target="_blank" rel="noopener noreferrer">{t("Más ejemplos en la guía")}</a></p>
     </div>
   </details>;
 }

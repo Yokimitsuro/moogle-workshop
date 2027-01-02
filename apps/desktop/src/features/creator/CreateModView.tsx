@@ -1,7 +1,7 @@
 import { Boxes, FolderOpen, PackageCheck } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../../i18n";
-import { MODS_GUIDE } from "../../shared/branding";
+import { guideUrl } from "../../shared/guides";
 import { GameFilter } from "../../shared/GameFilter";
 import { explainError } from "../../shared/nativeErrors";
 import type { ProductSlot } from "../../types";
@@ -72,7 +72,7 @@ function ReleaseSteps() {
       <li>{t("Sube a tu repositorio lo que hay en {folder}.", { folder: "repository" })}</li>
       <li>{t("Crea una Release en ese repositorio y ponle todos los ZIP de {folder}, sin cambiarles el nombre.", { folder: "release" })}</li>
     </ol>
-    <p><a href={MODS_GUIDE + "#large-files"} target="_blank" rel="noopener noreferrer">{t("Cómo se publica, paso a paso (en inglés)")}</a></p>
+    <p><a href={guideUrl("modOptions", "large-files")} target="_blank" rel="noopener noreferrer">{t("Cómo se publica, paso a paso")}</a></p>
   </div>;
 }
 

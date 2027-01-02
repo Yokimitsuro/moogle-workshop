@@ -1,7 +1,7 @@
 import { FileDown, FileUp, FolderOpen, Save, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { t } from "../../i18n";
-import { SAVES_GUIDE } from "../../shared/branding";
+import { guideUrl } from "../../shared/guides";
 import { explainError } from "../../shared/nativeErrors";
 import type { SaveSlot } from "../../types";
 import { RefreshButton } from "../catalog/RepositorySearch";
@@ -22,7 +22,7 @@ function ConsoleHelp() {
       <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de Switch, PSP, PS3, PS4, Nintendo DS, 3DS y Game Boy Advance. Las de PS3 y PS4 están cifradas: descífralas antes con un programa como Apollo. Con RPCS3 no hace falta.")}</p>
       <p>{t("De una Switch o una Switch 2, abre la copia que hace JKSV, sea una carpeta o un .zip. Los juegos en versión de nube no guardan nada en la consola.")}</p>
       <p>{t("¿Es para otra persona? Pulsa Copiar, Guardar en un archivo y envíaselo. Esa persona pulsa Importar partida.")}</p>
-      <p><a href={SAVES_GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
+      <p><a href={guideUrl("saves")} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola")}</a></p>
     </div>
   </details>;
 }

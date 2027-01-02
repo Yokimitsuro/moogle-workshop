@@ -21,16 +21,16 @@ change** puts it back.
 | Kingdom Hearts II Final Mix | Munny, difficulty, level, boosts, magic, Drive Forms, summons and items |
 | Birth by Sleep Final Mix | Munny, difficulty, level, experience, medals and Arena Level |
 | Kingdom Hearts, II and Birth by Sleep without Final Mix | The same, except what they do not have: Limit Form, the Critical Mode of II, and some items |
-| Chain of Memories, of Game Boy Advance | Level, experience and HP of Sora and Riku; CP and Moogle Points of Sora; Attack Points and Dark Points of Riku |
+| Chain of Memories, of Game Boy Advance | Level and HP of Sora and Riku; CP and Moogle Points of Sora; Attack Points and Dark Points of Riku |
 | Dream Drop Distance | Munny, difficulty, and the level, experience and Drop Points of Sora and Riku |
 | 0.2 Birth by Sleep | Difficulty, level, experience and the items that heal |
-| Kingdom Hearts III | Munny, difficulty, level and experience |
+| Kingdom Hearts III | Difficulty and level |
 | 358/2 Days | Munny, heart points, experience, difficulty, and all the panels: levels, magic, abilities, weapons and accessories |
 | Re:coded | Munny, experience, Stat Matrix chips, finish commands, Keyblades, accessories and the items that heal |
 | Melody of Memory | The level of each team and of the moogle, items and materials |
 
 - Each number has the limits of its game, such as 120 HP in Kingdom Hearts II. The editor does not accept
-  more, or less.
+  more, or less. The numbers whose limit nobody knows are not there, such as the munny of Kingdom Hearts III.
 - A level does not change the rest. If you want the HP and the strength of level 99, change them too.
 - In 358/2 Days and Re:coded, your level is the **Level Up** panels or chips that you place. Get more of
   them here, and place them in the game.

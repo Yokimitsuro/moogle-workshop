@@ -36,7 +36,6 @@ const HP: usize = 0x20;
 const CP: usize = 0x22;
 const DARK_POINTS: usize = 0x24;
 const ATTACK_POINTS: usize = 0x26;
-const EXPERIENCE: usize = 0x28;
 const LEVEL: usize = 0x30;
 const MOOGLE_POINTS: usize = 0x9C;
 const HP_NOW: usize = 0xAA;
@@ -76,9 +75,9 @@ impl Game for Com {
     }
 
     fn sections(&self) -> Vec<Section> {
+        // The experience is not here: nobody knows the limit that the game has.
         let mut character = vec![
             Field::byte("level", &[LEVEL, self.save + LEVEL_IN_LIST], 1..=99),
-            Field::long("experience", &[EXPERIENCE], 0..=999_999),
             Field::short("hp", &[HP, HP_NOW], 80..=560),
         ];
         if self.save == RIKU.save {

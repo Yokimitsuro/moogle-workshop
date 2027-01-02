@@ -1,7 +1,7 @@
 //! Kingdom Hearts III, with what Re Mind added.
 
 use super::{DIFFICULTIES, Game, Summary, unreal_date};
-use crate::bytes::{crc32, name, number, part, put, put_number, size_at, u32_at};
+use crate::bytes::{crc32, name, number, part, put, size_at, u32_at};
 use crate::field::{Field, Section};
 
 /// How every file of this game starts.
@@ -20,13 +20,9 @@ pub(crate) const START: usize = 0xC000;
 const CHECK: usize = 0x0C;
 const DIFFICULTY: usize = 0x14;
 const TIME: usize = 0x20;
-const EXPERIENCE: usize = 0x24;
 const MUNNY: usize = 0x28;
 const LEVEL: usize = 0x2C;
 const DATE: usize = 0x58;
-/// All the munny that the player has had, and what was spent of it.
-const EARNED: usize = 0x840;
-const SPENT: usize = 0x844;
 /// Such as `/Game/Levels/he/he_01/he_01`.
 const MAP: usize = 0xBBA0;
 const MAPS: &str = "/Game/Levels/";
@@ -89,17 +85,12 @@ impl Game for Kh3 {
     }
 
     fn sections(&self) -> Vec<Section> {
-        let general = vec![
-            Field::long("munny", &[MUNNY], 0..=9_999_999),
-            Field::byte("difficulty", &[DIFFICULTY], 0..=3).one_of(&DIFFICULTIES),
-        ];
-        let character = vec![
-            Field::byte("level", &[LEVEL], 1..=99),
-            Field::long("experience", &[EXPERIENCE], 0..=99_999_999),
-        ];
+        // The munny and the experience are not here: nobody knows the limits that the game has.
+        let difficulty = Field::byte("difficulty", &[DIFFICULTY], 0..=3).one_of(&DIFFICULTIES);
+        let level = Field::byte("level", &[LEVEL], 1..=99);
         vec![
-            Section::new("general", general),
-            Section::new("character", character),
+            Section::new("general", vec![difficulty]),
+            Section::new("character", vec![level]),
         ]
     }
 
@@ -114,11 +105,6 @@ impl Game for Kh3 {
     }
 
     fn seal(&self, data: &mut [u8]) -> Option<()> {
-        if is_right(data) {
-            return Some(());
-        }
-        let earned = u32_at(data, MUNNY)?.saturating_add(u32_at(data, SPENT)?);
-        put_number(data, EARNED, 4, earned)?;
         let check = check(data)?;
         put(data, CHECK, &check.to_le_bytes())
     }

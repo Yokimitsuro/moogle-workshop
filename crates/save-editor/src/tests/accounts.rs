@@ -96,10 +96,7 @@ fn a_save_of_kh02_goes_from_a_console_to_a_new_slot_of_the_computer() {
 #[test]
 fn a_save_of_kh3_keeps_the_lock_of_its_account() {
     let place = Place::new();
-    let mut data = slot(Kind::Kh3);
-    data[0x844..0x848].copy_from_slice(&500_u32.to_le_bytes());
-    data[0x0C] ^= 0xFF;
-    Kind::Kh3.game().seal(&mut data).unwrap();
+    let data = slot(Kind::Kh3);
     let path = place.file("1234/data/KHIII_slot3.bin", &kh3_of(ACCOUNT, &data));
     place.file("1234/data/KHIII_system.bin", &[7; 0x7B29]);
     let folder = path.parent().unwrap();
@@ -114,14 +111,13 @@ fn a_save_of_kh3_keeps_the_lock_of_its_account() {
     assert_eq!(save.summary.place.as_deref(), Some("Olympus"));
     assert_eq!(save.modified, Some(DATE));
 
-    place.change(folder, &save.name, "munny", 1000).unwrap();
+    place.change(folder, &save.name, "level", 42).unwrap();
     let file = SaveFile::open(folder).unwrap();
-    assert_eq!(file.slots()[0].summary.munny, Some(1000));
-    // The game also counts what was spent.
+    assert_eq!(file.slots()[0].summary.level, Some(42));
     let alone = place.folder.path().join("alone.bin");
     file.export(&save.name, &alone).unwrap();
     let after = fs::read(&alone).unwrap();
-    assert_eq!(after[0x840..0x844], 1500_u32.to_le_bytes());
+    assert_eq!(after[0x2C], 42);
 
     // The one that was taken out is like the ones of a console, and goes back to the computer.
     let mut file = SaveFile::open(folder).unwrap();

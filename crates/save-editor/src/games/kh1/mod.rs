@@ -20,6 +20,9 @@ pub(crate) struct Kh1 {
     pub(crate) version: u32,
     difficulty: usize,
     difficulties: &'static [(u32, &'static str)],
+    /// The most HP and MP of each character at level 100, in the order of `CHARACTERS`. In the first
+    /// version, only the ones of Sora, Donald and Goofy are known.
+    most: &'static [(u32, u32)],
     is_final_mix: bool,
 }
 
@@ -27,6 +30,17 @@ pub(crate) const FINAL_MIX: Kh1 = Kh1 {
     version: 5,
     difficulty: 0x1642C,
     difficulties: &[(0, "beginner"), (1, "final-mix"), (2, "proud")],
+    most: &[
+        (87, 10),
+        (54, 10),
+        (78, 5),
+        (84, 6),
+        (81, 4),
+        (60, 10),
+        (72, 9),
+        (66, 8),
+        (90, 4),
+    ],
     is_final_mix: true,
 };
 /// The first one of Japan does not have difficulties.
@@ -34,6 +48,7 @@ pub(crate) const FIRST: Kh1 = Kh1 {
     version: 4,
     difficulty: 0x16418,
     difficulties: &[(0, "normal"), (1, "expert")],
+    most: &[(84, 10), (54, 10), (78, 5)],
     is_final_mix: false,
 };
 
@@ -41,17 +56,17 @@ const ITEMS: &str = include_str!("../../../data/kh1-items.txt");
 const INVENTORY: usize = 0x499;
 const FIRST_CHARACTER: usize = 0x04;
 const NEXT_CHARACTER: usize = 0x74;
-const CHARACTERS: [&str; 10] = [
-    "Sora",
-    "Donald",
-    "Goofy",
-    "Tarzan",
-    "Winnie the Pooh",
-    "Aladdin",
-    "Ariel",
-    "Jack Skellington",
-    "Peter Pan",
-    "Beast",
+/// The place and the name of each one. Winnie the Pooh is the number 4, but he does not fight.
+const CHARACTERS: [(usize, &str); 9] = [
+    (0, "Sora"),
+    (1, "Donald"),
+    (2, "Goofy"),
+    (3, "Tarzan"),
+    (5, "Aladdin"),
+    (6, "Ariel"),
+    (7, "Jack Skellington"),
+    (8, "Peter Pan"),
+    (9, "Beast"),
 ];
 
 const SPELLS: [&str; 7] = [
@@ -113,8 +128,9 @@ impl Game for Kh1 {
         });
         let has = |item| self.is_final_mix || !is_of_final_mix(item);
         let mut sections = vec![Section::new("general", general)];
-        let characters = CHARACTERS.iter().enumerate();
-        sections.extend(characters.map(|(index, name)| self.character(index, name)));
+        let characters = CHARACTERS.iter();
+        let most = self.most.iter().map(Some).chain(std::iter::repeat(None));
+        sections.extend(characters.zip(most).map(|(it, most)| character(it, most)));
         sections.push(Section::new("magic", magic.collect()));
         sections.extend(items::sections(ITEMS, INVENTORY, has));
         sections
@@ -149,23 +165,26 @@ fn is_of_final_mix(item: usize) -> bool {
     )
 }
 
-impl Kh1 {
-    fn character(&self, index: usize, name: &'static str) -> Section {
-        let start = FIRST_CHARACTER + index * NEXT_CHARACTER;
-        let at = |place: usize| start + place;
-        // At level 100: Beast in Final Mix, and Sora with the shield in the first version.
-        let most_hp = if self.is_final_mix { 90 } else { 111 };
-        let fields = vec![
-            Field::byte("level", &[at(0), at(0x34)], 1..=100),
-            Field::long("experience", &[at(0x3C)], 0..=999_999),
-            // The life of now and the most that it can be.
-            Field::byte("hp", &[at(2), at(1)], 1..=most_hp),
-            Field::byte("mp", &[at(4), at(3)], 0..=10),
-            Field::byte("ap", &[at(5)], 0..=100),
-            Field::byte("strength", &[at(6)], 0..=100),
-            Field::byte("defense", &[at(7)], 0..=100),
-        ];
-        let fields = fields.into_iter().map(|field| field.of(index)).collect();
-        Section::new("character", fields).named(name)
+/// The numbers of a character. `most` is its largest HP and MP, and without it they are not shown.
+fn character((index, name): &(usize, &'static str), most: Option<&(u32, u32)>) -> Section {
+    let start = FIRST_CHARACTER + index * NEXT_CHARACTER;
+    let at = |place: usize| start + place;
+    let mut fields = vec![
+        Field::byte("level", &[at(0), at(0x34)], 1..=100),
+        Field::long("experience", &[at(0x3C)], 0..=999_999),
+    ];
+    if let Some((hp, mp)) = most {
+        // What the character has now, and the most that it can be.
+        fields.extend([
+            Field::byte("hp", &[at(2), at(1)], 1..=*hp),
+            Field::byte("mp", &[at(4), at(3)], 0..=*mp),
+        ]);
     }
+    fields.extend([
+        Field::byte("ap", &[at(5)], 0..=100),
+        Field::byte("strength", &[at(6)], 0..=100),
+        Field::byte("defense", &[at(7)], 0..=100),
+    ]);
+    let fields = fields.into_iter().map(|field| field.of(index)).collect();
+    Section::new("character", fields).named(name)
 }

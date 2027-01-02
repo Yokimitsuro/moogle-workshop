@@ -66,6 +66,22 @@ fn no_value_goes_over_its_limits() {
     }
 }
 
+#[test]
+fn a_value_without_a_known_limit_cannot_be_changed() {
+    let list = [
+        (Kind::Kh1First, "9.hp"),
+        (Kind::Kh1First, "9.mp"),
+        (Kind::Kh3, "munny"),
+        (Kind::Kh3, "experience"),
+        (Kind::Com, "experience"),
+        (Kind::ComRiku, "experience"),
+    ];
+    for (kind, id) in list {
+        let fields = Loose::new(&slot(kind)).fields();
+        assert!(fields.iter().all(|field| field.id != id), "{kind:?} {id}");
+    }
+}
+
 /// The ones of the games, so that nobody makes them wider by mistake.
 #[test]
 fn the_limits_are_the_ones_of_each_game() {
@@ -75,8 +91,10 @@ fn the_limits_are_the_ones_of_each_game() {
         (field.min, field.max)
     };
     let list = [
-        (Kind::Kh1, "0.hp", (1, 90)),
-        (Kind::Kh1First, "0.hp", (1, 111)),
+        (Kind::Kh1, "0.hp", (1, 87)),
+        (Kind::Kh1, "9.hp", (1, 90)),
+        (Kind::Kh1, "9.mp", (0, 4)),
+        (Kind::Kh1First, "0.hp", (1, 84)),
         (Kind::Kh1, "0.strength", (0, 100)),
         (Kind::Kh1, "0.experience", (0, 999_999)),
         (Kind::Kh2, "hp", (20, 120)),

@@ -32,7 +32,8 @@ pub struct EpicProductInstallation {
     pub host: HostPlatform,
     pub root: PathBuf,
     pub app_version: String,
-    /// The launcher starts the game with these two names.
+    /// The launcher starts the game with these three names.
+    pub namespace_id: String,
     pub item_id: String,
     pub app_name: String,
     pub artifact_id: String,

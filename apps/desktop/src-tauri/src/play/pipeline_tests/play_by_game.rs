@@ -54,6 +54,23 @@ fn recom_play_applies_a_direct_profile_and_no_profile_restores_it() {
 }
 
 #[test]
+fn the_versions_of_other_stores_and_countries_also_play_with_mods() {
+    for country in ["en", "jp"] {
+        let mut f = Fixture::new_recom();
+        let image = f.root.join("Image");
+        fs::rename(image.join("dt"), image.join(country)).unwrap();
+        let package = image.join(country).join("Recom.pkg");
+        let original = fs::read(&package).unwrap();
+        f.add("recom.voice.mod", "remastered/room0.ard/voice.bin", "");
+        f.play(Some(f.profile), RECOM_GAME, &mut || Ok(())).unwrap();
+        assert!(fs::read(&package).unwrap() != original, "{country}");
+        assert!(!image.join("dt").exists());
+        f.play(None, RECOM_GAME, &mut || Ok(())).unwrap();
+        assert!(fs::read(&package).unwrap() == original, "{country}");
+    }
+}
+
+#[test]
 fn bbs_play_applies_an_arc_profile_and_no_profile_restores_it() {
     let mut f = Fixture::new_bbs();
     f.add_bbs_arc();

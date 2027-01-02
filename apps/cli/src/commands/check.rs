@@ -39,13 +39,7 @@ pub fn package(game: &Game, options: &CheckMod) -> Result<()> {
     packages.add(package, variant)?;
 
     let mut report = progress();
-    let adapter = PcAdapter::open(
-        game.id,
-        &folder.root,
-        &folder.language,
-        installation,
-        &mut |_| true,
-    )?;
+    let adapter = PcAdapter::open(game.id, &folder.root, installation, &mut |_| true)?;
     packages.check_installation(adapter.fingerprint())?;
     let structured = !has_changed_packages(&folder.root)?;
     let parts = adapter.split_plan(&plan, true, structured, &mut |_| true)?;

@@ -271,7 +271,7 @@ impl Fixture {
     }
 
     pub(super) fn adapter(&self) -> PcAdapter {
-        PcAdapter::open(KH1_GAME, &self.game, "dt", self.id, &mut |_| true).unwrap()
+        PcAdapter::open(KH1_GAME, &self.game, self.id, &mut |_| true).unwrap()
     }
 
     pub(super) fn plan(&self, extra: Option<&str>) -> PatchPlan {
@@ -334,7 +334,7 @@ impl RecomFixture {
     }
 
     pub(super) fn adapter(&self) -> PcAdapter {
-        PcAdapter::open(RECOM_GAME, &self.game, "dt", self.id, &mut |_| true).unwrap()
+        PcAdapter::open(RECOM_GAME, &self.game, self.id, &mut |_| true).unwrap()
     }
 
     pub(super) fn plan(&self) -> PatchPlan {
@@ -389,7 +389,7 @@ impl DddFixture {
     }
 
     pub(super) fn adapter(&self) -> PcAdapter {
-        PcAdapter::open(DDD_GAME, &self.game, "dt", self.id, &mut |_| true).unwrap()
+        PcAdapter::open(DDD_GAME, &self.game, self.id, &mut |_| true).unwrap()
     }
 
     pub(super) fn plan(&self) -> PatchPlan {
@@ -438,7 +438,7 @@ impl Kh2Fixture {
     }
 
     pub(super) fn adapter(&self) -> PcAdapter {
-        PcAdapter::open(KH2_GAME, &self.game, "dt", self.id, &mut |_| true).unwrap()
+        PcAdapter::open(KH2_GAME, &self.game, self.id, &mut |_| true).unwrap()
     }
 
     pub(super) fn plan(&self) -> PatchPlan {
@@ -509,7 +509,7 @@ impl BbsFixture {
     }
 
     pub(super) fn adapter(&self) -> PcAdapter {
-        PcAdapter::open(BBS_GAME, &self.game, "dt", self.id, &mut |_| true).unwrap()
+        PcAdapter::open(BBS_GAME, &self.game, self.id, &mut |_| true).unwrap()
     }
 
     pub(super) fn plan(&self) -> PatchPlan {

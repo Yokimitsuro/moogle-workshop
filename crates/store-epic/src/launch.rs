@@ -17,9 +17,9 @@ pub fn launch_address(report: &EpicDiscoveryReport, root: &Path) -> Option<Strin
         return Some(format!("heroic://launch?appName={name}&runner=legendary"));
     }
     let names = [
-        game.product.epic_namespace_id?,
-        &game.item_id,
-        &game.app_name,
+        game.namespace_id.as_str(),
+        game.item_id.as_str(),
+        game.app_name.as_str(),
     ];
     // Anything else could change the meaning of the address.
     let app = names.join("%3A");

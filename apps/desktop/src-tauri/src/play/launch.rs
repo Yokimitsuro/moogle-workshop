@@ -328,6 +328,8 @@ mod tests {
             "image/dt/kh3d_first.pkg",
             "Image/dt/Theater.hed",
             "Image/dt/theater.pkg",
+            "Image/en/bbs_first.pkg",
+            "Image/jp/kh2_first.hed",
             lua_backend::LUA_RUNTIME,
             lua_backend::PANACEA_RUNTIME,
             "LuaBackend.toml",
@@ -348,7 +350,7 @@ mod tests {
         for path in [
             "Image/dt/bbs_fifth.pkg",
             "Image/dt/bbs_first.bin",
-            "Image/en/bbs_first.pkg",
+            "Image/bbs_first.pkg",
             "other/DBGHELP.dll",
             ".moogle-lua-kh1/unmanaged.lua",
             ".moogle-panacea/unknown/file.bin",

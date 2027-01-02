@@ -10,6 +10,7 @@ publish.workspace = true
 dirs.workspace = true
 moogle-crossover = { path = "../crossover" }
 moogle-domain = { path = "../domain" }
+moogle-installation-pc = { path = "../installation-pc" }
 moogle-product-catalog = { path = "../product-catalog" }
 serde.workspace = true
 serde_json.workspace = true

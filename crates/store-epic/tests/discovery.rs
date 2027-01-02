@@ -29,6 +29,18 @@ fn write_manifest(directory: &Path, name: &str, entries: Vec<Value>) -> PathBuf 
     path
 }
 
+/// The start of a program of 64 bits for Windows.
+fn program_for_windows() -> Vec<u8> {
+    const START: usize = 0x80;
+    let mut bytes = vec![0; 0x200];
+    let mut put = |at: usize, part: &[u8]| bytes[at..at + part.len()].copy_from_slice(part);
+    put(0, b"MZ");
+    put(0x3C, &(START as u32).to_le_bytes());
+    put(START, b"PE\0\0\x64\x86\x07\0");
+    put(START + 20, &[0xF0, 0, 0x22, 0, 0x0B, 0x02]);
+    bytes
+}
+
 #[test]
 fn discovers_known_products_and_ignores_unrelated_entries() {
     let directory = TempDir::new().expect("create temp directory");
@@ -172,6 +184,44 @@ fn the_launcher_only_starts_the_folder_that_it_installed() {
     for name in ["Melody?action=uninstall&x=", "../Melody", "a b"] {
         assert_eq!(address(name, &game), None, "{name}");
     }
+}
+
+#[test]
+fn the_version_of_another_country_is_recognized_by_its_programs() {
+    let directory = TempDir::new().unwrap();
+    let japan = directory.path().join("KH_2.8_JP");
+    let other = directory.path().join("Another game");
+    for folder in [&japan, &other] {
+        fs::create_dir_all(folder).unwrap();
+        for program in moogle_installation_pc::probe_by_product_id("kh-2.8")
+            .unwrap()
+            .executable_candidates
+        {
+            let program = folder.join(program);
+            fs::create_dir_all(program.parent().unwrap()).unwrap();
+            fs::write(program, program_for_windows()).unwrap();
+        }
+    }
+    let entry = |folder: &Path| {
+        let mut entry = epic_entry(1, folder, "1.0.0.10_JP");
+        entry["NamespaceId"] = json!("another-number");
+        entry
+    };
+    let limits = DiscoveryLimits::default();
+    let list = write_manifest(
+        directory.path(),
+        "japan.dat",
+        vec![entry(&other), entry(&japan)],
+    );
+    let report = discover_epic(HostPlatform::Windows, &[list], &[], &limits);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(report.installations.len(), 1);
+    assert_eq!(report.installations[0].product.id, "kh-2.8");
+    let address = launch_address(&report, &japan).unwrap();
+    assert!(
+        address.contains("apps/another-number%3Aitem-1"),
+        "{address}"
+    );
 }
 
 /// The launcher of a bottle writes the paths of its own Windows.

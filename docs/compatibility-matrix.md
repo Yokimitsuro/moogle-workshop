@@ -18,6 +18,10 @@ games have been tried by playing.
 | 358/2 Days, DS | With KHMelonMix | With KHMelonMix | With KHMelonMix | Started with a mod, up to the title screen |
 | Re:coded, DS | With KHMelonMix | With KHMelonMix | With KHMelonMix | A mod put in a copy of the ROM, not played |
 
+It does not matter in which language or country you bought the game: the application finds its files in
+the version of Japan too. Only the version of Steam was tried in the real game. A mod that changes texts
+or voices is only noticed in the language that it was made for.
+
 The PS2, PSP and 3DS versions are not supported. The collections of videos and the closed
 online and mobile games are not either.
 

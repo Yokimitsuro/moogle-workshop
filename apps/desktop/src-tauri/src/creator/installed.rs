@@ -57,7 +57,7 @@ impl Installed {
                 .map_err(|error| text_of_melody(&error));
         }
         let id = InstallationId::new();
-        let adapter = PcAdapter::open(game, root, "dt", id, &mut |event| {
+        let adapter = PcAdapter::open(game, root, id, &mut |event| {
             progress("reading-game", event.completed, event.total)
         });
         Ok(adapter.map_or(Self::Missing, |adapter| Self::Collection(Box::new(adapter))))

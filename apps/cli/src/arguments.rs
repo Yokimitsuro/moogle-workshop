@@ -20,9 +20,6 @@ pub struct GameFolder {
     /// Folder where the collection is installed.
     #[arg(long)]
     pub root: PathBuf,
-    /// Folder of the packages inside Image (e.g. dt); not the UI language.
-    #[arg(long)]
-    pub language: String,
 }
 
 #[derive(Debug, Args)]
@@ -134,15 +131,13 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    const PROFILE: [&str; 8] = [
+    const PROFILE: [&str; 6] = [
         "--library",
         r"C:\app\library.json",
         "--profile",
         "00000000-0000-4000-8000-000000000000",
         "--root",
         r"C:\games\collection",
-        "--language",
-        "dt",
     ];
 
     fn parse(command: &str, options: &[&str]) -> std::result::Result<Command, clap::Error> {
@@ -154,16 +149,15 @@ mod tests {
         assert_eq!(saved.library, Path::new(r"C:\app\library.json"));
         assert_eq!(saved.profile, "00000000-0000-4000-8000-000000000000");
         assert_eq!(saved.folder.root, Path::new(r"C:\games\collection"));
-        assert_eq!(saved.folder.language, "dt");
     }
 
     #[test]
-    fn audit_profile_requires_explicit_library_profile_root_and_language() {
+    fn audit_profile_requires_explicit_library_profile_and_root() {
         let Ok(Command::AuditProfile(saved)) = parse("audit-profile", &PROFILE) else {
             panic!("valid audit arguments");
         };
         assert_is_profile(&saved);
-        for option in 0..4 {
+        for option in 0..3 {
             let mut options = PROFILE.to_vec();
             options.drain(option * 2..option * 2 + 2);
             assert!(parse("audit-profile", &options).is_err());

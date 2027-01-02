@@ -9,13 +9,7 @@ use crate::games::Game;
 
 pub fn game(game: &Game, options: &InspectGame) -> Result<()> {
     let folder = &options.folder;
-    let adapter = PcAdapter::open(
-        game.id,
-        &folder.root,
-        &folder.language,
-        InstallationId::new(),
-        &mut |_| true,
-    )?;
+    let adapter = PcAdapter::open(game.id, &folder.root, InstallationId::new(), &mut |_| true)?;
     println!("{} — read-only package inspection", game.name);
     println!("Observed fingerprint: {}", adapter.fingerprint());
     for pair in adapter.packages() {

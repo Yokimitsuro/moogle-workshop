@@ -38,13 +38,7 @@ impl<'a> Profile<'a> {
         let game = profile.game.as_ref().ok_or(without_game)?.to_string();
         let installation = InstallationId::new();
         let root = &saved.folder.root;
-        let adapter = PcAdapter::open(
-            &game,
-            root,
-            &saved.folder.language,
-            installation,
-            &mut |_| true,
-        )?;
+        let adapter = PcAdapter::open(&game, root, installation, &mut |_| true)?;
         let prepared = prepare_profile_plan(&library, id, installation, &PackageLimits::default())?;
         let plan = prepared
             .outcome

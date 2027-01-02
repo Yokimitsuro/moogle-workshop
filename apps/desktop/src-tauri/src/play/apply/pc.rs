@@ -16,9 +16,6 @@ use crate::downloads;
 use crate::play::approved_code::{ExternalCode, Review, external_code};
 use crate::play::{Explain, Result};
 
-/// The packages that the games use, inside their `Image` folder.
-const LANGUAGE: &str = "dt";
-
 pub(super) fn apply(
     request: &Request<'_>,
     target: &Target<'_>,
@@ -85,7 +82,6 @@ fn open_adapter(request: &Request<'_>, target: &Target<'_>) -> Result<PcAdapter>
     PcAdapter::open(
         target.game,
         request.root,
-        LANGUAGE,
         target.installation,
         &mut |event| request.job.build_event(event),
     )
@@ -380,7 +376,7 @@ fn selection_key(
         request
             .prefer_direct_overlays
             .then_some(&request.prepared.current),
-        LANGUAGE,
+        adapter.language(),
         adapter.executable_digest(),
         operations.collect::<Vec<_>>(),
     ))

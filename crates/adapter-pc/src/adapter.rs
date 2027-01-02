@@ -8,7 +8,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::games::{Game, LANGUAGES, THEATER_PACKAGE};
+use crate::games::{Game, THEATER_PACKAGE};
 use crate::pair::{
     DecodedAssetSummary, Pair, PairSummary, bundles_for_route, copy_decoded_route, file_exists,
     route_decoded_size,
@@ -35,6 +35,7 @@ pub struct PcAdapter {
     pub(super) executable: PathBuf,
     pub(super) executable_digest: Digest,
     pub(super) pairs: Vec<Pair>,
+    language: String,
     fingerprint: String,
 }
 
@@ -119,15 +120,12 @@ impl PcAdapter {
     pub fn open(
         game: &str,
         root: &Path,
-        language: &str,
         id: InstallationId,
         observer: &mut Observer<'_>,
     ) -> Result<Self> {
         let game = games::find(game).ok_or(Error::UnknownGame)?;
-        if !LANGUAGES.contains(&language) {
-            return Err(Error::Invalid("unsupported package language directory"));
-        }
         let root = io::root(root)?;
+        let language = game.language(&root);
         let executable =
             moogle_installation_pc::validate_game_executable(game.product, game.id, &root)
                 .map_err(Error::Executable)?;
@@ -139,12 +137,12 @@ impl PcAdapter {
         let mut fingerprint = Sha256::new();
         fingerprint.update(executable_digest.as_bytes());
         fingerprint.update(language.as_bytes());
-        let names = package_names(game, &root, language)?;
+        let names = package_names(game, &root, &language)?;
         let mut pairs = Vec::with_capacity(names.len());
         for name in &names {
             let done = pairs.len() as u64;
             check(observer, "reading-index", done, names.len() as u64)?;
-            let pair = open_pair(&root, language, name, observer)?;
+            let pair = open_pair(&root, &language, name, observer)?;
             fingerprint.update(name.as_bytes());
             fingerprint.update(pair.hed_digest.as_bytes());
             fingerprint.update(pair.index.package_size().to_le_bytes());
@@ -158,8 +156,14 @@ impl PcAdapter {
             executable,
             executable_digest,
             pairs,
+            language,
             fingerprint: format!("{}-pc-observed-{fingerprint}", game.id),
         })
+    }
+
+    /// The folder of its packages, such as `dt`. Each store and country has its own.
+    pub fn language(&self) -> &str {
+        &self.language
     }
 
     pub fn installation_id(&self) -> InstallationId {

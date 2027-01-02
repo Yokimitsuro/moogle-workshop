@@ -57,17 +57,19 @@ before/after staging and by the transaction engine before replacement.
 From the repository root, this built native CLI performs read-only inspection:
 
 ```powershell
-.\target\debug\moogle-workshop.exe inspect-kh1 --root 'Z:\Program Files (x86)\Steam\steamapps\common\KINGDOM HEARTS -HD 1.5+2.5 ReMIX-' --language dt
+.\target\debug\moogle-workshop.exe inspect-kh1 --root 'Z:\Program Files (x86)\Steam\steamapps\common\KINGDOM HEARTS -HD 1.5+2.5 ReMIX-'
 ```
 
 Add `--asset al01.ard` to decode the bounded base into an I/O sink, print only
 its decoded size, storage mode and SHA-256, and list its remastered descriptors.
-No decoded bytes are retained. `dt` was observed in the owned Steam build; it is
-not inferred from the UI language.
-Other package-directory names are accepted explicitly but are not verified
-Steam/Epic layout claims.
+No decoded bytes are retained.
 
-`check-kh1-mod <file.khmod> --root <game-root> --language dt --variant <id>
+The folder of the packages changes with the store and the country, so the adapter
+looks for the one that has them: `Image/dt` on Steam, `Image/en` on Epic and
+`Image/jp` in the version of Japan. Only the one of Steam was seen in a real
+installation. The others are tested with invented packages.
+
+`check-kh1-mod <file.khmod> --root <game-root> --variant <id>
 --staging-parent <existing-directory>` builds and validates the selected mod,
 then deletes its temporary output. Asset operations use the same native/overlay
 routing as desktop Play. Data overlays are fully materialized in temporary
@@ -80,7 +82,7 @@ It refuses unresolved dependencies, unsupported store/build restrictions and
 wrong-game variants rather than guessing compatibility.
 
 `audit-profile --library <absolute-library.json> --profile <profile-uuid>
---root <game-root> --language dt` verifies the saved profile and reports how
+--root <game-root>` verifies the saved profile and reports how
 many operations route to managed overlays, scripts, plugins, or native container
 rebuilds. It uses the same profile planner and PC adapter routing as Play, but it
 does not stage output, change the library, restore a snapshot, install files, or
@@ -96,7 +98,7 @@ whether the profile cache is needed. Conflicting or modified runtime files fail
 the audit without changing the installation.
 
 `check-profile --library <absolute-library.json> --profile <profile-uuid>
---root <game-root> --language dt --staging-parent <existing-directory>` performs
+--root <game-root> --staging-parent <existing-directory>` performs
 the heavier end-to-end profile dry run. It resolves the complete dependency
 graph and profile priority order, reopens every package, materializes all data
 overlays and native recipes, validates Lua and native runtime payloads, and then
@@ -109,7 +111,7 @@ the library, or launches the game.
 
 The game is `kh-re-chain-of-memories`. The adapter validates
 the individual `KINGDOM HEARTS Re_Chain of Memories.exe` executable and the
-single explicit-language `Image/<language>/Recom.hed/.pkg` pair. Existing
+single `Image/<language>/Recom.hed/.pkg` pair. Existing
 complete base assets and remastered sections use the common bounded HED/PKG
 reconstructor, external staging and journaled transaction engine. Direct Lua
 and DLL targets use the same explicit native-runtime consent and game-isolated
@@ -118,7 +120,7 @@ configuration as the other enabled PC titles.
 The CLI offers read-only inspection:
 
 ```powershell
-.\target\debug\moogle-workshop.exe inspect-recom --root '<1.5+2.5 installation>' --language dt
+.\target\debug\moogle-workshop.exe inspect-recom --root '<1.5+2.5 installation>'
 ```
 
 On 2026-09-13 this command read an owned Steam `dt` index containing 12,689
@@ -142,7 +144,7 @@ the selected game's owned script directory.
 The CLI offers the corresponding read-only command:
 
 ```powershell
-.\target\debug\moogle-workshop.exe inspect-kh2 --root '<1.5+2.5 installation>' --language dt
+.\target\debug\moogle-workshop.exe inspect-kh2 --root '<1.5+2.5 installation>'
 ```
 
 On 2026-09-08 this command read the six owned Steam `dt` indexes: 1,116
@@ -200,7 +202,7 @@ consent and game-isolated configuration as the other enabled PC titles.
 The CLI offers read-only inspection and package dry-run validation:
 
 ```powershell
-.\target\debug\moogle-workshop.exe inspect-ddd --root '<2.8 installation>' --language dt
+.\target\debug\moogle-workshop.exe inspect-ddd --root '<2.8 installation>'
 ```
 
 On 2026-09-13 this command read the four owned Steam `dt` indexes. They contained

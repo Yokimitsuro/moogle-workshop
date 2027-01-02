@@ -2,12 +2,11 @@
 
 use moogle_crossover::Bottle;
 use moogle_domain::HostPlatform;
-use moogle_product_catalog::product_by_epic_namespace;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::heroic::{find_in_heroic, heroic_folders};
-use crate::manifest::{LauncherEntry, MetadataError, inspect_entry, read_manifest};
+use crate::manifest::{LauncherEntry, MetadataError, inspect_entry, product_of, read_manifest};
 use crate::report::{
     DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport, EpicProductInstallation,
 };
@@ -95,7 +94,8 @@ fn inspect_entries(
     report: &mut EpicDiscoveryReport,
 ) {
     for entry in entries {
-        let Some(product) = product_by_epic_namespace(&entry.namespace_id) else {
+        let product = product_of(manifest_path, &entry.namespace_id, &entry.install_location);
+        let Some(product) = product else {
             continue;
         };
         let inspected = inspect_entry(host, manifest_path, product, entry);

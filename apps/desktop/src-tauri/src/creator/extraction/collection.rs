@@ -19,7 +19,7 @@ pub(super) fn extract(
         return Err(HAS_MODS.into());
     }
     let id = InstallationId::new();
-    let adapter = PcAdapter::open(game.id, game.root, "dt", id, &mut observer(progress))
+    let adapter = PcAdapter::open(game.id, game.root, id, &mut observer(progress))
         .map_err(|error| text_of(&error))?;
     let size = size_on_disk(game.id, with_remastered);
     let folder = prepare_folder(game.id, destination, size)?;

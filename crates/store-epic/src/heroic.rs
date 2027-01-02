@@ -2,7 +2,6 @@
 //! player chose to run each one: Wine, Proton or CrossOver.
 
 use moogle_domain::{Flatpak, GameCommand, HostPlatform};
-use moogle_product_catalog::product_by_epic_namespace;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
@@ -11,7 +10,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use crate::discovery::{Found, canonical_or_original, warning};
-use crate::manifest::{LauncherEntry, MetadataError, inspect_entry, read_json};
+use crate::manifest::{LauncherEntry, MetadataError, inspect_entry, product_of, read_json};
 use crate::report::{DiscoveryLimits, EpicDiscoveryReport};
 
 const FLATPAK: &str = "com.heroicgameslauncher.hgl";
@@ -109,7 +108,8 @@ pub(crate) fn find_in_heroic(
         else {
             continue;
         };
-        let Some(product) = product_by_epic_namespace(&metadata.namespace) else {
+        let product = product_of(&details, &metadata.namespace, &game.install_path);
+        let Some(product) = product else {
             continue;
         };
         let id = Some(metadata.id).filter(|id| !id.is_empty());

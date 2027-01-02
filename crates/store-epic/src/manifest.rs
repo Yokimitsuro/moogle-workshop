@@ -2,7 +2,8 @@
 
 use moogle_crossover::real_path;
 use moogle_domain::{DetectionEvidence, HostPlatform};
-use moogle_product_catalog::KhProduct;
+use moogle_installation_pc::validate_product_root;
+use moogle_product_catalog::{KH_PRODUCTS, KhProduct, product_by_epic_namespace};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::fs::File;
@@ -22,7 +23,7 @@ pub(crate) struct LauncherInstalled {
 #[serde(rename_all = "PascalCase")]
 pub(crate) struct LauncherEntry {
     #[serde(default)]
-    install_location: String,
+    pub(crate) install_location: String,
     #[serde(default)]
     pub(crate) namespace_id: String,
     #[serde(default)]
@@ -114,6 +115,28 @@ pub(crate) fn read_json<T: DeserializeOwned>(
     Ok(serde_json::from_slice(&bytes)?)
 }
 
+/// The collection of a game of a list. The shop can have another number for the version of a country,
+/// so its programs also say it. `folder` is as it is in the list.
+pub(crate) fn product_of(
+    list: &Path,
+    namespace_id: &str,
+    folder: &str,
+) -> Option<&'static KhProduct> {
+    product_by_epic_namespace(namespace_id).or_else(|| {
+        let root = real_path(list, folder)?;
+        let name = root.file_name()?.to_str()?.to_ascii_lowercase();
+        // Nobody wants to wait for all the other games.
+        if !name.starts_with("kh") && !name.starts_with("kingdom") {
+            return None;
+        }
+        let mut products = KH_PRODUCTS.iter();
+        products.find(|product| {
+            let report = validate_product_root(product.id, &root);
+            product.epic_namespace_id.is_some() && report.is_ok_and(|report| report.is_valid())
+        })
+    })
+}
+
 pub(crate) fn inspect_entry(
     host: &HostPlatform,
     manifest_path: &Path,
@@ -154,6 +177,7 @@ pub(crate) fn inspect_entry(
         host: host.clone(),
         root,
         app_version: entry.app_version,
+        namespace_id: entry.namespace_id,
         item_id: entry.item_id,
         app_name: entry.app_name,
         artifact_id: entry.artifact_id,

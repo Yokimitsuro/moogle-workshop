@@ -239,7 +239,7 @@ fn incomplete_shared_theater_package_fails_before_opening_the_installation() {
     fs::write(fixture.game.join("Image/dt/Theater.hed"), hed).unwrap();
 
     assert!(matches!(
-        PcAdapter::open(KH1_GAME, &fixture.game, "dt", fixture.id, &mut |_| true),
+        PcAdapter::open(KH1_GAME, &fixture.game, fixture.id, &mut |_| true),
         Err(Error::Missing(message)) if message.contains("incomplete storage partition Theater")
     ));
 }
@@ -415,11 +415,9 @@ fn modified_inputs_and_staged_output_are_rejected() {
 }
 
 #[test]
-fn wrong_identity_language_aliases_and_staging_inside_game_fail_closed() {
+fn wrong_identity_aliases_and_staging_inside_game_fail_closed() {
     let f = Fixture::new();
     let a = f.adapter();
-    assert!(PcAdapter::open(KH1_GAME, &f.game, "../dt", f.id, &mut |_| true).is_err());
-    assert!(PcAdapter::open(KH1_GAME, &f.game, "en", f.id, &mut |_| true).is_err());
     assert!(
         a.prepare(
             &PatchPlan::new(InstallationId::new(), f.plan(None).operations().to_vec()).unwrap(),

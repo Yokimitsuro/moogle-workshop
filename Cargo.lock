@@ -3128,6 +3128,7 @@ dependencies = [
  "dirs",
  "moogle-crossover",
  "moogle-domain",
+ "moogle-installation-pc",
  "moogle-product-catalog",
  "serde",
  "serde_json",

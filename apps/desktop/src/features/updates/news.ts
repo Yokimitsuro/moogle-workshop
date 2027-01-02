@@ -12,6 +12,14 @@ export interface News {
  */
 export const allNews: readonly News[] = [
   {
+    id: 3,
+    changes: () => [
+      t("Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón."),
+      t("En el Editor de partidas puedes llevar las de Kingdom Hearts III entre PS4, Switch 2 y el PC."),
+      t("¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo."),
+    ],
+  },
+  {
     id: 2,
     changes: () => [
       t("El Editor de partidas ya funciona: cambia el nivel, el munny, los objetos y más en tus partidas guardadas."),

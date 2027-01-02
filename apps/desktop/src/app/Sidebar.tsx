@@ -1,5 +1,6 @@
 import {
   Boxes,
+  Bug,
   Compass,
   Hammer,
   LibraryBig,
@@ -13,6 +14,7 @@ import {
 import moogleLogo from "../assets/logo-mw.png";
 import { t } from "../i18n";
 import { PRODUCT_NAME } from "../shared/branding";
+import { reportUrl } from "../shared/reportUrl";
 import type { ActiveView } from "./navigation";
 
 function NavItem({ view, icon: Icon, label, count, notice, active, onOpen }: {
@@ -41,13 +43,14 @@ function NavItem({ view, icon: Icon, label, count, notice, active, onOpen }: {
   );
 }
 
-export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, toolCount, hasToolUpdates, onOpen }: {
+export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, toolCount, hasToolUpdates, version, onOpen }: {
   activeView: ActiveView;
   modCount: number;
   hasModUpdates: boolean;
   profileCount: number;
   toolCount: number;
   hasToolUpdates: boolean;
+  version: string;
   onOpen: (view: ActiveView) => void;
 }) {
   const item = (view: ActiveView) => ({ view, active: activeView === view, onOpen });
@@ -77,6 +80,10 @@ export function Sidebar({ activeView, modCount, hasModUpdates, profileCount, too
       </nav>
 
       <div className="sidebar-footer">
+        <a className="nav-item" href={reportUrl(version)} target="_blank" rel="noopener noreferrer" title={t("Se abre en GitHub")}>
+          <Bug size={18} />
+          {t("Informar de un fallo")}
+        </a>
         <NavItem {...item("settings")} icon={Settings2} label={t("Ajustes")} />
       </div>
     </aside>

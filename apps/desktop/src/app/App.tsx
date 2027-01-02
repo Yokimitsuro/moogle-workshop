@@ -113,6 +113,7 @@ export default function App() {
         toolCount={tools.installed.length}
         hasToolUpdates={tools.outdated.length > 0}
         profileCount={profiles.all.length}
+        version={update.currentVersion}
         onOpen={(view) => view === "library" ? navigation.openLibrary() : openView(view)}
       />
 

@@ -912,4 +912,11 @@ export const german: Record<string, string> = {
   "Todavía no se puede cerrar": "Noch nicht schließen",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Warte, bis der laufende Vorgang fertig ist. Ein Abbruch würde ihn unvollständig lassen.",
   "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} enthält eine Datei, die dieses Spiel nicht verwenden kann: {file}. Deaktiviere die Mod, um zu spielen, und gib dem Autor Bescheid.",
+  "Informar de un fallo": "Problem melden",
+  "Se abre en GitHub": "Öffnet sich auf GitHub",
+  "¿Qué ha pasado? Puedes pegar una captura.": "Was ist passiert? Du kannst einen Screenshot einfügen.",
+  "¿Con qué juego y qué mod? ¿Es de Steam o de Epic?": "Welches Spiel und welche Mod? Ist das Spiel von Steam oder von Epic?",
+  "Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón.": "Mods funktionieren mit den Spielen aus jedem Store und in jeder Sprache, auch mit denen aus Japan.",
+  "En el Editor de partidas puedes llevar las de Kingdom Hearts III entre PS4, Switch 2 y el PC.": "Im Spielstand-Editor kannst du die Spielstände von Kingdom Hearts III zwischen PS4, Switch 2 und PC übertragen.",
+  "¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo.": "Etwas läuft nicht? Klicke auf „Problem melden“ über den Einstellungen und erzähl uns davon.",
 };

@@ -912,4 +912,11 @@ export const japanese: Record<string, string> = {
   "Todavía no se puede cerrar": "まだ閉じられません",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "実行中の処理が終わるのをお待ちください。今中断すると、途中の状態で残ってしまいます。",
   "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} には、このゲームで使えないファイルがあります：{file}。遊ぶにはこの MOD を無効にして、作者に知らせてください。",
+  "Informar de un fallo": "問題を報告",
+  "Se abre en GitHub": "GitHub で開きます",
+  "¿Qué ha pasado? Puedes pegar una captura.": "何が起きましたか？スクリーンショットも貼り付けられます。",
+  "¿Con qué juego y qué mod? ¿Es de Steam o de Epic?": "どのゲームとどの MOD ですか？ゲームは Steam 版ですか、Epic 版ですか？",
+  "Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón.": "どのストア、どの言語のゲームでも MOD が使えます。日本版も使えます。",
+  "En el Editor de partidas puedes llevar las de Kingdom Hearts III entre PS4, Switch 2 y el PC.": "セーブエディターで、Kingdom Hearts III のセーブを PS4、Switch 2、PC の間で移せます。",
+  "¿Algo no va bien? Pulsa Informar de un fallo, encima de Ajustes, y cuéntanoslo.": "うまく動かないときは、「設定」の上にある「問題を報告」を押してお知らせください。",
 };

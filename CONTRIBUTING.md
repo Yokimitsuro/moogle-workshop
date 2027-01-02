@@ -5,7 +5,8 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Ideas and bugs
 
-[Open an issue](https://github.com/Yokimitsuro/moogle-workshop/issues). If something fails, say:
+[Open an issue](https://github.com/Yokimitsuro/moogle-workshop/issues), or press **Report a problem** in
+the application, above **Settings**. If something fails, say:
 
 - which game it is, and whether it comes from Steam or Epic;
 - your system, and the version of Moogle Workshop;

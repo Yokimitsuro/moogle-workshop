@@ -53,7 +53,8 @@ function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
 
 function openedTitle({ from, file }: OpenedSaves): string {
   const name = from.split(/[\\/]/).filter(Boolean).at(-1) ?? from;
-  return file.game ? `${gameLabel(file.game)} · ${name}` : name;
+  const games = new Set(file.game ? [gameLabel(file.game)] : file.slots.map(gameOf));
+  return games.size === 1 ? `${[...games].join()} · ${name}` : name;
 }
 
 /** The files of this computer go first. */

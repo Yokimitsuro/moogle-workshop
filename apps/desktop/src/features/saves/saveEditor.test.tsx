@@ -255,8 +255,8 @@ describe("the save editor", () => {
     expect(view(0)).toMatch(/<optgroup label="On this PC"><option value="pc" selected="">KH II · Steam \(1\)<\/option>/);
     expect(view(0)).toContain('<optgroup label="Opened files">');
     // Only what the player opened can be closed.
-    expect(view(0)).not.toContain("Close card.ps2");
-    expect(view(2)).toContain("Close card.ps2");
+    expect(view(0)).not.toContain("Close KH II · card.ps2");
+    expect(view(2)).toContain("Close KH II · card.ps2");
   });
   it("does not offer to change what can only be read", () => {
     const view = (shown: SaveFile) => {

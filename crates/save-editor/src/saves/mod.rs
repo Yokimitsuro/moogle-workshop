@@ -112,7 +112,10 @@ impl SaveFile {
         if files.is_empty() {
             return Self::open(path).map(|file| vec![file]);
         }
-        files.sort_by_key(|file| Kind::ALL.iter().position(|kind| file.source.is_of(*kind)));
+        files.sort_by_key(|file| {
+            let place = Kind::ALL.iter().position(|kind| file.source.is_of(*kind));
+            place.unwrap_or(Kind::ALL.len())
+        });
         Ok(files)
     }
 

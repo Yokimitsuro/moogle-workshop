@@ -29,6 +29,8 @@ pub(crate) const FIRST: Bbs = Bbs {
     is_final_mix: false,
 };
 
+/// How every save starts.
+pub(crate) const MARK: &[u8] = b"BBSD";
 const CHECK: usize = 0x0C;
 const CHECKED_FROM: usize = 0x10;
 

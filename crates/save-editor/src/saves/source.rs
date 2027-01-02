@@ -1,6 +1,7 @@
 //! Where the files of some saves are: inside another file, or loose in a folder.
 
 use std::fs::{self, File};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use super::form::is_of_kh3;
@@ -8,7 +9,7 @@ use super::loose::{LARGEST_SAVE, Loose};
 use super::{store, zipped};
 use crate::archive::{Archive, NotRead};
 use crate::error::{At as _, EditError, Result};
-use crate::games::melody;
+use crate::games::{bbs, melody};
 use crate::kind::Kind;
 use crate::lock::Accounts;
 
@@ -35,6 +36,12 @@ impl Source {
                 Err(NotRead::Locked) => Err(EditError::OtherAccount),
                 Err(NotRead::Other(_)) => Err(EditError::NoSaves(path.to_owned())),
             };
+        }
+        if zipped::is_zip(path) {
+            let files = zipped::small(path)?.into_iter();
+            let files =
+                files.map(|(name, data)| Loose::new(&path.join(&name), name, data, &accounts));
+            return Ok(Self::Loose(files.filter(Loose::can_be_in_zip).collect()));
         }
         let info = fs::metadata(path).at(path)?;
         if info.is_dir() {
@@ -170,14 +177,14 @@ impl Source {
         Ok(match self {
             Self::Archive(path, archive) => vec![match zipped::split(&path) {
                 Some((zip, name)) => {
-                    let data = zipped::replace(zip, name, &archive.finish()?)?;
-                    (zip.to_owned(), data)
+                    let files = [(name.to_owned(), archive.finish()?)];
+                    (zip.to_owned(), zipped::replace(zip, &files)?)
                 }
                 None => (path, archive.finish()?),
             }],
             Self::Loose(files) => {
                 let files: Result<Vec<_>> = files.into_iter().map(Loose::finish).collect();
-                files?.concat()
+                zipped::together(files?.concat())?
             }
         })
     }
@@ -188,11 +195,17 @@ pub(super) fn is_old_copy(path: &Path) -> bool {
     path.extension().is_some_and(|end| end == "bak")
 }
 
-/// The files of a folder that can have all the saves of a game, and the folders with the ones of KH III
+/// Birth by Sleep has a folder for each save on PlayStation 4, next to the files of the other games.
+pub(super) fn is_alone(start: &[u8], length: u64) -> bool {
+    length <= LARGEST_SAVE && start.starts_with(bbs::MARK)
+}
+
+/// The files of a folder that can have all the saves of a game, and the folders with the other saves
 /// that go with them.
 pub(super) fn lists(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut folders = Vec::new();
+    let mut has_others = false;
     let mut count = 0;
     walk(folder, "", MOST_FOLDERS, &mut |path, _, length| {
         count += 1;
@@ -204,6 +217,9 @@ pub(super) fn lists(folder: &Path) -> Result<Vec<PathBuf>> {
             folders.push(parent);
             return Ok(());
         }
+        let mut start = Vec::new();
+        let read = File::open(&path).map(|file| file.take(4).read_to_end(&mut start));
+        has_others |= read.is_ok() && is_alone(&start, length);
         let is_size = (SHORTEST_LIST..=LARGEST_FILE).contains(&length);
         // One that cannot be read is not the one of a save.
         let can_be = |file| Archive::can_be_list(file, length);
@@ -212,7 +228,10 @@ pub(super) fn lists(folder: &Path) -> Result<Vec<PathBuf>> {
         }
         Ok(())
     })?;
-    if !found.is_empty() {
+    if has_others && !found.is_empty() {
+        // It has the ones of KH III too.
+        found.push(folder.to_owned());
+    } else if !found.is_empty() {
         found.extend(folders.into_iter().flatten());
     }
     Ok(found)

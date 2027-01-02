@@ -57,6 +57,11 @@ impl Loose {
         matches!(self.form, Form::Closed)
     }
 
+    /// The others need more than one file, or the folder where they are.
+    pub(super) fn can_be_in_zip(&self) -> bool {
+        matches!(self.form, Form::Same | Form::Turned | Form::Twice)
+    }
+
     pub(super) fn is_large(&self) -> bool {
         !self.is_whole
     }

@@ -62,7 +62,7 @@ place of one that is already there. Save in any slot of the game first, and use 
 | PSP and PPSSPP | The folder of the save, decrypted | Birth by Sleep, with and without Final Mix |
 | RPCS3 | The folder of the save, in `dev_hdd0/home/00000001/savedata` | Final Mix, Re:Chain of Memories, II Final Mix and Birth by Sleep Final Mix |
 | PlayStation 3 | The folder of the save, decrypted | The same as RPCS3 |
-| PlayStation 4 | The file of the game, decrypted. For Kingdom Hearts III, the folder | The ones of 1.5+2.5 and 2.8, and Kingdom Hearts III |
+| PlayStation 4 | The file of the game, decrypted, or the folder or the `.zip` with all of them. For Kingdom Hearts III, the folder | The ones of 1.5+2.5 and 2.8, and Kingdom Hearts III |
 | Nintendo DS, and its emulators | The `.sav` file | 358/2 Days and Re:coded |
 | Game Boy Advance, and its emulators | The `.sav` file | Chain of Memories |
 | PC ports of the DS games | `saves/khdays.sav` or `saves/recoded.sav`, in the folder of the port | The same. The file is like the one of the DS |

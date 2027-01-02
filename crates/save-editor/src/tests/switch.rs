@@ -44,13 +44,14 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 
 fn unzip(path: &Path) -> Vec<(String, Vec<u8>)> {
     let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+    let count = archive.len();
     let read = |index| {
         let mut file = archive.by_index(index).unwrap();
         let mut data = Vec::new();
         std::io::copy(&mut file, &mut data).unwrap();
         (file.name().to_owned(), data)
     };
-    (0..5).map(read).collect()
+    (0..count).map(read).collect()
 }
 
 fn games(files: &[SaveFile]) -> Vec<(Option<&str>, usize)> {
@@ -203,4 +204,57 @@ fn a_folder_with_all_the_copies_shows_each_game_once() {
         (Some("kh3-remind"), 2),
     ];
     assert_eq!(games(&found), expected);
+}
+
+/// On PlayStation 4, each save of Birth by Sleep has a folder, and the other games have a file.
+#[test]
+fn the_saves_of_birth_by_sleep_are_found_next_to_the_other_games() {
+    let place = Place::new();
+    let (terra, mut aqua) = (slot(Kind::Bbs), slot(Kind::Bbs));
+    aqua[0x1B] = 9;
+    Kind::Bbs.game().seal(&mut aqua).unwrap();
+    let files = [
+        (
+            "PS4/KH2/SAVE0.DAT",
+            computer(Kind::Kh2, &[(KH2, &slot(Kind::Kh2))]),
+        ),
+        ("PS4/BBS Terra/SAVEDATA.DAT", terra),
+        ("PS4/BBS Aqua/SAVEDATA.DAT", aqua),
+        (
+            "PS4/BBS Aqua/sce_sys/param.sfo",
+            b"the name of the save".to_vec(),
+        ),
+    ];
+    let files = files.map(|(name, data)| (name.to_owned(), data));
+    for (name, data) in &files {
+        place.file(name, data);
+    }
+    let folder = place.folder.path().join("PS4");
+    let zip = place.file("PS4.zip", &zip(&files));
+    let expected = [(None, 2), (Some("kh2-final-mix"), 1)];
+    for path in [&folder, &zip] {
+        let found = SaveFile::open_all(path).unwrap();
+        assert_eq!(games(&found), expected, "{}", path.display());
+        assert_eq!(found.last().unwrap().path(), path);
+    }
+
+    let name = "PS4/BBS Aqua/SAVEDATA.DAT";
+    place.change(&zip, name, "level", 50).unwrap();
+    place
+        .change(&folder, "BBS Aqua/SAVEDATA.DAT", "level", 50)
+        .unwrap();
+    let changed = fs::read(folder.join("BBS Aqua/SAVEDATA.DAT")).unwrap();
+    for ((name, before), (other, after)) in files.iter().zip(unzip(&zip)) {
+        assert_eq!(*name, other);
+        let is_changed = name.contains("Aqua/SAVEDATA");
+        assert!(
+            after
+                == if is_changed {
+                    &changed[..]
+                } else {
+                    &before[..]
+                }
+        );
+    }
+    assert!(place.backups.can_undo(&zip));
 }

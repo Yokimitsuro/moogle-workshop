@@ -1,13 +1,17 @@
 //! What is different in the saves of each game.
 
 pub(crate) mod bbs;
+mod days;
 pub(crate) mod ddd;
+pub(crate) mod ds;
 mod items;
 pub(crate) mod kh02;
 pub(crate) mod kh1;
 pub(crate) mod kh2;
 pub(crate) mod kh3;
 mod letters;
+pub(crate) mod melody;
+mod recoded;
 pub(crate) mod recom;
 
 use serde::Serialize;
@@ -37,6 +41,8 @@ pub struct Summary {
     pub place: Option<String>,
     /// In the games that have several.
     pub character: Option<&'static str>,
+    /// The one of the story, in 358/2 Days.
+    pub day: Option<u32>,
 }
 
 pub(crate) fn sections(kind: Kind) -> Vec<Section> {
@@ -49,6 +55,9 @@ pub(crate) fn sections(kind: Kind) -> Vec<Section> {
         Kind::Ddd3ds => ddd::sections(&ddd::NINTENDO_3DS),
         Kind::Kh02 => kh02::sections(),
         Kind::Kh3 => kh3::sections(),
+        Kind::Melody => melody::sections(),
+        Kind::Days => days::sections(),
+        Kind::Recoded => recoded::sections(),
     }
 }
 
@@ -63,6 +72,9 @@ pub(crate) fn summary(kind: Kind, data: &[u8], preview: Option<&[u8]>) -> Summar
         Kind::Ddd3ds => ddd::summary(data, &ddd::NINTENDO_3DS),
         Kind::Kh02 => kh02::summary(data),
         Kind::Kh3 => kh3::summary(data),
+        Kind::Melody => melody::summary(data),
+        Kind::Days => days::summary(data),
+        Kind::Recoded => recoded::summary(data),
     }
 }
 
@@ -89,7 +101,10 @@ pub(crate) fn seal(kind: Kind, data: &mut [u8]) -> Option<()> {
         Kind::Bbs => bbs::seal(data),
         Kind::Kh02 => kh02::seal(data),
         Kind::Kh3 => kh3::seal(data),
-        Kind::Kh1 | Kind::Ddd | Kind::Ddd3ds => Some(()),
+        Kind::Days => ds::DAYS.seal(data),
+        Kind::Recoded => ds::RECODED.seal(data),
+        // The one of Melody of Memory is in another file.
+        Kind::Kh1 | Kind::Ddd | Kind::Ddd3ds | Kind::Melody => Some(()),
     }
 }
 
@@ -98,14 +113,26 @@ pub(crate) fn is_complete(kind: Kind, data: &[u8]) -> bool {
     kind != Kind::Kh3 || kh3::is_right(data)
 }
 
-/// Without what the computer adds at the end and the consoles do not have.
+/// Without what is after the end of the save.
 pub(crate) fn useful(kind: Kind, data: &[u8]) -> &[u8] {
     let length = match kind {
         Kind::Bbs => bbs::LENGTH,
         Kind::Kh3 => kh3::LENGTH,
+        Kind::Days => ds::DAYS.length,
+        Kind::Recoded => ds::RECODED.length,
         _ => data.len(),
     };
     data.get(..length).unwrap_or(data)
+}
+
+/// The save as it is in a file of its own.
+pub(crate) fn alone(kind: Kind, data: Vec<u8>) -> Option<Vec<u8>> {
+    match kind {
+        Kind::Melody => melody::without_table(&data),
+        Kind::Days => ds::DAYS.cartridge(useful(kind, &data)),
+        Kind::Recoded => ds::RECODED.cartridge(useful(kind, &data)),
+        _ => Some(data),
+    }
 }
 
 fn name_of(names: &Names, number: u8) -> Option<&'static str> {

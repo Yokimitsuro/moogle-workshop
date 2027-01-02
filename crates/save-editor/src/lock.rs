@@ -46,6 +46,10 @@ impl Accounts {
         let folders = folders.filter_map(|folder| folder.as_os_str().to_str());
         Self(folders.chain([EPIC]).map(str::to_owned).collect())
     }
+
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
+    }
 }
 
 #[derive(Debug, Clone)]

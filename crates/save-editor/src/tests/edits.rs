@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use super::samples::{DATE, computer, preview, slot};
+use crate::games::recom::to_playstation_3;
 use crate::kind::{Content, Kind, Problem, recognize};
 use crate::{Backups, Changes, EditError, FieldView, SaveFile};
 
@@ -45,7 +46,9 @@ impl Loose {
 
 #[test]
 fn every_value_of_every_game_can_be_changed_and_nothing_else_moves() {
-    for kind in Kind::ALL {
+    // The one of Melody of Memory has its own tests.
+    let kinds = Kind::ALL.into_iter().filter(|kind| *kind != Kind::Melody);
+    for kind in kinds {
         let before = slot(kind);
         let file = Loose::new(&before);
         let fields = file.fields();
@@ -154,8 +157,8 @@ fn a_damaged_save_or_another_version_is_only_shown() {
     };
     let mut kh1 = slot(Kind::Kh1);
     kh1[0] = 4;
-    let mut playstation_3 = slot(Kind::ReCom);
-    playstation_3[..4].copy_from_slice(&[0, 0, 0, 7]);
+    let mut playstation_3 = to_playstation_3(&slot(Kind::ReCom)).unwrap();
+    playstation_3[0x3000] ^= 1;
     let kh2 = slot(Kind::Kh2)[..0xB4E0].to_vec();
     let mut bbs = slot(Kind::Bbs);
     bbs[4] = 0x1C;
@@ -164,7 +167,7 @@ fn a_damaged_save_or_another_version_is_only_shown() {
         (broken(Kind::ReCom, 0x3000), Kind::ReCom, Problem::Damaged),
         (broken(Kind::Bbs, 0x3000), Kind::Bbs, Problem::Damaged),
         (kh1, Kind::Kh1, Problem::OtherVersion),
-        (playstation_3, Kind::ReCom, Problem::OtherVersion),
+        (playstation_3, Kind::ReCom, Problem::Damaged),
         (kh2, Kind::Kh2, Problem::OtherVersion),
         (bbs, Kind::Bbs, Problem::OtherVersion),
     ];

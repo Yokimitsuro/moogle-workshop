@@ -114,7 +114,7 @@ pub(crate) fn summary(data: &[u8], preview: Option<&[u8]>) -> Summary {
             .and_then(|it| u32_at(it, preview::TIME))
             .map(|it| it / 60),
         place: place.or_else(|| world.map(str::to_owned)),
-        character: None,
+        ..Summary::default()
     }
 }
 

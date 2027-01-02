@@ -49,7 +49,7 @@ pub(crate) fn sections() -> Vec<Section> {
     let general = vec![
         Field::long("munny", &[MUNNY], 0..=999_999),
         Field::long("medals", &[MEDALS], 0..=99_999),
-        Field::high_bits("difficulty", 0x5CAC).one_of(&DIFFICULTIES),
+        Field::two_bits("difficulty", 0x5CAC, 6).one_of(&DIFFICULTIES),
     ];
     let character = vec![
         Field::short("level", &[LEVEL], 1..=99),
@@ -71,6 +71,7 @@ pub(crate) fn summary(data: &[u8]) -> Summary {
         seconds: None,
         place: name(WORLDS, WORLD).map(str::to_owned),
         character: name(CHARACTERS, CHARACTER),
+        day: None,
     }
 }
 

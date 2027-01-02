@@ -1,0 +1,280 @@
+# The number of each item in a save, its group, and its English name.
+# The ones that are not panels are not here: changing them can break the story.
+002 recovery Potion
+003 recovery Hi-Potion
+004 recovery Mega-Potion
+005 recovery Ether
+006 recovery Hi-Ether
+007 recovery Mega-Ether
+008 recovery Elixir
+009 recovery Megalixir
+00a recovery Panacea
+00b recovery Limit Recharge
+001 levels Slot Releaser
+03f levels Level Up
+040 levels LV Doubler ⑤
+041 levels LV Doubler ⑥
+042 levels LV Tripler ④
+043 levels LV Tripler ④
+044 levels LV Tripler ④
+045 levels LV Quadrupler ③
+046 levels LV Quadrupler ③
+047 levels LV Quadrupler ③
+05b levels Backpack
+05c levels Pack Extender ④
+1c5 levels LV Doubler ⑥
+1c6 levels LV Doubler ⑥
+1c7 levels LV Doubler ⑥
+05d spells Fire
+05e spells Fira
+05f spells Firaga
+060 spells Blizzard
+061 spells Blizzara
+062 spells Blizzaga
+063 spells Thunder
+064 spells Thundara
+065 spells Thundaga
+066 spells Aero
+067 spells Aerora
+068 spells Aeroga
+069 spells Cure
+06a spells Cura
+06b spells Curaga
+06c spells Magic LV2 ④
+06d spells Magic LV2 ④
+06e spells Magic LV2 ④
+06f spells Magic LV3 ④
+070 spells Magic LV3 ④
+071 spells Magic LV4 ④
+072 spells Doublecast ④
+073 spells Triplecast ③
+074 spells Quadcast ③
+075 abilities Dodge Roll
+076 abilities Dodge Roll ③
+077 abilities Dodge Roll LV+ L
+078 abilities Dodge Rush L
+079 abilities Dodge Combo L
+07a abilities Auto-Dodge L
+07b abilities Block ②
+07c abilities Block ④
+07d abilities Block LV+ L
+07e abilities Perfect Block L
+07f abilities Block-Counter L
+080 abilities Block-Retreat L
+081 abilities Sliding Block L
+082 abilities Block-Jump L
+083 abilities Fire Block L
+084 abilities Blizzard Block L
+085 abilities Thunder Block L
+086 abilities Aero Block L
+087 abilities Block Bonus L
+088 abilities Round Block L
+089 abilities Auto-Block L
+08a abilities Glide ③
+08b abilities Glide ⑤
+08c abilities Glide LV+ L
+08e abilities Homing Glide L
+08f abilities Rocket Glide L
+090 abilities Air Slide ②
+091 abilities Air Slide ⑤
+092 abilities Air Slide LV+ L
+093 abilities Air Rush L
+094 abilities Aerial Recovery
+095 abilities Aerial Recovery ③
+096 abilities A. Recovery LV+ L
+097 abilities Quick Recovery L
+098 abilities Aerial Payback L
+099 abilities Smash Recovery L
+09a abilities Sliding Dash
+09b abilities Sliding Dash ③
+09c abilities Sliding Dash LV+ L
+09d abilities Haste
+09e abilities Haste ③
+09f abilities Haste LV+ L
+0a0 abilities High Jump
+0a1 abilities High Jump ③
+0a2 abilities High Jump LV+ L
+0a3 abilities Float L
+0a4 abilities Auto-Life ③
+0a5 abilities Auto-Life LV+ L
+0b4 abilities Treasure Magnet
+0b5 abilities Treasure Magnet ③
+0b6 abilities T. Magnet LV+ L
+0bb abilities Range Extender
+0bc abilities Scan
+0bd abilities Limit Boost
+0be abilities Auto-Lock
+1bf abilities Ultima Weapon
+1c0 abilities Dodging Deflect L
+1c1 abilities Final Limit
+0c0 gears Skill Gear
+0c1 gears Skill Gear+ ②
+0c2 gears Loaded Gear
+0c3 gears Loaded Gear+ ②
+0c4 gears Valor Gear ②
+0c5 gears Valor Gear+ ②
+0c6 gears Casual Gear ②
+0c7 gears Technical Gear ③
+0c8 gears Technical Gear+ ③
+0c9 gears Chrono Gear ③
+0ca gears Chrono Gear+ ③
+0cb gears Fearless Gear ③
+0cc gears Fearless Gear+ ③
+0cd gears Lift Gear ③
+0ce gears Lift Gear+ ③
+0cf gears Wild Gear ③
+0d0 gears Wild Gear+ ③
+0d1 gears Mystery Gear ③
+0d2 gears Duel Gear+ ④
+0d3 gears Duel Gear ④
+0d4 gears Phantom Gear ④
+0d5 gears Phantom Gear+ ④
+0d6 gears Prestige Gear+ ④
+0d7 gears Prestige Gear ④
+0d8 gears Nimble Gear+ ④
+0d9 gears Nimble Gear ④
+0da gears Ominous Gear+ ④
+0db gears Ominous Gear ④
+0dc gears Duel Gear++ ⑤
+0dd gears Phantom Gear++ ⑤
+0de gears Hazard Gear ⑤
+0df gears Hazard Gear+ ⑤
+0e0 gears Crisis Gear ⑤
+0e1 gears Crisis Gear+ ⑤
+0e2 gears Champion Gear ⑤
+0e3 gears Champion Gear+ ⑤
+0e4 gears Rage Gear+ ⑤
+0e5 gears Rage Gear ⑤
+0e6 gears Zero Gear ⑤
+0e7 gears Pandora's Gear+ ⑤
+0e8 gears Pandora's Gear ⑤
+0e9 gears Omega Gear+ ⑥
+0ea gears Omega Gear ⑥
+0eb gears Ultimate Gear+ ⑥
+0ec gears Ultimate Gear ⑥
+0f1 gears Ability Unit L
+0f7 gears Power Unit L
+0f8 gears Guard Unit L
+0f9 gears Magic Unit L
+0fa gears Sight Unit L
+1ca accessories Sign of Resolve
+1cb accessories Brawl Ring
+1cc accessories Magic Ring
+1cd accessories Soldier Ring
+1ce accessories Fencer's Ring
+1cf accessories Fire Charm
+1d0 accessories Flower Charm
+1d1 accessories Strike Ring
+1d2 accessories Lucky Ring
+1d3 accessories Blizzard Charm
+1d4 accessories White Ring
+1d5 accessories Knight's Defense
+1d6 accessories Raider's Ring
+1d7 accessories Thunder Charm
+1d8 accessories Recovery Ring
+1d9 accessories Vitality Ring
+1da accessories Rainforce Ring
+1db accessories Double Up
+1dc accessories Storm's Eye
+1dd accessories Critical Ring
+1de accessories Fairy Circle
+1df accessories Full Circle
+1e0 accessories Lucky Star
+1e1 accessories Charge Ring
+1e2 accessories Eternal Ring
+1e3 accessories Carmine Blight
+1e4 accessories Frozen Blight
+1e5 accessories Safety Ring
+1e6 accessories Princess's Crown
+1e7 accessories Lunar Strike
+1e8 accessories Crimson Blood
+1e9 accessories Deep Sky
+1ea accessories Protect Ring
+1eb accessories Might Crown
+1ec accessories Critical Sun
+1ed accessories Three Stars
+1ee accessories Imperial Crown
+1ef accessories Witch's Chaos
+1f0 accessories Rune Ring
+1f1 accessories Extreme
+1f2 accessories Master's Circle
+1f3 accessories Space in Its Place
+1f4 accessories Flagging Winds
+1f5 accessories Ice Breaker
+1f6 accessories Down to Earth
+1f7 accessories Lose Your Illusion
+1f8 accessories Sighing of the Moon
+1f9 accessories Tears of Flame
+1fa accessories Parting of Waters
+1fb accessories Test of Time
+1fc accessories Flowers Athirst
+1fd accessories Stolen Thunder
+1fe accessories Dying of the Light
+1ff accessories Nothing to Fear
+00d materials Blazing Shard
+00f materials Blazing Gem
+010 materials Blazing Crystal
+011 materials Frost Shard
+013 materials Frost Gem
+014 materials Frost Crystal
+015 materials Lightning Shard
+017 materials Lightning Gem
+018 materials Lightning Crystal
+0fb materials Fire Recipe
+0fc materials Fira Recipe
+0fd materials Firaga Recipe
+0fe materials Blizzard Recipe
+0ff materials Blizzara Recipe
+100 materials Blizzaga Recipe
+101 materials Thunder Recipe
+102 materials Thundara Recipe
+103 materials Thundaga Recipe
+104 materials Aero Recipe
+105 materials Aerora Recipe
+106 materials Aeroga Recipe
+107 materials Cure Recipe
+108 materials Cura Recipe
+109 materials Curaga Recipe
+10a materials Gust Shard
+10b materials Gust Gem
+10c materials Gust Crystal
+10d materials Shining Shard
+10e materials Shining Gem
+10f materials Shining Crystal
+110 materials Gear Component A
+111 materials Gear Component B
+112 materials Gear Component C
+113 materials Gear Component D
+114 materials Combo Tech
+115 materials Rune Tech
+116 materials Power Tech
+117 materials Aerial Tech
+118 materials Range Tech
+119 materials Combo Tech+
+11a materials Rune Tech+
+11b materials Power Tech+
+11c materials Aerial Tech+
+11d materials Range Tech+
+11e materials Combo Tech++
+11f materials Rune Tech++
+120 materials Power Tech++
+121 materials Aerial Tech++
+122 materials Range Tech++
+12a materials Shield Tech
+12b materials Shield Tech+
+12c materials Luck Tech
+131 materials Elixir Recipe
+132 materials Megalixir Recipe
+136 materials Shield Tech++
+137 materials Iron
+138 materials Bronze
+139 materials Dark Ingot
+13a materials Silver
+13b materials Gold
+13c materials Mithril
+13d materials Orichalcum
+13e materials Adamantite
+13f materials Diamond
+140 materials Moonstone
+141 materials Premium Orb
+143 materials Ankharite

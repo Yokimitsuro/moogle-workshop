@@ -1,5 +1,9 @@
 //! Kingdom Hearts Re:Chain of Memories.
 
+mod order;
+
+pub(crate) use order::{from_playstation_3, to_playstation_3};
+
 use super::Summary;
 use super::kh2::next;
 use crate::bytes::{part, put, u32_at};
@@ -8,6 +12,8 @@ use crate::field::{Field, Section};
 pub(crate) const LENGTH: usize = 0x3630;
 /// How many bytes the check covers, after the header.
 pub(crate) const CHECKED: usize = 0x3620;
+/// What a save has first.
+pub(crate) const VERSION: u32 = 7;
 const HEADER: usize = 0x10;
 const CHECK: usize = 4;
 

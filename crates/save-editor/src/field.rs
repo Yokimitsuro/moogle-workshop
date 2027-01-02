@@ -17,10 +17,28 @@ enum Form {
     Number(usize),
     /// One bit of a byte.
     Bit(u8),
-    /// The two highest bits of a byte. The others are for something else.
-    HighBits,
+    /// Two bits of a byte, from this one. The others are for something else.
+    TwoBits(u8),
     /// A spell of KH1: its level, and a bit in each place where it is learned. Zero is not learned.
     Spell(u8, &'static [usize]),
+}
+
+/// A list with the numbers of the things that the player is using.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Placed {
+    pub(crate) start: usize,
+    pub(crate) count: usize,
+    /// The bytes of each number.
+    pub(crate) size: usize,
+}
+
+impl Placed {
+    /// How many times a number is there.
+    fn times(self, data: &[u8], value: usize) -> u32 {
+        let places = (0..self.count).map(|index| self.start + index * self.size);
+        let used = places.filter(|at| number(data, *at, self.size) == u32::try_from(value).ok());
+        u32::try_from(used.count()).unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -33,6 +51,10 @@ pub(crate) struct Field {
     form: Form,
     range: RangeInclusive<u32>,
     choices: &'static [(u32, &'static str)],
+    /// The byte and the bit that say that the player has ever had it.
+    known: Option<(usize, u8)>,
+    /// Where it is when the player uses it, and its number there.
+    placed: Option<(Placed, usize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -82,6 +104,8 @@ impl Field {
             form,
             range,
             choices: &[],
+            known: None,
+            placed: None,
         }
     }
 
@@ -101,8 +125,8 @@ impl Field {
         Self::new(label, &[at], Form::Bit(bit), 0..=1)
     }
 
-    pub(crate) fn high_bits(label: &'static str, at: usize) -> Self {
-        Self::new(label, &[at], Form::HighBits, 0..=3)
+    pub(crate) fn two_bits(label: &'static str, at: usize, first: u8) -> Self {
+        Self::new(label, &[at], Form::TwoBits(first), 0..=3)
     }
 
     pub(crate) fn spell(at: usize, bit: u8, learned: &'static [usize]) -> Self {
@@ -119,6 +143,16 @@ impl Field {
         self
     }
 
+    pub(crate) fn known(mut self, at: usize, bit: u8) -> Self {
+        self.known = Some((at, bit));
+        self
+    }
+
+    pub(crate) fn placed(mut self, list: Placed, value: usize) -> Self {
+        self.placed = Some((list, value));
+        self
+    }
+
     /// Makes it different from the same field of another character or item.
     pub(crate) fn of(mut self, owner: impl std::fmt::Display) -> Self {
         self.id = format!("{owner}.{}", self.id);
@@ -130,7 +164,7 @@ impl Field {
         match self.form {
             Form::Number(length) => number(data, at, length),
             Form::Bit(bit) => Some(u32::from(data.get(at)? >> bit & 1)),
-            Form::HighBits => Some(u32::from(data.get(at)? >> 6)),
+            Form::TwoBits(first) => Some(u32::from(data.get(at)? >> first & 3)),
             Form::Spell(bit, learned) => {
                 let learned = data.get(*learned.first()?)? >> bit & 1 == 1;
                 Some(if learned { number(data, at, 1)? } else { 0 })
@@ -138,26 +172,39 @@ impl Field {
         }
     }
 
+    /// The player cannot have fewer than the ones that are in use.
+    fn least(&self, data: &[u8]) -> u32 {
+        let used = self.placed.map(|(list, value)| list.times(data, value));
+        used.unwrap_or_default().max(*self.range.start())
+    }
+
     fn write(&self, data: &mut [u8], value: u32) -> Result<()> {
         let is_right = if self.choices.is_empty() {
-            self.range.contains(&value)
+            (self.least(data)..=*self.range.end()).contains(&value)
         } else {
             self.choices.iter().any(|(choice, _)| *choice == value)
         };
-        let written =
-            is_right.then(|| self.at.iter().try_for_each(|at| self.put(data, *at, value)));
-        written
-            .flatten()
-            .ok_or_else(|| EditError::Value(self.id.clone()))
+        let written = is_right.then(|| self.put_all(data, value)).flatten();
+        written.ok_or_else(|| EditError::Value(self.id.clone()))
+    }
+
+    fn put_all(&self, data: &mut [u8], value: u32) -> Option<()> {
+        for at in &self.at {
+            self.put(data, *at, value)?;
+        }
+        match self.known.filter(|_| value > 0) {
+            Some((at, bit)) => mark(data, at, bit, true),
+            None => Some(()),
+        }
     }
 
     fn put(&self, data: &mut [u8], at: usize, value: u32) -> Option<()> {
         match self.form {
             Form::Number(length) => put_number(data, at, length, value),
             Form::Bit(bit) => mark(data, at, bit, value > 0),
-            Form::HighBits => {
+            Form::TwoBits(first) => {
                 let byte = data.get_mut(at)?;
-                *byte = *byte & 0x3F | u8::try_from(value).ok()? << 6;
+                *byte = *byte & !(3 << first) | u8::try_from(value).ok()? << first;
                 Some(())
             }
             Form::Spell(bit, learned) => {
@@ -181,7 +228,7 @@ impl Field {
             label: self.label,
             name: self.name,
             value: self.read(data)?,
-            min: *self.range.start(),
+            min: self.least(data),
             max: *self.range.end(),
             choices: choices.collect(),
         })

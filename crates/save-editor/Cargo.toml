@@ -10,8 +10,10 @@ publish.workspace = true
 aes.workspace = true
 flate2.workspace = true
 md-5 = "=0.11.0"
+moogle-formats-mom-bundle = { path = "../formats-mom-bundle" }
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

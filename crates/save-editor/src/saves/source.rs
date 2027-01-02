@@ -7,11 +7,14 @@ use super::loose::{LARGEST_SAVE, Loose, is_of_kh3};
 use super::{store, zipped};
 use crate::archive::{Archive, NotRead};
 use crate::error::{At as _, EditError, Result};
+use crate::games::melody;
 use crate::kind::Kind;
 use crate::lock::Accounts;
 
 /// The largest memory card, with room to spare.
 pub(super) const LARGEST_FILE: u64 = 160 * 1024 * 1024;
+/// The one of a cartridge of Nintendo DS, when it only has what the game uses.
+const SHORTEST_LIST: u64 = 0x8000;
 /// Someone can choose the folder of everything by mistake.
 const MOST_FILES: usize = 5_000;
 const MOST_FOLDERS: usize = 3;
@@ -37,7 +40,8 @@ impl Source {
             let mut files = Vec::new();
             let names = store::names(path);
             walk(path, "", MOST_FOLDERS, &mut |file, name, length| {
-                if length > LARGEST_SAVE && !is_of_kh3(length) {
+                let is_too_large = length > LARGEST_SAVE && !is_of_kh3(length);
+                if is_too_large || name.ends_with(melody::COPY) {
                     return Ok(());
                 }
                 if files.len() == MOST_FILES {
@@ -60,7 +64,7 @@ impl Source {
         Ok(match Archive::read(fs::read(path).at(path)?, &accounts) {
             Ok(archive) => Self::Archive(path.to_owned(), archive),
             Err(NotRead::Locked) => return Err(EditError::OtherAccount),
-            Err(NotRead::Other(data)) => Self::Loose(vec![Loose::new(path, name, data)]),
+            Err(NotRead::Other(data)) => Self::Loose(vec![Loose::new(path, name, data, &accounts)]),
         })
     }
 
@@ -100,6 +104,11 @@ impl Source {
         }
     }
 
+    /// Whether an account that is not in the folder could open something more.
+    pub(super) fn is_closed(&self) -> bool {
+        matches!(self, Self::Loose(files) if files.iter().any(Loose::is_closed))
+    }
+
     pub(super) fn is_read_only(&self) -> bool {
         matches!(self, Self::Archive(_, archive) if archive.is_read_only())
     }
@@ -112,6 +121,13 @@ impl Source {
                 Some(files.map(|file| file.name.as_str()).collect())
             }
             _ => None,
+        }
+    }
+
+    pub(super) fn start_of_names(&self) -> Option<&'static str> {
+        match self {
+            Self::Archive(_, archive) => archive.start_of_names(),
+            Self::Loose(_) => None,
         }
     }
 
@@ -150,7 +166,10 @@ impl Source {
                 }
                 None => (path, archive.finish()?),
             }],
-            Self::Loose(files) => files.into_iter().filter_map(Loose::finish).collect(),
+            Self::Loose(files) => {
+                let files: Result<Vec<_>> = files.into_iter().map(Loose::finish).collect();
+                files?.concat()
+            }
         })
     }
 }
@@ -161,7 +180,7 @@ pub(super) fn lists(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut count = 0;
     walk(folder, "", MOST_FOLDERS, &mut |path, _, length| {
         count += 1;
-        let is_size = (LARGEST_SAVE..=LARGEST_FILE).contains(&length) && count <= MOST_FILES;
+        let is_size = (SHORTEST_LIST..=LARGEST_FILE).contains(&length) && count <= MOST_FILES;
         // One that cannot be read is not the one of a save.
         let can_be = |file| Archive::can_be_list(file, length);
         if is_size && File::open(&path).and_then(can_be).unwrap_or_default() {

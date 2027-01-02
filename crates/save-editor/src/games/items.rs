@@ -2,14 +2,22 @@
 
 use crate::field::{Field, Section};
 
-const MOST: u32 = 99;
+/// The games do not let the player have more.
+pub(super) const MOST: u32 = 99;
 
 /// The groups of the lists, in the order of the page.
-const GROUPS: [&str; 8] = [
+const GROUPS: [&str; 15] = [
     "recovery",
     "boosts",
+    "levels",
+    "chips",
+    "finishers",
+    "spells",
+    "abilities",
+    "gears",
     "materials",
     "keyblades",
+    "keyblade-versions",
     "staffs",
     "shields",
     "armor",
@@ -25,13 +33,20 @@ fn read(line: &'static str) -> Option<(usize, &'static str, &'static str)> {
 
 /// The inventory starts at `start` and has one byte for each item.
 pub(super) fn sections(list: &'static str, start: usize) -> Vec<Section> {
+    sections_with(list, |place| {
+        Field::byte("count", &[start + place], 0..=MOST)
+    })
+}
+
+/// The same when a game needs something more for each item.
+pub(super) fn sections_with(list: &'static str, count: impl Fn(usize) -> Field) -> Vec<Section> {
     let items: Vec<_> = list.lines().filter_map(read).collect();
     let section = |group: &'static str| {
         let items = items.iter().filter(|(_, other, _)| *other == group);
         let fields: Vec<_> = items
             .map(|(place, _, name)| {
-                let field = Field::byte("count", &[start + place], 0..=MOST);
-                field.named(name).of(format_args!("item.{place:03x}"))
+                let field = count(*place).named(name);
+                field.of(format_args!("item.{place:03x}"))
             })
             .collect();
         (!fields.is_empty()).then(|| Section::new(group, fields))

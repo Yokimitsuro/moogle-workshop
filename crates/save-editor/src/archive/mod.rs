@@ -1,7 +1,8 @@
-//! The files that keep several saves inside: the ones of a computer or a Nintendo Switch, and the
-//! memory cards.
+//! The files that keep several saves inside: the ones of a computer or a Nintendo Switch, the
+//! memory cards, and the cartridges of Nintendo DS.
 
 mod card;
+mod cartridge;
 mod hidden;
 mod numbered;
 mod packed;
@@ -16,6 +17,7 @@ use crate::bytes::put;
 use crate::error::{EditError, Result};
 use crate::kind::Kind;
 use crate::lock::Accounts;
+use cartridge::Cartridge;
 use numbered::Numbered;
 use table::Table;
 
@@ -46,6 +48,7 @@ enum Format {
     Table(Table),
     Numbered(Numbered),
     Card(card::Card),
+    Cartridge(Cartridge),
     /// A save that was taken out of a memory card.
     Packed,
     /// PlayStation 3 signs these, so they can only be read.
@@ -80,6 +83,10 @@ impl Archive {
                 found.map(|(numbered, files)| (Format::Numbered(numbered), files))
             })
             .or_else(|| card::read(&bytes).map(|(card, files)| (Format::Card(card), files)))
+            .or_else(|| {
+                let found = Cartridge::find(&bytes);
+                found.map(|(cartridge, files)| (Format::Cartridge(cartridge), files))
+            })
             .or_else(|| packed::psu(&bytes).map(|files| (Format::Packed, files)))
             .or_else(|| packed::psv(&bytes).map(|files| (Format::Signed, files)));
         match found {
@@ -98,7 +105,8 @@ impl Archive {
         let mut start = Vec::new();
         file.take(png::FIRST).read_to_end(&mut start)?;
         let is_numbered = length == numbered::LENGTH as u64;
-        Ok(png::is_list(&start) || is_numbered || Table::has_length(length))
+        let is_list = png::is_list(&start) || cartridge::can_be(&start, length);
+        Ok(is_list || is_numbered || Table::has_length(length))
     }
 
     pub(crate) fn is_read_only(&self) -> bool {
@@ -107,7 +115,10 @@ impl Archive {
 
     /// The names of its files have the number of the slot of the game.
     pub(crate) fn has_slots(&self) -> bool {
-        matches!(self.format, Format::Table(_) | Format::Numbered(_))
+        matches!(
+            self.format,
+            Format::Table(_) | Format::Numbered(_) | Format::Cartridge(_)
+        )
     }
 
     /// The room of each slot, that is different in each game.
@@ -115,6 +126,15 @@ impl Archive {
         match &self.format {
             Format::Table(table) => Some(table.room),
             Format::Numbered(_) => Some(Kind::Kh02.room()),
+            Format::Cartridge(cartridge) => Some(cartridge.0.room),
+            _ => None,
+        }
+    }
+
+    /// How the names of its files start, when the game does not give them one.
+    pub(crate) fn start_of_names(&self) -> Option<&'static str> {
+        match &self.format {
+            Format::Cartridge(cartridge) => Some(cartridge.0.name),
             _ => None,
         }
     }
@@ -129,6 +149,9 @@ impl Archive {
     pub(crate) fn replace(&mut self, index: usize, data: &[u8], now: i64) -> Result<()> {
         if let Format::Table(table) = &self.format {
             return table.replace(&mut self.bytes, &mut self.files[index], data, now);
+        }
+        if let Format::Cartridge(cartridge) = &self.format {
+            return cartridge.replace(&mut self.bytes, &self.files[index], data);
         }
         let parts = &self.files[index].parts;
         let length: usize = parts.iter().map(Range::len).sum();
@@ -147,6 +170,13 @@ impl Archive {
         let table = match &self.format {
             Format::Table(table) => table,
             Format::Numbered(_) => return self.add_numbered(files),
+            Format::Cartridge(cartridge) => {
+                for (name, data) in files {
+                    let file = cartridge.add(&mut self.bytes, name, data)?;
+                    self.files.push(file);
+                }
+                return Ok(());
+            }
             _ => return Err(EditError::ReadOnly),
         };
         let free: Vec<_> = table.free(&self.bytes).take(files.len()).collect();
@@ -176,7 +206,7 @@ impl Archive {
             Format::Table(table) => table.finish(&mut self.bytes)?,
             Format::Numbered(numbered) => return Ok(numbered.finish(self.bytes)),
             Format::Card(card) => card.finish(&mut self.bytes, &self.files),
-            Format::Packed | Format::Signed => {}
+            Format::Cartridge(_) | Format::Packed | Format::Signed => {}
         }
         Ok(self.bytes)
     }

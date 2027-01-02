@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::error::{At as _, EditError, Result};
-use crate::games::kh3;
+use crate::games::ds::Ds;
+use crate::games::{kh3, melody, recom};
 use crate::lock::{Accounts, KH3, Lock, TAIL};
 
 /// No save of the other games is longer.
@@ -22,10 +23,42 @@ pub(super) struct Loose {
     /// The one of KH III is so long that the rest of it is only read when it is needed.
     pub(super) start: Vec<u8>,
     is_whole: bool,
-    lock: Option<Lock>,
+    form: Form,
     /// What it has now, when it is not what the disk has.
     change: Option<Vec<u8>>,
     pub(super) modified: Option<i64>,
+}
+
+/// What the disk has, when it is not the save as the editor uses it.
+#[derive(Debug)]
+enum Form {
+    Same,
+    /// The one of KH III on a computer.
+    Locked(Lock),
+    /// The one of Re:Chain of Memories on PlayStation 3.
+    Turned,
+    Melody(melody::Cover),
+    /// Two copies of a save of Nintendo DS.
+    Twice,
+    /// It seems to be one of someone else.
+    Closed,
+}
+
+impl Form {
+    /// The save, and how it was.
+    fn open(data: Vec<u8>, accounts: &Accounts) -> (Vec<u8>, Self) {
+        if let Some(save) = recom::from_playstation_3(&data) {
+            return (save, Self::Turned);
+        }
+        if let Some((_, save)) = Ds::of_pair(&data) {
+            return (save.to_vec(), Self::Twice);
+        }
+        match melody::Cover::open(&data, accounts) {
+            Some((save, cover)) => (save, Self::Melody(cover)),
+            None if melody::is_locked(&data) => (data, Self::Closed),
+            None => (data, Self::Same),
+        }
+    }
 }
 
 pub(super) fn is_of_kh3(length: u64) -> bool {
@@ -43,38 +76,44 @@ impl Loose {
     pub(super) fn read(path: &Path, name: String, accounts: &Accounts) -> Result<Self> {
         let length = fs::metadata(path).at(path)?.len();
         if !is_of_kh3(length) {
-            return Ok(Self::new(path, name, fs::read(path).at(path)?));
+            let data = fs::read(path).at(path)?;
+            return Ok(Self::new(path, name, data, accounts));
         }
         let mut start = Vec::new();
         let file = File::open(path).at(path)?;
         let first = file.take(kh3::START as u64);
         { first }.read_to_end(&mut start).at(path)?;
-        let mut lock = None;
+        let mut form = Form::Same;
         if !start.starts_with(kh3::MARK) && is_locked(length) {
             let found = Lock::find(&KH3, &start, accounts);
             let found = found.ok_or(EditError::OtherAccount)?;
             start = found.open_start(&start);
-            lock = Some(found);
+            form = Form::Locked(found);
         }
-        Ok(Self {
-            is_whole: false,
-            lock,
-            ..Self::new(path, name, start)
-        })
+        Ok(Self::with(path, name, start, false, form))
     }
 
-    pub(super) fn new(path: &Path, name: String, data: Vec<u8>) -> Self {
+    pub(super) fn new(path: &Path, name: String, data: Vec<u8>, accounts: &Accounts) -> Self {
+        let (data, form) = Form::open(data, accounts);
+        Self::with(path, name, data, true, form)
+    }
+
+    fn with(path: &Path, name: String, start: Vec<u8>, is_whole: bool, form: Form) -> Self {
         let date = fs::metadata(path).and_then(|file| file.modified()).ok();
         let date = date.and_then(|date| date.duration_since(UNIX_EPOCH).ok());
         Self {
             path: path.to_owned(),
             name,
-            start: data,
-            is_whole: true,
-            lock: None,
+            start,
+            is_whole,
+            form,
             change: None,
             modified: date.and_then(|date| i64::try_from(date.as_secs()).ok()),
         }
+    }
+
+    pub(super) fn is_closed(&self) -> bool {
+        matches!(self.form, Form::Closed)
     }
 
     pub(super) fn is_large(&self) -> bool {
@@ -89,14 +128,19 @@ impl Loose {
             return Ok(self.start.clone());
         }
         let data = fs::read(&self.path).at(&self.path)?;
-        match &self.lock {
-            Some(lock) => lock.open(&data).ok_or(EditError::NotEditable),
-            None => Ok(data),
+        match &self.form {
+            Form::Locked(lock) => lock.open(&data).ok_or(EditError::NotEditable),
+            _ => Ok(data),
         }
     }
 
-    /// A console expects the same length as before.
+    /// A console expects the same length as before. Only Melody of Memory has the one that it needs.
     pub(super) fn replace(&mut self, data: &[u8]) -> Result<()> {
+        if matches!(self.form, Form::Melody(_)) {
+            self.start = data.to_vec();
+            self.change = Some(data.to_vec());
+            return Ok(());
+        }
         let mut now = self.data()?;
         let (start, end) = now
             .split_at_mut_checked(data.len())
@@ -108,13 +152,22 @@ impl Loose {
         Ok(())
     }
 
-    /// Only when it changed, with what goes to the disk.
-    pub(super) fn finish(self) -> Option<(PathBuf, Vec<u8>)> {
-        let data = self.change?;
-        let data = match self.lock {
-            Some(lock) => lock.close(&data),
-            None => data,
+    /// What goes to the disk. Nothing when it did not change.
+    pub(super) fn finish(self) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+        let Some(data) = self.change else {
+            return Ok(Vec::new());
         };
-        Some((self.path, data))
+        let data = match self.form {
+            Form::Same | Form::Closed => Some(data),
+            Form::Locked(lock) => Some(lock.close(&data)),
+            Form::Turned => recom::to_playstation_3(&data),
+            Form::Twice => Some(data.repeat(2)),
+            Form::Melody(cover) => {
+                let files = cover.files(&self.path, &data);
+                return files.ok_or(EditError::NotEditable);
+            }
+        };
+        let data = data.ok_or(EditError::NotEditable)?;
+        Ok(vec![(self.path, data)])
     }
 }

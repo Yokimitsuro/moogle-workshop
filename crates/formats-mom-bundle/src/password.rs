@@ -27,6 +27,12 @@ impl Password {
         Ok(Self(from_hex(text).unwrap_or_else(|| text.into())))
     }
 
+    /// One that nobody writes.
+    #[must_use]
+    pub fn exact(text: &str) -> Self {
+        Self(text.into())
+    }
+
     pub(crate) fn key(&self, salt: &[u8]) -> [u8; BLOCK] {
         pbkdf2::pbkdf2_hmac_array::<sha1::Sha1, BLOCK>(&self.0, salt, ITERATIONS)
     }

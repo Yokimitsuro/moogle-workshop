@@ -86,11 +86,14 @@ impl SaveFile {
             source,
         };
         file.files.sort_by_cached_key(|file| {
-            let number = names::number_of_kh3(&file.name);
+            let number = names::number_of_file(&file.name);
             (number, file.name.clone())
         });
         // A game on a computer has its file before the first save.
         if file.source.names_of_slots().is_none() && file.slots().is_empty() {
+            if file.source.is_closed() {
+                return Err(EditError::OtherAccount);
+            }
             return Err(EditError::NoSaves(path.to_owned()));
         }
         Ok(file)
@@ -166,10 +169,7 @@ impl SaveFile {
             } else {
                 Summary::default()
             };
-            let number = match kind {
-                Kind::Kh3 => names::number_of_kh3(&file.name),
-                _ => names::number(&file.name),
-            };
+            let number = names::number(&file.name).or_else(|| names::number_of_file(&file.name));
             let date = games::date(kind, &start);
             Some(Slot {
                 name: file.name.clone(),
@@ -228,7 +228,8 @@ impl SaveFile {
     /// Writes one save in a file for itself.
     pub fn export(&self, name: &str, to: &Path) -> Result<()> {
         let (file, kind) = self.slot(name)?;
-        write(to, &self.whole(file, kind)?)
+        let data = games::alone(kind, self.whole(file, kind)?);
+        write(to, &data.ok_or(EditError::NotEditable)?)
     }
 
     /// Writes the changes. What was there before is kept first.
@@ -329,6 +330,7 @@ impl SaveFile {
         let all = self.source.names_of_slots().ok_or(EditError::ReadOnly)?;
         let is_of_game = self.source.is_of(kind);
         let start = all.iter().find_map(|name| names::start(name));
+        let start = self.source.start_of_names().or(start);
         let start = start.filter(|_| is_of_game).ok_or(EditError::SaveFirst)?;
         let numbers = numbers.map(|number| format!("{start}{number:02}"));
         // A save whose number cannot be read most likely has the first one that seems to be free.

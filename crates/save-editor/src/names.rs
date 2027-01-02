@@ -23,10 +23,12 @@ pub(crate) fn number(path: &str) -> Option<u16> {
     two_digits(file(path))
 }
 
-/// KH III has a file for each slot, such as `KHIII_slot7.bin`.
-pub(crate) fn number_of_kh3(path: &str) -> Option<u16> {
-    let (_, number) = path.strip_suffix(".bin")?.rsplit_once("slot")?;
-    number.parse().ok()
+/// Some games have a file for each slot, such as `KHIII_slot7.bin`, or `slot04.sav` in Days for PC.
+pub(crate) fn number_of_file(path: &str) -> Option<u16> {
+    let (path, end) = path.rsplit_once('.')?;
+    let (_, number) = path.rsplit_once("slot")?;
+    let is_save = ["bin", "sav"].contains(&end);
+    is_save.then(|| number.parse().ok())?
 }
 
 /// Whether this is the small file of a slot of KH1. On a memory card they are in the same folder;
@@ -74,11 +76,12 @@ mod tests {
     }
 
     #[test]
-    fn the_files_of_kh3_also_have_their_number() {
-        assert_eq!(number_of_kh3("data/KHIII_slot12.bin"), Some(12));
-        assert_eq!(number_of_kh3("slot0.bin"), Some(0));
+    fn a_file_for_each_slot_also_has_its_number() {
+        assert_eq!(number_of_file("data/KHIII_slot12.bin"), Some(12));
+        assert_eq!(number_of_file("slot0.bin"), Some(0));
+        assert_eq!(number_of_file("slots/slot04.sav"), Some(4));
         for other in ["KHIII_system.bin", "slot.bin", "slot1.bak"] {
-            assert_eq!(number_of_kh3(other), None, "{other}");
+            assert_eq!(number_of_file(other), None, "{other}");
         }
     }
 

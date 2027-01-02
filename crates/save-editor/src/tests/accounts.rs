@@ -1,42 +1,13 @@
 //! 0.2 and KH III, that lock their saves on a computer with the account of the player.
 
 use std::fs;
-use std::path::{Path, PathBuf};
 
+use super::place::Place;
 use super::samples::{DATE, kh3_of, numbered, numbered_of, slot};
 use crate::kind::{Kind, Problem};
-use crate::{Backups, Changes, EditError, SaveFile, Target};
+use crate::{EditError, SaveFile, Target};
 
 const ACCOUNT: &str = "1234";
-
-struct Place {
-    folder: tempfile::TempDir,
-    backups: Backups,
-}
-
-impl Place {
-    fn new() -> Self {
-        let folder = tempfile::tempdir().unwrap();
-        Self {
-            backups: Backups::new(folder.path().join("copies")),
-            folder,
-        }
-    }
-
-    fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
-        let path = self.folder.path().join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, bytes).unwrap();
-        path
-    }
-
-    fn change(&self, path: &Path, name: &str, id: &str, value: u32) -> crate::error::Result<()> {
-        let mut file = SaveFile::open(path)?;
-        let changes = Changes::from([(id.to_owned(), value)]);
-        file.change(name, &changes, DATE)?;
-        file.save(&self.backups)
-    }
-}
 
 /// A save of the player, and the one that the game makes by itself.
 fn kh02() -> Vec<(usize, Vec<u8>)> {

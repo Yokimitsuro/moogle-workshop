@@ -112,7 +112,7 @@ pub(crate) fn summary(data: &[u8]) -> Summary {
         munny: u32_at(data, MUNNY),
         seconds: u32_at(data, TIME).map(|time| time / 60),
         place: world.map(str::to_owned),
-        character: None,
+        ..Summary::default()
     }
 }
 

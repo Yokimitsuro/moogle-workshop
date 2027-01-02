@@ -1,50 +1,13 @@
 //! Saves that go from one console to another.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use super::place::{Place, replace};
 use super::samples::{DATE, computer, playstation_4, preview, psu, slot};
+use crate::games::recom::to_playstation_3;
 use crate::kind::Kind;
-use crate::{Backups, EditError, SaveFile, Target};
-
-struct Place {
-    folder: tempfile::TempDir,
-    backups: Backups,
-}
-
-impl Place {
-    fn new() -> Self {
-        let folder = tempfile::tempdir().unwrap();
-        Self {
-            backups: Backups::new(folder.path().join("copies")),
-            folder,
-        }
-    }
-
-    fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
-        let path = self.folder.path().join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, bytes).unwrap();
-        path
-    }
-
-    fn copy(
-        &self,
-        from: (&Path, &str),
-        to: &Path,
-        target: &Target,
-    ) -> crate::error::Result<String> {
-        let source = SaveFile::open(from.0)?;
-        let mut file = SaveFile::open(to)?;
-        let name = file.copy_from(&source, from.1, target, DATE + 5)?;
-        file.save(&self.backups)?;
-        Ok(name)
-    }
-}
-
-fn replace(name: &str) -> Target {
-    Target::Replace(name.to_owned())
-}
+use crate::{EditError, SaveFile, Target};
 
 /// A save with these munnies.
 fn rich(kind: Kind, at: usize, munny: u32) -> Vec<u8> {
@@ -287,4 +250,39 @@ fn a_folder_or_a_file_without_saves_says_so() {
         let error = SaveFile::open(path).unwrap_err();
         assert!(matches!(error, EditError::NoSaves(other) if other == path));
     }
+}
+
+#[test]
+fn re_chain_of_memories_is_written_the_other_way_round_on_playstation_3() {
+    const MOOGLE_POINTS: usize = 0x2D58;
+    let place = Place::new();
+    let console = rich(Kind::ReCom, MOOGLE_POINTS, 0x0102);
+    let turned = to_playstation_3(&console).unwrap();
+    assert_eq!(turned[..4], [0, 0, 0, 7]);
+    assert_eq!(turned[MOOGLE_POINTS..MOOGLE_POINTS + 4], [0, 0, 1, 2]);
+    // The names of the decks are text.
+    assert_eq!(turned[0x2904..0x2940], console[0x2904..0x2940]);
+    place.file("PS3/PARAM.SFO", b"settings of the console");
+    let file = place.file("PS3/SYS-01", &turned);
+    let folder = place.folder.path().join("PS3");
+    let opened = SaveFile::open(&folder).unwrap();
+    assert_eq!(opened.slots()[0].problem, None);
+
+    let name = "BISLPM-66676COM-00";
+    let own = rich(Kind::ReCom, MOOGLE_POINTS, 0x0304);
+    let computer = place.file("KHReCoM.png", &computer(Kind::ReCom, &[(name, &own)]));
+    let to = place.copy((&folder, "SYS-01"), &computer, &Target::New);
+    let bytes = fs::read(&computer).unwrap();
+    assert!(bytes.windows(console.len()).any(|part| part == console));
+    assert_ne!(to.unwrap(), name);
+
+    place
+        .copy((&computer, name), &folder, &replace("SYS-01"))
+        .unwrap();
+    assert!(fs::read(&file).unwrap() == to_playstation_3(&own).unwrap());
+    place
+        .change(&folder, "SYS-01", "moogle-points", 0x0506)
+        .unwrap();
+    let changed = to_playstation_3(&rich(Kind::ReCom, MOOGLE_POINTS, 0x0506)).unwrap();
+    assert!(fs::read(&file).unwrap() == changed);
 }

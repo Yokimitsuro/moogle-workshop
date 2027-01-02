@@ -17,21 +17,22 @@ pub fn is_open(bytes: &[u8]) -> bool {
     bytes.starts_with(UNITY)
 }
 
-pub fn decrypt(mut bytes: Vec<u8>, password: &Password) -> Result<Vec<u8>, Error> {
-    let (header, contents) = bytes
-        .split_first_chunk_mut::<HEADER>()
-        .ok_or(Error::WrongKey)?;
+/// A Unity file.
+pub fn decrypt(bytes: Vec<u8>, password: &Password) -> Result<Vec<u8>, Error> {
+    let opened = open(bytes, password);
+    opened.filter(|file| is_open(file)).ok_or(Error::WrongKey)
+}
+
+/// Any file. With another password, there can be nothing or something without a meaning.
+#[must_use]
+pub fn open(mut bytes: Vec<u8>, password: &Password) -> Option<Vec<u8>> {
+    let (header, contents) = bytes.split_first_chunk_mut::<HEADER>()?;
     let (salt, start) = split(header);
     let decryptor = cbc::Decryptor::<Aes128>::new(&password.key(&salt).into(), &start.into());
-    let opened = decryptor.decrypt_padded_mut::<Pkcs7>(contents);
-    let size = opened
-        .ok()
-        .filter(|contents| is_open(contents))
-        .ok_or(Error::WrongKey)?
-        .len();
+    let size = decryptor.decrypt_padded_mut::<Pkcs7>(contents).ok()?.len();
     bytes.truncate(HEADER + size);
     bytes.drain(..HEADER);
-    Ok(bytes)
+    Some(bytes)
 }
 
 /// The same file always gives the same result.

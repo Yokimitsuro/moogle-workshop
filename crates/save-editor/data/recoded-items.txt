@@ -1,0 +1,160 @@
+# The number of each item in a save, its group, and its English name.
+# Commands have a level and an order of their own, so they are not here. Key items can break the story.
+080 recovery Potion
+081 recovery Hi-Potion
+082 recovery Ether
+083 recovery Hi-Ether
+084 recovery Panacea
+085 recovery Elixir
+086 recovery Megalixir
+090 chips Level Up
+091 chips Blank Chip
+092 chips HP +2
+093 chips HP +4
+094 chips HP +6
+095 chips HP +8
+096 chips Strength +1
+097 chips Strength +2
+098 chips Strength +3
+099 chips Strength +4
+09a chips Magic +1
+09b chips Magic +2
+09c chips Magic +3
+09d chips Magic +4
+09e chips Defense +1
+09f chips Defense +2
+0a0 chips Defense +3
+0a1 chips Defense +4
+0a2 chips Lucky Strike
+0a6 chips Fire +1
+0a7 chips Fire +2
+0a8 chips Fire +3
+0a9 chips Fire +4
+0aa chips Blizzard +1
+0ab chips Blizzard +2
+0ac chips Blizzard +3
+0ad chips Blizzard +4
+0ae chips Thunder +1
+0af chips Thunder +2
+0b0 chips Thunder +3
+0b1 chips Thunder +4
+0b2 chips Aero +1
+0b3 chips Aero +2
+0b4 chips Aero +3
+0b5 chips Aero +4
+0b6 chips Cure +1
+0b7 chips Cure +2
+0b8 chips Cure +3
+0b9 chips Cure +4
+0ba chips Fire Resistance +1
+0bb chips Fire Resistance +2
+0bc chips Fire Resistance +3
+0bd chips Fire Resistance +4
+0be chips Blizzard Resistance +1
+0bf chips Blizzard Resistance +2
+0c0 chips Blizzard Resistance +3
+0c1 chips Blizzard Resistance +4
+0c2 chips Thunder Resistance +1
+0c3 chips Thunder Resistance +2
+0c4 chips Thunder Resistance +3
+0c5 chips Thunder Resistance +4
+0c6 chips Aero Resistance +1
+0c7 chips Aero Resistance +2
+0c8 chips Aero Resistance +3
+0c9 chips Aero Resistance +4
+0ca chips Trophy Chip
+110 finishers Blade Rush
+111 finishers Energy Bomb
+112 finishers Faith
+113 finishers Mega Flare
+114 finishers Meteor Rain
+115 finishers Zone of Ruin
+116 finishers Speed Combo
+117 finishers Star Rave
+118 finishers Spinner Saw
+119 finishers D-Fira
+11a finishers D-Blizzara
+11b finishers D-Thundara
+11c finishers D-Firaga
+11d finishers D-Blizzaga
+11e finishers D-Thundaga
+0d0 keyblade-versions Kingdom Key
+0d1 keyblade-versions Kingdom Key 1.5
+0d2 keyblade-versions Kingdom Key 2.0
+0d3 keyblade-versions Kingdom Key 2.5
+0d4 keyblade-versions Kingdom Key 3.0
+0d5 keyblade-versions Wishing Star
+0d6 keyblade-versions Wishing Star ★
+0d7 keyblade-versions Wishing Star ★★
+0d8 keyblade-versions Wishing Star ★★★
+0d9 keyblade-versions Wishing Star ★★★★
+0da keyblade-versions Lady Luck
+0db keyblade-versions Lady Luck ②
+0dc keyblade-versions Lady Luck ③
+0dd keyblade-versions Lady Luck ④
+0de keyblade-versions Lady Luck ⑤
+0df keyblade-versions Olympia
+0e0 keyblade-versions Olympia Α
+0e1 keyblade-versions Olympia Β
+0e2 keyblade-versions Olympia Γ
+0e3 keyblade-versions Olympia Σ
+0e4 keyblade-versions Three Wishes
+0e5 keyblade-versions Three Wishes Ⅱ
+0e6 keyblade-versions Three Wishes Ⅲ
+0e7 keyblade-versions Three Wishes Ⅳ
+0e8 keyblade-versions Three Wishes Ⅴ
+0e9 keyblade-versions Oblivion
+0ea keyblade-versions Oblivion: Wind
+0eb keyblade-versions Oblivion: Earth
+0ec keyblade-versions Oblivion: Sea
+0ed keyblade-versions Oblivion: Sky
+0ee keyblade-versions Zero/One
+0ef keyblade-versions Zero/One+
+0f0 keyblade-versions Zero/One++
+0f1 keyblade-versions Zero/One+++
+0f2 keyblade-versions Zero/One++++
+0f3 keyblade-versions Oathkeeper
+0f4 keyblade-versions Oathkeeper: Mind
+0f5 keyblade-versions Oathkeeper: Love
+0f6 keyblade-versions Oathkeeper: Light
+0f7 keyblade-versions Oathkeeper: Heart
+0f8 keyblade-versions Metal Chocobo
+0f9 keyblade-versions Metal Chocobo: Fe
+0fa keyblade-versions Metal Chocobo: Ag
+0fb keyblade-versions Metal Chocobo: Au
+0fc keyblade-versions Metal Chocobo: Pt
+0fd keyblade-versions Lionheart
+0fe keyblade-versions Lionheart 2º
+0ff keyblade-versions Lionheart 3º
+100 keyblade-versions Lionheart 4º
+101 keyblade-versions Lionheart 5º
+102 keyblade-versions Ultima Weapon
+103 keyblade-versions Ultima Weapon >
+104 keyblade-versions Ultima Weapon >>
+105 keyblade-versions Ultima Weapon >>>
+106 keyblade-versions Ultima Weapon >>>>
+120 accessories Armor Bangle
+121 accessories Counter Ring
+122 accessories Command Ring
+123 accessories Payback Ring
+124 accessories Energy Earring
+125 accessories Power Armlet
+126 accessories Wizard's Armlet
+127 accessories Safeguard Armlet
+128 accessories Half-moon Armlet
+129 accessories Strike Armlet
+12a accessories CMOS Armlet
+12b accessories CMOS Necklace
+12c accessories Immortal Charm
+12d accessories Eternity Charm
+12e accessories Fire Charm
+12f accessories Blizzard Charm
+130 accessories Thunder Charm
+131 accessories Heavy Chain
+132 accessories Zip Watch
+133 accessories Compass
+134 accessories Feather Chain
+135 accessories Night Lenses
+136 accessories Adamant Belt
+137 accessories Liberty Crown
+138 accessories Heat Sink Belt

@@ -71,6 +71,6 @@ pub(crate) fn summary(data: &[u8], places: &Places) -> Summary {
         munny: u32_at(data, places.munny),
         seconds: None,
         place: world.map(str::to_owned),
-        character: None,
+        ..Summary::default()
     }
 }

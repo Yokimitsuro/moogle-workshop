@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
 use crate::bytes::{size_at, u32_at};
-use crate::games::{bbs, kh1, kh02, kh2, kh3, recom};
+use crate::games::{bbs, ds, kh1, kh02, kh2, kh3, melody, recom};
 
 /// The saves of the same kind are the same in every console that has them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +20,9 @@ pub enum Kind {
     Ddd3ds,
     Kh02,
     Kh3,
+    Melody,
+    Days,
+    Recoded,
 }
 
 /// Why a save can be seen but not used.
@@ -41,7 +44,7 @@ pub(crate) enum Content {
 }
 
 impl Kind {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Kh1,
         Self::ReCom,
         Self::Kh2,
@@ -50,6 +53,9 @@ impl Kind {
         Self::Ddd3ds,
         Self::Kh02,
         Self::Kh3,
+        Self::Melody,
+        Self::Days,
+        Self::Recoded,
     ];
 
     /// The game in the catalog of the application.
@@ -62,6 +68,9 @@ impl Kind {
             Self::Ddd | Self::Ddd3ds => "kh-dream-drop-distance-hd",
             Self::Kh02 => "kh-0.2-birth-by-sleep",
             Self::Kh3 => "kh3-remind",
+            Self::Melody => "kh-melody-of-memory",
+            Self::Days => "kh-358-2-days",
+            Self::Recoded => "kh-recoded",
         }
     }
 
@@ -70,7 +79,9 @@ impl Kind {
         match self {
             Self::Kh1 | Self::ReCom | Self::Bbs | Self::Kh02 => Some(1..=99),
             Self::Kh2 => Some(0..=98),
-            Self::Ddd | Self::Ddd3ds | Self::Kh3 => None,
+            Self::Days => Some(1..=ds::DAYS.slots),
+            Self::Recoded => Some(1..=ds::RECODED.slots),
+            Self::Ddd | Self::Ddd3ds | Self::Kh3 | Self::Melody => None,
         }
     }
 
@@ -79,7 +90,7 @@ impl Kind {
         number + u16::from(self == Self::Kh2)
     }
 
-    /// The room that a computer has for each slot.
+    /// The room that there is for each slot.
     pub(crate) fn room(self) -> usize {
         match self {
             Self::Kh1 => 0x16C40,
@@ -89,10 +100,14 @@ impl Kind {
             Self::Ddd | Self::Ddd3ds => 0x16600,
             Self::Kh02 => kh02::LENGTH,
             Self::Kh3 => kh3::LENGTH,
+            Self::Days => ds::DAYS.room,
+            Self::Recoded => ds::RECODED.room,
+            // Each one has its own.
+            Self::Melody => 0,
         }
     }
 
-    /// How long a new slot is on a computer.
+    /// How long a new slot is.
     pub(crate) fn length(self) -> usize {
         match self {
             Self::Kh1 => kh1::LENGTH,
@@ -102,6 +117,10 @@ impl Kind {
             Self::Ddd | Self::Ddd3ds => 0x16600,
             Self::Kh02 => kh02::LENGTH,
             Self::Kh3 => kh3::LENGTH,
+            Self::Days => ds::DAYS.length,
+            Self::Recoded => ds::RECODED.length,
+            // Each one has its own.
+            Self::Melody => 0,
         }
     }
 }
@@ -133,6 +152,10 @@ pub(crate) fn recognize(data: &[u8]) -> Option<Content> {
             0x10 => Some(Slot(Kind::Ddd3ds)),
             _ => Some(Bad(Kind::Ddd, OtherVersion)),
         },
+        melody::MARK => Some(Slot(Kind::Melody)),
+        melody::OTHER_MARK => Some(Bad(Kind::Melody, OtherVersion)),
+        start if *start == ds::DAYS.mark => checked(Kind::Days, ds::DAYS.is_right(data)),
+        start if *start == ds::RECODED.mark => checked(Kind::Recoded, ds::RECODED.is_right(data)),
         b"S@vE" => match kh3::version(data)? {
             kh3::Version::Last => Some(Slot(Kind::Kh3)),
             kh3::Version::Other => Some(Bad(Kind::Kh3, OtherVersion)),
@@ -146,9 +169,9 @@ pub(crate) fn recognize(data: &[u8]) -> Option<Content> {
         },
         _ if kh02::is_used(data) => Some(Slot(Kind::Kh02)),
         _ if data.len() == recom::LENGTH => match (start, size_at(data, 8)?) {
-            (7, recom::CHECKED) => checked(Kind::ReCom, recom::is_right(data)),
-            // PlayStation 3 writes the numbers of this game the other way round.
-            (0x0700_0000, _) => Some(Bad(Kind::ReCom, OtherVersion)),
+            (recom::VERSION, recom::CHECKED) => checked(Kind::ReCom, recom::is_right(data)),
+            // The right ones of PlayStation 3 are like the others when they get here.
+            (start, _) if start == recom::VERSION.swap_bytes() => checked(Kind::ReCom, false),
             _ => None,
         },
         _ => None,

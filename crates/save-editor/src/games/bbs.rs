@@ -108,7 +108,7 @@ impl Game for Bbs {
             Field::short("level", &at(LEVEL), 1..=99),
             // It goes on after level 99.
             Field::long("experience", &at(EXPERIENCE), 0..=99_999_999),
-            Field::short("arena-level", &at(ARENA_LEVEL), 1..=99),
+            Field::short("arena-level", &at(ARENA_LEVEL), 1..=30),
         ];
         vec![
             Section::new("general", general),

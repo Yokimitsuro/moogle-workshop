@@ -29,6 +29,8 @@ change** puts it back.
 | Re:coded | Munny, experience, Stat Matrix chips, finish commands, Keyblades, accessories and the items that heal |
 | Melody of Memory | The level of each team and of the moogle, items and materials |
 
+- Each number has the limits of its game, such as 120 HP in Kingdom Hearts II. The editor does not accept
+  more, or less.
 - A level does not change the rest. If you want the HP and the strength of level 99, change them too.
 - In 358/2 Days and Re:coded, your level is the **Level Up** panels or chips that you place. Get more of
   them here, and place them in the game.

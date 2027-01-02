@@ -49,10 +49,10 @@ impl Game for ReCom {
         let general = vec![Field::long("moogle-points", &[0x2D58], 0..=99_999)];
         let character = vec![
             Field::long("level", &[LEVEL], 1..=99),
-            Field::long("experience", &[0x2D50], 0..=9_999_999),
-            Field::long("hp", &[0x2D3C, 0x2D38], 1..=9999),
-            Field::long("cp", &[0x2D44], 1..=9999),
-            Field::long("attack-points", &[0x2D48], 0..=999),
+            Field::long("experience", &[0x2D50], 0..=999_999),
+            Field::long("hp", &[0x2D3C, 0x2D38], 80..=560),
+            Field::long("cp", &[0x2D44], 275..=1625),
+            Field::long("attack-points", &[0x2D48], 10..=30),
         ];
         vec![
             Section::new("general", general),

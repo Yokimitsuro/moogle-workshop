@@ -79,16 +79,17 @@ impl Game for Com {
         let mut character = vec![
             Field::byte("level", &[LEVEL, self.save + LEVEL_IN_LIST], 1..=99),
             Field::long("experience", &[EXPERIENCE], 0..=999_999),
-            Field::short("hp", &[HP, HP_NOW], 1..=999),
+            Field::short("hp", &[HP, HP_NOW], 80..=560),
         ];
         if self.save == RIKU.save {
             character.extend([
-                Field::short("attack-points", &[ATTACK_POINTS], 0..=99),
-                Field::short("dark-points", &[DARK_POINTS], 0..=999),
+                Field::short("attack-points", &[ATTACK_POINTS], 10..=30),
+                // Two more in each level.
+                Field::short("dark-points", &[DARK_POINTS], 8..=204),
             ]);
             return vec![Section::new("character", character)];
         }
-        character.push(Field::short("cp", &[CP], 0..=9999));
+        character.push(Field::short("cp", &[CP], 275..=1900));
         let general = vec![Field::long("moogle-points", &[MOOGLE_POINTS], 0..=99_999)];
         vec![
             Section::new("general", general),

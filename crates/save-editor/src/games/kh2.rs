@@ -209,16 +209,17 @@ impl Kh2 {
     fn sora(&self) -> Vec<Field> {
         let both = |places: [usize; 2], start: usize| places.map(|place| start + place);
         let at = |place: usize| [self.sora + place];
+        let most_drive = if self.is_final_mix { 9 } else { 7 };
         vec![
             Field::byte("level", &at(LEVEL), 1..=99),
             Field::long("experience", &[self.inventory + EXPERIENCE], 0..=9_999_999),
-            Field::byte("hp", &both(HP, self.sora), 1..=255),
-            Field::byte("mp", &both(MP, self.sora), 0..=255),
+            Field::byte("hp", &both(HP, self.sora), 20..=120),
+            Field::byte("mp", &both(MP, self.sora), 100..=140),
             Field::byte("ap-boosts", &at(AP_BOOSTS), 0..=100),
             Field::byte("strength-boosts", &at(STRENGTH_BOOSTS), 0..=100),
             Field::byte("magic-boosts", &at(MAGIC_BOOSTS), 0..=100),
             Field::byte("defense-boosts", &at(DEFENSE_BOOSTS), 0..=100),
-            Field::byte("drive", &both(DRIVE, self.drive), 0..=9),
+            Field::byte("drive", &both(DRIVE, self.drive), 3..=most_drive),
         ]
     }
 

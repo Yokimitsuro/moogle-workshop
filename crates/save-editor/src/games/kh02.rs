@@ -78,7 +78,8 @@ impl Game for Kh02 {
     fn sections(&self) -> Vec<Section> {
         let general = vec![Field::byte("difficulty", &[DIFFICULTY], 0..=3).one_of(&DIFFICULTIES)];
         let character = vec![
-            Field::byte("level", &[LEVEL], 1..=99),
+            // Aqua starts at level 50.
+            Field::byte("level", &[LEVEL], 50..=99),
             Field::long("experience", &[EXPERIENCE], 0..=9_999_999),
         ];
         let items = ITEM_NAMES.iter().enumerate().map(|(index, name)| {

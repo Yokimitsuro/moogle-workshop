@@ -145,6 +145,13 @@ at the end of its name. See `crates/save-editor/src/games/melody/cover.rs`.
 
 The places of each value are in `crates/save-editor/src/games`, one file for each game.
 
+The limits of the numbers are there too. The ones of Kingdom Hearts, and most of the ones of II,
+Re:Chain of Memories, Birth by Sleep, Dream Drop Distance and 358/2 Days, are the ones that the games
+check. HP, MP, CP, Attack Points, Dark Points and the Arena Level go up to the most that a player can get,
+from the level tables of the game or the [Kingdom Hearts Wiki](https://www.khwiki.com/Stats). For the munny
+and the experience of Kingdom Hearts III and Re:coded, and the experience of 0.2, we have not found the
+limit of the game.
+
 ## Sources
 
 Public documentation: [game-tools-collection](https://github.com/RyudoSynbios/game-tools-collection),

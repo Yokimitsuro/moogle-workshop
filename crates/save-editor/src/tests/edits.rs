@@ -45,6 +45,58 @@ impl Loose {
 }
 
 #[test]
+fn no_value_goes_over_its_limits() {
+    let kinds = Kind::ALL.into_iter().filter(|kind| *kind != Kind::Melody);
+    for kind in kinds {
+        let before = slot(kind);
+        let file = Loose::new(&before);
+        let mut save = SaveFile::open(&file.path).unwrap();
+        for field in file.fields() {
+            let least = field.choices.first().map_or(field.min, |it| it.value);
+            let most = field.choices.last().map_or(field.max, |it| it.value);
+            for value in [least.checked_sub(1), Some(most + 1), Some(u32::MAX)] {
+                let Some(value) = value else { continue };
+                let result = save.change("USR-01", &changes(&[(&field.id, value)]), DATE);
+                let is_refused = matches!(result, Err(EditError::Value(_)));
+                assert!(is_refused, "{kind:?} {} {value}", field.id);
+            }
+        }
+        save.save(&file.backups).unwrap();
+        assert!(fs::read(&file.path).unwrap() == before, "{kind:?}");
+    }
+}
+
+/// The ones of the games, so that nobody makes them wider by mistake.
+#[test]
+fn the_limits_are_the_ones_of_each_game() {
+    let limits = |kind: Kind, id: &str| {
+        let fields = Loose::new(&slot(kind)).fields();
+        let field = fields.iter().find(|field| field.id == id).unwrap();
+        (field.min, field.max)
+    };
+    let list = [
+        (Kind::Kh1, "0.hp", (1, 90)),
+        (Kind::Kh1First, "0.hp", (1, 111)),
+        (Kind::Kh1, "0.strength", (0, 100)),
+        (Kind::Kh1, "0.experience", (0, 999_999)),
+        (Kind::Kh2, "hp", (20, 120)),
+        (Kind::Kh2, "mp", (100, 140)),
+        (Kind::Kh2, "drive", (3, 9)),
+        (Kind::Kh2First, "drive", (3, 7)),
+        (Kind::ReCom, "hp", (80, 560)),
+        (Kind::ReCom, "cp", (275, 1625)),
+        (Kind::ReCom, "experience", (0, 999_999)),
+        (Kind::Com, "cp", (275, 1900)),
+        (Kind::ComRiku, "attack-points", (10, 30)),
+        (Kind::Bbs, "arena-level", (1, 30)),
+        (Kind::Kh02, "level", (50, 99)),
+    ];
+    for (kind, id, expected) in list {
+        assert_eq!(limits(kind, id), expected, "{kind:?} {id}");
+    }
+}
+
+#[test]
 fn every_value_of_every_game_can_be_changed_and_nothing_else_moves() {
     // The one of Melody of Memory has its own tests.
     let kinds = Kind::ALL.into_iter().filter(|kind| *kind != Kind::Melody);

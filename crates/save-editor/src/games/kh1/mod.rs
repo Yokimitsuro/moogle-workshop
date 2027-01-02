@@ -113,7 +113,8 @@ impl Game for Kh1 {
         });
         let has = |item| self.is_final_mix || !is_of_final_mix(item);
         let mut sections = vec![Section::new("general", general)];
-        sections.extend(CHARACTERS.iter().enumerate().map(character));
+        let characters = CHARACTERS.iter().enumerate();
+        sections.extend(characters.map(|(index, name)| self.character(index, name)));
         sections.push(Section::new("magic", magic.collect()));
         sections.extend(items::sections(ITEMS, INVENTORY, has));
         sections
@@ -148,19 +149,23 @@ fn is_of_final_mix(item: usize) -> bool {
     )
 }
 
-fn character((index, name): (usize, &&'static str)) -> Section {
-    let start = FIRST_CHARACTER + index * NEXT_CHARACTER;
-    let at = |place: usize| start + place;
-    let fields = vec![
-        Field::byte("level", &[at(0), at(0x34)], 1..=100),
-        Field::long("experience", &[at(0x3C)], 0..=9_999_999),
-        // The life of now and the most that it can be.
-        Field::byte("hp", &[at(2), at(1)], 1..=255),
-        Field::byte("mp", &[at(4), at(3)], 0..=99),
-        Field::byte("ap", &[at(5)], 0..=99),
-        Field::byte("strength", &[at(6)], 0..=99),
-        Field::byte("defense", &[at(7)], 0..=99),
-    ];
-    let fields = fields.into_iter().map(|field| field.of(index)).collect();
-    Section::new("character", fields).named(name)
+impl Kh1 {
+    fn character(&self, index: usize, name: &'static str) -> Section {
+        let start = FIRST_CHARACTER + index * NEXT_CHARACTER;
+        let at = |place: usize| start + place;
+        // At level 100: Beast in Final Mix, and Sora with the shield in the first version.
+        let most_hp = if self.is_final_mix { 90 } else { 111 };
+        let fields = vec![
+            Field::byte("level", &[at(0), at(0x34)], 1..=100),
+            Field::long("experience", &[at(0x3C)], 0..=999_999),
+            // The life of now and the most that it can be.
+            Field::byte("hp", &[at(2), at(1)], 1..=most_hp),
+            Field::byte("mp", &[at(4), at(3)], 0..=10),
+            Field::byte("ap", &[at(5)], 0..=100),
+            Field::byte("strength", &[at(6)], 0..=100),
+            Field::byte("defense", &[at(7)], 0..=100),
+        ];
+        let fields = fields.into_iter().map(|field| field.of(index)).collect();
+        Section::new("character", fields).named(name)
+    }
 }

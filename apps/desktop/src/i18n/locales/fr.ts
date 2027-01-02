@@ -745,7 +745,6 @@ export const french: Record<string, string> = {
   "No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}": "Impossible de changer les sauvegardes. Vérifiez qu’aucun autre programme n’utilise ce fichier et que votre antivirus ne le bloque pas : {file}",
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "La copie de vos sauvegardes est endommagée, nous n’avons donc rien changé de plus. Elle se trouve dans {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "La sauvegarde de ce jeu est un lien vers un autre fichier, et nous ne pouvons pas la changer. Désactivez les sauvegardes propres à ce profil pour jouer.",
-  "¡Feliz Año Nuevo!": "Bonne année !",
   "Copiar {name}": "Copier {name}",
   "¿A dónde?": "Vers où ?",
   "De aquí solo se pueden sacar partidas.": "On peut seulement sortir des sauvegardes d'ici.",

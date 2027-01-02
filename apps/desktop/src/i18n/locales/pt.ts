@@ -745,7 +745,6 @@ export const portuguese: Record<string, string> = {
   "No se pueden cambiar las partidas. Comprueba que ningún otro programa esté usando este archivo y que el antivirus no lo bloquee: {file}": "Não é possível trocar os jogos salvos. Verifique se nenhum outro programa está usando este arquivo e se o antivírus não o bloqueia: {file}",
   "La copia de tus partidas está dañada, así que no hemos cambiado nada más. Está en {folder}": "A cópia dos seus jogos salvos está danificada, por isso não alteramos mais nada. Ela está em {folder}",
   "Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.": "O jogo salvo deste jogo é um atalho para outro arquivo, e não podemos trocá-lo. Desative os jogos salvos próprios deste perfil para jogar.",
-  "¡Feliz Año Nuevo!": "Feliz Ano Novo!",
   "Copiar {name}": "Copiar {name}",
   "¿A dónde?": "Para onde?",
   "De aquí solo se pueden sacar partidas.": "Daqui só dá para tirar saves.",

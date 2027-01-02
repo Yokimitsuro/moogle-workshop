@@ -860,4 +860,8 @@ export const english: Record<string, string> = {
   "Guardado automático": "Autosave",
   "Partida sin número": "Save without a number",
   "Estas partidas van ligadas a una cuenta de Steam o de Epic Games. Ábrelas en la carpeta donde las guarda el juego.": "These saves belong to an account of Steam or Epic Games. Open them in the folder where the game keeps them.",
+  "Volver a la imagen original": "Bring back the original picture",
+  "Volver a la imagen original de {name}": "Bring back the original picture of {name}",
+  "Cambiar la imagen de {name}": "Change the picture of {name}",
+  "Puedes poner tu propia imagen a cada juego de la Biblioteca.": "You can give each game of the Library your own picture.",
 };

@@ -859,4 +859,8 @@ export const french: Record<string, string> = {
   "Guardado automático": "Sauvegarde automatique",
   "Partida sin número": "Sauvegarde sans numéro",
   "Estas partidas van ligadas a una cuenta de Steam o de Epic Games. Ábrelas en la carpeta donde las guarda el juego.": "Ces sauvegardes sont liées à un compte Steam ou Epic Games. Ouvrez-les dans le dossier où le jeu les garde.",
+  "Volver a la imagen original": "Remettre l'image d'origine",
+  "Volver a la imagen original de {name}": "Remettre l'image d'origine de {name}",
+  "Cambiar la imagen de {name}": "Changer l'image de {name}",
+  "Puedes poner tu propia imagen a cada juego de la Biblioteca.": "Vous pouvez mettre votre propre image à chaque jeu de la Bibliothèque.",
 };

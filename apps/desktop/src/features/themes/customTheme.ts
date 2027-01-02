@@ -24,11 +24,15 @@ const MUTED = "#adb6c9";
 const FULL_VEIL = 0.8;
 const EASY_TO_READ = 4.6;
 
+/** Only the ones that the application has made, never an address of somewhere else. */
+export function isPicture(value: unknown): value is string {
+  return typeof value === "string" && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(value);
+}
+
 export function readCustomTheme(raw: string | null): CustomTheme | null {
   try {
     const { picture, accent, glow, light, ratio, wide } = JSON.parse(raw ?? "null") as CustomTheme;
-    const isPicture = typeof picture === "string" && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(picture);
-    const isComplete = isPicture && [accent, glow, light].every(isColor) && ratio > 0 && Number.isFinite(ratio);
+    const isComplete = isPicture(picture) && [accent, glow, light].every(isColor) && ratio > 0 && Number.isFinite(ratio);
     return isComplete ? { picture, accent, glow, light, ratio, wide: wide !== false } : null;
   } catch { return null; }
 }

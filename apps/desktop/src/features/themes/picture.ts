@@ -4,6 +4,9 @@ import type { CustomTheme } from "./customTheme";
 /** Enough for a large screen, and small enough to be kept with the settings. */
 const MAX_SIDE = 1920;
 const MAX_LETTERS = 2_000_000;
+/** A game has less room, and there are many. */
+const MAX_GAME_SIDE = 960;
+const MAX_GAME_LETTERS = 220_000;
 const SAMPLE_SIDE = 64;
 /** What is behind the pictures with transparent parts. */
 const BEHIND = "#0b0d14";
@@ -59,16 +62,31 @@ export async function readPicture(file: Blob): Promise<Omit<CustomTheme, "wide">
   try {
     const sample = draw(image, SAMPLE_SIDE);
     const pixels = sample.getImageData(0, 0, sample.canvas.width, sample.canvas.height).data;
-    const { canvas } = draw(image, MAX_SIDE);
-    let picture = "";
-    for (const quality of [0.86, 0.7, 0.5]) {
-      picture = canvas.toDataURL("image/jpeg", quality);
-      if (picture.length <= MAX_LETTERS) break;
-    }
+    const picture = toJpeg(image, MAX_SIDE, MAX_LETTERS);
     return { picture, ...mainColors(pixels), light: brightness(pixels), ratio: image.width / image.height };
   } finally {
     image.close();
   }
+}
+
+/** Prepares a file of the player as the picture of a game. Fails if it is not a picture. */
+export async function readGamePicture(file: Blob): Promise<string> {
+  const image = await createImageBitmap(file);
+  try {
+    return toJpeg(image, MAX_GAME_SIDE, MAX_GAME_LETTERS);
+  } finally {
+    image.close();
+  }
+}
+
+function toJpeg(image: ImageBitmap, side: number, letters: number): string {
+  const { canvas } = draw(image, side);
+  let picture = "";
+  for (const quality of [0.86, 0.7, 0.5]) {
+    picture = canvas.toDataURL("image/jpeg", quality);
+    if (picture.length <= letters) break;
+  }
+  return picture;
 }
 
 function draw(image: ImageBitmap, side: number): CanvasRenderingContext2D {

@@ -30,6 +30,7 @@
   display: flex;
   min-height: 140px;
   align-items: flex-end;
+  gap: 6px;
   padding: 14px 18px;
   background:
     linear-gradient(90deg, var(--game-bg) 38%, transparent 78%),
@@ -38,7 +39,28 @@
     var(--game-bg);
 }
 
+/* The picture of the player fills the card, and only its name has something behind. */
+.library-game-mark.own {
+  background:
+    linear-gradient(20deg, var(--game-bg), transparent 52%),
+    var(--game-art) center 30% / cover no-repeat,
+    var(--game-bg);
+}
+
+.library-game-mark .icon-button {
+  width: 34px;
+  height: 34px;
+  align-self: flex-start;
+  border-color: transparent;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.library-game-mark .icon-button:is(:hover, :focus-visible):not(:disabled) { color: #fff; background: rgb(0 0 0 / 0.8); }
+.library-game .source-error { margin: 12px 18px 0; }
+
 .library-game-mark span {
+  margin-right: auto;
   color: var(--game-accent);
   font-size: 32px;
   font-weight: 820;

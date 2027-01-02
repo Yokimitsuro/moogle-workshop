@@ -1,6 +1,7 @@
 import { Boxes, Play, RefreshCw, Settings2, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import type { KhMelonMixStatus, ProfileSummary } from "../../types";
+import { GameCover } from "../library/GameCover";
 import { GameProfilePicker } from "../profiles/GameProfilePicker";
 import { gameStyle } from "../themes/themes";
 import { hasOwnSavedGame, KH_DAYS_GAME_ID, KH_RECODED_GAME_ID } from "./khMelonMixGames";
@@ -38,7 +39,7 @@ export function KhMelonMixLibraryGames({ status, profiles, selectedGame, selecte
         {games.map((game) => (
           <article className="library-game" style={gameStyle(game.id)} key={game.id}
             data-search-target={`game:${game.id}:khmelonmix`}>
-            <div className="library-game-mark"><span>{game.short}</span></div>
+            <GameCover gameId={game.id} name={game.name} label={game.short} />
             <div className="library-game-copy">
               <strong>{game.name}</strong>
               <small role="status">{launchingGame === game.id && hasOwnSavedGame(selectedProfile(game.id))

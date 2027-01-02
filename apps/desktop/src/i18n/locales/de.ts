@@ -859,4 +859,8 @@ export const german: Record<string, string> = {
   "Guardado automático": "Automatischer Spielstand",
   "Partida sin número": "Spielstand ohne Nummer",
   "Estas partidas van ligadas a una cuenta de Steam o de Epic Games. Ábrelas en la carpeta donde las guarda el juego.": "Diese Spielstände gehören zu einem Steam- oder Epic-Games-Konto. Öffne sie in dem Ordner, in dem das Spiel sie ablegt.",
+  "Volver a la imagen original": "Ursprüngliches Bild wiederherstellen",
+  "Volver a la imagen original de {name}": "Ursprüngliches Bild von {name} wiederherstellen",
+  "Cambiar la imagen de {name}": "Bild von {name} ändern",
+  "Puedes poner tu propia imagen a cada juego de la Biblioteca.": "Du kannst jedem Spiel der Bibliothek ein eigenes Bild geben.",
 };

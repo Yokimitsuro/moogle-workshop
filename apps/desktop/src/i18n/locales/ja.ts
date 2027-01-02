@@ -859,4 +859,8 @@ export const japanese: Record<string, string> = {
   "Guardado automático": "オートセーブ",
   "Partida sin número": "番号のないセーブデータ",
   "Estas partidas van ligadas a una cuenta de Steam o de Epic Games. Ábrelas en la carpeta donde las guarda el juego.": "このセーブデータはSteamまたはEpic Gamesのアカウントに結び付いています。ゲームが保存しているフォルダーから開いてください。",
+  "Volver a la imagen original": "元の画像に戻す",
+  "Volver a la imagen original de {name}": "{name}の画像を元に戻す",
+  "Cambiar la imagen de {name}": "{name}の画像を変更",
+  "Puedes poner tu propia imagen a cada juego de la Biblioteca.": "ライブラリの各ゲームに、好きな画像を設定できます。",
 };

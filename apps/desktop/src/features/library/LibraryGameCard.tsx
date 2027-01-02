@@ -6,6 +6,7 @@ import { GameProfilePicker } from "../profiles/GameProfilePicker";
 import { searchTargetKey } from "../search/localSearch";
 import { gameStyle } from "../themes/themes";
 import type { ProductSlot, ProfileSummary } from "../../types";
+import { GameCover } from "./GameCover";
 
 export function LibraryGameCard({
   product, gameId, profiles, selected, locked, launching, onSelectProfile, onShowMods, onPlay, onConfigure,
@@ -22,14 +23,13 @@ export function LibraryGameCard({
   onConfigure: () => void;
 }) {
   const installation = profileInstallation(product, selected);
+  const name = gameLabels[gameId] ?? gameId;
   return (
     <article className="library-game" style={gameStyle(gameId)}
       data-search-target={searchTargetKey({ kind: "game", gameId, productId: product.id })}>
-      <div className="library-game-mark">
-        <span>{shortGameLabels[gameId] ?? gameId}</span>
-      </div>
+      <GameCover gameId={gameId} name={name} label={shortGameLabels[gameId] ?? gameId} />
       <div className="library-game-copy">
-        <strong>{gameLabels[gameId] ?? gameId}</strong>
+        <strong>{name}</strong>
         <small className={installation ? undefined : "missing"}>
           {installation
             ? t("Listo para jugar") + " · " + installation.store
@@ -38,7 +38,7 @@ export function LibraryGameCard({
               : t("Falta indicar dónde está instalado")}
         </small>
       </div>
-      <GameProfilePicker gameName={gameLabels[gameId] ?? gameId}
+      <GameProfilePicker gameName={name}
         profiles={profiles} selected={selected} disabled={locked}
         onSelect={onSelectProfile} />
       <div className="library-game-actions">

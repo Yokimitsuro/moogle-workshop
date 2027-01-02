@@ -1,6 +1,7 @@
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { gameLabels, shortGameLabels } from "../../shared/gameLabels";
 import { t } from "../../i18n";
+import { GameMark } from "../library/GameCover";
 import { gameStyle } from "../themes/themes";
 import { SearchBox } from "./RepositorySearch";
 
@@ -40,7 +41,7 @@ export function NexusCatalog({ query, onQuery, onOpen, onAddFile }: {
     <div className="nexus-games">
       {nexusGames.map((game) => <button type="button" key={game} className="library-game nexus-game"
         style={gameStyle(game)} onClick={() => onOpen(game)}>
-        <span className="library-game-mark"><span>{shortGameLabels[game]}</span></span>
+        <GameMark gameId={game} label={shortGameLabels[game]} />
         <span className="nexus-game-copy">
           <strong>{gameLabels[game]}</strong>
           <small>{text ? t("Buscar «{text}»", { text }) : t("Ver sus mods")}<ExternalLink size={14} aria-hidden="true" /></small>

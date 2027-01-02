@@ -62,6 +62,10 @@ window, a light picture is covered more than a dark one, so the text is always r
 The picture and its colors are stored in `localStorage` as `moogle-workshop.theme.custom`,
 so the theme does not depend on the original file and nothing is sent anywhere.
 
+Each game of the library can have a picture too, at most 960 pixels wide or high. They are in
+`localStorage`, one for each game, as `moogle-workshop.game-picture.<game>`. The colors of the
+card stay the ones of the game.
+
 ## Icon
 
 The app icon is stored as `app-icon.png`: the logo of `src/assets/logo-mw.png` on

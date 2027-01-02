@@ -913,6 +913,7 @@ export const german: Record<string, string> = {
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Warte, bis der laufende Vorgang fertig ist. Ein Abbruch würde ihn unvollständig lassen.",
   "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} enthält eine Datei, die dieses Spiel nicht verwenden kann: {file}. Deaktiviere die Mod, um zu spielen, und gib dem Autor Bescheid.",
   "Informar de un fallo": "Problem melden",
+  "Los mods grandes se descargan mucho más rápido.": "Große Mods werden viel schneller heruntergeladen.",
   "Si tienes el nuevo lanzador de Epic Games, tus juegos ya aparecen solos.": "Wenn du den neuen Epic Games Launcher hast, erscheinen deine Spiele jetzt von selbst.",
   "En Windows, el programa sin instalador ya no añade un desinstalador al actualizarse.": "Unter Windows fügt das Programm ohne Installer beim Aktualisieren kein Deinstallationsprogramm mehr hinzu.",
   "Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón.": "Mods funktionieren mit den Spielen aus jedem Store und in jeder Sprache, auch mit denen aus Japan.",

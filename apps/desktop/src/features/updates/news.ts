@@ -12,6 +12,12 @@ export interface News {
  */
 export const allNews: readonly News[] = [
   {
+    id: 5,
+    changes: () => [
+      t("Los mods grandes se descargan mucho más rápido."),
+    ],
+  },
+  {
     id: 4,
     changes: () => [
       t("Si tienes el nuevo lanzador de Epic Games, tus juegos ya aparecen solos."),

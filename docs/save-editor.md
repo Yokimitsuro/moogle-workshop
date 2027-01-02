@@ -77,8 +77,9 @@ place of one that is already there. Save in any slot of the game first, and use 
 - The first version of Birth by Sleep of Japan is the only one that cannot be used.
 - In Chain of Memories, a save of Sora takes the place of one of Sora, and one of Riku the place of one of
   Riku.
-- Both Chain of Memories keep the names of the decks that were there when the save comes from another
-  region, because each region has its own letters.
+- In both Chain of Memories, the names of your decks go with the save, also to another region. Only a name
+  in Japanese cannot go to the other versions, which do not have those letters: it will be `Deck 1`,
+  `Deck 2` or `Deck 3`.
 - A copy in a `.rar` or `.7z` has to be unpacked first.
 - Melody of Memory is also on consoles. Its saves can be opened when they are not encrypted, but we have
   not seen a real one yet.

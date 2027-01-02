@@ -2,10 +2,10 @@
 
 use serde::Deserialize;
 
-use super::SaveFile;
+use super::{Found, SaveFile};
 use crate::bytes::put;
 use crate::error::{EditError, Result};
-use crate::kind::Kind;
+use crate::kind::{Content, Kind};
 use crate::names;
 
 /// Where a save is copied to.
@@ -77,7 +77,8 @@ impl SaveFile {
             return Err(EditError::OtherGame);
         }
         let (file, preview) = (file.index, self.preview_of(file).map(|it| it.index));
-        let data = save.data_with(Some(&self.source.data(file)?))?;
+        let old = self.source.data(file)?;
+        let data = save.data_with(Some(&old), Some(&old))?;
         if let Some(preview) = preview {
             let text = save.preview_over(self.source.data(preview)?)?;
             self.source.replace(preview, &text, now)?;
@@ -88,7 +89,10 @@ impl SaveFile {
 
     fn put_new(&mut self, save: &Portable, now: i64) -> Result<String> {
         let name = self.new_name(save.kind)?;
-        let mut data = save.data_with(None)?;
+        let is_same = |file: &&Found| file.content == Content::Slot(save.kind);
+        let other = self.files.iter().find(is_same);
+        let other = other.map(|file| self.source.data(file.index)).transpose()?;
+        let mut data = save.data_with(None, other.as_deref())?;
         data.resize(save.kind.game().new_length().max(data.len()), 0);
         let mut files = vec![(name.clone(), data)];
         if save.kind.kh1().is_some() {
@@ -119,8 +123,8 @@ impl SaveFile {
 impl Portable {
     /// KH2 and Chain of Memories say the region in their first bytes, and KH2 only loads the ones of
     /// its own. In 0.2, they say whether the game saved it by itself. So they are the ones of the save
-    /// that was there.
-    fn data_with(&self, old: Option<&[u8]>) -> Result<Vec<u8>> {
+    /// that was there. `other` is any save of the same place.
+    fn data_with(&self, old: Option<&[u8]>, other: Option<&[u8]>) -> Result<Vec<u8>> {
         let game = self.kind.game();
         let new = game.header();
         let header = match old {
@@ -128,9 +132,9 @@ impl Portable {
             None => new,
         };
         let mut data = self.data.clone();
+        let named = other.map_or(Some(()), |other| game.use_letters_of(&mut data, other));
+        named.ok_or(EditError::NotEditable)?;
         put(&mut data, 0, header).ok_or(EditError::NotEditable)?;
-        let kept = old.map_or(Some(()), |old| game.keep(&mut data, old));
-        kept.ok_or(EditError::NotEditable)?;
         game.seal(&mut data).ok_or(EditError::NotEditable)?;
         Ok(data)
     }

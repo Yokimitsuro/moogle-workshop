@@ -1,10 +1,13 @@
 //! The names of the decks in both Chain of Memories. The player can change them, and each region
 //! writes them with its own letters.
 
-use crate::bytes::{part, put};
+use super::wide;
+use crate::bytes::{part, put, u16_at};
 
 const COUNT: usize = 3;
 const LENGTH: usize = 20;
+/// The most letters that the games let the player write.
+const MOST: usize = 8;
 
 /// Where the names are.
 pub(super) struct Decks {
@@ -12,64 +15,114 @@ pub(super) struct Decks {
     pub(super) next: usize,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Letters {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Letters {
+    /// The ones of Europe, and of America on PlayStation 2.
     OneByte,
+    /// The ones of America on Game Boy Advance.
     TwoBytes,
     Japanese,
 }
 
 impl Letters {
-    fn of(names: &[&[u8]]) -> Self {
-        let has_zero_inside = |name: &&[u8]| {
-            let mut rest = name.iter().skip_while(|byte| **byte != 0);
-            rest.any(|byte| *byte != 0)
-        };
-        if names.iter().any(has_zero_inside) {
-            Self::TwoBytes
-        } else if names
-            .iter()
-            .any(|name| matches!(name.first(), Some(0x80..)))
-        {
-            Self::Japanese
-        } else {
-            Self::OneByte
+    fn read(self, name: &[u8]) -> Option<String> {
+        let mut letters = String::new();
+        let mut at = 0;
+        loop {
+            let byte = name.get(at).copied().unwrap_or_default();
+            let (letter, length) = match self {
+                Self::TwoBytes => {
+                    let number = u16_at(name, at).unwrap_or_default();
+                    (char::from_u32(number.into())?, 2)
+                }
+                // The first bytes are also there on their own.
+                Self::Japanese if byte >= 0x80 => (wide::letter_of([byte, *name.get(at + 1)?])?, 2),
+                _ => (char::from(byte), 1),
+            };
+            if letter == '\0' {
+                return Some(letters);
+            }
+            letters.push(letter);
+            at += length;
         }
+    }
+
+    /// None when this region does not have one of the letters.
+    fn write(self, name: &str) -> Option<Vec<u8>> {
+        let letters = name.chars().take(MOST);
+        if self == Self::OneByte {
+            return letters.map(|letter| u8::try_from(letter).ok()).collect();
+        }
+        let letters: String = letters.map(plain).collect();
+        if self == Self::Japanese {
+            return wide::write(&letters);
+        }
+        let pairs = letters.bytes().flat_map(|letter| [letter, 0]);
+        letters.is_ascii().then(|| pairs.collect())
+    }
+}
+
+/// Only the games of Europe have letters with accents.
+fn plain(letter: char) -> char {
+    match letter {
+        'À'..='Å' => 'A',
+        'Ç' => 'C',
+        'È'..='Ë' => 'E',
+        'Ì'..='Ï' => 'I',
+        'Ñ' => 'N',
+        'Ò'..='Ö' => 'O',
+        'Ù'..='Ü' => 'U',
+        'à'..='å' => 'a',
+        'ç' => 'c',
+        'è'..='ë' => 'e',
+        'ì'..='ï' => 'i',
+        'ñ' => 'n',
+        'ò'..='ö' => 'o',
+        'ù'..='ü' => 'u',
+        other => other,
     }
 }
 
 impl Decks {
-    /// A game of another region would show strange letters, so there the decks leave the names that
-    /// they had.
-    pub(super) fn keep_names(&self, data: &mut [u8], old: &[u8]) -> Option<()> {
-        let names = self.names(old)?;
-        if Letters::of(&self.names(data)?) == Letters::of(&names) {
+    pub(super) fn names<'a>(&self, data: &'a [u8]) -> Option<Vec<&'a [u8]>> {
+        self.places().map(|at| part(data, at, LENGTH)).collect()
+    }
+
+    /// Writes the same names with the letters of another region. One that cannot be written there gets
+    /// the name that the game gives to a new deck.
+    pub(super) fn write_as(&self, data: &mut [u8], from: Letters, to: Letters) -> Option<()> {
+        if from == to {
             return Some(());
         }
-        let mut places = self.places().zip(names);
-        places.try_for_each(|(at, name)| put(data, at, name))
+        let names = self
+            .names(data)?
+            .into_iter()
+            .zip(1..)
+            .map(|(name, number)| {
+                let same = from.read(name).and_then(|name| to.write(&name));
+                same.or_else(|| to.write(&format!("Deck {number}")))
+            });
+        let names: Vec<_> = names.collect::<Option<_>>()?;
+        self.places().zip(names).try_for_each(|(at, mut name)| {
+            name.resize(LENGTH, 0);
+            put(data, at, &name)
+        })
     }
 
     fn places(&self) -> impl Iterator<Item = usize> {
         (0..COUNT).map(|index| self.first + index * self.next)
     }
-
-    fn names<'a>(&self, data: &'a [u8]) -> Option<Vec<&'a [u8]>> {
-        self.places().map(|at| part(data, at, LENGTH)).collect()
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::Letters::{Japanese, OneByte, TwoBytes};
     use super::*;
 
     const DECKS: Decks = Decks { first: 2, next: 32 };
-    const AMERICA: [&[u8]; COUNT] = [b"D\0e\0c\0k\0 \x001\0", b"A\0", b"B\0"];
-    const EUROPE: [&[u8]; COUNT] = [b"Baraja 1", b"Baraja 2", b"Fuego"];
-    const JAPAN: [&[u8]; COUNT] = [b"\x83\x66\x83\x62\x83\x4C\x82\x50", b"2", b"3"];
 
-    fn save(names: [&[u8]; COUNT], other: u8) -> Vec<u8> {
-        let mut data = vec![other; 100];
+    fn save(names: [&[u8]; COUNT]) -> Vec<u8> {
+        let mut data = vec![7; 100];
         for (at, name) in DECKS.places().zip(names) {
             put(&mut data, at, &[0; LENGTH]).unwrap();
             put(&mut data, at, name).unwrap();
@@ -78,25 +131,56 @@ mod tests {
     }
 
     #[test]
-    fn only_the_names_with_other_letters_stay() {
-        for (index, names) in [AMERICA, EUROPE, JAPAN].into_iter().enumerate() {
-            for (other, old) in [AMERICA, EUROPE, JAPAN].into_iter().enumerate() {
-                let mut data = save(names, 7);
-                DECKS.keep_names(&mut data, &save(old, 9)).unwrap();
-                let expected = if index == other { names } else { old };
-                assert_eq!(data, save(expected, 7), "{index} over {other}");
+    fn the_names_go_to_the_letters_of_each_region() {
+        let same = [
+            (OneByte, save([b"Deck 1", b"Fire", b""])),
+            (
+                TwoBytes,
+                save([b"D\0e\0c\0k\0 \x001\0", b"F\0i\0r\0e\0", b""]),
+            ),
+            (
+                Japanese,
+                save([
+                    b"\x82\x63\x82\x85\x82\x83\x82\x8B\x81\x40\x82\x50",
+                    b"\x82\x65\x82\x89\x82\x92\x82\x85",
+                    b"",
+                ]),
+            ),
+        ];
+        for (from, save) in &same {
+            for (to, expected) in &same {
+                let mut data = save.clone();
+                DECKS.write_as(&mut data, *from, *to).unwrap();
+                assert_eq!(data, *expected, "{from:?} to {to:?}");
             }
         }
-        let mine: [&[u8]; COUNT] = [b"Deck 1", b"Deck 2", b"Deck 3"];
-        let mut data = save(EUROPE, 7);
-        DECKS.keep_names(&mut data, &save(mine, 9)).unwrap();
-        assert_eq!(data, save(EUROPE, 7));
     }
 
     #[test]
-    fn a_save_that_is_too_short_is_not_changed() {
+    fn a_name_that_the_other_region_cannot_write_gets_a_new_one() {
+        // `デッキ 1`, `炎`, and one with letters and numbers of the two kinds.
+        let mut data = save([
+            b"\x83\x66\x83\x62\x83\x4C 1",
+            b"\x89\x8A",
+            b"\x82\x60\x82\x61 7",
+        ]);
+        DECKS.write_as(&mut data, Japanese, OneByte).unwrap();
+        assert_eq!(data, save([b"Deck 1", b"Deck 2", b"AB 7"]));
+    }
+
+    #[test]
+    fn the_accents_and_what_does_not_fit_are_left_out() {
+        let names: [&[u8]; COUNT] = [b"\xC9p\xE9e", b"A very long name", b"\x80"];
+        let mut data = save(names);
+        DECKS.write_as(&mut data, OneByte, TwoBytes).unwrap();
+        let expected: [&[u8]; COUNT] = [
+            b"E\0p\0e\0e\0",
+            b"A\0 \0v\0e\0r\0y\0 \0l\0",
+            b"D\0e\0c\0k\0 \x003\0",
+        ];
+        assert_eq!(data, save(expected));
         let mut data = vec![1; 60];
-        let kept = DECKS.keep_names(&mut data, &save(JAPAN, 9));
-        assert_eq!((kept, data), (None, vec![1; 60]));
+        let written = DECKS.write_as(&mut data, OneByte, Japanese);
+        assert_eq!((written, data), (None, vec![1; 60]));
     }
 }

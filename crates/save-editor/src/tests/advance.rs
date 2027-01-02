@@ -128,7 +128,7 @@ fn a_save_goes_to_the_cartridge_of_another_person() {
 }
 
 #[test]
-fn a_save_of_another_region_takes_the_mark_and_the_decks_of_this_one() {
+fn a_save_of_another_region_takes_the_mark_and_the_letters_of_this_one() {
     let place = Place::new();
     let game = Kind::Com.game();
     let region = |level, version: &[u8], deck: &[u8]| {
@@ -142,7 +142,7 @@ fn a_save_of_another_region_takes_the_mark_and_the_decks_of_this_one() {
         game.seal(&mut data).unwrap();
         data
     };
-    let (europe, america) = (b"DECK 1", b"D\0e\0c\0k\0 \x001\0");
+    let (europe, america) = (b"Fuego 1", b"D\0e\0c\0k\0 \x001\0");
     let from = place.file(
         "europe.sav",
         &cartridge(&[("SORA-01", &region(70, b"13", europe))]),
@@ -154,7 +154,7 @@ fn a_save_of_another_region_takes_the_mark_and_the_decks_of_this_one() {
     place
         .copy((&from, "SORA-01"), &to, &replace("SORA-01"))
         .unwrap();
-    let after = cartridge(&[("SORA-01", &region(70, b"12", america))]);
+    let after = cartridge(&[("SORA-01", &region(70, b"12", b"F\0u\0e\0g\0o\0 \x001\0"))]);
     assert!(fs::read(&to).unwrap() == after);
 }
 

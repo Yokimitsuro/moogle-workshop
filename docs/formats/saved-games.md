@@ -127,7 +127,8 @@ at the end of its name. See `crates/save-editor/src/games/melody/cover.rs`.
   and the room are zero. The other consoles have one byte for each letter.
 - The names of the three decks of both Chain of Memories have 20 bytes: from `0xCAE`, one every `0xE0`, on
   Game Boy Advance, and from `0x2904`, one after the other, in Re:Chain of Memories. America has two bytes
-  for each letter on Game Boy Advance and one on PlayStation 2, Europe has one, and Japan has Shift JIS.*
+  for each letter on Game Boy Advance and one on PlayStation 2, Europe has one, and Japan has Shift JIS.
+  A name has 8 letters at most. A copy writes it with the letters of the place where it goes.*
 - The CRC of Kingdom Hearts II has the usual polynomial, `0x04C11DB7`, from the first bit. Its table is
   different: each number is moved 255 times, not 8.
 - Kingdom Hearts II has its region in the first 8 bytes. A copy takes the ones of the place where it

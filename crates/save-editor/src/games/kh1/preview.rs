@@ -3,6 +3,7 @@
 use super::letters::Letters;
 use super::{FIRST_CHARACTER, Kh1, MUNNY, ROOM, Summary, WORLD, WORLDS, name_of};
 use crate::bytes::{number, part, put, put_number, u32_at};
+use crate::games::wide;
 
 pub(crate) const PREVIEW_LENGTH: usize = 0x400;
 
@@ -77,7 +78,7 @@ impl Kh1 {
         let time = other.and_then(|it| u32_at(it, TIME));
         let letters = Letters::of(list.name(preview)?);
         let fits = |name: &Vec<u8>| {
-            let can_show = list.has_japanese || !Letters::are_japanese(name);
+            let can_show = list.has_japanese || !wide::are_japanese(name);
             can_show && (1..PLACE_LENGTH).contains(&name.len())
         };
         let world = || letters.write(name_of(WORLDS, *slot.get(WORLD)?)?);

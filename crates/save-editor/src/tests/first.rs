@@ -4,10 +4,10 @@ use std::fs;
 use std::path::Path;
 
 use super::place::{Place, replace};
-use super::samples::{card, psu, slot};
+use super::samples::{card, computer, psu, slot};
 use crate::bytes::{number, put, put_number};
 use crate::kind::{Kind, Problem};
-use crate::{EditError, SaveFile, SectionView};
+use crate::{EditError, SaveFile, SectionView, Target};
 
 /// A save with some numbers in these places.
 fn with(kind: Kind, numbers: &[(usize, usize, u32)]) -> Vec<u8> {
@@ -245,6 +245,39 @@ fn a_first_version_only_takes_saves_like_its_own() {
             .copy((&same, "same"), &path, &replace("USR-01"))
             .unwrap();
         assert!(fs::read(&path).unwrap() == later, "{one:?}");
+    }
+}
+
+#[test]
+fn the_decks_of_re_chain_of_memories_have_the_letters_of_their_region() {
+    let place = Place::new();
+    let decks = |names: [&[u8]; 3]| {
+        let mut data = slot(Kind::ReCom);
+        put(&mut data, 0x2904, &[0; 60]).unwrap();
+        for (index, name) in names.into_iter().enumerate() {
+            put(&mut data, 0x2904 + index * 20, name).unwrap();
+        }
+        Kind::ReCom.game().seal(&mut data).unwrap();
+        data
+    };
+    let name = "BISLPM-66676COM-01";
+    let own = decks([b"Baraja 1", b"Baraja 2", b"Baraja 3"]);
+    let game = place.file("KHReCoM.png", &computer(Kind::ReCom, &[(name, &own)]));
+    // `デッキ 1`, `Ａ` and `デッキ 3`.
+    let japan = decks([
+        b"\x83\x66\x83\x62\x83\x4C 1",
+        b"\x82\x60",
+        b"\x83\x66\x83\x62\x83\x4C 3",
+    ]);
+    let from = place.file("japan", &japan);
+    let expected = decks([b"Deck 1", b"A", b"Deck 3"]);
+    let new = place.copy((&from, "japan"), &game, &Target::New).unwrap();
+    place.copy((&from, "japan"), &game, &replace(name)).unwrap();
+    let file = SaveFile::open(&game).unwrap();
+    for name in [&new, name] {
+        let alone = place.folder.path().join("alone");
+        file.export(name, &alone).unwrap();
+        assert!(fs::read(&alone).unwrap() == expected, "{name}");
     }
 }
 

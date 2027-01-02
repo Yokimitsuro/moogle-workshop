@@ -14,6 +14,7 @@ pub(crate) mod kh3;
 pub(crate) mod melody;
 pub(crate) mod recoded;
 pub(crate) mod recom;
+mod wide;
 
 use serde::Serialize;
 use std::ops::RangeInclusive;
@@ -104,8 +105,8 @@ pub(crate) trait Game: Sync {
         &[]
     }
 
-    /// Anything else that stays as it was in `old`, the save whose place it takes.
-    fn keep(&self, _data: &mut [u8], _old: &[u8]) -> Option<()> {
+    /// Writes the names of the player with the letters of `other`, a save of the place where it goes.
+    fn use_letters_of(&self, _data: &mut [u8], _other: &[u8]) -> Option<()> {
         Some(())
     }
 

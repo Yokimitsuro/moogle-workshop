@@ -6,7 +6,7 @@ pub(crate) use order::{from_playstation_3, to_playstation_3};
 
 use std::ops::RangeInclusive;
 
-use super::decks::Decks;
+use super::decks::{Decks, Letters};
 use super::kh2::next;
 use super::{Game, Summary};
 use crate::bytes::{part, put, u32_at};
@@ -72,9 +72,19 @@ impl Game for ReCom {
         put(data, CHECK, &check.to_le_bytes())
     }
 
-    fn keep(&self, data: &mut [u8], old: &[u8]) -> Option<()> {
-        DECKS.keep_names(data, old)
+    fn use_letters_of(&self, data: &mut [u8], other: &[u8]) -> Option<()> {
+        DECKS.write_as(data, letters(data)?, letters(other)?)
     }
+}
+
+/// The ones of the region that a save is from.
+fn letters(data: &[u8]) -> Option<Letters> {
+    let mut names = DECKS.names(data)?.into_iter();
+    Some(if names.any(|name| matches!(name[0], 0x81..=0x9F)) {
+        Letters::Japanese
+    } else {
+        Letters::OneByte
+    })
 }
 
 pub(crate) fn is_right(data: &[u8]) -> bool {

@@ -1,9 +1,9 @@
 //! Kingdom Hearts Chain of Memories, of Game Boy Advance. Sora and Riku have saves of their own, with
 //! what the list of the game says of each one after it.
 
-use super::decks::Decks;
+use super::decks::{Decks, Letters};
 use super::{Game, Names, Summary, name_of};
-use crate::bytes::{put, u16_at, u32_at};
+use crate::bytes::{part, put, u16_at, u32_at};
 use crate::field::{Field, Section};
 
 /// The saves of one of the two.
@@ -27,8 +27,9 @@ pub(crate) const RIKU: Com = Com {
 pub(crate) const ENTRY: usize = 8;
 /// A place with a save starts with this letter.
 const MARK: &[u8] = b"K";
-/// Its last number is another one in Europe.
 const HEADER: &[u8] = b"KHCOM_BACKUP_VER00000012";
+/// The end of the header in Europe.
+const EUROPE: &[u8] = b"13";
 const CHECK: usize = 0x18;
 
 const HP: usize = 0x20;
@@ -115,12 +116,25 @@ impl Game for Com {
         HEADER
     }
 
-    fn keep(&self, data: &mut [u8], old: &[u8]) -> Option<()> {
+    fn use_letters_of(&self, data: &mut [u8], other: &[u8]) -> Option<()> {
         if self.save == RIKU.save {
             return Some(());
         }
-        DECKS.keep_names(data, old)
+        DECKS.write_as(data, letters(data)?, letters(other)?)
     }
+}
+
+/// The ones of the region that a save is from.
+fn letters(data: &[u8]) -> Option<Letters> {
+    if part(data, HEADER.len() - EUROPE.len(), EUROPE.len())? == EUROPE {
+        return Some(Letters::OneByte);
+    }
+    let has_zeros = DECKS.names(data)?.iter().all(|name| name[1] == 0);
+    Some(if has_zeros {
+        Letters::TwoBytes
+    } else {
+        Letters::Japanese
+    })
 }
 
 impl Com {

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { openRepository } from "../../api/github";
 import { getToolCatalog, getToolDetails } from "../../api/tools";
 import { artworkThumbnail } from "../../shared/artworkThumbnail";
+import { TOOLS_GUIDE } from "../../shared/branding";
 import { FavoriteButton } from "../../shared/FavoriteButton";
 import { useFavorites } from "../../shared/favorites";
 import { explainError } from "../../shared/nativeErrors";
@@ -16,8 +17,6 @@ import { ToolCard, toolTitle } from "./ToolCard";
 import { ToolDialog, type ToolQuestion } from "./ToolDialog";
 import { filterTools, isSameRepository, mergeTools, ownedTools, toolKey, type Tool, type ToolFilters } from "./toolList";
 import type { Tools } from "./useTools";
-
-const GUIDE = "https://github.com/Yokimitsuro/moogle-workshop/blob/main/docs/making-tools.md";
 
 // Without an answer it can be installed: doing it explains the problem.
 const { useDetails } = repositoryDetails<ToolDetails>(async (repository) => {
@@ -78,7 +77,7 @@ export function ToolsView({ tools, filters, onFilters }: {
         <p>{t("Con un tool.yml se puede instalar desde aquí; sin él, sale con un enlace a su página. Con un icon.png tendrá imagen.")}</p>
         <pre>{"title: BBS Model Editor\ndescription: …\nwindows:\n  download: BbsEditor-*.zip\n  open: BbsEditor.exe"}</pre>
         <p>{t("En download va el nombre del archivo de tu última versión, con * en la parte que cambia. En open, el programa que hay dentro.")}</p>
-        <p><a href={GUIDE} target="_blank" rel="noopener noreferrer">{t("Más ejemplos en la guía (en inglés)")}</a></p>
+        <p><a href={TOOLS_GUIDE} target="_blank" rel="noopener noreferrer">{t("Más ejemplos en la guía (en inglés)")}</a></p>
       </div>
     </details>
 

@@ -7,7 +7,10 @@ use sha2::{Digest, Sha256};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::{Cursor, Read, Write};
+use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tempfile::TempDir;
 use url::Url;
@@ -31,9 +34,9 @@ pub(super) struct Mod {
     published: Vec<(String, Vec<u8>)>,
     computer: TempDir,
     /// The name of each file that was asked for, and from which byte.
-    asked: RefCell<Vec<(String, u64)>>,
+    asked: Mutex<Vec<(String, u64)>>,
     /// The connection is lost forever after sending these bytes.
-    lost_after: Cell<u64>,
+    lost_after: AtomicU64,
 }
 
 pub(super) fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
@@ -53,14 +56,18 @@ impl Mod {
             version: "v1",
             published: Vec::new(),
             computer: tempfile::tempdir().unwrap(),
-            asked: RefCell::default(),
-            lost_after: Cell::new(u64::MAX),
+            asked: Mutex::default(),
+            lost_after: AtomicU64::new(u64::MAX),
         }
     }
 
     pub(super) fn publish(mut self, name: &str, contents: &[u8]) -> Self {
         self.published.push((name.to_owned(), contents.to_vec()));
         self
+    }
+
+    fn asked(&self) -> MutexGuard<'_, Vec<(String, u64)>> {
+        self.asked.lock().unwrap()
     }
 
     fn contents(&self, name: &str) -> &[u8] {
@@ -110,7 +117,7 @@ impl Mod {
         installed: &[PathBuf],
         progress: ImportProgress<'_>,
     ) -> Result<ModPackage, ImportError> {
-        self.asked.borrow_mut().clear();
+        self.asked().clear();
         let fetcher = Fetcher {
             source: self,
             pause: Duration::ZERO,
@@ -156,11 +163,12 @@ impl Releases for Mod {
         )
     }
 
-    fn open(&self, file: &ReleaseFile, start: u64) -> Result<Box<dyn Read>, ReleaseError> {
-        self.asked.borrow_mut().push((file.name.clone(), start));
-        let rest = self.contents(&file.name)[start as usize..].to_vec();
-        let left = self.lost_after.get();
-        self.lost_after.set(left.saturating_sub(rest.len() as u64));
+    fn open(&self, file: &ReleaseFile, part: Range<u64>) -> Result<Box<dyn Read>, ReleaseError> {
+        self.asked().push((file.name.clone(), part.start));
+        let rest = self.contents(&file.name)[part.start as usize..].to_vec();
+        let left = self.lost_after.load(Ordering::Relaxed);
+        let after = left.saturating_sub(rest.len() as u64);
+        self.lost_after.store(after, Ordering::Relaxed);
         if left == 0 {
             return Err(ReleaseError::Unreachable("no internet".into()));
         }
@@ -221,19 +229,13 @@ fn the_files_of_a_release_are_enough() {
     let song = format!("{SONGS}/Sead/bgm/song.bytes");
     assert_eq!(options, [("English songs".to_owned(), vec![song])]);
     // The installer that came with the files is not downloaded.
-    let read = melody.asked.borrow();
+    let read = melody.asked();
     assert_eq!(
         read.iter().filter(|(name, _)| name == "data-1.zip").count(),
         2
     );
     drop(read);
-    assert!(
-        melody
-            .asked
-            .borrow()
-            .iter()
-            .all(|(name, _)| name != "Setup.exe")
-    );
+    assert!(melody.asked().iter().all(|(name, _)| name != "Setup.exe"));
     assert_eq!(melody.waiting_downloads(), 0);
 }
 
@@ -276,7 +278,9 @@ fn a_download_goes_on_another_day() {
         )
         .publish("table.zip", &zip(&[("Data/3.bin", b"table")]));
     // Enough for the lists and the first file.
-    voices.lost_after.set(262_144 + 1_000 + 310_000);
+    voices
+        .lost_after
+        .store(262_144 + 1_000 + 310_000, Ordering::Relaxed);
     let lost = voices.import(&[], &|_, _, _| ());
     assert!(matches!(
         lost,
@@ -284,7 +288,7 @@ fn a_download_goes_on_another_day() {
     ));
     assert_eq!(voices.waiting_downloads(), 2);
 
-    voices.lost_after.set(u64::MAX);
+    voices.lost_after.store(u64::MAX, Ordering::Relaxed);
     let last = RefCell::new((0, None));
     let package = voices.import(&[], &|stage, done, total| {
         if stage == "downloading" {
@@ -294,7 +298,7 @@ fn a_download_goes_on_another_day() {
     assert_eq!(places(&package.unwrap()).0.len(), 3);
     // Only the second file was missing.
     assert_eq!(*last.borrow(), (300_005, Some(300_005)));
-    let asked = voices.asked.borrow();
+    let asked = voices.asked();
     let starts = asked.iter().filter(|(name, _)| name == "voices.zip");
     assert!(
         starts.clone().all(|(_, start)| *start > 300_000),
@@ -342,10 +346,10 @@ fn an_unchanged_pak_is_not_downloaded_again() {
     let recipe = "game: kh3\ndownload: Voices_P.pak\n";
     let mut voices = Mod::new(recipe).publish("Voices_P.pak", b"voices");
     let installed = voices.package().path().to_owned();
-    assert_eq!(voices.asked.borrow().len(), 1);
+    assert_eq!(voices.asked().len(), 1);
     voices.version = "v2";
     voices.import(&[installed], &|_, _, _| ()).unwrap();
-    assert!(voices.asked.borrow().is_empty());
+    assert!(voices.asked().is_empty());
 }
 
 #[test]
@@ -490,7 +494,7 @@ fn only_the_chosen_parts_are_downloaded() {
     };
     let (none, options) = parts(&[]);
     assert!(options.is_empty());
-    let asked = songs.asked.borrow().clone();
+    let asked = songs.asked().clone();
     assert!(
         asked.iter().all(|(name, _)| name == "voices.zip"),
         "{asked:?}"

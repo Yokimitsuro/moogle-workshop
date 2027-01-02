@@ -5,8 +5,9 @@ use reqwest::blocking::{Client, Response};
 use reqwest::header::{LOCATION, RANGE};
 use reqwest::redirect::Policy;
 use reqwest::{StatusCode, Url};
-use std::cell::OnceCell;
 use std::io::Read;
+use std::ops::Range;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use super::{Release, ReleaseError, ReleaseFile, Releases};
@@ -20,7 +21,10 @@ const MAX_REDIRECTS: usize = 3;
 /// It connects the first time that it is asked for something.
 #[derive(Default)]
 pub struct GitHub {
-    client: OnceCell<Client>,
+    client: OnceLock<Client>,
+    /// The address of the last file, and where GitHub really has it. Without this, each part would
+    /// be one more question to GitHub, which only allows some.
+    place: Mutex<Option<(String, Url)>>,
 }
 
 impl GitHub {
@@ -55,19 +59,27 @@ impl GitHub {
     }
 
     /// A file of a release, from its address.
-    pub fn get(&self, url: &str, start: u64) -> Result<Response, ReleaseError> {
-        let url = Url::parse(url).ok().filter(is_github);
-        let url = url.ok_or_else(|| ReleaseError::Answer("unapproved download address".into()))?;
+    pub fn get(&self, url: &str) -> Result<Response, ReleaseError> {
+        self.ask(approved(url)?, None)
+    }
+
+    fn ask(&self, url: Url, part: Option<&Range<u64>>) -> Result<Response, ReleaseError> {
         let mut request = self.client()?.get(url);
-        if start > 0 {
-            request = request.header(RANGE, format!("bytes={start}-"));
+        if let Some(part) = part {
+            request = request.header(RANGE, format!("bytes={}-{}", part.start, part.end - 1));
         }
         let response = request.send()?.error_for_status()?;
         // Without this answer, the file starts again from its first byte.
-        if start > 0 && response.status() != StatusCode::PARTIAL_CONTENT {
+        if part.is_some() && response.status() != StatusCode::PARTIAL_CONTENT {
             return Err(ReleaseError::Status(response.status().as_u16()));
         }
         Ok(response)
+    }
+
+    fn known_place(&self, url: &str) -> Option<Url> {
+        let place = self.place.lock().unwrap_or_else(PoisonError::into_inner);
+        let (_, place) = place.as_ref().filter(|(other, _)| other == url)?;
+        Some(place.clone())
     }
 
     /// The name of the last version. Asking for it does not use up what GitHub allows without an
@@ -126,9 +138,25 @@ impl Releases for GitHub {
         Release::read(&json)
     }
 
-    fn open(&self, file: &ReleaseFile, start: u64) -> Result<Box<dyn Read>, ReleaseError> {
-        Ok(Box::new(self.get(&file.url, start)?))
+    fn open(&self, file: &ReleaseFile, part: Range<u64>) -> Result<Box<dyn Read>, ReleaseError> {
+        let part = Some(&part).filter(|part| **part != (0..file.size));
+        // That place only works for some minutes.
+        if let Some(place) = self.known_place(&file.url)
+            && let Ok(answer) = self.ask(place, part)
+        {
+            return Ok(Box::new(answer));
+        }
+        let answer = self.ask(approved(&file.url)?, part)?;
+        let place = (file.url.clone(), answer.url().clone());
+        *self.place.lock().unwrap_or_else(PoisonError::into_inner) = Some(place);
+        Ok(Box::new(answer))
     }
+}
+
+/// The files are only asked from GitHub.
+fn approved(url: &str) -> Result<Url, ReleaseError> {
+    let url = Url::parse(url).ok().filter(is_github);
+    url.ok_or_else(|| ReleaseError::Answer("unapproved download address".into()))
 }
 
 fn is_plain(url: &Url) -> bool {
@@ -216,7 +244,7 @@ mod tests {
             "https://user@github.com/Aqua/Voices/releases/download/v1/a.zip",
         ] {
             assert!(
-                matches!(github.get(url, 0), Err(ReleaseError::Answer(_))),
+                matches!(github.get(url), Err(ReleaseError::Answer(_))),
                 "{url}"
             );
         }

@@ -66,7 +66,7 @@ fn read_cached(
 
 fn download(spec: &Spec<'_>, progress: &mut Progress<'_>) -> Result<Vec<u8>, String> {
     let mut response = GitHub::default()
-        .get(spec.url, 0)
+        .get(spec.url)
         .map_err(|error| error.to_string())?;
     if response
         .content_length()

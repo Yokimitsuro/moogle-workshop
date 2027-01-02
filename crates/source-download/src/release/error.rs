@@ -40,7 +40,8 @@ impl From<reqwest::Error> for ReleaseError {
     fn from(error: reqwest::Error) -> Self {
         match error.status() {
             Some(status) => Self::Status(status.as_u16()),
-            None => Self::Unreachable(error.to_string()),
+            // Its address can be very long, and it says nothing to a person.
+            None => Self::Unreachable(error.without_url().to_string()),
         }
     }
 }

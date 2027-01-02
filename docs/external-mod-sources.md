@@ -129,6 +129,10 @@ examples.
   the player adds the mod.
 - A `.zip` is never saved. Its list of files is at its end, so that part is read first and every name,
   size and path is checked. Then each file is read from its place and written where it goes.
+- A file of more than 8 MiB comes in blocks of that size, with several connections at once: GitHub
+  gives much more that way than with one. They are two with a slow line, and up to ten when the blocks
+  arrive quickly. Up to 16 blocks wait in memory. If GitHub refuses so many connections, it goes on
+  with only one.
 - If the connection is lost, the download goes on from the same byte. After six failures in a row it
   stops. The complete files, and the part of a `.pak`, wait for four days in case the player tries again.
 - A file that the installed version already has is not downloaded: it is found by its size and its

@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
+use std::ops::Range;
 use std::path::{Component, Path};
 use tempfile::Builder as TempBuilder;
 use url::Url;
@@ -48,6 +49,13 @@ impl Entry {
             crc32: None,
             start: 0,
         }
+    }
+
+    /// The bytes that it takes in the ZIP. What goes before its contents can be a little longer.
+    pub fn place(&self) -> Range<u64> {
+        const MAX_START: u64 = 4 * 1024;
+        let size = self.compressed_size.saturating_add(MAX_START);
+        self.start..self.start.saturating_add(size)
     }
 
     /// Whether both can have the same contents.

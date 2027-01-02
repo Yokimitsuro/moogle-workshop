@@ -22,7 +22,7 @@ pub(crate) fn download(
 ) -> Result<(), String> {
     let done = Cell::new(0);
     let received = |bytes| {
-        done.set(done.get() + bytes);
+        done.set(file.size.min(done.get() + bytes));
         progress(done.get(), file.size);
     };
     save_file(&GitHub::default(), file, output, PAUSE, &received).map_err(|error| error.to_string())

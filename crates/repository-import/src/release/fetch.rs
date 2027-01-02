@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip::ZipArchive;
@@ -25,6 +25,9 @@ use crate::prepared::ImportProgress;
 pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 /// Free space that must be left in the disk.
 const SPACE_MARGIN: u64 = 64 * 1024 * 1024;
+
+/// The disk is asked to write this much each time.
+const BUFFER: usize = 256 * 1024;
 
 const UNFINISHED: &str = "unfinished";
 
@@ -193,23 +196,31 @@ impl Fetcher<'_> {
     fn download(&self, part: &mut Part<'_>, received: &dyn Fn(u64)) -> Result<(), ImportError> {
         let files = part.files();
         let unfinished = part.unfinished();
-        for entry in &part.missing {
-            let output = repository_path(&files, &entry.name);
-            let Some(archive) = &mut part.archive else {
+        let missing = std::mem::take(&mut part.missing);
+        let Some(archive) = part.archive.take() else {
+            for entry in &missing {
+                let output = repository_path(&files, &entry.name);
                 save_file(self.source, part.file, &output, self.pause, received)?;
-                continue;
-            };
-            let contents = archive.by_index(entry.index).map_err(read_error)?;
-            let mut file = File::create(&unfinished)?;
-            let written = io::copy(&mut contents.take(entry.size + 1), &mut file);
-            if written.map_err(file_error)? != entry.size {
-                return Err(ReleaseError::Damaged.into());
             }
-            drop(file);
-            finish(&unfinished, &output)?;
-        }
-        part.missing.clear();
-        Ok(())
+            return Ok(());
+        };
+        std::thread::scope(|scope| {
+            let mut remote = archive.into_inner();
+            remote.download_ahead(scope, missing.iter().map(Entry::place));
+            let mut archive = ZipArchive::new(remote).map_err(read_error)?;
+            for entry in &missing {
+                let contents = archive.by_index(entry.index).map_err(read_error)?;
+                let mut file = BufWriter::with_capacity(BUFFER, File::create(&unfinished)?);
+                let written = io::copy(&mut contents.take(entry.size + 1), &mut file);
+                if written.map_err(file_error)? != entry.size {
+                    return Err(ReleaseError::Damaged.into());
+                }
+                file.flush()?;
+                drop(file);
+                finish(&unfinished, &repository_path(&files, &entry.name))?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -321,7 +332,7 @@ fn is_complete(path: &Path, entry: &Entry) -> Result<bool, ImportError> {
         return Ok(false);
     }
     let mut checksum = crc32fast::Hasher::new();
-    let mut buffer = vec![0; 256 * 1024];
+    let mut buffer = vec![0; BUFFER];
     loop {
         let count = file.read(&mut buffer)?;
         if count == 0 {

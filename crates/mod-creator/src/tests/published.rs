@@ -2,6 +2,7 @@
 
 use moogle_source_download::{Release, ReleaseError, ReleaseFile, Releases};
 use std::io::{Cursor, Read, Write};
+use std::ops::Range;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -30,12 +31,14 @@ impl Releases for Published {
         Release::read(answer.as_bytes())
     }
 
-    fn open(&self, file: &ReleaseFile, start: u64) -> Result<Box<dyn Read>, ReleaseError> {
+    fn open(&self, file: &ReleaseFile, part: Range<u64>) -> Result<Box<dyn Read>, ReleaseError> {
         let (_, contents) = self.0.iter().find(|(name, _)| *name == file.name).unwrap();
         if contents.is_empty() {
             return Err(ReleaseError::Limit);
         }
-        Ok(Box::new(Cursor::new(contents[start as usize..].to_vec())))
+        Ok(Box::new(Cursor::new(
+            contents[part.start as usize..].to_vec(),
+        )))
     }
 }
 

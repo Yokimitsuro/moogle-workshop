@@ -54,6 +54,12 @@
   border-color: transparent;
   color: #fff;
   background: rgb(0 0 0 / 0.5);
+  transition: opacity 140ms ease;
+}
+
+/* They are only seen when the mouse, the keyboard or the controller is on the card. */
+@media (hover: hover) {
+  .library-game:not(:hover, :has(:focus-visible)) .library-game-mark .icon-button { opacity: 0; }
 }
 
 .library-game-mark .icon-button:is(:hover, :focus-visible):not(:disabled) { color: #fff; background: rgb(0 0 0 / 0.8); }

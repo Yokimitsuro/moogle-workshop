@@ -1,11 +1,15 @@
 //! Kingdom Hearts, with and without Final Mix. Both keep their things in the same places, except the
 //! difficulty.
 
+mod letters;
+mod preview;
+
+pub(crate) use preview::PREVIEW_LENGTH;
+
 use std::ops::RangeInclusive;
 
-use super::letters::Letters;
 use super::{Game, Names, Summary, items, name_of};
-use crate::bytes::{number, part, put, put_number, u32_at};
+use crate::bytes::{number, u32_at};
 use crate::field::{Field, Section};
 
 pub(crate) const LENGTH: usize = 0x16C00;
@@ -33,10 +37,7 @@ pub(crate) const FIRST: Kh1 = Kh1 {
     is_final_mix: false,
 };
 
-/// The small file next to each slot, with what the list of the game says about it.
-pub(crate) const PREVIEW_LENGTH: usize = 0x400;
-
-const ITEMS: &str = include_str!("../../data/kh1-items.txt");
+const ITEMS: &str = include_str!("../../../data/kh1-items.txt");
 const INVENTORY: usize = 0x499;
 const FIRST_CHARACTER: usize = 0x04;
 const NEXT_CHARACTER: usize = 0x74;
@@ -82,24 +83,6 @@ const WORLDS: &Names = &[
     (0x10, "End of the World"),
 ];
 
-/// Where the small file has the same things.
-mod preview {
-    pub(super) const VERSION: usize = 0x04;
-    pub(super) const LEVEL: usize = 0x08;
-    pub(super) const MUNNY: usize = 0x0C;
-    pub(super) const TIME: usize = 0x10;
-    pub(super) const PLACE_LENGTH: usize = 0x24;
-    pub(super) const WORLD: usize = 0x3C;
-    pub(super) const ROOM: usize = 0x3E;
-}
-
-/// What is different in the small file of each version.
-struct List {
-    place: usize,
-    difficulty: Option<usize>,
-    has_japanese: bool,
-}
-
 impl Game for Kh1 {
     fn id(&self) -> &'static str {
         "kh1-final-mix"
@@ -144,94 +127,6 @@ impl Game for Kh1 {
             place: world.map(str::to_owned),
             ..Summary::default()
         }
-    }
-}
-
-impl Kh1 {
-    fn list(&self, preview: &[u8]) -> List {
-        const FIRST_OF_JAPAN: u32 = 120_020_121;
-        if self.is_final_mix {
-            return List {
-                place: 0x14,
-                difficulty: Some(0x38),
-                has_japanese: true,
-            };
-        }
-        if u32_at(preview, preview::VERSION) == Some(FIRST_OF_JAPAN) {
-            return List {
-                place: 0x14,
-                difficulty: None,
-                has_japanese: true,
-            };
-        }
-        List {
-            place: 0x18,
-            difficulty: Some(0x14),
-            has_japanese: false,
-        }
-    }
-
-    /// The small file says what its slot has now. The time and the place are only in it.
-    pub(crate) fn update_preview(&self, preview: &mut [u8], slot: &[u8]) -> Option<()> {
-        let list = self.list(preview);
-        let mut copies = vec![
-            (FIRST_CHARACTER, 1, preview::LEVEL, 4),
-            (MUNNY, 4, preview::MUNNY, 4),
-        ];
-        if let Some(place) = list.difficulty {
-            copies.push((self.difficulty, 4, place, 4));
-        }
-        // PlayStation 2 leaves them at zero.
-        if Letters::of(list.name(preview)?) == Letters::Own {
-            copies.push((WORLD, 2, preview::WORLD, 2));
-            copies.push((ROOM, 2, preview::ROOM, 2));
-        }
-        for (from, from_length, to, to_length) in copies {
-            put_number(preview, to, to_length, number(slot, from, from_length)?)?;
-        }
-        Some(())
-    }
-
-    /// The same for a slot that comes from another place. `other` is its small file there, if it has
-    /// one. Without the name of the place, the list says the world.
-    pub(crate) fn take_preview(
-        &self,
-        preview: &mut [u8],
-        slot: &[u8],
-        other: Option<&[u8]>,
-    ) -> Option<()> {
-        let list = self.list(preview);
-        let time = other.and_then(|it| u32_at(it, preview::TIME));
-        let letters = Letters::of(list.name(preview)?);
-        let fits = |name: &Vec<u8>| {
-            let can_show = list.has_japanese || !Letters::are_japanese(name);
-            can_show && (1..preview::PLACE_LENGTH).contains(&name.len())
-        };
-        let world = || letters.write(name_of(WORLDS, *slot.get(WORLD)?)?);
-        let name = other.and_then(|it| letters.take(self.list(it).name(it)?));
-        let mut name = name.filter(fits).or_else(world).unwrap_or_default();
-        name.resize(preview::PLACE_LENGTH, 0);
-        put(preview, list.place, &name)?;
-        put_number(preview, preview::TIME, 4, time.unwrap_or_default())?;
-        self.update_preview(preview, slot)
-    }
-
-    /// What the small file knows better than its slot. `frames` is how many there are in a second.
-    pub(crate) fn read_preview(&self, summary: &mut Summary, preview: &[u8], frames: u32) {
-        summary.seconds = u32_at(preview, preview::TIME).map(|time| time / frames);
-        let place = self.list(preview).name(preview);
-        let place = place.and_then(|name| Letters::of(name).read(name));
-        if let Some(place) = place.filter(|name| !name.is_empty()) {
-            summary.place = Some(place);
-        }
-    }
-}
-
-impl List {
-    /// The name of the place, in the language and with the letters of the game.
-    fn name<'a>(&self, preview: &'a [u8]) -> Option<&'a [u8]> {
-        let text = part(preview, self.place, preview::PLACE_LENGTH)?;
-        text.split(|byte| *byte == 0).next()
     }
 }
 

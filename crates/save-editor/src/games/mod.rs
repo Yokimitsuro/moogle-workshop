@@ -11,7 +11,6 @@ pub(crate) mod kh02;
 pub(crate) mod kh1;
 pub(crate) mod kh2;
 pub(crate) mod kh3;
-mod letters;
 pub(crate) mod melody;
 pub(crate) mod recoded;
 pub(crate) mod recom;

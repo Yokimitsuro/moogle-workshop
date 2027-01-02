@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::{Cursor, Read};
 use std::path::Path;
 
-use super::loose::has_length_of_kh3;
+use super::form::has_length_of_kh3;
 use crate::bytes::u32_at;
 
 const LENGTH: usize = 4;

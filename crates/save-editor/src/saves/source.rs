@@ -3,7 +3,8 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use super::loose::{LARGEST_SAVE, Loose, is_of_kh3};
+use super::form::is_of_kh3;
+use super::loose::{LARGEST_SAVE, Loose};
 use super::{store, zipped};
 use crate::archive::{Archive, NotRead};
 use crate::error::{At as _, EditError, Result};

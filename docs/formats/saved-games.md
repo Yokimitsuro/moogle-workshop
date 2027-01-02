@@ -52,9 +52,10 @@ that. On a computer it is locked, and inside a picture like the ones of the othe
 **Kingdom Hearts III.** One file for each slot, `KHIII_slotN.bin` on a computer. On a console, and on the
 Microsoft Store, it starts with `S@vE`. On a computer it is locked. On Nintendo Switch 2* it is
 `data/slotN.z`: the length of the save (`u32`), and the save compressed with zlib. The last version of
-PlayStation 4 is `data/slotN.bin`, `0x1E0` bytes shorter than the others. What the editor uses is in the
-same place, but nobody has said where those bytes go, so a save cannot go from one to the other. Next to
-them, `system.bin` has the settings, and there is a folder with the photos.
+PlayStation 4 is `data/slotN.bin`, `0x1E0` bytes shorter than the others: from `0xCA00` it has 30 blocks of
+`0x3328` bytes and 30 of `0xC50`, and in the others each one has 8 more. What the editor uses is before
+them. What those 8 bytes are is not known, so a save cannot go from one to the other. Next to the saves,
+`system.bin` has the settings, and there is a folder with the photos.
 
 **The lock.*** The data, with zeros until its length is a multiple of 16, encrypted with AES-256 in ECB mode.
 Then go how many zeros were added (one byte) and the MD5 of the data without them. The key has 32 letters

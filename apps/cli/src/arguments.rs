@@ -105,7 +105,7 @@ pub enum Command {
         /// Additional Steam root or library. May be repeated.
         #[arg(long = "steam-root")]
         steam_roots: Vec<PathBuf>,
-        /// Additional Epic LauncherInstalled.dat file. May be repeated.
+        /// Another list of games of the Epic launcher. May be repeated.
         #[arg(long = "epic-manifest")]
         epic_manifests: Vec<PathBuf>,
     },

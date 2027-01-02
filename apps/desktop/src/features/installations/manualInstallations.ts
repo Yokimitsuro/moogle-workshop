@@ -5,6 +5,7 @@ import type {
   ManualValidationResponse,
   PcProductId,
 } from "../../types";
+import { sameFolder } from "./products";
 
 export type ManualRoots = Partial<Record<PcProductId, string>>;
 const manualRootsStorageKey = "moogle-workshop.manual-roots.v1";
@@ -43,17 +44,18 @@ export function withManualInstallation(
   productId: PcProductId,
   installation: Pick<InstallationCandidate, "root" | "validation"> | null,
 ): DiscoveryResponse {
-  const products = data.products.map((product) => product.id !== productId ? product : {
-    ...product,
-    installations: [
-      ...product.installations.filter((candidate) => candidate.store !== manualStore),
-      ...(installation ? [{
-        store: manualStore,
-        version: t("Selección local"),
-        root: installation.root,
-        validation: installation.validation,
-      }] : []),
-    ],
+  const products = data.products.map((product) => {
+    if (product.id !== productId) return product;
+    const found = product.installations.filter((candidate) => candidate.store !== manualStore);
+    // The one that a store already has is not repeated.
+    const isNew = installation && !found.some(({ root }) => sameFolder(root, installation.root));
+    const chosen = isNew ? [{
+      store: manualStore,
+      version: t("Selección local"),
+      root: installation.root,
+      validation: installation.validation,
+    }] : [];
+    return { ...product, installations: [...found, ...chosen] };
   });
   return {
     ...data,

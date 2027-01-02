@@ -1,4 +1,4 @@
-//! Reads the file where the Epic launcher keeps its games.
+//! Reads the files where the Epic launcher keeps its games.
 
 use moogle_crossover::real_path;
 use moogle_domain::{DetectionEvidence, HostPlatform};
@@ -11,12 +11,13 @@ use std::io::Read;
 use std::path::Path;
 use thiserror::Error;
 
+use crate::journal;
 use crate::report::{DiscoveryLimits, EpicProductInstallation};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub(crate) struct LauncherInstalled {
-    pub(crate) installation_list: Vec<LauncherEntry>,
+struct LauncherInstalled {
+    installation_list: Vec<LauncherEntry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -76,10 +77,14 @@ pub(crate) enum MetadataError {
     InvalidIdentity,
 }
 
+/// Reads the list of the old launcher, or the one of the new one.
 pub(crate) fn read_manifest(
     path: &Path,
     limits: &DiscoveryLimits,
-) -> Result<LauncherInstalled, MetadataError> {
+) -> Result<Vec<LauncherEntry>, MetadataError> {
+    if path.file_name().is_some_and(|name| name == journal::NAME) {
+        return journal::read_journal(path, limits);
+    }
     let manifest: LauncherInstalled = read_json(path, limits.max_manifest_bytes)?;
     if manifest.installation_list.len() > limits.max_installations {
         return Err(MetadataError::TooManyInstallations {
@@ -87,7 +92,7 @@ pub(crate) fn read_manifest(
             maximum: limits.max_installations,
         });
     }
-    Ok(manifest)
+    Ok(manifest.installation_list)
 }
 
 /// Reads a file that is not longer than `maximum`.
@@ -95,6 +100,10 @@ pub(crate) fn read_json<T: DeserializeOwned>(
     path: &Path,
     maximum: u64,
 ) -> Result<T, MetadataError> {
+    Ok(serde_json::from_slice(&read_bytes(path, maximum)?)?)
+}
+
+pub(crate) fn read_bytes(path: &Path, maximum: u64) -> Result<Vec<u8>, MetadataError> {
     let length = std::fs::metadata(path)?.len();
     if length > maximum {
         return Err(MetadataError::TooLarge {
@@ -112,7 +121,7 @@ pub(crate) fn read_json<T: DeserializeOwned>(
             maximum,
         });
     }
-    Ok(serde_json::from_slice(&bytes)?)
+    Ok(bytes)
 }
 
 /// The collection of a game of a list. The shop can have another number for the version of a country,

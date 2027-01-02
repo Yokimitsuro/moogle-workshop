@@ -4,7 +4,7 @@ use moogle_crossover::Bottle;
 use moogle_domain::GameCommand;
 use moogle_process_memory::running_programs;
 use moogle_store_epic::{
-    HeroicError, discover_epic, discover_epic_auto, epic_list, heroic_command,
+    HeroicError, discover_epic, discover_epic_auto, epic_lists, heroic_command,
 };
 use moogle_store_steam::{discover_steam, ensure_installation_idle, steam_folders};
 use std::ffi::OsString;
@@ -66,12 +66,8 @@ fn has_game(bottle: &Bottle, root: &Path) -> bool {
         _ => false,
     };
     let steam = discover_steam(current_host(), &steam_folders(bottle), &Default::default());
-    let epic = discover_epic(
-        current_host(),
-        &[epic_list(bottle)],
-        &[],
-        &Default::default(),
-    );
+    let lists = epic_lists(bottle);
+    let epic = discover_epic(current_host(), &lists, &[], &Default::default());
     steam.installations.iter().any(|one| same(&one.root))
         || epic.installations.iter().any(|one| same(&one.root))
 }

@@ -1,6 +1,6 @@
 import type { InstallationCandidate, ProductSlot, ProfileSummary } from "../../types";
 
-const sameFolder = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+export const sameFolder = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
 /** The checked installations of a collection. Steam goes first, and no folder is repeated. */
 export function checkedInstallations(product: ProductSlot): InstallationCandidate[] {

@@ -27,7 +27,8 @@ CrossOver keeps the Windows programs in folders called bottles, inside
 `~/Library/Application Support/CrossOver/Bottles`. In each one the application looks for:
 
 - the libraries of Steam, in `Program Files (x86)/Steam` and `Program Files/Steam`;
-- the list of games of the launcher of Epic, `LauncherInstalled.dat`.
+- the list of games of the launcher of Epic: `installations.jsonl`, or `LauncherInstalled.dat` in
+  the old one.
 
 They have paths of Windows inside, such as `D:\SteamLibrary`. The bottle says where each disk
 is on the Mac.

@@ -127,7 +127,9 @@ fn enforces_entry_and_file_limits_before_accepting_content() {
 fn keeps_one_slot_across_duplicate_launcher_manifests() {
     let directory = TempDir::new().expect("create temp directory");
     let install_root = directory.path().join("KH_2_8");
+    let other_root = directory.path().join("Older copy");
     fs::create_dir_all(&install_root).expect("create product root");
+    fs::create_dir_all(&other_root).expect("create the other product root");
     let first = write_manifest(
         directory.path(),
         "first.dat",
@@ -139,15 +141,26 @@ fn keeps_one_slot_across_duplicate_launcher_manifests() {
         vec![epic_entry(1, &install_root, "1")],
     );
 
-    let report = discover_epic(
-        HostPlatform::Windows,
-        &[first, second],
-        &[],
-        &DiscoveryLimits::default(),
+    let third = write_manifest(
+        directory.path(),
+        "a third.dat",
+        vec![epic_entry(1, &other_root, "1")],
     );
 
+    let limits = DiscoveryLimits::default();
+    let same = discover_epic(
+        HostPlatform::Windows,
+        &[first.clone(), second],
+        &[],
+        &limits,
+    );
+    assert_eq!(same.installations.len(), 1);
+    assert!(same.warnings.is_empty(), "{:?}", same.warnings);
+
+    let report = discover_epic(HostPlatform::Windows, &[first, third], &[], &limits);
     assert_eq!(report.installations.len(), 1);
     assert_eq!(report.installations[0].product.id, "kh-2.8");
+    assert_eq!(report.installations[0].root, install_root);
     assert_eq!(report.warnings.len(), 1);
     assert!(
         report.warnings[0]
@@ -232,8 +245,8 @@ fn finds_the_collections_of_the_launcher_of_a_bottle() {
     let game = disk.join("Program Files/Epic Games/KH_1.5_2.5");
     fs::create_dir_all(&game).unwrap();
     let bottle = moogle_crossover::Bottle::around(&game).unwrap();
-    let list = moogle_store_epic::epic_list(&bottle);
-    let folder = list.parent().unwrap();
+    let lists = moogle_store_epic::epic_lists(&bottle);
+    let folder = lists[0].parent().unwrap();
     fs::create_dir_all(folder).unwrap();
     let written = Path::new(r"C:\Program Files\Epic Games\KH_1.5_2.5");
     write_manifest(
@@ -243,8 +256,106 @@ fn finds_the_collections_of_the_launcher_of_a_bottle() {
     );
 
     let limits = DiscoveryLimits::default();
-    let report = discover_epic(HostPlatform::MacOs, &[list], &[], &limits);
+    let found = |lists: &[PathBuf]| {
+        let report = discover_epic(HostPlatform::MacOs, lists, &[], &limits);
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        let root = report.installations[0].root.canonicalize().unwrap();
+        assert_eq!(root, game.canonicalize().unwrap());
+    };
+    found(&lists);
+
+    // The new launcher keeps its list with the things of each person.
+    let data = disk.join("users/crossover/AppData/Local/com.epicgames.eglv2");
+    write_journal(&data, &[change("1", 0, written, "1.0.0.10_WW")]);
+    let lists = moogle_store_epic::epic_lists(&bottle);
+    assert_eq!(lists.len(), 2);
+    found(&lists[..1]);
+    found(&lists);
+}
+
+/// A line of the list of the new launcher.
+fn change(id: &str, product_index: usize, root: &Path, version: &str) -> Value {
+    json!({
+        "installationId": id,
+        "complete": true,
+        "dir": root,
+        "platform": "Windows",
+        "namespace": KH_PRODUCTS[product_index].epic_namespace_id,
+        "itemId": format!("item-{product_index}"),
+        "artifactId": format!("app-{product_index}"),
+        "version": version,
+        "writtenAt": "2027-01-02T12:58:04Z"
+    })
+}
+
+fn write_journal(folder: &Path, changes: &[Value]) -> PathBuf {
+    let about = json!({ "version": 1, "writtenAt": "2026-12-30T07:40:59Z", "entries": 1 });
+    let lines = std::iter::once(&about)
+        .chain(changes)
+        .map(|line| format!("{line}\n"));
+    fs::create_dir_all(folder).unwrap();
+    let path = folder.join("installations.jsonl");
+    fs::write(&path, lines.collect::<String>()).unwrap();
+    path
+}
+
+#[test]
+fn finds_the_collections_of_the_new_launcher() {
+    let temp = TempDir::new().unwrap();
+    let [first, old, third, melody] =
+        ["KH_1.5_2.5", "Old folder", "KH_3", "KH_MoM"].map(|name| temp.path().join(name));
+    for folder in [&first, &old, &third, &melody] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let mut downloading = change("3", 2, &third, "");
+    downloading.as_object_mut().unwrap().remove("version");
+    downloading["complete"] = json!(false);
+    downloading["pendingVersion"] = json!("1.0.0.0");
+    let removed = json!({ "deleted": true, "installationId": "4", "writtenAt": "2027-01-02" });
+    let changes = [
+        change("1", 0, &old, "1.0.0.9_WW"),
+        change("4", 3, &melody, "1.0.0.1"),
+        change("1", 0, &first, "1.0.0.10_WW"),
+        downloading,
+        removed,
+    ];
+    let limits = DiscoveryLimits::default();
+    let find = |list: &Path, limits: &DiscoveryLimits| {
+        discover_epic(HostPlatform::Windows, &[list.to_owned()], &[], limits)
+    };
+
+    let list = write_journal(temp.path(), &changes);
+    let report = find(&list, &limits);
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
-    let found = report.installations[0].root.canonicalize().unwrap();
-    assert_eq!(found, game.canonicalize().unwrap());
+    assert_eq!(
+        report.installations.len(),
+        1,
+        "one is not ready, one is gone"
+    );
+    assert_eq!(report.installations[0].root, first);
+    assert_eq!(report.installations[0].app_version, "1.0.0.10_WW");
+
+    // The launcher is writing the next line.
+    let mut text = fs::read_to_string(&list).unwrap();
+    text.push_str(&change("3", 2, &third, "1.0.0.0-CL-1065258").to_string());
+    fs::write(&list, format!("{text}\n{{\"installationId\":\"9")).unwrap();
+    let report = find(&list, &limits);
+    assert_eq!(report.installations.len(), 2);
+    assert_eq!(report.installations[1].product.id, "kh3");
+    assert_eq!(
+        launch_address(&report, &third).as_deref(),
+        Some(
+            "com.epicgames.launcher://apps/0712176b5e3e49bfa8866c0ee1359f2d%3Aitem-2%3Aapp-2?action=launch&silent=true"
+        )
+    );
+
+    let few = DiscoveryLimits {
+        max_installations: 1,
+        ..limits
+    };
+    assert!(
+        find(&list, &few).warnings[0]
+            .message
+            .contains("maximum is 1")
+    );
 }

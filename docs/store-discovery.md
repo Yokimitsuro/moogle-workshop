@@ -81,15 +81,20 @@ inside a collection do not become separate installations.
 
 ## Epic Games Store
 
-On Windows, Epic discovery reads the conventional
-`%ProgramData%/Epic/UnrealEngineLauncher/LauncherInstalled.dat` file. Additional
-manifest paths can be supplied for portable, Wine, or externally managed
+On Windows, Epic discovery reads the list of each launcher:
+
+- the new one, from December 2026: `%LocalAppData%/com.epicgames.eglv2/installations.jsonl`. It
+  adds a line for each change, so the last line of each game is the one that counts. A game
+  without a version is still downloading, and one without a folder was removed;
+- the old one: `%ProgramData%/Epic/UnrealEngineLauncher/LauncherInstalled.dat`.
+
+Additional manifest paths can be supplied for portable, Wine, or externally managed
 installations. It never scans other launcher data or game directories.
 
 The parser accepts at most 10,000 entries from a 16 MiB manifest. Unrelated
 products are ignored. A known entry must have the expected namespace, an
 existing bounded absolute install path, a version, and non-empty Epic identity
-fields. Duplicate entries remain one product slot and emit a warning.
+fields. Duplicate entries remain one product slot, and emit a warning when the folder is another.
 
 On Linux the games of Epic are installed with Heroic. Discovery reads its list of installed
 games and, for each one, the namespace that Epic gives it, with the same limits. See

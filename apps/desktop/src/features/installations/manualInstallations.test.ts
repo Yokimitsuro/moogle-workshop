@@ -61,6 +61,11 @@ describe("remembered installation folders", () => {
     expect(result.detectedCount).toBe(2);
   });
 
+  it("does not repeat the folder that a store already has", () => {
+    const root = steam.root.toUpperCase();
+    expect(withManualInstallation(detected(), "kh-1.5-2.5", { root, validation: steam.validation })).toEqual(detected());
+  });
+
   it("keeps an unavailable folder visible with its reason", async () => {
     const result = await restoreManualInstallations(detected(), { kh3: "D:\\Gone", "kh-2.8": "E:\\KH28" },
       (productId, root) => productId === "kh3" ? Promise.reject("missing root") : valid(productId, root));

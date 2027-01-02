@@ -2,32 +2,49 @@
 
 use moogle_crossover::Bottle;
 use moogle_domain::HostPlatform;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::heroic::{find_in_heroic, heroic_folders};
+use crate::journal;
 use crate::manifest::{LauncherEntry, MetadataError, inspect_entry, product_of, read_manifest};
 use crate::report::{
     DiscoveryLimits, DiscoveryWarning, EpicDiscoveryReport, EpicProductInstallation,
 };
 
-const LIST: &str = "Epic/UnrealEngineLauncher/LauncherInstalled.dat";
+/// The list of the old launcher, in the data of all the users.
+const OLD_LIST: &str = "Epic/UnrealEngineLauncher/LauncherInstalled.dat";
+/// The folder of the new one, in the data of each user.
+const NEW_LAUNCHER: &str = "com.epicgames.eglv2";
 
-/// Where the launcher keeps its list of games. It is a program for Windows, so on a Mac it can
-/// be in the bottles of CrossOver.
+fn new_list(local_data: &Path) -> PathBuf {
+    local_data.join(NEW_LAUNCHER).join(journal::NAME)
+}
+
+/// Where the launcher keeps its list of games: first the new launcher, and then the old one. It is
+/// a program for Windows, so on a Mac it can be in the bottles of CrossOver.
 #[must_use]
 pub fn system_epic_manifests(host: &HostPlatform) -> Vec<PathBuf> {
     if matches!(host, HostPlatform::Windows) {
-        let data = std::env::var_os("ProgramData").map(PathBuf::from);
-        return data.into_iter().map(|data| data.join(LIST)).collect();
+        let new = dirs::data_local_dir().map(|data| new_list(&data));
+        let old = std::env::var_os("ProgramData").map(|data| Path::new(&data).join(OLD_LIST));
+        return new.into_iter().chain(old).collect();
     }
-    Bottle::all(host).iter().map(epic_list).collect()
+    Bottle::all(host).iter().flat_map(epic_lists).collect()
 }
 
-/// The list of the launcher that is in a bottle.
+/// The lists of the launchers that are in a bottle.
 #[must_use]
-pub fn epic_list(bottle: &Bottle) -> PathBuf {
-    bottle.disk().join("ProgramData").join(LIST)
+pub fn epic_lists(bottle: &Bottle) -> Vec<PathBuf> {
+    let disk = bottle.disk();
+    let people = std::fs::read_dir(disk.join("users")).into_iter().flatten();
+    let mut lists = people
+        .filter_map(|person| Some(new_list(&person.ok()?.path().join("AppData/Local"))))
+        .filter(|list| list.is_file())
+        .collect::<Vec<_>>();
+    lists.sort();
+    lists.push(disk.join("ProgramData").join(OLD_LIST));
+    lists
 }
 
 /// Finds the collections in the lists of this computer, and in other ones.
@@ -58,15 +75,9 @@ pub fn discover_epic(
             continue;
         }
         match read_manifest(&manifest_path, limits) {
-            Ok(manifest) => {
+            Ok(entries) => {
                 report.searched_manifests.push(manifest_path.clone());
-                inspect_entries(
-                    &host,
-                    &manifest_path,
-                    manifest.installation_list,
-                    &mut found,
-                    &mut report,
-                );
+                inspect_entries(&host, &manifest_path, entries, &mut found, &mut report);
             }
             Err(error) => report.warnings.push(warning(manifest_path, error)),
         }
@@ -122,7 +133,12 @@ impl Found {
             }
         };
         let product = installation.product.id;
+        let root = canonical_or_original(installation.root.clone());
         if let Some(previous) = self.0.get(product) {
+            // Both launchers can have the same one.
+            if *previous == root {
+                return;
+            }
             report.warnings.push(DiscoveryWarning {
                 path: installation.root,
                 message: format!(
@@ -131,22 +147,20 @@ impl Found {
                 ),
             });
         } else {
-            self.0
-                .insert(product, canonical_or_original(installation.root.clone()));
+            self.0.insert(product, root);
             report.installations.push(installation);
         }
     }
 }
 
-fn deduplicate_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let mut keyed = BTreeMap::new();
-    for path in paths {
-        let key = canonical_or_original(path.clone())
-            .to_string_lossy()
-            .to_ascii_lowercase();
-        keyed.entry(key).or_insert(path);
-    }
-    keyed.into_values().collect()
+/// Without the repeated ones, in the same order.
+fn deduplicate_paths(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    paths.retain(|path| {
+        let path = canonical_or_original(path.clone());
+        seen.insert(path.to_string_lossy().to_ascii_lowercase())
+    });
+    paths
 }
 
 pub(crate) fn canonical_or_original(path: PathBuf) -> PathBuf {

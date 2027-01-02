@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use super::samples::{DATE, computer, preview, slot};
+use crate::bytes::put;
 use crate::games::recom::to_playstation_3;
 use crate::kind::{Content, Kind, Problem, recognize};
 use crate::{Backups, Changes, EditError, FieldView, SaveFile};
@@ -76,6 +77,7 @@ fn a_value_without_a_known_limit_cannot_be_changed() {
         (Kind::Kh3Ps4, "munny"),
         (Kind::Com, "experience"),
         (Kind::ComRiku, "experience"),
+        (Kind::ReCom, "experience"),
     ];
     for (kind, id) in list {
         let fields = Loose::new(&slot(kind)).fields();
@@ -104,7 +106,6 @@ fn the_limits_are_the_ones_of_each_game() {
         (Kind::Kh2First, "drive", (3, 7)),
         (Kind::ReCom, "hp", (80, 560)),
         (Kind::ReCom, "cp", (275, 1625)),
-        (Kind::ReCom, "experience", (0, 999_999)),
         (Kind::Com, "cp", (275, 1900)),
         (Kind::ComRiku, "attack-points", (10, 30)),
         (Kind::Bbs, "arena-level", (1, 30)),
@@ -113,6 +114,24 @@ fn the_limits_are_the_ones_of_each_game() {
     for (kind, id, expected) in list {
         assert_eq!(limits(kind, id), expected, "{kind:?} {id}");
     }
+}
+
+#[test]
+fn riku_has_other_numbers_in_re_chain_of_memories() {
+    let mut data = slot(Kind::ReCom);
+    let ids = |data: &[u8]| -> Vec<_> {
+        let fields = Loose::new(data).fields();
+        fields.into_iter().map(|field| field.id).collect()
+    };
+    assert_eq!(ids(&data), ["moogle-points", "level", "hp", "cp"]);
+    put(&mut data, 0x2D44, &[0; 4]).unwrap();
+    Kind::ReCom.game().seal(&mut data).unwrap();
+    assert_eq!(ids(&data), ["level", "hp", "attack-points", "dark-points"]);
+    let file = Loose::new(&data);
+    file.change(&[("dark-points", 56)]).unwrap();
+    assert!(file.change(&[("cp", 300)]).is_err());
+    let slots = SaveFile::open(&file.path).unwrap().slots();
+    assert_eq!(slots[0].summary.character, Some("Riku"));
 }
 
 #[test]

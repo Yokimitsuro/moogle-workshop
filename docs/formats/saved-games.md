@@ -156,7 +156,7 @@ can get, from the level tables of the game or the [Kingdom Hearts Wiki](https://
 The editor does not show a number if its limit is not known:
 
 - The munny and the experience of Kingdom Hearts III.
-- The experience of Chain of Memories of Game Boy Advance.
+- The experience of both Chain of Memories.
 - The HP and MP of the characters that join Sora in each world, in Kingdom Hearts without Final Mix.
 
 ## Sources

@@ -55,6 +55,8 @@ pub(crate) struct Field {
     known: Option<(usize, u8)>,
     /// Where it is when the player uses it, and its number there.
     placed: Option<(Placed, usize)>,
+    /// Whether a save has it, when not all the ones of its game do.
+    only: Option<fn(&[u8]) -> bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +108,7 @@ impl Field {
             choices: &[],
             known: None,
             placed: None,
+            only: None,
         }
     }
 
@@ -153,10 +156,19 @@ impl Field {
         self
     }
 
+    pub(crate) fn only(mut self, is_there: fn(&[u8]) -> bool) -> Self {
+        self.only = Some(is_there);
+        self
+    }
+
     /// Makes it different from the same field of another character or item.
     pub(crate) fn of(mut self, owner: impl std::fmt::Display) -> Self {
         self.id = format!("{owner}.{}", self.id);
         self
+    }
+
+    fn is_in(&self, data: &[u8]) -> bool {
+        self.only.is_none_or(|is_there| is_there(data))
     }
 
     fn read(&self, data: &[u8]) -> Option<u32> {
@@ -256,10 +268,11 @@ impl Section {
     }
 
     pub(crate) fn view(&self, data: &[u8]) -> SectionView {
+        let fields = self.fields.iter().filter(|it| it.is_in(data));
         SectionView {
             id: self.id,
             name: self.name,
-            fields: self.fields.iter().filter_map(|it| it.view(data)).collect(),
+            fields: fields.filter_map(|it| it.view(data)).collect(),
         }
     }
 }
@@ -268,7 +281,7 @@ pub(crate) fn change(sections: &[Section], data: &mut [u8], changes: &Changes) -
     for (id, value) in changes {
         let mut fields = sections.iter().flat_map(|section| &section.fields);
         let field = fields
-            .find(|field| field.id == *id)
+            .find(|field| field.id == *id && field.is_in(data))
             .ok_or_else(|| EditError::Value(id.clone()))?;
         field.write(data, *value)?;
     }

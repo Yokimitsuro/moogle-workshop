@@ -183,7 +183,8 @@ impl SaveFile {
         let (file, kind) = self.slot(name)?;
         let data = self.source.start(file.index);
         let sections = kind.game().sections();
-        Ok(sections.iter().map(|section| section.view(&data)).collect())
+        let sections = sections.iter().map(|section| section.view(&data));
+        Ok(sections.filter(|it| !it.fields.is_empty()).collect())
     }
 
     /// `now` is the date that the game shows for the save, in Unix seconds.

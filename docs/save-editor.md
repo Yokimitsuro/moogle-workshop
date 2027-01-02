@@ -17,11 +17,10 @@ change** puts it back.
 | Game | What you can change |
 |---|---|
 | Kingdom Hearts Final Mix | Munny, difficulty, the level and the numbers of each character, magic and items |
-| Re:Chain of Memories | Level, experience, HP, CP, Attack Points and Moogle Points |
 | Kingdom Hearts II Final Mix | Munny, difficulty, level, boosts, magic, Drive Forms, summons and items |
 | Birth by Sleep Final Mix | Munny, difficulty, level, experience, medals and Arena Level |
 | Kingdom Hearts, II and Birth by Sleep without Final Mix | The same, except what they do not have: Limit Form, the Critical Mode of II, and some items |
-| Chain of Memories, of Game Boy Advance | Level and HP of Sora and Riku; CP and Moogle Points of Sora; Attack Points and Dark Points of Riku |
+| Chain of Memories and Re:Chain of Memories | Level and HP of Sora and Riku; CP and Moogle Points of Sora; Attack Points and Dark Points of Riku |
 | Dream Drop Distance | Munny, difficulty, and the level, experience and Drop Points of Sora and Riku |
 | 0.2 Birth by Sleep | Difficulty, level, experience and the items that heal |
 | Kingdom Hearts III | Difficulty and level |

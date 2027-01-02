@@ -20,6 +20,7 @@ pub(crate) const VERSION: u32 = 7;
 const HEADER: usize = 0x10;
 const CHECK: usize = 4;
 
+const CP: usize = 0x2D44;
 const LEVEL: usize = 0x2D54;
 const DECKS: Decks = Decks {
     first: 0x2904,
@@ -46,13 +47,15 @@ impl Game for ReCom {
     }
 
     fn sections(&self) -> Vec<Section> {
-        let general = vec![Field::long("moogle-points", &[0x2D58], 0..=99_999)];
+        // The experience is not here: nobody knows the limit that the game has.
+        let general = vec![Field::long("moogle-points", &[0x2D58], 0..=99_999).only(is_of_sora)];
         let character = vec![
             Field::long("level", &[LEVEL], 1..=99),
-            Field::long("experience", &[0x2D50], 0..=999_999),
             Field::long("hp", &[0x2D3C, 0x2D38], 80..=560),
-            Field::long("cp", &[0x2D44], 275..=1625),
-            Field::long("attack-points", &[0x2D48], 10..=30),
+            Field::long("cp", &[CP], 275..=1625).only(is_of_sora),
+            Field::long("attack-points", &[0x2D48], 10..=30).only(is_of_riku),
+            // Two more in each level.
+            Field::long("dark-points", &[0x2D4C], 8..=204).only(is_of_riku),
         ];
         vec![
             Section::new("general", general),
@@ -63,6 +66,7 @@ impl Game for ReCom {
     fn summary(&self, data: &[u8]) -> Summary {
         Summary {
             level: u32_at(data, LEVEL),
+            character: Some(if is_of_riku(data) { "Riku" } else { "Sora" }),
             ..Summary::default()
         }
     }
@@ -75,6 +79,15 @@ impl Game for ReCom {
     fn use_letters_of(&self, data: &mut [u8], other: &[u8]) -> Option<()> {
         DECKS.write_as(data, letters(data)?, letters(other)?)
     }
+}
+
+/// The decks of Riku are already made, so he has no CP.
+fn is_of_riku(data: &[u8]) -> bool {
+    u32_at(data, CP) == Some(0)
+}
+
+fn is_of_sora(data: &[u8]) -> bool {
+    !is_of_riku(data)
 }
 
 /// The ones of the region that a save is from.

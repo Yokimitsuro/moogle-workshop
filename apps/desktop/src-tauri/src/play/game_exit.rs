@@ -182,19 +182,20 @@ mod tests {
         fn start(directory: &Path, name: &str) -> Self {
             let program = directory.join(name);
             std::fs::copy(waiting_program(), &program).unwrap();
-            let mut command = Command::new(program);
+            let mut command = Command::new(&program);
             #[cfg(windows)]
             std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
             #[cfg(unix)]
             command.arg("60");
-            Self(
-                command
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                    .unwrap(),
-            )
+            command.stdin(Stdio::piped());
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+            let game = Self(command.spawn().unwrap());
+            // On Linux, a new program does not have its own name until a moment later.
+            let started = Instant::now();
+            while !is_running(&program) && started.elapsed() < WATCH {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            game
         }
 
         fn running(&mut self) -> bool {

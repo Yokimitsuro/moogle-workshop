@@ -1,22 +1,27 @@
 //! Kingdom Hearts Dream Drop Distance.
 
+use std::ops::RangeInclusive;
+
 use super::{DIFFICULTIES, Game, Names, Summary, name_of};
 use crate::bytes::{number, u32_at};
 use crate::field::{Field, Section};
 
 /// Where a version has its things.
 pub(crate) struct Ddd {
+    is_hd: bool,
     sora: usize,
     riku: usize,
     munny: usize,
 }
 
 pub(crate) const COMPUTER: Ddd = Ddd {
+    is_hd: true,
     sora: 0xD1F0,
     riku: 0xD26C,
     munny: 0xD2EC,
 };
 pub(crate) const NINTENDO_3DS: Ddd = Ddd {
+    is_hd: false,
     sora: 0xD1CC,
     riku: 0xD248,
     munny: 0xD2C8,
@@ -53,6 +58,15 @@ impl Game for Ddd {
 
     fn room(&self) -> Option<usize> {
         Some(0x16600)
+    }
+
+    /// The first one is `CTR-P-AKH28-00`.
+    fn numbers(&self) -> Option<RangeInclusive<u16>> {
+        self.is_hd.then_some(0..=98)
+    }
+
+    fn shown(&self, number: u16) -> u16 {
+        number + 1
     }
 
     fn sections(&self) -> Vec<Section> {

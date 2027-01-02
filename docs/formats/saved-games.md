@@ -31,6 +31,7 @@ the number. The length of the chunk is a multiple of `0x400`, and the chunk has 
 
 **Nintendo Switch.** The same picture. Its name does not have the region: `KHFM.png`, not
 `KHFM_WW.png`. The four games of the collection are in one folder, `KINGDOM HEARTS HD 1.5+2.5 ReMIX`.
+Switch 2 has the same ones.*
 
 **Microsoft Store.** The usual containers of Windows, in `SystemAppData\wgs`: a folder for each game with
 a file of names, `container.N`, and the files themselves, whose names are numbers. After a header of 8
@@ -49,7 +50,8 @@ of `0x3B40` bytes. The first one is for what the game saves by itself. On PlaySt
 that. On a computer it is locked, and inside a picture like the ones of the other games.
 
 **Kingdom Hearts III.** One file for each slot, `KHIII_slotN.bin` on a computer. On a console, and on the
-Microsoft Store, it starts with `S@vE`. On a computer it is locked.
+Microsoft Store, it starts with `S@vE`. On a computer it is locked. On Nintendo Switch 2* it is
+`data/slotN.z`: the length of the save (`u32`), and the save compressed with zlib.
 
 **The lock.*** The data, with zeros until its length is a multiple of 16, encrypted with AES-256 in ECB mode.
 Then go how many zeros were added (one byte) and the MD5 of the data without them. The key has 32 letters
@@ -71,7 +73,8 @@ fourth on, in `saves/slots/slotNN.sav`: only the two copies.
 | 358/2 Days | 3 | `0x1CC4` | `0x2018` |
 | Re:coded | 2 | `0x3778` | `0x3C18` |
 
-**Game Boy Advance.** The whole memory of the cartridge, `0x8000` bytes, with `KHCOM_BACKUP_VER` at `0x10`.
+**Game Boy Advance.*** The whole memory of the cartridge, `0x8000` bytes, with `KHCOM_BACKUP_VER` at `0x10`.
+After it goes `00000012`, or `00000013` in Europe. Each save starts with the same text.
 The list of the game starts at `0x30`: eight bytes for each save, with the floor, the world, the level, a
 number that nobody knows, and the time in seconds (`u32`). The check of the list is at `0x28` and covers
 `0x00` to `0x50`.
@@ -94,30 +97,37 @@ at the end of its name. See `crates/save-editor/src/games/melody/cover.rs`.
 | Game | How it is known | Check |
 |---|---|---|
 | Kingdom Hearts Final Mix * | Length `0x16C00`, starts with `5` | None |
-| Kingdom Hearts, the first one | The same length, starts with `4` | None |
-| Chain of Memories | By its place in the cartridge | At `0x18`: the sum of its numbers of two bytes, modulo `0xFFFF`, with all the bits turned |
+| Kingdom Hearts, the first one * | The same length, starts with `4` | None |
+| Chain of Memories * | By its place in the cartridge | At `0x18`: the sum of its numbers of two bytes, modulo `0xFFFF`, with all the bits turned |
 | Re:Chain of Memories * | Length `0x3630`, starts with `7`, `0x3620` at `8` | At `4`: CRC of what goes after `0x10` |
 | Kingdom Hearts II Final Mix * | Length `0x10FC0`, starts with `KH2J`, `KH2U` or `KH2E` | At `8`: CRC of `0..8` and of what goes after `12` |
-| Kingdom Hearts II, the first one | Length `0xB4E0`, or `0xB830` in Japan. The same start | The same |
+| Kingdom Hearts II, the first one * | Length `0xB4E0`, or `0xB830` in Japan. The same start | The same |
 | Birth by Sleep Final Mix * | Starts with `BBSD`, version `0x1D`, `0x11E50` at `8` | At `0xC`: the sum of the numbers of what goes after `0x10` |
-| Birth by Sleep, the first one | Version `0x1C`, `0x11B40` at `8`. The one of Japan is `0x18`, and nobody has said how it is | The same |
+| Birth by Sleep, the first one * | Version `0x1C`, `0x11B40` at `8`. The one of Japan is `0x18`, and nobody has said how it is | The same |
 | 0.2 Birth by Sleep * | Length `0x3B40`, the first bit is set | None. The MD5 of the file is enough |
-| Kingdom Hearts III | Starts with `S@vE`, `0x94F4D8` at `4` | At `0xC`: CRC of what goes after `0x10` |
-| Dream Drop Distance | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS * | None |
+| Kingdom Hearts III * | Starts with `S@vE`, `0x94F4D8` at `4` | At `0xC`: CRC of what goes after `0x10` |
+| Dream Drop Distance * | Starts with `SOMD`, version `0x14`, or `0x10` on Nintendo 3DS | None |
 | 358/2 Days * | Starts with `A6 92 F5 C8` | At `4`: SHA-1 of what goes after `0x18` |
 | Re:coded * | Starts with `A3 93 F7 C3` | At `4`: SHA-1 of what goes after `0x18` |
 | Melody of Memory * | By the names of its values, such as `itemInfo` and `partyInfo` | None. The MD5 of the file is enough |
 
 - Kingdom Hearts also has a small file for each slot, `-NN/system.bin`, with what its list shows:
   level, munny, time, place and difficulty. Both change together.
+- In that small file, the name of the place is at `0x14` and the difficulty at `0x38`. In the first version
+  of America and Europe the name is at `0x18`. The number before it is most likely the difficulty: it is
+  zero in the saves that we have, and they are all Normal. The first version of Japan has the name at
+  `0x14` and no difficulty.*
 - The first Kingdom Hearts has its difficulty at `0x16418`, and only two: Normal and Expert. The one of Japan
   does not have any. The rest is where Final Mix has it.
 - The first Kingdom Hearts II has less room between its things. `crates/save-editor/src/games/kh2.rs` says
   where each part starts in the three versions.
 - The European games of PlayStation 2 count 50 for each second of play, and the others 60. The name of the
   save says it in Kingdom Hearts (`BESCES`), and its first bytes in II (`KH2E`).
-- On PlayStation 2, the name of the place in that small file is in Shift JIS, and the number of the room
-  is zero. The other consoles have one byte for each letter.
+- On PlayStation 2, the name of the place in that small file is in Shift JIS, and the numbers of the world
+  and the room are zero. The other consoles have one byte for each letter.
+- The names of the three decks of both Chain of Memories have 20 bytes: from `0xCAE`, one every `0xE0`, on
+  Game Boy Advance, and from `0x2904`, one after the other, in Re:Chain of Memories. America has two bytes
+  for each letter on Game Boy Advance and one on PlayStation 2, Europe has one, and Japan has Shift JIS.*
 - The CRC of Kingdom Hearts II has the usual polynomial, `0x04C11DB7`, from the first bit. Its table is
   different: each number is moved 255 times, not 8.
 - Kingdom Hearts II has its region in the first 8 bytes. A copy takes the ones of the place where it

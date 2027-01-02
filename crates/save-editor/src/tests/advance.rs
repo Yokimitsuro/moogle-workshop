@@ -128,6 +128,37 @@ fn a_save_goes_to_the_cartridge_of_another_person() {
 }
 
 #[test]
+fn a_save_of_another_region_takes_the_mark_and_the_decks_of_this_one() {
+    let place = Place::new();
+    let game = Kind::Com.game();
+    let region = |level, version: &[u8], deck: &[u8]| {
+        let mut data = save(Kind::Com, level);
+        put(&mut data, 0, b"KHCOM_BACKUP_VER000000").unwrap();
+        put(&mut data, 0x16, version).unwrap();
+        for start in [0xCAE, 0xD8E, 0xE6E] {
+            put(&mut data, start, &[0; 20]).unwrap();
+            put(&mut data, start, deck).unwrap();
+        }
+        game.seal(&mut data).unwrap();
+        data
+    };
+    let (europe, america) = (b"DECK 1", b"D\0e\0c\0k\0 \x001\0");
+    let from = place.file(
+        "europe.sav",
+        &cartridge(&[("SORA-01", &region(70, b"13", europe))]),
+    );
+    let to = place.file(
+        "america.sav",
+        &cartridge(&[("SORA-01", &region(5, b"12", america))]),
+    );
+    place
+        .copy((&from, "SORA-01"), &to, &replace("SORA-01"))
+        .unwrap();
+    let after = cartridge(&[("SORA-01", &region(70, b"12", america))]);
+    assert!(fs::read(&to).unwrap() == after);
+}
+
+#[test]
 fn a_cartridge_that_is_damaged_or_empty_is_not_changed() {
     let place = Place::new();
     let sora = save(Kind::Com, 20);

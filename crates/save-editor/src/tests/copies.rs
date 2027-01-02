@@ -192,6 +192,21 @@ fn a_save_only_goes_to_its_own_game() {
 }
 
 #[test]
+fn dream_drop_distance_counts_its_saves_from_zero() {
+    let place = Place::new();
+    let (settings, first) = ("CTR-P-AKH28-SYS", "CTR-P-AKH28-00");
+    let save = slot(Kind::Ddd);
+    let other = place.file("other", &save);
+    let files: [(&str, &[u8]); 2] = [(first, &save), (settings, b"settings")];
+    let game = place.file("KH3DHD.png", &computer(Kind::Ddd, &files));
+    let name = place.copy((&other, "other"), &game, &Target::New).unwrap();
+    assert_eq!(name, "CTR-P-AKH28-01");
+    let numbers = SaveFile::open(&game).unwrap().slots().into_iter();
+    let numbers: Vec<_> = numbers.map(|save| save.number).collect();
+    assert_eq!(numbers, [Some(1), Some(2)]);
+}
+
+#[test]
 fn a_game_that_never_saved_needs_a_save_first() {
     let place = Place::new();
     let empty = place.file("KHIIFM.png", &computer(Kind::Kh2, &[]));

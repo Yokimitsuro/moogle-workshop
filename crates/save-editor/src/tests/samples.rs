@@ -53,16 +53,12 @@ pub(super) fn slot(kind: Kind) -> Vec<u8> {
 
 /// The small file of a slot of KH1, that says that the player is in `Capilla`.
 pub(super) fn preview(slot: &[u8]) -> Vec<u8> {
-    preview_of(Kind::Kh1, slot)
-}
-
-pub(super) fn preview_of(kind: Kind, slot: &[u8]) -> Vec<u8> {
     let mut data = vec![0xCC; 0x400];
     data[..0x80].fill(0);
     put(&mut data, 0, b"KHSQ").unwrap();
     put(&mut data, 0x10, &(3600_u32 * 60).to_le_bytes()).unwrap();
     put(&mut data, 0x14, b"\x2D\x45\x54\x4D\x50\x50\x45").unwrap();
-    let game = kind.kh1().unwrap();
+    let game = Kind::Kh1.kh1().unwrap();
     game.update_preview(&mut data, slot).unwrap();
     data
 }

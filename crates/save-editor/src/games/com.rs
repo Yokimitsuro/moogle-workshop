@@ -1,6 +1,7 @@
 //! Kingdom Hearts Chain of Memories, of Game Boy Advance. Sora and Riku have saves of their own, with
 //! what the list of the game says of each one after it.
 
+use super::decks::Decks;
 use super::{Game, Names, Summary, name_of};
 use crate::bytes::{put, u16_at, u32_at};
 use crate::field::{Field, Section};
@@ -26,6 +27,8 @@ pub(crate) const RIKU: Com = Com {
 pub(crate) const ENTRY: usize = 8;
 /// A place with a save starts with this letter.
 const MARK: &[u8] = b"K";
+/// Its last number is another one in Europe.
+const HEADER: &[u8] = b"KHCOM_BACKUP_VER00000012";
 const CHECK: usize = 0x18;
 
 const HP: usize = 0x20;
@@ -38,6 +41,11 @@ const MOOGLE_POINTS: usize = 0x9C;
 const HP_NOW: usize = 0xAA;
 const TIME: usize = 0xB0;
 const WORLD: usize = 0xBC;
+/// Only Sora has them.
+const DECKS: Decks = Decks {
+    first: 0xCAE,
+    next: 0xE0,
+};
 /// From what the list says.
 const LEVEL_IN_LIST: usize = 2;
 
@@ -101,6 +109,17 @@ impl Game for Com {
     fn seal(&self, data: &mut [u8]) -> Option<()> {
         let check = check(data.get(..self.save)?, CHECK);
         put(data, CHECK, &check.to_le_bytes())
+    }
+
+    fn header(&self) -> &[u8] {
+        HEADER
+    }
+
+    fn keep(&self, data: &mut [u8], old: &[u8]) -> Option<()> {
+        if self.save == RIKU.save {
+            return Some(());
+        }
+        DECKS.keep_names(data, old)
     }
 }
 

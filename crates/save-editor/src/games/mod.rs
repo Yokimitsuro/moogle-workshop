@@ -4,6 +4,7 @@ pub(crate) mod bbs;
 pub(crate) mod com;
 pub(crate) mod days;
 pub(crate) mod ddd;
+mod decks;
 pub(crate) mod ds;
 mod items;
 pub(crate) mod kh02;
@@ -102,6 +103,11 @@ pub(crate) trait Game: Sync {
     /// The first bytes of a new save. One that takes the place of another leaves the ones of that one.
     fn header(&self) -> &[u8] {
         &[]
+    }
+
+    /// Anything else that stays as it was in `old`, the save whose place it takes.
+    fn keep(&self, _data: &mut [u8], _old: &[u8]) -> Option<()> {
+        Some(())
     }
 
     /// The save as it is in a file of its own.

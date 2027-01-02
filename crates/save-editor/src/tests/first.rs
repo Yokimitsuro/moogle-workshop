@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use super::place::{Place, replace};
-use super::samples::{card, preview_of, psu, slot};
-use crate::bytes::{put, put_number};
+use super::samples::{card, psu, slot};
+use crate::bytes::{number, put, put_number};
 use crate::kind::{Kind, Problem};
 use crate::{EditError, SaveFile, SectionView};
 
@@ -17,6 +17,26 @@ fn with(kind: Kind, numbers: &[(usize, usize, u32)]) -> Vec<u8> {
     }
     kind.game().seal(&mut data).unwrap();
     data
+}
+
+const AMERICA: u32 = 20_020_522;
+const JAPAN: u32 = 120_020_121;
+const SEASIDE: &[u8] = b"\x82\x72\x82\x85\x82\x81\x82\x93\x82\x89\x82\x84\x82\x85";
+const TOWN: &[u8] = b"\x82\x73\x82\x92\x82\x81\x82\x96\x82\x85\x82\x92\x82\x93\x82\x85\x81\x40\x82\x73\x82\x8F\x82\x97\x82\x8E";
+/// Two letters that only Japan has.
+const BEACH: &[u8] = b"\x95\x6C\x95\xD3";
+
+/// The small file of a slot of KH1, with the name of a place.
+fn list_of(version: u32, name: &[u8]) -> Vec<u8> {
+    let place = if version == JAPAN { 0x14 } else { 0x18 };
+    let mut list = vec![0; 0x400];
+    put(&mut list, 0, b"KHSQ").unwrap();
+    put_number(&mut list, 4, 4, version).unwrap();
+    put_number(&mut list, 0x10, 4, 3600 * 50).unwrap();
+    put(&mut list, place, name).unwrap();
+    // What the game leaves after the name.
+    put_number(&mut list, place + 0x24, 4, 0x48_AF00).unwrap();
+    list
 }
 
 fn sections(path: &Path, name: &str) -> Vec<SectionView> {
@@ -44,8 +64,7 @@ fn the_first_kh1_opens_from_a_memory_card_and_its_list_changes_too() {
     let place = Place::new();
     let name = "BESCES-50971-01";
     let data = with(Kind::Kh1First, &[(0x1641C, 4, 77), (0x16418, 4, 1)]);
-    let mut small = preview_of(Kind::Kh1First, &data);
-    put(&mut small, 0x10, &(3600_u32 * 50).to_le_bytes()).unwrap();
+    let small = list_of(AMERICA, SEASIDE);
     let inside = |file: &str| format!("{name}/{file}");
     let path = place.file(
         "Mcd001.ps2",
@@ -73,8 +92,49 @@ fn the_first_kh1_opens_from_a_memory_card_and_its_list_changes_too() {
     let after = fs::read(&path).unwrap();
     let (mut expected, mut list) = (data.clone(), small.clone());
     put_number(&mut expected, 0x16418, 4, 0).unwrap();
-    put_number(&mut list, 0x38, 4, 0).unwrap();
+    let level = number(&data, 4, 1).unwrap();
+    put_number(&mut list, 8, 4, level).unwrap();
+    put_number(&mut list, 0xC, 4, 77).unwrap();
     assert!(after == psu(name, &[("system.bin", &list), (name, &expected)]));
+}
+
+#[test]
+fn the_list_of_the_first_kh1_is_another_one_in_japan() {
+    let place = Place::new();
+    let data = with(Kind::Kh1First, &[(0x16418, 4, 1)]);
+    let save = |name: &str, list: &[u8]| {
+        let file = psu(name, &[("system.bin", list), (name, &data)]);
+        place.file(&format!("{name}.psu"), &file)
+    };
+    let (america, japan) = ("BASLUS-20370-01", "BISLPS-25105-01");
+    let (own_list, other_list) = (list_of(AMERICA, SEASIDE), list_of(JAPAN, BEACH));
+    let (own, other) = (save(america, &own_list), save(japan, &other_list));
+    let after = |path: &Path, name: &str, expected: &[u8]| {
+        assert!(fs::read(path).unwrap() == psu(name, &[("system.bin", expected), (name, &data)]));
+    };
+    let level = number(&data, 4, 1).unwrap();
+    let munny = number(&data, 0x1641C, 4).unwrap();
+
+    // The letters of Japan are not in the other games, so the list says the world.
+    place
+        .copy((&other, japan), &own, &replace(america))
+        .unwrap();
+    let mut expected = list_of(AMERICA, TOWN);
+    put_number(&mut expected, 8, 4, level).unwrap();
+    put_number(&mut expected, 0xC, 4, munny).unwrap();
+    put_number(&mut expected, 0x14, 4, 1).unwrap();
+    after(&own, america, &expected);
+
+    let own = save(america, &own_list);
+    let slot = SaveFile::open(&own).unwrap().slots().remove(0);
+    assert_eq!(slot.summary.place.as_deref(), Some("Seaside"));
+    place
+        .copy((&own, america), &other, &replace(japan))
+        .unwrap();
+    let mut expected = list_of(JAPAN, SEASIDE);
+    put_number(&mut expected, 8, 4, level).unwrap();
+    put_number(&mut expected, 0xC, 4, munny).unwrap();
+    after(&other, japan, &expected);
 }
 
 #[test]

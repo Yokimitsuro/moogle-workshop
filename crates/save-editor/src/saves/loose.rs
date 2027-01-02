@@ -5,6 +5,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use super::compressed;
 use crate::error::{At as _, EditError, Result};
 use crate::games::ds::Ds;
 use crate::games::{kh3, melody, recom};
@@ -35,6 +36,8 @@ enum Form {
     Same,
     /// The one of KH III on a computer.
     Locked(Lock),
+    /// The one of KH III on a Nintendo Switch 2.
+    Compressed,
     /// The one of Re:Chain of Memories on PlayStation 3.
     Turned,
     Melody(melody::Cover),
@@ -61,9 +64,13 @@ impl Form {
     }
 }
 
-pub(super) fn is_of_kh3(length: u64) -> bool {
+pub(super) fn has_length_of_kh3(length: u64) -> bool {
     let lengths = kh3::SHORTEST..=kh3::LENGTH + LARGEST_END;
     usize::try_from(length).is_ok_and(|length| lengths.contains(&length))
+}
+
+pub(super) fn is_of_kh3(path: &Path, length: u64) -> bool {
+    has_length_of_kh3(length) || compressed::is_one(path)
 }
 
 /// It has a whole number of blocks, and then its end.
@@ -75,7 +82,10 @@ fn is_locked(length: u64) -> bool {
 impl Loose {
     pub(super) fn read(path: &Path, name: String, accounts: &Accounts) -> Result<Self> {
         let length = fs::metadata(path).at(path)?.len();
-        if !is_of_kh3(length) {
+        if let Some(start) = compressed::open_start(path, kh3::START as u64) {
+            return Ok(Self::with(path, name, start, false, Form::Compressed));
+        }
+        if !has_length_of_kh3(length) {
             let data = fs::read(path).at(path)?;
             return Ok(Self::new(path, name, data, accounts));
         }
@@ -130,6 +140,7 @@ impl Loose {
         let data = fs::read(&self.path).at(&self.path)?;
         match &self.form {
             Form::Locked(lock) => lock.open(&data).ok_or(EditError::NotEditable),
+            Form::Compressed => compressed::open_all(&data).ok_or(EditError::NotEditable),
             _ => Ok(data),
         }
     }
@@ -160,6 +171,7 @@ impl Loose {
         let data = match self.form {
             Form::Same | Form::Closed => Some(data),
             Form::Locked(lock) => Some(lock.close(&data)),
+            Form::Compressed => compressed::close(&data),
             Form::Turned => recom::to_playstation_3(&data),
             Form::Twice => Some(data.repeat(2)),
             Form::Melody(cover) => {

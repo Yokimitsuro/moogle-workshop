@@ -134,6 +134,8 @@ export function fileNameOf({ name, kind }: SaveSlot): string {
   const own = name.split("/").at(-1) ?? name;
   // All the saves of the cartridge go together.
   if (kind === "com" || kind === "com-riku") return "khcom.sav";
+  // On a Switch 2 it is compressed, and alone it is not.
+  if (kind === "kh3") return own.replace(/\.z$/, ".bin");
   return kind === "days" || kind === "recoded" ? `${own}.sav` : own;
 }
 

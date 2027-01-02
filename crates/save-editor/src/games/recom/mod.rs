@@ -6,6 +6,7 @@ pub(crate) use order::{from_playstation_3, to_playstation_3};
 
 use std::ops::RangeInclusive;
 
+use super::decks::Decks;
 use super::kh2::next;
 use super::{Game, Summary};
 use crate::bytes::{part, put, u32_at};
@@ -20,6 +21,10 @@ const HEADER: usize = 0x10;
 const CHECK: usize = 4;
 
 const LEVEL: usize = 0x2D54;
+const DECKS: Decks = Decks {
+    first: 0x2904,
+    next: 0x14,
+};
 
 pub(crate) struct ReCom;
 
@@ -65,6 +70,10 @@ impl Game for ReCom {
     fn seal(&self, data: &mut [u8]) -> Option<()> {
         let check = check(data)?;
         put(data, CHECK, &check.to_le_bytes())
+    }
+
+    fn keep(&self, data: &mut [u8], old: &[u8]) -> Option<()> {
+        DECKS.keep_names(data, old)
     }
 }
 

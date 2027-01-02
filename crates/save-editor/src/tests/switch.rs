@@ -1,11 +1,13 @@
 //! The copies of a Nintendo Switch, that have all the games together.
 
+use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use std::fs;
-use std::io::{Cursor, Write as _};
+use std::io::{Cursor, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use zip::CompressionMethod::{Deflated, Stored};
 use zip::write::{SimpleFileOptions, ZipWriter};
 
+use super::place::{Place, replace};
 use super::samples::{DATE, computer, slot};
 use crate::kind::Kind;
 use crate::{Backups, Changes, EditError, SaveFile, Target};
@@ -136,4 +138,69 @@ fn a_zip_without_saves_or_that_is_cut_says_so() {
     ));
     let gone = others.join("KHIIFM.png");
     assert!(matches!(SaveFile::open(&gone), Err(EditError::NoSlot)));
+}
+
+/// A save of KH III as a Nintendo Switch 2 has it.
+fn compressed(save: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(save.len()).unwrap();
+    let mut encoder = ZlibEncoder::new(length.to_le_bytes().to_vec(), Compression::fast());
+    encoder.write_all(save).unwrap();
+    encoder.finish().unwrap()
+}
+
+#[test]
+fn a_save_of_kh3_is_compressed_on_a_switch_2() {
+    let place = Place::new();
+    let (own, mut other) = (slot(Kind::Kh3), slot(Kind::Kh3));
+    other[0x2C] = 77;
+    other[0x90_0000] ^= 1;
+    Kind::Kh3.game().seal(&mut other).unwrap();
+    let path = place.file("game/data/slot1.z", &compressed(&own));
+    let settings = compressed(b"S@vE\x08\x7B\0\0 and the settings");
+    let settings = place.file("game/data/system.z", &settings);
+    let folder = place.folder.path().join("game");
+
+    let file = SaveFile::open(&folder).unwrap();
+    assert_eq!(file.game(), Some("kh3-remind"));
+    let save = file.slots().remove(0);
+    assert_eq!((save.name.as_str(), save.number), ("data/slot1.z", Some(1)));
+    assert!(matches!(
+        SaveFile::open(&settings),
+        Err(EditError::NoSaves(_))
+    ));
+
+    let from = place.file("slot7.bin", &other);
+    let target = replace("data/slot1.z");
+    place.copy((&from, "slot7.bin"), &folder, &target).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let mut save = Vec::new();
+    ZlibDecoder::new(&bytes[4..])
+        .read_to_end(&mut save)
+        .unwrap();
+    assert_eq!(bytes[..4], [0xE8, 0xF4, 0x94, 0]);
+    assert!(save == other);
+
+    let sent = place.folder.path().join("sent.bin");
+    let file = SaveFile::open(&path).unwrap();
+    file.export("slot1.z", &sent).unwrap();
+    assert!(fs::read(&sent).unwrap() == other);
+    fs::write(&path, &bytes[..bytes.len() - 9]).unwrap();
+    assert!(place.change(&path, "slot1.z", "level", 5).is_err());
+}
+
+#[test]
+fn a_folder_with_all_the_copies_shows_each_game_once() {
+    let place = Place::new();
+    let com = computer(Kind::ReCom, &[(COM, &slot(Kind::ReCom))]);
+    place.file("collection/KHReCoM.png", &com);
+    place.file("collection/KHReCoM.png.20261227-234352.bak", &com);
+    let save = compressed(&slot(Kind::Kh3));
+    place.file("three/data/slot0.z", &save);
+    place.file("three/data/slot1.z", &save);
+    let found = SaveFile::open_all(place.folder.path()).unwrap();
+    let expected = [
+        (Some("kh-re-chain-of-memories"), 1),
+        (Some("kh3-remind"), 2),
+    ];
+    assert_eq!(games(&found), expected);
 }

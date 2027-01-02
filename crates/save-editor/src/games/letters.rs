@@ -16,6 +16,14 @@ impl Letters {
         }
     }
 
+    /// Whether a wide name has letters that only the games of Japan have.
+    pub(super) fn are_japanese(name: &[u8]) -> bool {
+        let (letters, _) = name.as_chunks();
+        letters
+            .iter()
+            .any(|letter| matches!(letter, [0x82, 0x9F..=0xFF] | [0x83..=0x9F | 0xE0..=0xEF, _]))
+    }
+
     /// The same name with these letters. None when it has one that is not known.
     pub(super) fn take(self, name: &[u8]) -> Option<Vec<u8>> {
         let other = Self::of(name);
@@ -100,6 +108,7 @@ mod tests {
     #[test]
     fn a_name_with_other_letters_only_stays_where_it_is() {
         let japanese = b"\x82\xDF\x82\xB4\x82\xDF";
+        assert!(Letters::are_japanese(japanese) && !Letters::are_japanese(AWAKENING));
         assert_eq!(Wide.take(japanese).as_deref(), Some(&japanese[..]));
         assert_eq!(Own.take(japanese), None);
         assert_eq!(Wide.write("Merlín"), None);

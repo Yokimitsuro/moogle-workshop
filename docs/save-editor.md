@@ -76,7 +76,9 @@ place of one that is already there. Save in any slot of the game first, and use 
   the same everywhere. II also has a different save in the first version of Japan.
 - The first version of Birth by Sleep of Japan is the only one that cannot be used.
 - In Chain of Memories, a save of Sora takes the place of one of Sora, and one of Riku the place of one of
-  Riku. Use a cartridge of the same region.
+  Riku.
+- Both Chain of Memories keep the names of the decks that were there when the save comes from another
+  region, because each region has its own letters.
 - A copy in a `.rar` or `.7z` has to be unpacked first.
 - Melody of Memory is also on consoles. Its saves can be opened when they are not encrypted, but we have
   not seen a real one yet.
@@ -134,16 +136,20 @@ them yet. Keep a copy of the saves of your console.
 | Kingdom Hearts Final Mix and II Final Mix+ on PlayStation 2 | A real save of each one, as `.ps2`, `.psu` and `.psv`: changed, and copied to the PC and back |
 | Birth by Sleep on PSP | A real save: copied to the PC and back, and it is the same |
 | Dream Drop Distance on Nintendo 3DS | A real save: read and changed |
+| The first Kingdom Hearts on PlayStation 2 | A real save of America, one of Europe and one of Japan, as `.psu`: changed, and copied from each one to the others |
+| The first Kingdom Hearts II on PlayStation 2 | Two real saves of America, two of Japan and one of Europe: changed, and copied between America and Europe and between the two of Japan |
+| Re:Chain of Memories on PlayStation 2 | A real save of America and one of Japan: changed, and copied from one to the other |
+| Birth by Sleep on PSP, the first version | A real save of Europe: read and changed |
+| Chain of Memories on Game Boy Advance | A real cartridge of America, one of Europe and one of Japan: changed, and copied from each one to the others |
 | Nintendo Switch | Invented copies, as a folder and as `.zip`. Other people have used [saves of Steam](https://github.com/franciscoovc/kh-steam-to-switch) on a real console, and its files are the same |
 | Kingdom Hearts and II on PlayStation 4 | A real save of each one: changed, and copied to the PC and back |
 | Kingdom Hearts, II and Birth by Sleep on PlayStation 3 | A real save of each one: read |
-| Nintendo Switch 2 | A real copy with six saves of Birth by Sleep: changed, and copied to the PC and back, as a folder and as `.zip` |
+| Nintendo Switch 2 | Real copies with saves of Kingdom Hearts, II, Birth by Sleep, Dream Drop Distance, 0.2 and III: changed. The ones of Kingdom Hearts, II, Birth by Sleep and 0.2 also copied to the PC and back |
 | Re:Chain of Memories on PlayStation 3 | A real save: read, changed and copied to the PC |
 | 358/2 Days and Re:coded | Real saves of KHMelonMix and of the PC ports: read, changed, and copied from one to the other |
 | Melody of Memory on PC | A real save of Epic: read and changed |
 | A save for another person | Invented saves of two accounts, in Kingdom Hearts, Re:Chain of Memories, II, Birth by Sleep, 0.2, III and Melody of Memory: the file of the second person is exactly as if the save was theirs |
-| The first versions of Kingdom Hearts, II and Birth by Sleep, Re:Chain of Memories on PlayStation 2, and Chain of Memories | Invented saves, made from what other people have published |
-| Microsoft Store, Kingdom Hearts III, Dream Drop Distance on PC, Melody of Memory on consoles, and the games of 2.8 on PlayStation 4 | Invented saves, made from what other people have published |
+| Microsoft Store, Kingdom Hearts III and Dream Drop Distance on PC, Melody of Memory on consoles, and the games of 2.8 on PlayStation 4 | Invented saves, made from what other people have published |
 
 If one does not work, [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues).
 

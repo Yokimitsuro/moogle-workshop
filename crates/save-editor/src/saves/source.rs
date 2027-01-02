@@ -40,7 +40,7 @@ impl Source {
             let mut files = Vec::new();
             let names = store::names(path);
             walk(path, "", MOST_FOLDERS, &mut |file, name, length| {
-                let is_too_large = length > LARGEST_SAVE && !is_of_kh3(length);
+                let is_too_large = length > LARGEST_SAVE && !is_of_kh3(&file, length);
                 if is_too_large || name.ends_with(melody::COPY) {
                     return Ok(());
                 }
@@ -58,7 +58,7 @@ impl Source {
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned();
-        if is_of_kh3(info.len()) {
+        if is_of_kh3(path, info.len()) {
             return Ok(Self::Loose(vec![Loose::read(path, name, &accounts)?]));
         }
         Ok(match Archive::read(fs::read(path).at(path)?, &accounts) {
@@ -182,13 +182,28 @@ impl Source {
     }
 }
 
-/// The files of a folder that can have all the saves of a game.
+/// Other programs leave the ones from before next to the good one.
+pub(super) fn is_old_copy(path: &Path) -> bool {
+    path.extension().is_some_and(|end| end == "bak")
+}
+
+/// The files of a folder that can have all the saves of a game, and the folders with the ones of KH III
+/// that go with them.
 pub(super) fn lists(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
+    let mut folders = Vec::new();
     let mut count = 0;
     walk(folder, "", MOST_FOLDERS, &mut |path, _, length| {
         count += 1;
-        let is_size = (SHORTEST_LIST..=LARGEST_FILE).contains(&length) && count <= MOST_FILES;
+        if count > MOST_FILES || is_old_copy(&path) {
+            return Ok(());
+        }
+        let parent = path.parent().map(Path::to_owned);
+        if !folders.contains(&parent) && is_of_kh3(&path, length) {
+            folders.push(parent);
+            return Ok(());
+        }
+        let is_size = (SHORTEST_LIST..=LARGEST_FILE).contains(&length);
         // One that cannot be read is not the one of a save.
         let can_be = |file| Archive::can_be_list(file, length);
         if is_size && File::open(&path).and_then(can_be).unwrap_or_default() {
@@ -196,6 +211,9 @@ pub(super) fn lists(folder: &Path) -> Result<Vec<PathBuf>> {
         }
         Ok(())
     })?;
+    if !found.is_empty() {
+        found.extend(folders.into_iter().flatten());
+    }
     Ok(found)
 }
 

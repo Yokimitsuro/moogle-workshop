@@ -1,5 +1,6 @@
 //! The saves of a file or a folder, whatever console they are from.
 
+mod compressed;
 mod loose;
 mod source;
 mod store;
@@ -12,7 +13,7 @@ use crate::backups::{Backups, write};
 use crate::bytes::put;
 use crate::error::{EditError, Result};
 use crate::field::{Changes, SectionView, change};
-use crate::games::{Summary, kh1};
+use crate::games::Summary;
 use crate::kind::{Content, Kind, Problem, recognize};
 use crate::names;
 use source::Source;
@@ -166,9 +167,9 @@ impl SaveFile {
             let mut summary = Summary::default();
             if problem.is_none() {
                 summary = game.summary(&start);
-                if let Some(preview) = self.preview_of(file) {
+                if let (Some(preview), Some(game)) = (self.preview_of(file), kind.kh1()) {
                     let frames = names::frames(&file.name);
-                    kh1::read_preview(&mut summary, &self.source.start(preview.index), frames);
+                    game.read_preview(&mut summary, &self.source.start(preview.index), frames);
                 }
             }
             let number = names::number(&file.name).or_else(|| names::number_of_file(&file.name));
@@ -306,7 +307,7 @@ impl SaveFile {
             return Err(EditError::OtherGame);
         }
         let (file, preview) = (file.index, self.preview_of(file).map(|it| it.index));
-        let data = save.data_with(Some(&self.source.start(file)))?;
+        let data = save.data_with(Some(&self.source.data(file)?))?;
         if let Some(preview) = preview {
             let text = save.preview_over(self.source.data(preview)?)?;
             self.source.replace(preview, &text, now)?;
@@ -346,8 +347,9 @@ impl SaveFile {
 }
 
 impl Portable {
-    /// KH2 says the region in its first bytes, and only loads the ones of its own. In 0.2, they say
-    /// whether the game saved it by itself. So they are the ones of the save that was there.
+    /// KH2 and Chain of Memories say the region in their first bytes, and KH2 only loads the ones of
+    /// its own. In 0.2, they say whether the game saved it by itself. So they are the ones of the save
+    /// that was there.
     fn data_with(&self, old: Option<&[u8]>) -> Result<Vec<u8>> {
         let game = self.kind.game();
         let new = game.header();
@@ -357,6 +359,8 @@ impl Portable {
         };
         let mut data = self.data.clone();
         put(&mut data, 0, header).ok_or(EditError::NotEditable)?;
+        let kept = old.map_or(Some(()), |old| game.keep(&mut data, old));
+        kept.ok_or(EditError::NotEditable)?;
         game.seal(&mut data).ok_or(EditError::NotEditable)?;
         Ok(data)
     }

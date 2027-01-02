@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use zip::write::{SimpleFileOptions, ZipWriter};
 use zip::{ZipArchive, result::ZipError};
 
-use super::source::LARGEST_FILE;
+use super::source::{LARGEST_FILE, is_old_copy};
 use crate::archive::Archive;
 use crate::error::{At as _, EditError, Result};
 
@@ -53,7 +53,7 @@ pub(super) fn lists(zip: &Path) -> Result<Vec<PathBuf>> {
         };
         let (name, length) = (file.enclosed_name(), file.size());
         let can_be = length <= LARGEST_FILE && Archive::can_be_list(file, length).unwrap_or(false);
-        if let Some(name) = name.filter(|_| can_be) {
+        if let Some(name) = name.filter(|name| can_be && !is_old_copy(name)) {
             found.push(zip.components().chain(name.components()).collect());
         }
     }

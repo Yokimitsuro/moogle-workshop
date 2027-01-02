@@ -126,6 +126,7 @@ describe("the save editor", () => {
     const sora = slot("SORA-01", { kind: "com", game: "kh-chain-of-memories", summary: { ...slot("USR-00").summary, munny: null, character: "Sora" } });
     expect(slotDetails(sora, true)).toBe("CoM · Sora · Level 12 · 1 h 1 min");
     expect(fileNameOf(sora)).toBe("khcom.sav");
+    expect(fileNameOf({ ...sora, kind: "kh3", name: "data/slot1.z" })).toBe("slot1.bin");
   });
   it("names the saves that have no number, and the ones of the game itself", () => {
     const summary = { ...slot("USR-00").summary, place: null };

@@ -86,6 +86,14 @@ impl ModLibrary {
         Ok(())
     }
 
+    /// The name of a mod for the user, or its id if it is not here any more.
+    #[must_use]
+    pub fn mod_name<'a>(&'a self, id: &'a ModId) -> &'a str {
+        let mut packages = self.packages.iter();
+        let record = packages.find(|record| record.key.mod_id == *id);
+        record.map_or(id.as_str(), |record| &record.name)
+    }
+
     /// Inserts a validated package release, replacing metadata for the same key.
     pub fn import_package(&mut self, package: PackageRecord) -> Result<(), LibraryError> {
         validate_package(&package)?;

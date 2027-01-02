@@ -12,6 +12,7 @@ mod unused;
 
 use moogle_adapter_api::{ContentProvider, Observer, in_parallel};
 use moogle_domain::Digest;
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,7 @@ use self::manifest::{Record, read_manifest};
 use self::unused::record_use;
 pub use self::unused::{forget_profile_caches, keep_active_profile_caches, prune_profile_caches};
 use super::inputs::BackendInputs;
+use super::plugin_file::PluginFile;
 use crate::error::{Error, Result};
 use crate::io;
 
@@ -74,10 +76,10 @@ pub fn verify_profile_cache(
 
 fn verify(directory: &Path, key: Digest, observer: &mut Observer<'_>) -> Result<()> {
     let records = read_manifest(directory, key)?;
+    let names: BTreeSet<_> = records.iter().map(|it| it.relative.as_str()).collect();
     let content = directory.join(CONTENT);
     ensure_node(&content, true)?;
     let mut pending = vec![content.clone()];
-    let mut found = 0_usize;
     while let Some(current) = pending.pop() {
         for child in std::fs::read_dir(current)? {
             let path = child?.path();
@@ -86,23 +88,39 @@ fn verify(directory: &Path, key: Digest, observer: &mut Observer<'_>) -> Result<
                 pending.push(path);
             } else {
                 ensure_node(&path, false)?;
-                found += 1;
-                if found > records.len() {
+                let relative = path.strip_prefix(&content).map_err(|_| Error::Changed)?;
+                let relative = relative.to_string_lossy().replace('\\', "/");
+                // A plugin can leave its settings and its notes, but not another DLL.
+                let of_plugin = matches!(
+                    plugin_file(&relative),
+                    Some(PluginFile::Settings | PluginFile::Data)
+                );
+                if !of_plugin && !names.contains(relative.as_str()) {
                     return Err(Error::Changed);
                 }
             }
         }
     }
-    if found != records.len() {
-        return Err(Error::Changed);
-    }
     in_parallel(
         &records,
         "verifying-profile-cache",
         observer,
-        |record, observer| holds(&content.join(&record.relative), record, observer),
+        |record, observer| {
+            let path = content.join(&record.relative);
+            // What the player chose in a plugin stays.
+            if plugin_file(&record.relative) == Some(PluginFile::Settings) {
+                return ensure_node(&path, false).map(drop);
+            }
+            holds(&path, record, observer)
+        },
     )?;
     Ok(())
+}
+
+/// What a prepared file is for the plugins. `None` when it is not in their folder.
+fn plugin_file(relative: &str) -> Option<PluginFile> {
+    let (_, target) = relative.split_once('/')?;
+    PluginFile::of_target(target)
 }
 
 fn holds(path: &Path, record: &Record, observer: &mut Observer<'_>) -> Result<()> {

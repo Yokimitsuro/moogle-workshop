@@ -215,3 +215,43 @@ fn the_files_of_a_game_are_deleted_when_it_does_not_read_them() {
     forget_profile_caches(&f.cache(), &game).unwrap();
     assert!(!f.cache().exists());
 }
+
+#[test]
+fn plugins_keep_their_settings_and_share_their_data() {
+    let f = Fixture::new();
+    let files = [
+        ("dll/plugin.ini", "settings"),
+        ("dll/looks/first.dds", "picture"),
+    ];
+    let first = f.prepare(1, &files).unwrap().join("kh1/dll");
+    assert_eq!(f.reads(), 2);
+
+    // What a plugin writes while the game is open.
+    std::fs::write(first.join("plugin.ini"), b"chosen by the player").unwrap();
+    std::fs::write(first.join("plugin.log"), b"the game was opened").unwrap();
+    assert!(f.verified(1));
+    f.prepare(1, &files).unwrap();
+    assert_eq!(f.reads(), 2);
+    let settings = || std::fs::read(first.join("plugin.ini")).unwrap();
+    assert_eq!(settings(), b"chosen by the player");
+
+    // Another profile starts with the settings of the mod, and has the same picture.
+    let second = f.prepare(2, &files).unwrap().join("kh1/dll");
+    assert_eq!(f.reads(), 3);
+    assert_eq!(
+        std::fs::read(second.join("plugin.ini")).unwrap(),
+        bytes("settings")
+    );
+    assert!(!second.join("plugin.log").exists());
+    assert_eq!(settings(), b"chosen by the player");
+
+    // Nobody accepted this one.
+    std::fs::write(second.join("other.dll"), b"another plugin").unwrap();
+    assert!(!f.verified(2));
+    std::fs::remove_file(second.join("other.dll")).unwrap();
+    assert!(f.verified(2));
+    let picture = second.join("looks/first.dds");
+    std::fs::remove_file(&picture).unwrap();
+    std::fs::write(&picture, b"damaged").unwrap();
+    assert!(!f.verified(2) && f.verified(1));
+}

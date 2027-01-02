@@ -911,4 +911,5 @@ export const portuguese: Record<string, string> = {
   "Espera a que termine lo que está en marcha y vuelve a pulsar Reintentar.": "Espere terminar o que está em andamento e clique de novo em Tentar novamente.",
   "Todavía no se puede cerrar": "Ainda não dá para fechar",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Espere terminar o que está em andamento. Se parasse agora, ficaria pela metade.",
+  "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} tem um arquivo que este jogo não pode usar: {file}. Desative esse mod para jogar e avise o autor.",
 };

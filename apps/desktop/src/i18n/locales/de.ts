@@ -911,4 +911,5 @@ export const german: Record<string, string> = {
   "Espera a que termine lo que está en marcha y vuelve a pulsar Reintentar.": "Warte, bis der laufende Vorgang fertig ist, und drücke dann Erneut versuchen.",
   "Todavía no se puede cerrar": "Noch nicht schließen",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Warte, bis der laufende Vorgang fertig ist. Ein Abbruch würde ihn unvollständig lassen.",
+  "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} enthält eine Datei, die dieses Spiel nicht verwenden kann: {file}. Deaktiviere die Mod, um zu spielen, und gib dem Autor Bescheid.",
 };

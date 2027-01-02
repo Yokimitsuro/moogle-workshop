@@ -2,10 +2,11 @@
 //! folder that Panacea reads.
 
 use moogle_adapter_pc::lua_backend::{self, BackendFiles, LoaderState, Overlay};
-use moogle_adapter_pc::{InstalledFiles, PcAdapter, PlanParts, has_changed_packages};
+use moogle_adapter_pc::{Error, InstalledFiles, PcAdapter, PlanParts, has_changed_packages};
 use moogle_adapter_pc::{inspect_installed, open_installer, video_path};
-use moogle_domain::{AssetTarget, Digest, PatchOperation, PatchPlan};
+use moogle_domain::{AssetTarget, Digest, PatchAction, PatchOperation, PatchPlan};
 use moogle_external_tools::panacea;
+use moogle_library::ModLibrary;
 use moogle_profile_planner::ProfilePackages;
 use moogle_transaction::TransactionState;
 use std::path::Path;
@@ -103,7 +104,7 @@ impl<'a> Selection<'a> {
             .split_plan(&plan, direct, structured, &mut |event| {
                 job.build_event(event)
             })
-            .explain()?;
+            .map_err(|error| name_the_mod(&error, &plan, request.library))?;
         let mut installed = InstalledFiles::default();
         let mut loader = None;
         if parts.needs_runtime() {
@@ -153,11 +154,10 @@ impl<'a> Selection<'a> {
 
     /// Fails if the game does not have a file that the profile changes.
     fn validate(&self) -> Result<()> {
+        let plan = &self.parts.native;
         self.adapter
-            .validate_plan(&self.parts.native, &mut |event| {
-                self.request.job.build_event(event)
-            })
-            .explain()
+            .validate_plan(plan, &mut |event| self.request.job.build_event(event))
+            .map_err(|error| name_the_mod(&error, plan, self.request.library))
     }
 
     /// The game already has this profile, and nobody has changed its files.
@@ -298,6 +298,28 @@ impl<'a> Selection<'a> {
         }
         Ok(())
     }
+}
+
+/// If a file cannot be used, the player needs to know which mod to turn off.
+fn name_the_mod(error: &Error, plan: &PatchPlan, library: &ModLibrary) -> String {
+    let (Error::Unsupported(file) | Error::Missing(file)) = error else {
+        return error.to_string();
+    };
+    let is_it = |target: &AssetTarget| match target {
+        AssetTarget::Path(path) | AssetTarget::PartitionedPath { path, .. } => {
+            path.as_str() == file
+        }
+        AssetTarget::Opaque { .. } => false,
+    };
+    let uses_it = |operation: &&PatchOperation| {
+        is_it(&operation.target)
+            || matches!(&operation.action, PatchAction::CopyOriginal(source) if is_it(source))
+    };
+    let Some(operation) = plan.operations().iter().rev().find(uses_it) else {
+        return error.to_string();
+    };
+    let name = library.mod_name(&operation.source_mod);
+    format!("the mod '{name}' has a file that this game cannot use: {file}")
 }
 
 /// Reads all the files that the current profile put in the game.

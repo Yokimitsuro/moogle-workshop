@@ -1,22 +1,24 @@
 //! Takes the scripts, their modules, the plugins and the videos out of a plan. The rest are changes
 //! to the packages of the game.
 
-use moogle_domain::{AssetTarget, ContentRef, PatchAction, PatchPlan, VirtualPath};
+use moogle_domain::{AssetTarget, ContentRef, PatchAction, PatchOperation, PatchPlan, VirtualPath};
 use std::collections::BTreeMap;
 
 use super::configuration::runtime_game;
 use super::files::{MODULE_DIR, PANACEA_MOD_DIR, is_module_path, is_safe_name};
 use super::inputs::{
     MAX_MODULES, MAX_PLUGIN_BYTES, MAX_PLUGINS, MAX_SCRIPTS, MAX_TOTAL_PLUGIN_BYTES,
-    MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin, PluginFileKind, Script,
+    MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin, Script,
 };
+use super::plugin_file::PluginFile;
 use crate::error::{Error, Result};
 use crate::videos::video_path;
 
-const MAX_PLUGIN_COMPANION_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_MODULE_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 
 /// A plan without the files that run code and the videos.
 pub struct Partition {
+    /// The data of the plugins is also here.
     pub assets: PatchPlan,
     pub scripts: Vec<Script>,
     pub modules: Vec<Module>,
@@ -64,10 +66,21 @@ pub fn partition(plan: &PatchPlan, game: &str) -> Result<Partition> {
                 let module = module(path, &name, content)?;
                 modules.insert(name, order, module);
             }
-            CodeFile::Plugin(name) => {
-                let plugin = plugin(path, &name, content, runtime_game)?;
-                plugins.insert(name, order, plugin);
-            }
+            CodeFile::Plugin(name) => match plugin_file(path, &name, content)? {
+                PluginFile::Data => assets.push(PatchOperation {
+                    target: plugin_data(path, &name)?,
+                    ..operation.clone()
+                }),
+                kind => {
+                    let plugin = Plugin {
+                        target: path.to_string(),
+                        destination: format!("{PANACEA_MOD_DIR}/{runtime_game}/dll/{name}"),
+                        content: content.clone(),
+                        kind,
+                    };
+                    plugins.insert(name, order, plugin);
+                }
+            },
         }
     }
     let scripts = scripts.into_vec();
@@ -162,7 +175,7 @@ fn module(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Module
     let (kind, size_limit) = if name.ends_with(".dll") {
         (ModuleKind::Dll, MAX_PLUGIN_BYTES)
     } else if name.ends_with(".txt") || name.ends_with(".json") {
-        (ModuleKind::Text, MAX_PLUGIN_COMPANION_BYTES)
+        (ModuleKind::Text, MAX_MODULE_TEXT_BYTES)
     } else {
         (ModuleKind::Lua, moogle_lua_runtime::MAX_SOURCE_BYTES as u64)
     };
@@ -184,36 +197,18 @@ fn module(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<Module
     })
 }
 
-fn plugin(
-    path: &VirtualPath,
-    name: &str,
-    content: &ContentRef,
-    runtime_game: &str,
-) -> Result<Plugin> {
-    let unsupported = || Error::Unsupported(path.to_string());
-    let file = name.rsplit('/').next().unwrap_or_default();
-    let (stem, extension) = file.rsplit_once('.').ok_or_else(unsupported)?;
-    let (kind, size_limit) = match extension {
-        "dll" => (PluginFileKind::Dll, MAX_PLUGIN_BYTES),
-        "cfg" | "ini" | "json" | "toml" | "txt" => {
-            (PluginFileKind::Companion, MAX_PLUGIN_COMPANION_BYTES)
-        }
-        _ => return Err(unsupported()),
-    };
-    if !is_visible(name)
-        || !is_safe_name(name)
-        || stem.is_empty()
-        || content.size == 0
-        || content.size > size_limit
-    {
-        return Err(unsupported());
-    }
-    Ok(Plugin {
-        target: path.to_string(),
-        destination: format!("{PANACEA_MOD_DIR}/{runtime_game}/dll/{name}"),
-        content: content.clone(),
-        kind,
-    })
+fn plugin_file(path: &VirtualPath, name: &str, content: &ContentRef) -> Result<PluginFile> {
+    PluginFile::of(name)
+        .filter(|kind| (1..=kind.max_size()).contains(&content.size))
+        .filter(|_| is_visible(name) && is_safe_name(name))
+        .ok_or_else(|| Error::Unsupported(path.to_string()))
+}
+
+/// The plugin looks for its data in the same folder, whatever name the mod gives to it.
+fn plugin_data(path: &VirtualPath, name: &str) -> Result<AssetTarget> {
+    VirtualPath::new(format!("dll/{name}"))
+        .map(AssetTarget::Path)
+        .map_err(|_| Error::Unsupported(path.to_string()))
 }
 
 /// No part of the name starts with a dot.

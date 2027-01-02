@@ -226,14 +226,14 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
     ));
     assert_eq!(fs::read(&cached_overlay).unwrap(), b"synthetic replacement");
 
-    // A plugin saving its settings, an antivirus or a stray link must not leave
-    // the profile unplayable: each damaged cache is rebuilt from its packages.
+    // An antivirus, a DLL that nobody accepted or a stray link must not leave the
+    // profile unplayable: each damaged cache is rebuilt from its packages.
     let mut changed_cache = fs::read(&cached_overlay).unwrap();
     changed_cache[0] ^= 0xff;
     let outside = f.root.parent().unwrap().join("outside-cache");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("keep.txt"), b"unrelated user file").unwrap();
-    let extra = cached_selection.join("content/kh1/dll/settings.ini");
+    let extra = cached_selection.join("content/kh1/dll/other.dll");
     let link = cached_selection.join("content/kh1/link");
     let damages: [&dyn Fn(); 5] = [
         &|| fs::write(&cached_overlay, &changed_cache).unwrap(),
@@ -241,7 +241,7 @@ fn existing_panacea_pipeline_skips_download_and_preserves_runtime_binaries() {
         &|| fs::remove_dir_all(cached_selection.join("content")).unwrap(),
         &|| {
             fs::create_dir_all(extra.parent().unwrap()).unwrap();
-            fs::write(&extra, b"written by a plugin").unwrap();
+            fs::write(&extra, b"another plugin").unwrap();
         },
         &|| link_directory(&outside, &link),
     ];
@@ -570,6 +570,61 @@ fn native_plugin_pipeline_requires_consent_and_restores_panacea_configuration() 
         panacea
     );
     assert!(!plugin.exists());
+}
+
+#[test]
+fn a_plugin_has_its_data_and_keeps_what_it_writes() {
+    let mut f = Fixture::new_kh2();
+    fs::write(f.root.join(lua_backend::PANACEA_RUNTIME), pe_dll(0x31)).unwrap();
+    fs::write(f.root.join("panacea_settings.txt"), b"mod_path=C:\\mods\n").unwrap();
+    f.add("plugin.mod", "dll/example.dll", "");
+    f.add("data.mod", "dll/tweaks/command_menu_offsets.bin", "");
+    f.add_file("settings.mod", "dll/example.ini", "", b"lights=on");
+    let Preparation::LuaConsent { mods, .. } = f
+        .request()
+        .apply(&mut || panic!("a review must not write"))
+        .unwrap()
+    else {
+        panic!("the plugin needs a review")
+    };
+    let files = mods.iter().flat_map(|item| &item.files).collect::<Vec<_>>();
+    assert_eq!(files, ["dll/example.dll", "dll/example.ini"]);
+
+    let store = ApprovedCode::new(f.temp.path().join("approved-code.json"));
+    assert!(play_with_approvals(&f, Some(&store)).is_some());
+    let plugins = only_prepared_folder(&f).join("content/kh2/dll");
+    assert_eq!(
+        fs::read(plugins.join("tweaks/command_menu_offsets.bin")).unwrap(),
+        b"synthetic replacement"
+    );
+
+    fs::write(plugins.join("example.ini"), b"lights=off").unwrap();
+    fs::write(plugins.join("example.log"), b"opened").unwrap();
+    assert_eq!(play_with_approvals(&f, Some(&store)), None);
+    assert_eq!(
+        fs::read(plugins.join("example.ini")).unwrap(),
+        b"lights=off"
+    );
+    assert!(plugins.join("example.log").is_file());
+    f.play(None, f.game, &mut || Ok(())).unwrap();
+    f.original();
+}
+
+#[test]
+fn a_file_that_the_game_cannot_use_says_which_mod_has_it() {
+    let mut f = Fixture::new_kh2();
+    f.add("good.mod", "remastered/room0.ard/voice.bin", "");
+    f.add("bad.mod", "dll/setup.exe", "");
+    let error = f.apply().unwrap_err();
+    let expected = "the mod 'bad.mod' has a file that this game cannot use: dll/setup.exe";
+    assert_eq!(error, expected);
+
+    f.enable("bad.mod", false);
+    f.add_copy("old.mod", "room0.ard", "missing.ard");
+    let error = f.apply().unwrap_err();
+    let expected = "the mod 'old.mod' has a file that this game cannot use: missing.ard";
+    assert_eq!(error, expected);
+    f.original();
 }
 
 #[test]

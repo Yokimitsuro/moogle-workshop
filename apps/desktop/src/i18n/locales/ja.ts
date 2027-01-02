@@ -911,4 +911,5 @@ export const japanese: Record<string, string> = {
   "Espera a que termine lo que está en marcha y vuelve a pulsar Reintentar.": "実行中の処理が終わるのを待って、もう一度「再試行」を押してください。",
   "Todavía no se puede cerrar": "まだ閉じられません",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "実行中の処理が終わるのをお待ちください。今中断すると、途中の状態で残ってしまいます。",
+  "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} には、このゲームで使えないファイルがあります：{file}。遊ぶにはこの MOD を無効にして、作者に知らせてください。",
 };

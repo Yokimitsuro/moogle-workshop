@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::adapter::PcAdapter;
 use crate::archive::{is_bar_format, validate_archive_recipe, validate_root_list_patch};
 use crate::error::{Error, Result};
+use crate::lua_backend::PluginFile;
 use crate::pair::bundles_for_route;
 use crate::progress::check;
 
@@ -348,6 +349,9 @@ impl PcAdapter {
         bundles: &mut BTreeMap<(usize, usize), Bundle>,
     ) -> Result<bool> {
         let unsupported = || Error::Unsupported(raw.to_owned());
+        if PluginFile::of_target(raw) == Some(PluginFile::Data) {
+            return Ok(false);
+        }
         if is_runtime_file(raw) || raw.starts_with("dlls/") {
             return Err(unsupported());
         }

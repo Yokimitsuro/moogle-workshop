@@ -37,7 +37,7 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este juego guarda la partida en un enlace a otro archivo, y no podemos cambiarla. Quita las partidas propias de este perfil para jugar.")],
   [/^the save cannot be used in (.+?): /i, (match) =>
     t("No se puede usar este archivo. Comprueba que ningún otro programa lo tenga abierto: {file}", { file: match[1] ?? "" })],
-  [/^there are no saves of these games in (.+\.(?:rar|7z))$/i, (match) =>
+  [/^there are no saves of these games in (.+\.(?:rar|7z|zip))$/i, (match) =>
     t("Descomprime antes este archivo y abre la carpeta que salga: {file}", { file: match[1] ?? "" })],
   [/^there are no saves of these games in (.+)$/i, (match) =>
     t("Aquí no hay partidas que podamos leer: {file}. Si son de una PS3 o una PS4, tienen que estar descifradas.", { file: match[1] ?? "" })],
@@ -84,6 +84,10 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
     t("Este archivo tiene las seeds de varios jugadores. Descomprímelo y elige la tuya.")],
   [/^(?:this game cannot use|Este juego no puede usar) '(.+)'$/i, (match) =>
     t("Este juego no puede usar {file}.", { file: match[1] ?? "" })],
+  [/^PC HD target (?:not supported|is missing or ambiguous): (.+?)(?:\. Only complete .*)?$/i, (match) =>
+    t("Este juego no puede usar {file}.", { file: match[1] ?? "" })],
+  [/^the mod '(.+)' has a file that this game cannot use: (.+)$/i, (match) =>
+    t("{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.", { name: match[1] ?? "", file: match[2] ?? "" })],
   [/^Este mod es para (.+) de DS, y esos mods/, (match) =>
     t("Este mod es para {game} de DS, y esos mods todavía no se pueden usar.", { game: match[1] ?? "" })],
   [/^El archivo '(.+)' del mod está dañado/, (match) =>

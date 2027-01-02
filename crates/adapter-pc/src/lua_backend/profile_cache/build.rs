@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 
 use super::folders::rename_folder;
 use super::manifest::{MARKER, Record, manifest, read_manifest, relative_path, sorted};
-use super::{CONTENT, holds};
+use super::{CONTENT, holds, plugin_file};
 use crate::error::{Error, Result};
 use crate::lua_backend::inputs::BackendInputs;
 use crate::lua_backend::overlays::{
     Overlay, OverlayContent, check_overlay_sizes, check_overlay_total, materialize_overlay,
 };
+use crate::lua_backend::plugin_file::PluginFile;
 use crate::lua_backend::sources::prepare_plugins;
 
 /// The folder only gets its final name when it is complete.
@@ -167,8 +168,11 @@ fn reusable_files(cache_root: &Path) -> BTreeMap<(Digest, u64), PathBuf> {
         };
         let content = entry.path().join(CONTENT);
         for record in read_manifest(&entry.path(), key).unwrap_or_default() {
-            // Plugins may write their own settings, so that folder is never shared.
-            if record.relative.split('/').nth(1) == Some("dll") {
+            // Each profile has its own plugins, with the settings that the player chose.
+            if matches!(
+                plugin_file(&record.relative),
+                Some(PluginFile::Code | PluginFile::Settings)
+            ) {
                 continue;
             }
             files

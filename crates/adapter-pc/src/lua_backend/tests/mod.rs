@@ -17,9 +17,10 @@ use super::files::{
     LUA_RUNTIME, PANACEA_LUA_BACKEND, PANACEA_RUNTIME, PANACEA_SETTINGS, path_for_game,
 };
 use super::fixture::inspect_script;
-use super::inputs::{BackendInputs, PluginFileKind};
+use super::inputs::BackendInputs;
 use super::inspect::inspect_installation;
 use super::partition::{Partition, partition};
+use super::plugin_file::PluginFile;
 use crate::games::{BBS_GAME, DDD_GAME, KH1_GAME, KH2_GAME, RECOM_GAME};
 
 fn operation(path: &str, name: &str) -> PatchOperation {
@@ -191,7 +192,7 @@ fn partition_normalizes_native_plugin_aliases_and_keeps_the_highest_priority() {
         ".moogle-panacea/kh1/dll/modules/plugin.dll"
     );
 
-    for target in ["dll/plugin.bin", "dlls/.dll"] {
+    for target in ["dll/setup.exe", "dlls/.dll", "dll/.hidden/a.bin"] {
         let plan = PatchPlan::new(
             InstallationId::new(),
             vec![plugin_operation(target, "bad-plugin", &low)],
@@ -199,6 +200,33 @@ fn partition_normalizes_native_plugin_aliases_and_keeps_the_highest_priority() {
         .unwrap();
         assert!(partition(&plan, KH1_GAME).is_err());
     }
+}
+
+#[test]
+fn what_a_plugin_reads_is_not_code() {
+    let plan = PatchPlan::new(
+        InstallationId::new(),
+        vec![
+            plugin_operation("dll/example.dll", "plugin", &synthetic_dll(0x41)),
+            plugin_operation("dlls/Tweaks/Offsets.BIN", "plugin", b"offsets"),
+            plugin_operation("dll/looks/without-ending", "plugin", b"picture"),
+        ],
+    )
+    .unwrap();
+    let Partition {
+        assets, plugins, ..
+    } = partition(&plan, KH2_GAME).unwrap();
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0].kind, PluginFile::Code);
+    let targets: Vec<_> = assets.operations().iter().map(|it| &it.target).collect();
+    let target = |path: &str| AssetTarget::Path(VirtualPath::new(path).unwrap());
+    assert_eq!(
+        targets,
+        [
+            &target("dll/tweaks/offsets.bin"),
+            &target("dll/looks/without-ending")
+        ]
+    );
 }
 
 #[test]
@@ -218,7 +246,7 @@ fn partition_accepts_bounded_plugin_companion_files() {
     assert!(assets.operations().is_empty());
     assert!(scripts.is_empty());
     assert_eq!(plugins.len(), 1);
-    assert_eq!(plugins[0].kind, PluginFileKind::Companion);
+    assert_eq!(plugins[0].kind, PluginFile::Settings);
     assert_eq!(plugins[0].destination, ".moogle-panacea/kh2/dll/plugin.cfg");
 
     let prepared = BackendFiles::prepare_existing(

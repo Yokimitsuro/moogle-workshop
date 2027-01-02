@@ -73,12 +73,8 @@ impl Review {
 
 /// The identifier and the name of the mod of a file.
 fn origin(content: &ContentRef, library: &ModLibrary) -> Option<(String, String)> {
-    let name = library
-        .packages
-        .iter()
-        .find(|record| record.key.mod_id == content.package)
-        .map_or_else(|| content.package.to_string(), |record| record.name.clone());
-    Some((content.package.to_string(), name))
+    let name = library.mod_name(&content.package);
+    Some((content.package.to_string(), name.to_owned()))
 }
 
 /// The libraries of mods for games that load them on their own. Each one has its path in the mod.

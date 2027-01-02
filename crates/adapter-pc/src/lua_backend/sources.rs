@@ -7,9 +7,9 @@ use sha2::{Digest as _, Sha256};
 use std::io::{Cursor, Write};
 
 use super::inputs::{
-    MAX_PLUGIN_BYTES, MAX_TOTAL_PLUGIN_BYTES, MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin,
-    PluginFileKind, Script,
+    MAX_PLUGIN_BYTES, MAX_TOTAL_PLUGIN_BYTES, MAX_TOTAL_SOURCE, Module, ModuleKind, Plugin, Script,
 };
+use super::plugin_file::PluginFile;
 use crate::error::{Error, Result};
 use crate::progress::check;
 
@@ -96,7 +96,7 @@ pub(crate) fn prepare_plugins(
             return Err(Error::Invalid("native plugin size limit"));
         }
         let bytes = read_content(content, &plugin.content)?;
-        if plugin.kind == PluginFileKind::Dll {
+        if plugin.kind == PluginFile::Code {
             check_dll(&plugin.target, &bytes)?;
         }
         prepared.push((plugin.destination.clone(), bytes));

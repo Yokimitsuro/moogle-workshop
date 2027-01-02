@@ -4,12 +4,13 @@ use moogle_domain::{ContentRef, Digest};
 use std::path::Path;
 
 use super::overlays::Overlay;
+use super::plugin_file::PluginFile;
 use crate::adapter::OriginalAssetProvider;
 
 pub(super) const MAX_SCRIPTS: usize = 128;
 pub(super) const MAX_TOTAL_SOURCE: u64 = 4 * 1024 * 1024;
 pub(super) const MAX_MODULES: usize = 512;
-pub(super) const MAX_PLUGINS: usize = 64;
+pub(super) const MAX_PLUGINS: usize = 512;
 pub(super) const MAX_PLUGIN_BYTES: u64 = 64 * 1024 * 1024;
 pub(super) const MAX_TOTAL_PLUGIN_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -36,18 +37,13 @@ pub(super) enum ModuleKind {
     Text,
 }
 
+/// A DLL that Panacea loads, or the settings of one.
 #[derive(Debug, Clone)]
 pub struct Plugin {
     pub target: String,
     pub destination: String,
     pub content: ContentRef,
-    pub(super) kind: PluginFileKind,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum PluginFileKind {
-    Dll,
-    Companion,
+    pub(super) kind: PluginFile,
 }
 
 pub struct BackendInputs<'a> {

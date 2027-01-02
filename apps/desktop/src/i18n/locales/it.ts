@@ -911,4 +911,5 @@ export const italian: Record<string, string> = {
   "Espera a que termine lo que está en marcha y vuelve a pulsar Reintentar.": "Aspetta che finisca l’operazione in corso, poi premi Riprova.",
   "Todavía no se puede cerrar": "Non si può ancora chiudere",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Aspetta che finisca l’operazione in corso. Se si interrompesse ora, resterebbe a metà.",
+  "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} ha un file che questo gioco non può usare: {file}. Disattiva quella mod per giocare e avvisa l'autore.",
 };

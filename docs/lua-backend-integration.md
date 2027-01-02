@@ -8,7 +8,9 @@ memory worker to reproduce its compatibility. Desktop Play now routes direct
 integration. Files in `scripts/io_packages/` are supported too: they are the DLLs
 and Lua modules that a script loads with `require`, and the `.txt` and `.json` files next to them. Direct `dlls/<path>` and `dll/<path>` targets are also supported as
 explicitly consented native profile files: AMD64 DLL plugins plus bounded `.cfg`,
-`.ini`, `.json`, `.toml` and `.txt` companions. Direct copy/add targets that
+`.ini`, `.json`, `.toml` and `.txt` companions. Anything else in those folders is data that
+a plugin reads, and is served like the other loose files, except for programs such as `.exe`
+and `.bat`, which are refused. Direct copy/add targets that
 are absent from the selected game's HED/PKG indexes can use Panacea as bounded
 manager-owned data overlays. A compatible existing installation is reused;
 otherwise Play offers to install a pinned official Panacea payload as part of
@@ -99,15 +101,16 @@ The independent restricted worker remains separate and is not enabled by Play.
    component is validated and traversal is rejected. The manager verifies the
    reviewed size/hash and every DLL's AMD64 PE32+ header without loading it.
    Companion configuration files are restricted to `.cfg`, `.ini`, `.json`,
-   `.toml` and `.txt` and 4 MiB each. Bounds are 64 files, 64 MiB per DLL and
-   256 MiB total.
+   `.toml` and `.txt` and 4 MiB each. Bounds are 512 files, 64 MiB per DLL and
+   256 MiB total. The data of the plugins has the bounds of the overlays below.
    It transactionally changes only `mod_path` in `panacea_settings.txt`, preserving
    the other lines, so Panacea reads the selected game's cached plugin set. The
    cache is published atomically before the settings transaction can activate it,
-   and every cached file is rehashed before an unchanged profile is reused. A
-   changed, incomplete or malformed cache is never reused: it is discarded and
-   rebuilt from the verified packages, so settings that a plugin wrote inside the
-   cache return to the packaged version.
+   and every cached file is rehashed before an unchanged profile is reused. The
+   exceptions are the settings of the plugins and the new files without code that
+   they leave in `dll`, such as a `.log`: they stay as the plugin wrote them. An unknown
+   DLL there, or any other changed, missing or extra file, discards the cache. It is
+   rebuilt from the verified packages, and the settings return to the packaged version.
    Returning to vanilla restores the exact previous settings bytes without walking
    every cached payload. If another manager rewrote `panacea_settings.txt` or
    `LuaBackend.toml` in the meantime, its version is kept instead, together with

@@ -12,6 +12,7 @@ mod install;
 mod loader;
 mod overlays;
 mod partition;
+mod plugin_file;
 mod profile_cache;
 mod sources;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub(crate) use overlays::{
     original_overlay, overlay,
 };
 pub use partition::{Partition, partition};
+pub use plugin_file::PluginFile;
 pub use profile_cache::{
     forget_profile_caches, keep_active_profile_caches, prune_profile_caches, verify_profile_cache,
 };

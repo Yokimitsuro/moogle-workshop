@@ -504,6 +504,8 @@ assets:
 
 - The modules that a script loads with `require` go in `scripts/io_packages`, and so do the `.txt`
   and `.json` files that it reads from there.
+- What a plugin reads, such as pictures, sounds or its `.ini`, goes in `dll` too, also in folders. If the
+  plugin changes its `.ini` while the game is open, the change stays until the player changes the mods.
 - They are programs, so the player has to accept them before playing. Say in your page what they do.
 
 ## Trying it, sharing it and updating it

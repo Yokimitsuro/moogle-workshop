@@ -912,4 +912,5 @@ export const english: Record<string, string> = {
   "Espera a que termine lo que está en marcha y vuelve a pulsar Reintentar.": "Wait until the work in progress finishes, then press Retry.",
   "Todavía no se puede cerrar": "It cannot be closed yet",
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Wait until the work in progress finishes. If it stopped now, it would be left half done.",
+  "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} has a file that this game cannot use: {file}. Turn that mod off to play, and tell its author.",
 };

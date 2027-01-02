@@ -73,6 +73,11 @@ describe("native errors", () => {
     expect(explainError("You changed the folder 'mods/Cloud (Moogle 00C1)' of the game. Move your changes to a folder of your own, delete that one and play again."))
       .toBe("Has cambiado la carpeta mods/Cloud (Moogle 00C1) del juego. Lleva tus cambios a una carpeta tuya, borra esa y vuelve a intentarlo.");
     expect(explainError("this game cannot use 'sd/OFFLINE0.TXT'")).toBe("Este juego no puede usar sd/OFFLINE0.TXT.");
+    expect(explainError("the mod 'Roxas: {new}' has a file that this game cannot use: dll/setup.exe"))
+      .toBe("Roxas: {new} tiene un archivo que este juego no puede usar: dll/setup.exe. Desactiva ese mod para jugar y avisa a su autor.");
+    expect(explainError("PC HD target not supported: dll/a.b.exe. Only complete existing base assets can be replaced."))
+      .toBe("Este juego no puede usar dll/a.b.exe.");
+    expect(explainError("PC HD target is missing or ambiguous: obj/a.bin")).toBe("Este juego no puede usar obj/a.bin.");
     setLocalePreference("en");
     expect(explainError("Este mod es para KINGDOM HEARTS Re:coded de DS, y esos mods todavía no se pueden usar."))
       .toBe("This mod is for KINGDOM HEARTS Re:coded on DS. Those mods cannot be used yet.");

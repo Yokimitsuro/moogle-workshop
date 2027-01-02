@@ -1,8 +1,8 @@
 //! The scripts and the plugins of a mod. LuaBackend and Panacea load them from their own folders.
 
+use moogle_adapter_pc::lua_backend::PluginFile;
+
 const MAX_SCRIPT: u64 = 256 * 1024;
-const MAX_PLUGIN: u64 = 64 * 1024 * 1024;
-const MAX_SETTINGS: u64 = 4 * 1024 * 1024;
 
 /// `None` when the file is not in one of those folders, and `Some(false)` when nothing loads it.
 pub(super) fn is_loaded(target: &str, size: u64) -> Option<bool> {
@@ -12,10 +12,10 @@ pub(super) fn is_loaded(target: &str, size: u64) -> Option<bool> {
     let limit = match (folder, name.strip_prefix("io_packages/"), extension) {
         ("scripts", None, "lua") if !name.contains('/') => MAX_SCRIPT,
         ("scripts", Some(_), "lua") => MAX_SCRIPT,
-        ("scripts", Some(_), "dll") | ("dll" | "dlls", _, "dll") => MAX_PLUGIN,
-        ("scripts", Some(_), "txt") => MAX_SETTINGS,
-        ("dll" | "dlls", _, "cfg" | "ini" | "json" | "toml" | "txt") => MAX_SETTINGS,
-        ("scripts" | "dll" | "dlls", ..) => 0,
+        ("scripts", Some(_), "dll") => PluginFile::Code.max_size(),
+        ("scripts", Some(_), "txt" | "json") => PluginFile::Settings.max_size(),
+        ("scripts", ..) => 0,
+        ("dll" | "dlls", ..) => PluginFile::of(name).map_or(0, PluginFile::max_size),
         _ => return None,
     };
     Some((1..=limit).contains(&size))
@@ -33,6 +33,7 @@ mod tests {
             ("scripts/io_packages/core.dll", Some(true)),
             ("dll/plugin.dll", Some(true)),
             ("dll/plugin.ini", Some(true)),
+            ("dll/looks/first.dds", Some(true)),
             ("scripts/old/camera.lua", Some(false)),
             ("scripts/notes.txt", Some(false)),
             ("dll/setup.exe", Some(false)),

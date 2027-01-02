@@ -49,7 +49,9 @@ restore path.
   written straight to their final place in the unpublished cache.
 - Files that an earlier prepared profile already holds are shared with a hard
   link after their hash is verified, so adding or removing one mod costs only the
-  files that differ. Folders used by native plugins are never shared.
+  files that differ. Native plugins and their settings are never shared, because a
+  plugin can change its settings while the game is open. Those settings, and the
+  notes that it leaves there, stay until the mods of the profile change.
 - Prepared files are not flushed one by one. They are a cache: a power failure
   can only leave a folder that fails verification and is rebuilt.
 - A file of a mod is read in pieces of 32 KiB, and up to 4 MiB if it is large. With

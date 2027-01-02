@@ -38,6 +38,17 @@ interface passes only `Owner/Name` to the native side, which builds the address.
 The programs to make mods have their own list, with the topic `moogle-workshop-tool`. See
 [How Tools works](tools.md).
 
+### Links in web pages
+
+A page can have a link such as `moogle-workshop://add/Owner/Name`. It opens the application with
+that repository in Add mods, as if it was chosen in the catalog. Any page can have one, so a link
+never adds anything by itself: the player has to accept and press the button, as always. Links of
+any other form are ignored.
+
+The installer and the application for Mac tell the system that these links are theirs. The
+portable version and the AppImage do it each time that they start, so they have to be opened once.
+If the application is already open, the link goes to that window.
+
 ### Nexus Mods
 
 The catalog can change to Nexus Mods. It shows one card for each game, and choosing one

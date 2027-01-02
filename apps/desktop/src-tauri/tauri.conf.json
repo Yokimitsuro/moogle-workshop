@@ -40,6 +40,11 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["moogle-workshop"]
+      }
+    },
     "updater": {
       "pubkey": "",
       "endpoints": [],

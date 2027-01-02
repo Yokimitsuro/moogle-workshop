@@ -41,6 +41,12 @@ appear.
   can [need another mod](making-mods.md#using-another-mod).
 - An `icon.png` in the main folder is the picture of the mod.
 
+### An install button in your page
+
+Put a link to `moogle-workshop://add/Owner/Name`, with the name of your repository. It opens the
+application with your mod, and the player decides whether to add it. GitHub does not allow these
+links in a README, so use it in your own page.
+
 ## Tools
 
 The topics are enough to be in the list, with a link to your page. An `icon.png` in the main folder is

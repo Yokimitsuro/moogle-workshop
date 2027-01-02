@@ -56,9 +56,11 @@ tempfile.workspace = true
 sha2.workspace = true
 reqwest.workspace = true
 tauri = { version = "=2.11.5", features = [] }
+tauri-plugin-deep-link = "=2.4.10"
 tauri-plugin-dialog = "=2.7.2"
 tauri-plugin-opener = "=2.5.4"
 tauri-plugin-process = "=2.3.1"
+tauri-plugin-single-instance = { version = "=2.4.5", features = ["deep-link"] }
 tauri-plugin-updater = "=2.10.1"
 toml.workspace = true
 zip.workspace = true

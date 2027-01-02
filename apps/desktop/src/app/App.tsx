@@ -26,6 +26,7 @@ import { SettingsView } from "../features/settings/SettingsView";
 import { ImportProgressPanel } from "../features/sources/importOperation";
 import { NeededModsDialog } from "../features/sources/NeededModsDialog";
 import { SourceView } from "../features/sources/SourceView";
+import { useModLinks } from "../features/sources/useModLinks";
 import { useSourceImport } from "../features/sources/useSourceImport";
 import { useTheme } from "../features/themes/themes";
 import { ToolsView } from "../features/tools/ToolsView";
@@ -68,6 +69,7 @@ export default function App() {
     showSource: () => navigation.openView("source"),
     setError,
   });
+  useModLinks(source);
   const modUpdates = useModUpdates({
     profiles, run: source.operation.run, busy: !!source.operation.progress,
     modsOpen: navigation.activeView === "mods", setError,

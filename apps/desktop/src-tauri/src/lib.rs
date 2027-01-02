@@ -8,6 +8,7 @@ mod imports;
 mod installations;
 mod khmelonmix;
 mod library;
+mod links;
 mod play;
 mod profiles;
 mod save_editor;
@@ -29,21 +30,29 @@ pub fn run_worker_if_requested() -> bool {
 /// Starts the desktop manager.
 pub fn run() {
     tauri::Builder::default()
+        // It has to be the first one: a second copy only gives its link to the one that is open.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            links::show_window(app);
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .manage(imports::Pending::default())
         .manage(imports::Jobs::default())
         .manage(LibraryWrite::default())
+        .manage(links::Opened::default())
         .manage(catalog::Listing::default())
         .manage(tools::Listing::default())
         .manage(profiles::preview_cache::PreviewCache::default())
         .manage(play::Jobs::default())
         .manage(khmelonmix::Jobs::default())
         .setup(|app| {
+            links::listen(app.handle());
             // Not needed for the first screen, so it must not delay the window.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // If it fails, the next game that is opened says why.
                 let _ = play::saves::repair_or_wait(&handle);
                 let _ = imports::cleanup_stale_staging(&handle);
+                links::register(&handle);
             });
             Ok(())
         })
@@ -102,6 +111,7 @@ pub fn run() {
             catalog::commands::mod_catalog,
             catalog::commands::mod_catalog_details,
             github::open_repository,
+            links::linked_mod,
             catalog::nexus::open_nexus_mods,
             tools::commands::tool_catalog,
             tools::commands::tool_details,

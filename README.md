@@ -56,7 +56,7 @@ From then on, the application tells you when there is a new version, and updates
 - **Use the mods you already have.** The ones with a `mod.yml` and the KHPCPatchManager patches
   work, and you don't need to install anything else.
 - **Edit your saves**, and take them from one place to another: Steam, Epic,
-  Microsoft Store, Switch, PS2, PS3, PS4, PSP or DS. It's new, and the saves of consoles
+  Microsoft Store, Switch, PS2, PS3, PS4, PSP, DS or GBA. It's new, and the saves of consoles
   [haven't been tried yet](docs/save-editor.md).
 - **Make it yours.** Mouse, keyboard or controller, seven languages, and sixteen themes or your
   own background.

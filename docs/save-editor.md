@@ -17,9 +17,11 @@ change** puts it back.
 | Game | What you can change |
 |---|---|
 | Kingdom Hearts Final Mix | Munny, difficulty, the level and the numbers of each character, magic and items |
-| Re:Chain of Memories | Level, experience, HP, CP, AP and Moogle Points |
+| Re:Chain of Memories | Level, experience, HP, CP, Attack Points and Moogle Points |
 | Kingdom Hearts II Final Mix | Munny, difficulty, level, boosts, magic, Drive Forms, summons and items |
 | Birth by Sleep Final Mix | Munny, difficulty, level, experience, medals and Arena Level |
+| Kingdom Hearts, II and Birth by Sleep without Final Mix | The same, except what they do not have: Limit Form, the Critical Mode of II, and some items |
+| Chain of Memories, of Game Boy Advance | Level, experience and HP of Sora and Riku; CP and Moogle Points of Sora; Attack Points and Dark Points of Riku |
 | Dream Drop Distance | Munny, difficulty, and the level, experience and Drop Points of Sora and Riku |
 | 0.2 Birth by Sleep | Difficulty, level, experience and the items that heal |
 | Kingdom Hearts III | Munny, difficulty, level and experience |
@@ -33,11 +35,11 @@ change** puts it back.
 - Key items are not in the list, because changing them could break the story.
 - If Steam asks which saves you want to keep, choose the ones of this computer.
 - On a PC, 0.2, Kingdom Hearts III and Melody of Memory lock their saves with the number of your account.
-  The application reads it from the folder where the game keeps them, so open them there. To use the
-  save of another person, put it in a folder with the number of their account as its name.
-- 358/2 Days and Re:coded can have two saves on your computer. **Steam** is the one that KHMelonMix uses
-  when you open it from the launcher of 1.5+2.5, and **KHMelonMix** is the one that it uses from this
-  application. Change the one that you play with, or copy one to the other.
+  The application reads it from the folder where the game keeps them, so open them there.
+- 358/2 Days and Re:coded can have several saves on your computer. **KHMelonMix · Steam** is the one that
+  KHMelonMix uses when you open it from the launcher of 1.5+2.5, **KHMelonMix** is the one that it uses from
+  this application, and **Days PC** is the one of the PC port. Change the one that you play with, or copy one
+  to another.
 - Some computers hide the name of the first save of a game. It is in the list as **Save without a
   number**, and you can use it like the others.
 
@@ -54,13 +56,14 @@ place of one that is already there. Save in any slot of the game first, and use 
 |---|---|---|
 | Nintendo Switch | The copy that JKSV makes: its folder, or the `.zip` | Final Mix, Re:Chain of Memories, II Final Mix and Birth by Sleep Final Mix |
 | Nintendo Switch 2 | The same. For Kingdom Hearts III, the folder | The ones of 1.5+2.5 and 2.8, and Kingdom Hearts III |
-| PCSX2 | The memory card, such as `Mcd001.ps2`, or its folder | Final Mix and II Final Mix+ |
-| PlayStation 2 | The save as `.psu`, or the whole memory card | Final Mix and II Final Mix+ |
-| PSP and PPSSPP | The folder of the save, decrypted | Birth by Sleep Final Mix |
+| PCSX2 | The memory card, such as `Mcd001.ps2`, or its folder | Kingdom Hearts, Re:Chain of Memories and II, with and without Final Mix |
+| PlayStation 2 | The save as `.psu`, or the whole memory card | The same as PCSX2 |
+| PSP and PPSSPP | The folder of the save, decrypted | Birth by Sleep, with and without Final Mix |
 | RPCS3 | The folder of the save, in `dev_hdd0/home/00000001/savedata` | Final Mix, Re:Chain of Memories, II Final Mix and Birth by Sleep Final Mix |
 | PlayStation 3 | The folder of the save, decrypted | The same as RPCS3 |
 | PlayStation 4 | The file of the game, decrypted | The ones of 1.5+2.5 and 2.8, and Kingdom Hearts III |
 | Nintendo DS, and its emulators | The `.sav` file | 358/2 Days and Re:coded |
+| Game Boy Advance, and its emulators | The `.sav` file | Chain of Memories |
 | PC ports of the DS games | `saves/khdays.sav` or `saves/recoded.sav`, in the folder of the port | The same. The file is like the one of the DS |
 
 - **PlayStation 3 and 4 encrypt their saves.** Use a program such as
@@ -68,15 +71,31 @@ place of one that is already there. Save in any slot of the game first, and use 
   here, and to encrypt it again for your console and your account.
 - **PPSSPP** writes saves without encryption when `EncryptSave = False` is in its `ppsspp.ini`.
 - A `.psv` file can be read, but not changed.
-- The first versions of these games, without *Final Mix*, have other saves. The application says so
-  and does not use them.
+- **A game and its Final Mix have different saves.** One cannot go to the other. The games on PC are
+  Final Mix, so their saves only go to a PlayStation 2 or a PSP with Final Mix. Re:Chain of Memories is
+  the same everywhere. II also has a different save in the first version of Japan.
+- The first version of Birth by Sleep of Japan is the only one that cannot be used.
+- In Chain of Memories, a save of Sora takes the place of one of Sora, and one of Riku the place of one of
+  Riku. Use a cartridge of the same region.
 - A copy in a `.rar` or `.7z` has to be unpacked first.
 - Melody of Memory is also on consoles. Its saves can be opened when they are not encrypted, but we have
   not seen a real one yet.
 - The Nintendo 3DS version of Dream Drop Distance can be changed, but not taken to the PC.
 
 **Save to a file** writes one save in a file of its own, to keep it or to give it to someone. Open it
-later with **Open file**.
+later with **Open file**. In Chain of Memories, the file has the four saves of the cartridge.
+
+### Give a save to another person
+
+1. Press **Copy** on your save, then **Save to a file**, and send them that file.
+2. They open it with **Open file**, press **Copy** and choose their own game.
+
+The save becomes one of their account. They need to have saved once in that game, as with a console, and
+it does not matter if the two of you have it in different stores.
+
+0.2, Kingdom Hearts III and Melody of Memory lock the file of the game with your account, so send the one
+that **Save to a file** makes, not that one. If a locked file is all you have, put it in a folder whose
+name is the number of the account of that person, and open it there.
 
 ### Nintendo Switch
 
@@ -111,7 +130,7 @@ them yet. Keep a copy of the saves of your console.
 | Kingdom Hearts, Re:Chain of Memories and Birth by Sleep on PC | Real saves of Steam: read, changed, copied and undone. The checks of the files are right |
 | Kingdom Hearts II on PC | Two real saves, one of the start of the game and one of level 99, the same way |
 | 0.2 Birth by Sleep on PC | Real saves of Steam: read, changed and copied. Only what was asked for changes |
-| Kingdom Hearts and II on PlayStation 2 | A real save of each one, as `.ps2`, `.psu` and `.psv`: changed, and copied to the PC and back |
+| Kingdom Hearts Final Mix and II Final Mix+ on PlayStation 2 | A real save of each one, as `.ps2`, `.psu` and `.psv`: changed, and copied to the PC and back |
 | Birth by Sleep on PSP | A real save: copied to the PC and back, and it is the same |
 | Dream Drop Distance on Nintendo 3DS | A real save: read and changed |
 | Nintendo Switch | Invented copies, as a folder and as `.zip`. Other people have used [saves of Steam](https://github.com/franciscoovc/kh-steam-to-switch) on a real console, and its files are the same |
@@ -121,6 +140,8 @@ them yet. Keep a copy of the saves of your console.
 | Re:Chain of Memories on PlayStation 3 | A real save: read, changed and copied to the PC |
 | 358/2 Days and Re:coded | Real saves of KHMelonMix and of the PC ports: read, changed, and copied from one to the other |
 | Melody of Memory on PC | A real save of Epic: read and changed |
+| A save for another person | Invented saves of two accounts, in Kingdom Hearts, Re:Chain of Memories, II, Birth by Sleep, 0.2, III and Melody of Memory: the file of the second person is exactly as if the save was theirs |
+| The first versions of Kingdom Hearts, II and Birth by Sleep, Re:Chain of Memories on PlayStation 2, and Chain of Memories | Invented saves, made from what other people have published |
 | Microsoft Store, Kingdom Hearts III, Dream Drop Distance on PC, Melody of Memory on consoles, and the games of 2.8 on PlayStation 4 | Invented saves, made from what other people have published |
 
 If one does not work, [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues).

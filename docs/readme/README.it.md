@@ -56,7 +56,7 @@ Da lì in poi, l'applicazione ti avvisa quando esce una nuova versione e si aggi
 - **Usare le mod che hai già.** Funzionano quelle con un `mod.yml` e le patch di KHPCPatchManager, senza
   installare altro.
 - **Modificare i tuoi salvataggi** e portarli da una parte all'altra: Steam, Epic, Microsoft Store, Switch, PS2, PS3,
-  PS4, PSP o DS. È una novità, e quelli delle console [non sono ancora stati provati](../save-editor.md).
+  PS4, PSP, DS o GBA. È una novità, e quelli delle console [non sono ancora stati provati](../save-editor.md).
 - **Sistemarlo come piace a te.** Mouse, tastiera o controller, sette lingue e sedici temi, oppure
   una tua immagine di sfondo.
 

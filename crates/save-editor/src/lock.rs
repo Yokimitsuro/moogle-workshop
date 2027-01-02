@@ -13,7 +13,7 @@ pub(crate) const TAIL: usize = 1 + 16;
 /// The letters that a key can have.
 const LETTERS: &[u8; 90] =
     b"ABCDE!#$%&FGHIJ012345KLMNOPqrstuvwxyzQRSTUVWXYZ6789abcdefgh},.<>ijklmnop()=~|-^+*;:[]{/?_@";
-/// Everyone in Epic Games has the same one in KH III.
+/// Some saves of KH III in Epic Games have this one. The others have the one of the player.
 const EPIC: &str = "1638";
 
 /// What is different in each game.

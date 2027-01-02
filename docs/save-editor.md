@@ -127,8 +127,8 @@ If you take one of its files out with another program, such as
 
 ## What has been tried
 
-The application reads the changed saves again and everything is in its place, but nobody has played with
-them yet. Keep a copy of the saves of your console.
+The application reads the changed saves again and everything is in its place. Only the ones of Kingdom
+Hearts III on PC have been opened in the game. Keep a copy of the saves of your console.
 
 | | Checked with |
 |---|---|
@@ -145,14 +145,15 @@ them yet. Keep a copy of the saves of your console.
 | Chain of Memories on Game Boy Advance | A real cartridge of America, one of Europe and one of Japan: changed, and copied from each one to the others |
 | Nintendo Switch | Invented copies, as a folder and as `.zip`. Other people have used [saves of Steam](https://github.com/franciscoovc/kh-steam-to-switch) on a real console, and its files are the same |
 | The games of 1.5+2.5 and 2.8 on PlayStation 4 | Real saves of each one: changed. All of them except the ones of Dream Drop Distance also copied to the PC |
-| Kingdom Hearts III on PlayStation 4 | Real saves of its last version: changed, copied from one slot to another, and turned into the ones of Nintendo Switch 2 and back. The ones of a PC have the same form |
+| Kingdom Hearts III on PlayStation 4 | Real saves of its last version: changed, copied from one slot to another, turned into the ones of Nintendo Switch 2 and back, and taken to the PC |
+| Kingdom Hearts III on PC | The game of Epic loads three saves that came from PlayStation 4 |
 | Kingdom Hearts, II and Birth by Sleep on PlayStation 3 | A real save of each one: read |
 | Nintendo Switch 2 | Real copies with saves of Kingdom Hearts, II, Birth by Sleep, Dream Drop Distance, 0.2 and III: changed. The ones of Kingdom Hearts, II, Birth by Sleep and 0.2 also copied to the PC and back |
 | Re:Chain of Memories on PlayStation 3 | A real save: read, changed and copied to the PC |
 | 358/2 Days and Re:coded | Real saves of KHMelonMix and of the PC ports: read, changed, and copied from one to the other |
 | Melody of Memory on PC | A real save of Epic: read and changed |
 | A save for another person | Invented saves of two accounts, in Kingdom Hearts, Re:Chain of Memories, II, Birth by Sleep, 0.2, III and Melody of Memory: the file of the second person is exactly as if the save was theirs |
-| Microsoft Store, Kingdom Hearts III and Dream Drop Distance on PC, and Melody of Memory on consoles | Invented saves, made from what other people have published |
+| Microsoft Store, Dream Drop Distance on PC, and Melody of Memory on consoles | Invented saves, made from what other people have published |
 
 If one does not work, [tell us](https://github.com/Yokimitsuro/moogle-workshop/issues).
 

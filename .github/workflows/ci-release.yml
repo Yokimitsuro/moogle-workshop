@@ -192,6 +192,13 @@ jobs:
         if: startsWith(matrix.label, 'macos-')
         run: .github/scripts/check-mac-app.sh target/*/release/moogle-workshop-desktop
 
+      - name: Check the installer of Windows
+        if: matrix.label == 'windows-x64'
+        run: >
+          .github/scripts/check-windows-installer.ps1
+          -Installer (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+          -Program target/release/moogle-workshop-desktop.exe
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.label }}

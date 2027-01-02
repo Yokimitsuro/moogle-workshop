@@ -43,11 +43,13 @@ test("only the last job publishes, with every file ready", () => {
   assert.doesNotMatch(publish, /secrets\./);
 });
 
-test("a Mac package is checked before it is kept", () => {
+test("the packages of Mac and Windows are checked before they are kept", () => {
   const release = workflow.slice(workflow.indexOf("  release:"), workflow.indexOf("  publish:"));
-  const check = release.indexOf("check-mac-app.sh");
-  assert.ok(check > release.indexOf("- name: Build the packages"));
-  assert.ok(check < release.indexOf("actions/upload-artifact"));
+  for (const script of ["check-mac-app.sh", "check-windows-installer.ps1"]) {
+    const check = release.indexOf(script);
+    assert.ok(check > release.indexOf("- name: Build the packages"));
+    assert.ok(check < release.indexOf("actions/upload-artifact"));
+  }
 });
 
 test("the frontend exists before Tauri compile-time checks", () => {

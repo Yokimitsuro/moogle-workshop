@@ -18,7 +18,8 @@ Only the last job, `publish`, can write to GitHub. It starts when every test pas
 every package is built, gathers them with `collect-release.mjs`, and creates the release
 with the tag `v<version>`. The release stays hidden until all of its files are uploaded,
 and a missing package, signature, or upload stops it. A Mac package that needs a library
-that a Mac does not have stops it too.
+that a Mac does not have stops it too, and so does a Windows installer that leaves something
+behind: `check-windows-installer.ps1` installs, updates and removes it.
 
 | File | For |
 |---|---|
@@ -68,7 +69,9 @@ and its translations. A version without a new entry shows no window.
 
 - **Windows:** the update is the installer without questions. It always uses the folder
   of the running program, so a copy of `moogle-workshop-desktop.exe` in any folder is
-  updated in its place. The file has to keep that name. The first update also adds an
+  updated in its place. The file has to keep that name. In a copy without `uninstall.exe`
+  next to it, which was never installed, only the program changes: see
+  `apps/desktop/src-tauri/windows/installer.nsh`. Up to 0.1.93, the update also added an
   uninstaller to the folder and the application to the list of Windows.
 - **Linux and Steam Deck:** the AppImage file is replaced by the new one, with the same
   name. Its folder must be writable.

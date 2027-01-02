@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bytes::{size_at, u32_at};
 use crate::games::kh1::Kh1;
+use crate::games::kh3::Kh3;
 use crate::games::{Game, bbs, com, days, ddd, ds, kh1, kh02, kh2, kh3, melody, recoded, recom};
 
 /// The saves of the same kind are the same in every console that has them. `First` is a game as it was
@@ -104,6 +105,14 @@ impl Kind {
         match self {
             Self::Kh1 => Some(&kh1::FINAL_MIX),
             Self::Kh1First => Some(&kh1::FIRST),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn kh3(self) -> Option<&'static Kh3> {
+        match self {
+            Self::Kh3 => Some(&kh3::LAST),
+            Self::Kh3Ps4 => Some(&kh3::PLAYSTATION_4),
             _ => None,
         }
     }

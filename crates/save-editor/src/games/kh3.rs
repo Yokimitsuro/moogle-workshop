@@ -1,5 +1,7 @@
 //! Kingdom Hearts III, with what Re Mind added.
 
+use std::iter;
+
 use super::{DIFFICULTIES, Game, Summary, unreal_date};
 use crate::bytes::{crc32, name, number, part, put, size_at, u32_at};
 use crate::field::{Field, Section};
@@ -58,12 +60,26 @@ pub(crate) fn is_settings(data: &[u8]) -> bool {
 
 pub(crate) struct Kh3 {
     body: usize,
+    /// The empty bytes after the name of each part.
+    spare: usize,
 }
 
 /// The one of a computer and of Nintendo Switch 2.
-pub(crate) const LAST: Kh3 = Kh3 { body: 0x94_F4D8 };
-/// The last version of PlayStation 4 is a little shorter. What the editor uses is in the same place.
-pub(crate) const PLAYSTATION_4: Kh3 = Kh3 { body: 0x94_F2F8 };
+pub(crate) const LAST: Kh3 = Kh3 {
+    body: 0x94_F4D8,
+    spare: 8,
+};
+/// The last version of PlayStation 4 only has less room in its parts. The rest is the same.
+pub(crate) const PLAYSTATION_4: Kh3 = Kh3 {
+    body: 0x94_F2F8,
+    spare: 0,
+};
+
+/// Where the name of the first part is. It is a number, and each version of the game has its own.
+const FIRST_NAME: usize = 0xCAB8;
+const NAME: usize = 8;
+/// How many parts there are, and how long each one is without the empty bytes.
+const PARTS: [(usize, usize); 2] = [(30, 0x3328), (30, 0xC50)];
 
 impl Kh3 {
     pub(crate) fn is_version_of(&self, data: &[u8]) -> bool {
@@ -72,6 +88,32 @@ impl Kh3 {
 
     fn check(&self, data: &[u8]) -> Option<u32> {
         Some(crc32(&[part(data, HEADER, self.body)?]))
+    }
+
+    fn names(&self) -> impl Iterator<Item = usize> {
+        let lengths = PARTS
+            .iter()
+            .flat_map(|(count, length)| iter::repeat_n(*length, *count));
+        lengths.scan(FIRST_NAME, |next, length| {
+            let name = *next;
+            *next += length + self.spare;
+            Some(name)
+        })
+    }
+
+    /// The same save for the game of `to`. `old` is one of that game, and says its version and how it
+    /// calls each part.
+    pub(crate) fn turn(&self, data: &[u8], to: &Self, old: &[u8]) -> Option<Vec<u8>> {
+        let mut new = old.get(..HEADER)?.to_vec();
+        let mut done = HEADER;
+        for (name, other) in self.names().zip(to.names()) {
+            new.extend(data.get(done..name)?);
+            new.extend(part(old, other, NAME)?);
+            new.resize(new.len() + to.spare, 0);
+            done = name + NAME + self.spare;
+        }
+        new.extend(data.get(done..self.length())?);
+        (new.len() == to.length()).then_some(new)
     }
 }
 

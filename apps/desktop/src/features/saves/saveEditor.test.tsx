@@ -136,6 +136,12 @@ describe("the save editor", () => {
     expect(isForGame(card.file, slot("USR-00"))).toBe(false);
     expect(isOfOtherVersion(card.file, slot("USR-00"))).toBe(true);
     expect(isOfOtherVersion(card.file, first)).toBe(false);
+    // Kingdom Hearts III is the only one that can go from one version to another.
+    const ofKh3 = (name: string, kind: "kh3" | "kh3-ps4") => slot(name, { kind, game: "kh3-remind" });
+    const [computer, console] = [ofKh3("KHIII_slot01", "kh3"), ofKh3("slot00", "kh3-ps4")];
+    expect(slotsToReplace(file("pc", [computer]), console)).toEqual([computer]);
+    expect(slotsToReplace(file("ps4", [console]), computer)).toEqual([console]);
+    expect(isOfOtherVersion(file("pc", [computer]), console)).toBe(false);
   });
   it("names the saves of Game Boy Advance, that always go together", () => {
     const sora = slot("SORA-01", { kind: "com", game: "kh-chain-of-memories", summary: { ...slot("USR-00").summary, munny: null, character: "Sora" } });

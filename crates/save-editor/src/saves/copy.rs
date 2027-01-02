@@ -1,6 +1,7 @@
 //! Takes a save to another place.
 
 use serde::Deserialize;
+use std::borrow::Cow;
 
 use super::{Found, SaveFile};
 use crate::bytes::put;
@@ -76,11 +77,9 @@ impl SaveFile {
 
     fn put_over(&mut self, save: &Portable, name: &str, now: i64) -> Result<String> {
         let (file, kind) = self.slot(name)?;
-        if kind != save.kind {
-            return Err(EditError::OtherGame);
-        }
         let (file, preview) = (file.index, self.preview_of(file).map(|it| it.index));
         let old = self.source.data(file)?;
+        let save = save.turned_into(kind, &old)?;
         let data = save.data_with(Some(&old), Some(&old))?;
         if let Some(preview) = preview {
             let text = save.preview_over(self.source.data(preview)?, name)?;
@@ -136,6 +135,21 @@ impl SaveFile {
 }
 
 impl Portable {
+    /// Only Kingdom Hearts III can go from one version to another.
+    fn turned_into(&self, kind: Kind, old: &[u8]) -> Result<Cow<'_, Self>> {
+        if kind == self.kind {
+            return Ok(Cow::Borrowed(self));
+        }
+        let versions = self.kind.kh3().zip(kind.kh3());
+        let (from, to) = versions.ok_or(EditError::OtherGame)?;
+        let data = from.turn(&self.data, to, old);
+        Ok(Cow::Owned(Self {
+            kind,
+            data: data.ok_or(EditError::NotEditable)?,
+            ..self.clone()
+        }))
+    }
+
     /// KH2 and Chain of Memories say the region in their first bytes, and KH2 only loads the ones of
     /// its own. In 0.2, they say whether the game saved it by itself. So they are the ones of the save
     /// that was there. `other` is any save of the same place.

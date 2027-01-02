@@ -68,6 +68,12 @@ export function allSources(computer: ComputerSaves | null, opened: readonly Open
   ];
 }
 
+const ofKh3: readonly SaveKind[] = ["kh3", "kh3-ps4"];
+
+/** Whether a save of one kind can take the place of one of the other. */
+const canReplace = (one: SaveKind, other: SaveKind) =>
+  one === other || ofKh3.includes(one) && ofKh3.includes(other);
+
 /** Whether a save could go to this file, when the file has room for it. */
 export function isForGame(file: SaveFile, slot: SaveSlot): boolean {
   if (slotsToReplace(file, slot).length > 0) return true;
@@ -76,12 +82,12 @@ export function isForGame(file: SaveFile, slot: SaveSlot): boolean {
 
 /** Whether a file has saves of the same game, but of a version that does not understand `slot`. */
 export function isOfOtherVersion(file: SaveFile, slot: SaveSlot): boolean {
-  return file.slots.some(({ game, kind }) => game === slot.game && kind !== slot.kind);
+  return file.slots.some(({ game, kind }) => game === slot.game && !canReplace(slot.kind, kind));
 }
 
 /** The saves that can leave their place to `slot`. */
 export function slotsToReplace(file: SaveFile, slot: SaveSlot): SaveSlot[] {
-  return file.slots.filter((other) => other.kind === slot.kind && other.problem === null);
+  return file.slots.filter((other) => canReplace(slot.kind, other.kind) && other.problem === null);
 }
 
 /** Whether a file has a free place for `slot`. */

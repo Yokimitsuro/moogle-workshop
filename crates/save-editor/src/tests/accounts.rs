@@ -1,6 +1,7 @@
 //! 0.2 and KH III, that lock their saves on a computer with the account of the player.
 
 use std::fs;
+use std::path::Path;
 
 use super::place::Place;
 use super::samples::{DATE, kh3_of, numbered, numbered_of, slot};
@@ -156,14 +157,45 @@ fn the_saves_of_kh3_of_a_playstation_4_open_next_to_its_photos() {
     file.copy_inside(&slots[0].name, &target, DATE).unwrap();
     file.save(&place.backups).unwrap();
     assert!(fs::read(&other).unwrap() == after);
+}
 
-    // The game of a computer has longer saves.
-    let computer = place.file("1234/KHIII_slot1.bin", &kh3_of(ACCOUNT, &slot(Kind::Kh3)));
-    let mut computer = SaveFile::open(&computer).unwrap();
-    let ps4 = SaveFile::open(&path).unwrap();
-    let target = Target::Replace("KHIII_slot1.bin".to_owned());
-    let copied = computer.copy_from(&ps4, "slot0.bin", &target, DATE);
-    assert!(matches!(copied, Err(EditError::OtherGame)));
+#[test]
+fn a_save_of_kh3_goes_from_a_playstation_4_to_a_computer_and_back() {
+    let place = Place::new();
+    let (console, mut own) = (slot(Kind::Kh3Ps4), slot(Kind::Kh3));
+    own[8..12].copy_from_slice(&[5, 0, 2, 0]);
+    own[0xCAB8..0xCAC0].copy_from_slice(b"its name");
+    Kind::Kh3.game().seal(&mut own).unwrap();
+    let ps4 = place.file("kh3sv2/data/slot0.bin", &console);
+    let computer = place.file("1234/KHIII_slot1.bin", &kh3_of(ACCOUNT, &own));
+    let copy = |from: &Path, name: &str, to: &Path, place_of: &str| {
+        let from = SaveFile::open(from).unwrap();
+        let mut file = SaveFile::open(to).unwrap();
+        let target = Target::Replace(place_of.to_owned());
+        file.copy_from(&from, name, &target, DATE).unwrap();
+        file.save(&place.backups).unwrap();
+    };
+
+    copy(&ps4, "slot0.bin", &computer, "KHIII_slot1.bin");
+    let file = SaveFile::open(&computer).unwrap();
+    assert_eq!(file.slots()[0].problem, None);
+    let alone = place.folder.path().join("alone.bin");
+    file.export("KHIII_slot1.bin", &alone, &place.backups)
+        .unwrap();
+    let after = fs::read(&alone).unwrap();
+    assert_eq!(after.len(), own.len());
+    // The version and the names are the ones of the computer. Each part has 8 bytes more.
+    assert_eq!(after[..12], own[..12]);
+    assert_eq!(after[0x10..0xCAB8], console[0x10..0xCAB8]);
+    assert_eq!(after[0xCAB8..0xCAC0], *b"its name");
+    assert_eq!(after[0xCAC0..0xCAC8], [0; 8]);
+    assert_eq!(after[0xCAC8..0xFDE8], console[0xCAC0..0xFDE0]);
+    assert_eq!(after[0xFDE8..0xFDF0], own[0xFDE8..0xFDF0]);
+    assert!(after[0x83060..] == console[0x82E80..]);
+
+    place.change(&ps4, "slot0.bin", "level", 7).unwrap();
+    copy(&alone, "alone.bin", &ps4, "slot0.bin");
+    assert!(fs::read(&ps4).unwrap() == console);
 }
 
 #[test]

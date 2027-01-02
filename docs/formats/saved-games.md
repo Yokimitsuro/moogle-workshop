@@ -52,10 +52,8 @@ that. On a computer it is locked, and inside a picture like the ones of the othe
 **Kingdom Hearts III.** One file for each slot, `KHIII_slotN.bin` on a computer. On a console, and on the
 Microsoft Store, it starts with `S@vE`. On a computer it is locked. On Nintendo Switch 2* it is
 `data/slotN.z`: the length of the save (`u32`), and the save compressed with zlib. The last version of
-PlayStation 4 is `data/slotN.bin`, `0x1E0` bytes shorter than the others: from `0xCA00` it has 30 blocks of
-`0x3328` bytes and 30 of `0xC50`, and in the others each one has 8 more. What the editor uses is before
-them. What those 8 bytes are is not known, so a save cannot go from one to the other. Next to the saves,
-`system.bin` has the settings, and there is a folder with the photos.
+PlayStation 4 is `data/slotN.bin`, `0x1E0` bytes shorter than the others. Next to the saves, `system.bin`
+has the settings, and there is a folder with the photos.
 
 **The lock.*** The data, with zeros until its length is a multiple of 16, encrypted with AES-256 in ECB mode.
 Then go how many zeros were added (one byte) and the MD5 of the data without them. The key has 32 letters
@@ -145,6 +143,11 @@ at the end of its name. See `crates/save-editor/src/games/melody/cover.rs`.
   bits of its byte.*
 - Kingdom Hearts III also keeps all the munny that the player has had, and what was spent. The munny is the
   difference, so the three have to agree.
+- Kingdom Hearts III has 60 parts that start with a name of 8 bytes, which is a number that changes with
+  each version of the game. The first one is at `0xCAB8`. On PlayStation 4, 30 of them have `0x3328` bytes
+  and the others `0xC50`. On a computer and on Nintendo Switch 2, each one has 8 more bytes after its name,
+  all zeros. The rest is the same, so a copy adds or removes them, and keeps the version and the names of
+  the save that was there.
 - 0.2 and Kingdom Hearts III write their date in the save, with the clock of the player.
 
 The places of each value are in `crates/save-editor/src/games`, one file for each game.

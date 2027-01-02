@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { chooseReportFile, sendReport } from "../../api/reports";
-import { errorText, explainError } from "../../shared/nativeErrors";
+import { sendReport } from "../../api/reports";
 import { MOST_PICTURES, newDraft, toReport, type Draft, type StoreOf } from "./report";
 import { readReportPicture } from "./reportPicture";
 
@@ -11,7 +10,6 @@ export function useReport(version: string, storeOf: StoreOf) {
   const [isOpen, setOpen] = useState(false);
   const [draft, setDraft] = useState(newDraft);
   const [state, setState] = useState<ReportState>({ kind: "writing" });
-  const [fileError, setFileError] = useState<string | null>(null);
 
   const write = (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes }));
 
@@ -21,20 +19,10 @@ export function useReport(version: string, storeOf: StoreOf) {
     return true;
   }
 
-  async function chooseFile() {
-    setFileError(null);
-    try {
-      const file = await chooseReportFile();
-      if (file) write({ file });
-    } catch (reason) {
-      setFileError(explainError(errorText(reason)));
-    }
-  }
-
   async function send() {
     setState({ kind: "sending" });
     try {
-      setState({ kind: "sent", url: await sendReport(toReport(draft, { version, storeOf }), draft.file) });
+      setState({ kind: "sent", url: await sendReport(toReport(draft, { version, storeOf })) });
     } catch {
       setState({ kind: "failed" });
     }
@@ -48,7 +36,7 @@ export function useReport(version: string, storeOf: StoreOf) {
   }
 
   return {
-    about: { version, storeOf }, isOpen, draft, state, fileError, write, addPicture, chooseFile, send, close,
+    about: { version, storeOf }, isOpen, draft, state, write, addPicture, send, close,
     open: () => setOpen(true),
     removePicture: (at: number) => write({ pictures: draft.pictures.filter((_, index) => index !== at) }),
   };

@@ -121,7 +121,6 @@ const explanations: readonly [RegExp, (match: RegExpExecArray) => string][] = [
   [/^the version is not a number/i, () => t("Escribe la versión con números, por ejemplo 1.0.0.")],
   [/^the picture cannot be used as an icon/i, () =>
     t("Esa imagen no sirve como icono. Usa una PNG, JPG o WebP de menos de 2 MB, por ejemplo de 512 × 512.")],
-  [/^the file is too large to be sent/i, () => t("El archivo ocupa demasiado. El máximo son 25 MB.")],
   [/^the mod is too large/i, () => t("El mod ocupa demasiado. El máximo son 16 GB.")],
   [/^'(.+)' is the same PAK as another one/i, (match) =>
     t("{file} es igual que otro .pak de la carpeta. Quita uno de los dos.", { file: match[1] ?? "" })],

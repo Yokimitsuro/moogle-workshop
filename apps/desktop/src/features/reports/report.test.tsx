@@ -40,25 +40,21 @@ describe("the reports", () => {
     const nothing = () => undefined;
     const view = (state: ReportState, changes: Partial<Draft> = {}) => {
       const report: ReportForm = {
-        about, isOpen: true, draft: draft(changes), state, fileError: null, write: nothing, open: nothing, close: nothing,
-        addPicture: async () => true, chooseFile: async () => undefined, send: async () => undefined, removePicture: nothing,
+        about, isOpen: true, draft: draft(changes), state, write: nothing, open: nothing, close: nothing,
+        addPicture: async () => true, send: async () => undefined, removePicture: nothing,
       };
       return renderToStaticMarkup(<ReportDialog report={report} />);
     };
     const send = '<button type="submit" class="primary-button" disabled=""';
     expect(view({ kind: "writing" })).not.toContain(send);
     expect(view({ kind: "writing" }, { text: "  " })).toContain(send);
-    expect(view({ kind: "writing" })).toContain("paste with Ctrl+V");
+    expect(view({ kind: "writing" })).toContain("paste it with Ctrl+V");
     expect(view({ kind: "writing" }, { pictures: [picture, picture, picture] })).not.toContain("Add picture");
-    const withFile = view({ kind: "writing" }, { file: "E:\\Saves\\KHFM_WW.png" });
-    expect(withFile).toContain("<strong>KHFM_WW.png</strong>");
-    expect(withFile).not.toContain("E:\\Saves");
-    expect(withFile).not.toContain("Add file");
     expect(view({ kind: "sending" })).toContain("Sending…");
-    const again = "add the pictures and the file again";
+    const again = "add the pictures again";
     expect(view({ kind: "failed" })).toContain("https://github.com/Yokimitsuro/moogle-workshop/issues/new?body=It+closes.");
     expect(view({ kind: "failed" })).not.toContain(again);
-    expect(view({ kind: "failed" }, { file: "/home/me/card.ps2" })).toContain(again);
+    expect(view({ kind: "failed" }, { pictures: [picture] })).toContain(again);
     const sent = view({ kind: "sent", url: "https://github.com/Yokimitsuro/moogle-workshop/issues/12" });
     expect(sent).toContain('href="https://github.com/Yokimitsuro/moogle-workshop/issues/12"');
     expect(sent).not.toContain("<form");

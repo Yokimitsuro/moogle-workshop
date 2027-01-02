@@ -1,7 +1,6 @@
-import { FilePlus, ImagePlus, Paperclip, RefreshCw, Send, X } from "lucide-react";
+import { ImagePlus, RefreshCw, Send, X } from "lucide-react";
 import { t } from "../../i18n";
 import { gameLabels } from "../../shared/gameLabels";
-import { nameInPath } from "../../shared/nameInPath";
 import { useDialog } from "../../shared/useDialog";
 import { usePicturePicker } from "../../shared/usePicturePicker";
 import { MOST_LETTERS, MOST_PICTURES, reportUrl, systemName } from "./report";
@@ -66,33 +65,18 @@ function ReportFields({ report, canAdd, pictures }: {
         <ImagePlus size={16} />{t("Añadir foto")}
       </button>}
       {pictures.picker}
-      {!draft.file && <button type="button" className="secondary-button" disabled={sending}
-        onClick={() => void report.chooseFile()}>
-        <FilePlus size={16} />{t("Añadir archivo")}
-      </button>}
     </div>
-    {draft.file ? <p className="report-file">
-      <Paperclip size={15} aria-hidden="true" />
-      <span>
-        <strong>{nameInPath(draft.file)}</strong>
-        {t("También se publica: cualquiera podrá descargarlo.")}
-      </span>
-      <button type="button" className="icon-button" disabled={sending} title={t("Quitar")}
-        aria-label={t("Quitar") + ": " + nameInPath(draft.file)} onClick={() => write({ file: null })}>
-        <X size={15} />
-      </button>
-    </p> : draft.pictures.length === 0 && <p className="report-note">
-      {t("Ayuda mucho una captura, que puedes pegar con {keys}, o tu partida.", { keys: systemName() === "Mac" ? "⌘V" : "Ctrl+V" })}
+    {draft.pictures.length === 0 && <p className="report-note">
+      {t("Ayuda mucho una captura, que puedes pegar con {keys}.", { keys: systemName() === "Mac" ? "⌘V" : "Ctrl+V" })}
     </p>}
-    {[pictures.error, report.fileError].map((error) => error &&
-      <p key={error} className="mod-action-error" role="alert">{error}</p>)}
+    {pictures.error && <p className="mod-action-error" role="alert">{pictures.error}</p>}
     <p className="report-note">
       {t("Se publica en GitHub, con la versión de la app y tu sistema. No pongas datos personales.")}
     </p>
     {state.kind === "failed" && <p className="mod-action-error" role="alert">
       {t("No se ha podido enviar. Inténtalo otra vez o ponlo tú en GitHub.")}{" "}
       <a href={reportUrl(draft, report.about)} target="_blank" rel="noopener noreferrer">{t("Abrir GitHub")}</a>
-      {(draft.file || draft.pictures.length > 0) && <><br />{t("Allí tendrás que volver a añadir las fotos y el archivo.")}</>}
+      {draft.pictures.length > 0 && <><br />{t("Allí tendrás que volver a añadir las fotos.")}</>}
     </p>}
     <div className="profile-launch-actions">
       <button type="button" className="secondary-button" data-close-question onClick={report.close}>{t("Cerrar")}</button>

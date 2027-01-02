@@ -21,8 +21,4 @@
 .report-pictures > span { position: relative; display: flex; }
 .report-pictures img { width: 120px; height: 78px; border: 1px solid var(--line-strong); border-radius: 11px; object-fit: cover; }
 .report-pictures > span button { position: absolute; top: 4px; right: 4px; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; background: rgb(0 0 0 / 0.66); color: #fff; }
-.report-file { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--raised); color: var(--muted); font-size: 13px; }
-.report-file svg { flex-shrink: 0; }
-.report-file > span { display: grid; min-width: 0; flex: 1; }
-.report-file strong { color: var(--text); font-size: 14px; }
 .report-note { margin: 16px 0 0; color: var(--muted); font-size: 13px; }

@@ -18,12 +18,10 @@ export interface Draft {
   game: string;
   /** As the page shows them. */
   pictures: string[];
-  /** Where the file is, such as a save. */
-  file: string | null;
 }
 
 export function newDraft(): Draft {
-  return { id: crypto.randomUUID(), text: "", game: "", pictures: [], file: null };
+  return { id: crypto.randomUUID(), text: "", game: "", pictures: [] };
 }
 
 export function systemName(): string {
@@ -45,7 +43,7 @@ export function toReport({ id, text, game, pictures }: Draft, { version, storeOf
   };
 }
 
-/** The page of GitHub with the same text, for when it could not be sent. Pictures and files cannot go in an address. */
+/** The page of GitHub with the same text, for when it could not be sent. Pictures cannot go in an address. */
 export function reportUrl(draft: Draft, about: About): string {
   const report = toReport(draft, about);
   const end = ["", report.game, [`${PRODUCT_NAME} ${about.version}`.trim(), report.system].filter(Boolean).join(" · ")];

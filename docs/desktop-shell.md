@@ -75,8 +75,7 @@ It sends what the player wrote, the game and its store, the pictures, the versio
 system and the language. Nothing else, and only when the player presses **Send**. The pictures are made again
 before that, so they lose the place and the camera that a file can say.
 
-It can also send one file, such as a save, of at most 25 MB. It goes in a ZIP after the rest, and the issue has a
-link to it, so anybody can download it. The form says so. The website keeps nothing.
+The pictures go inside the issue, and the website keeps nothing.
 
 If it cannot be sent, the form stays as it was, with a link that opens GitHub with the same text.
 

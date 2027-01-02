@@ -12,6 +12,13 @@ export interface News {
  */
 export const allNews: readonly News[] = [
   {
+    id: 4,
+    changes: () => [
+      t("Si tienes el nuevo lanzador de Epic Games, tus juegos ya aparecen solos."),
+      t("En Windows, el programa sin instalador ya no añade un desinstalador al actualizarse."),
+    ],
+  },
+  {
     id: 3,
     changes: () => [
       t("Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón."),

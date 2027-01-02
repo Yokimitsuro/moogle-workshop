@@ -913,6 +913,8 @@ export const japanese: Record<string, string> = {
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "実行中の処理が終わるのをお待ちください。今中断すると、途中の状態で残ってしまいます。",
   "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} には、このゲームで使えないファイルがあります：{file}。遊ぶにはこの MOD を無効にして、作者に知らせてください。",
   "Informar de un fallo": "問題を報告",
+  "Si tienes el nuevo lanzador de Epic Games, tus juegos ya aparecen solos.": "新しいEpic Gamesランチャーをお使いの場合も、ゲームが自動で見つかるようになりました。",
+  "En Windows, el programa sin instalador ya no añade un desinstalador al actualizarse.": "Windowsでは、インストーラーなしのプログラムを更新しても、アンインストーラーが追加されなくなりました。",
   "Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón.": "どのストア、どの言語のゲームでも MOD が使えます。日本版も使えます。",
   "En el Editor de partidas puedes llevar las de Kingdom Hearts III entre PS4, Switch 2 y el PC.": "セーブエディターで、Kingdom Hearts III のセーブを PS4、Switch 2、PC の間で移せます。",
   "¿Qué ha pasado?": "何が起きましたか？",

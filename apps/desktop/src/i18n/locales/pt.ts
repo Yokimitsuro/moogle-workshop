@@ -913,6 +913,8 @@ export const portuguese: Record<string, string> = {
   "Espera a que termine lo que está en marcha. Si se cortara ahora, quedaría a medias.": "Espere terminar o que está em andamento. Se parasse agora, ficaria pela metade.",
   "{name} tiene un archivo que este juego no puede usar: {file}. Desactiva ese mod para jugar y avisa a su autor.": "{name} tem um arquivo que este jogo não pode usar: {file}. Desative esse mod para jogar e avise o autor.",
   "Informar de un fallo": "Informar um problema",
+  "Si tienes el nuevo lanzador de Epic Games, tus juegos ya aparecen solos.": "Se tiver o novo launcher da Epic Games, os seus jogos já aparecem sozinhos.",
+  "En Windows, el programa sin instalador ya no añade un desinstalador al actualizarse.": "No Windows, o programa sem instalador já não adiciona um desinstalador ao atualizar.",
   "Los mods funcionan con los juegos de cualquier tienda e idioma, también los de Japón.": "Os mods funcionam com os jogos de qualquer loja e idioma, também os do Japão.",
   "En el Editor de partidas puedes llevar las de Kingdom Hearts III entre PS4, Switch 2 y el PC.": "No Editor de saves, pode levar os de Kingdom Hearts III entre PS4, Switch 2 e PC.",
   "¿Qué ha pasado?": "O que aconteceu?",

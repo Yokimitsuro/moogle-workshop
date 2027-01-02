@@ -15,22 +15,45 @@ export interface OpenedSaves {
   file: SaveFile;
 }
 
+/** The one of Game Boy Advance is not a game of the library, so only its saves need a name. */
+const gameLabel = (game: string) => game === "kh-chain-of-memories" ? "CoM" : shortGameLabels[game] ?? game;
+
+/** The games as they were before Final Mix. */
+const originals: readonly SaveKind[] = ["kh1-first", "kh2-first", "kh2-japan", "bbs-first"];
+
+/** The files where a game has all its saves are never of these versions. */
+const onlyInTheirConsole: readonly SaveKind[] = [...originals, "ddd3ds"];
+
+/** The game of a save, in few letters. */
+function gameOf({ game, kind }: SaveSlot): string {
+  const label = gameLabel(game);
+  return originals.includes(kind) ? t("{game} original", { game: label }) : label;
+}
+
 /** The name of a port already says that it is one. */
 const storeNames = {
   steam: "Steam", epic: "Epic", microsoft: "Microsoft Store", melonmix: "KHMelonMix", port: null,
 } as const;
+
+/** The launcher of 1.5+2.5 on Steam opens these with KHMelonMix, that then has other saves. */
+const ofNintendoDs = ["kh-358-2-days", "kh-recoded"];
+
+function placeOf({ game, store }: FoundSaves): string | null {
+  const isFromLauncher = store === "steam" && ofNintendoDs.includes(game);
+  return isFromLauncher ? `${storeNames.melonmix} · ${storeNames.steam}` : storeNames[store];
+}
 
 function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
   const { game, store, profile, account } = found;
   const hasTwin = all.some((other) => other !== found
     && other.game === game && other.store === store && other.profile === profile);
   const which = store === "port" ? t("Partidas {numbers}", { numbers: account }) : account;
-  return [shortGameLabels[game] ?? game, storeNames[store], profile, hasTwin && which].filter(Boolean).join(" · ");
+  return [gameLabel(game), placeOf(found), profile, hasTwin && which].filter(Boolean).join(" · ");
 }
 
 function openedTitle({ from, file }: OpenedSaves): string {
   const name = from.split(/[\\/]/).filter(Boolean).at(-1) ?? from;
-  return file.game ? `${shortGameLabels[file.game] ?? file.game} · ${name}` : name;
+  return file.game ? `${gameLabel(file.game)} · ${name}` : name;
 }
 
 /** The files of this computer go first. */
@@ -47,7 +70,13 @@ export function allSources(computer: ComputerSaves | null, opened: readonly Open
 
 /** Whether a save could go to this file, when the file has room for it. */
 export function isForGame(file: SaveFile, slot: SaveSlot): boolean {
-  return file.game ? file.game === slot.game : slotsToReplace(file, slot).length > 0;
+  if (slotsToReplace(file, slot).length > 0) return true;
+  return file.game === slot.game && !onlyInTheirConsole.includes(slot.kind);
+}
+
+/** Whether a file has saves of the same game, but of a version that does not understand `slot`. */
+export function isOfOtherVersion(file: SaveFile, slot: SaveSlot): boolean {
+  return file.slots.some(({ game, kind }) => game === slot.game && kind !== slot.kind);
 }
 
 /** The saves that can leave their place to `slot`. */
@@ -80,6 +109,8 @@ export function slotTitle(slot: SaveSlot): string {
 /** What the file of a save alone is called. Other programs look at how it ends. */
 export function fileNameOf({ name, kind }: SaveSlot): string {
   const own = name.split("/").at(-1) ?? name;
+  // All the saves of the cartridge go together.
+  if (kind === "com" || kind === "com-riku") return "khcom.sav";
   return kind === "days" || kind === "recoded" ? `${own}.sav` : own;
 }
 
@@ -87,12 +118,13 @@ export function fileNameOf({ name, kind }: SaveSlot): string {
 const withLocalTime: readonly SaveKind[] = ["kh02", "kh3"];
 
 /** What helps to know which save it is. */
-export function slotDetails({ summary, modified, game, kind }: SaveSlot, withGame: boolean): string {
+export function slotDetails(slot: SaveSlot, withGame: boolean): string {
+  const { summary, modified, kind } = slot;
   const timeZone = withLocalTime.includes(kind) ? "UTC" : undefined;
   const date = modified !== null && modified > 0
     && new Date(modified * 1000).toLocaleString(currentLocale(), { dateStyle: "medium", timeStyle: "short", timeZone });
   return [
-    withGame && (shortGameLabels[game] ?? game),
+    withGame && gameOf(slot),
     summary.character,
     summary.level !== null && t("Nivel {level}", { level: summary.level }),
     summary.munny !== null && t("{munny} munny", { munny: summary.munny.toLocaleString(currentLocale()) }),

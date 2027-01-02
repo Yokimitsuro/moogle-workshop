@@ -10,6 +10,8 @@ const fields: Record<string, () => string> = {
   "hp": () => t("Vida máxima"),
   "mp": () => t("Magia máxima"),
   "ap": () => t("Puntos de habilidad"),
+  "attack-points": () => t("Puntos de ataque"),
+  "dark-points": () => t("Puntos de oscuridad"),
   "strength": () => t("Fuerza"),
   "defense": () => t("Defensa"),
   "ap-boosts": () => t("AP Boost usados"),
@@ -34,6 +36,9 @@ const choices: Record<string, () => string> = {
   "final-mix": () => "Final Mix",
   "proud": () => t("Experto"),
   "critical": () => t("Crítico"),
+  // The first version of KH1 has its own ones.
+  "normal": () => t("Nivel normal"),
+  "expert": () => t("Nivel experto"),
 };
 
 const sections: Record<string, () => string> = {

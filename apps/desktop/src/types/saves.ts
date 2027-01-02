@@ -1,6 +1,7 @@
 /** A save can only be copied over one of the same kind. */
 export type SaveKind =
-  | "kh1" | "re-com" | "kh2" | "bbs" | "ddd" | "ddd3ds" | "kh02" | "kh3" | "melody" | "days" | "recoded";
+  | "kh1" | "kh1-first" | "re-com" | "com" | "com-riku" | "kh2" | "kh2-first" | "kh2-japan" | "bbs" | "bbs-first"
+  | "ddd" | "ddd3ds" | "kh02" | "kh3" | "melody" | "days" | "recoded";
 
 export interface SaveSummary {
   level: number | null;

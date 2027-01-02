@@ -7,7 +7,7 @@ import { CopyDialog } from "./CopyDialog";
 import { EditPanel } from "./EditPanel";
 import { SaveEditorView } from "./SaveEditorView";
 import { fill, hasMistakes, readChanges, withValue } from "./saveDraft";
-import { allSources, fileNameOf, isForGame, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
+import { allSources, fileNameOf, isForGame, isOfOtherVersion, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
 import type { SaveEditor } from "./useSaveEditor";
 
 const slot = (name: string, values: Partial<SaveSlot> = {}): SaveSlot => ({
@@ -77,7 +77,8 @@ describe("the save editor", () => {
     const port = found("saves", [], { game: "kh-358-2-days-port", store: "port", account: "1–3" });
     const more = { ...port, account: "4–99", file: file("slots", []) };
     const titles = (...saves: FoundSaves[]) => allSources({ saves, problems: [] }, []).map(({ title }) => title);
-    expect(titles(emulator, port)).toEqual(["Days · KHMelonMix", "Days PC"]);
+    expect(titles(emulator, { ...emulator, store: "steam" }, port))
+      .toEqual(["Days · KHMelonMix", "Days · KHMelonMix · Steam", "Days PC"]);
     expect(titles({ ...emulator, profile: "Jared" }, port, more))
       .toEqual(["Days · KHMelonMix · Jared", "Days PC · Saves 1–3", "Days PC · Saves 4–99"]);
     const save = slot("DAYS-02", { kind: "days", summary: { ...slot("USR-00").summary, place: null, day: 357 } });
@@ -109,6 +110,21 @@ describe("the save editor", () => {
       [console, opened("other", [slot("USR-01", { kind: "bbs" })])],
     );
     expect([empty, other, card, photos].map((source) => isForGame(source!.file, save))).toEqual([true, false, true, false]);
+  });
+  it("tells the first version of a game from its Final Mix", () => {
+    const first = slot("BESLES-54235-00", { kind: "kh2-first" });
+    expect(slotDetails(first, true)).toMatch(/^KH II \(original\) · /);
+    const card = opened("card", [first]);
+    const sources = allSources({ saves: [found("pc", [slot("USR-00")])], problems: [] }, [card]);
+    expect(sources.map((source) => isForGame(source.file, first))).toEqual([false, true]);
+    expect(isForGame(card.file, slot("USR-00"))).toBe(false);
+    expect(isOfOtherVersion(card.file, slot("USR-00"))).toBe(true);
+    expect(isOfOtherVersion(card.file, first)).toBe(false);
+  });
+  it("names the saves of Game Boy Advance, that always go together", () => {
+    const sora = slot("SORA-01", { kind: "com", game: "kh-chain-of-memories", summary: { ...slot("USR-00").summary, munny: null, character: "Sora" } });
+    expect(slotDetails(sora, true)).toBe("CoM · Sora · Level 12 · 1 h 1 min");
+    expect(fileNameOf(sora)).toBe("khcom.sav");
   });
   it("names the saves that have no number, and the ones of the game itself", () => {
     const summary = { ...slot("USR-00").summary, place: null };

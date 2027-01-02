@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 import { explainError } from "../../shared/nativeErrors";
 import { useDialog } from "../../shared/useDialog";
 import type { CopyTarget, SaveSlot } from "../../types";
-import { isForGame, slotDetails, slotsToReplace, slotTitle, type SaveSource } from "./saveSources";
+import { isForGame, isOfOtherVersion, slotDetails, slotsToReplace, slotTitle, type SaveSource } from "./saveSources";
 import type { SaveEditor } from "./useSaveEditor";
 
 /** Asks where a save goes: to a free place, or to the one of another save. */
@@ -24,6 +24,7 @@ export function CopyDialog({ slot, from, saves, onClose }: {
   const isFree = ({ file }: SaveSource) => file.newSlot === slot.kind;
   const canReceive = (source: SaveSource) => !source.file.readOnly && (isFree(source) || places(source).length > 0);
   const destination = destinations.find(({ file }) => file.path === to) ?? null;
+  const opened = sources.find(({ file }) => file.path === to);
 
   function choose(source: SaveSource) {
     setTo(source.file.path);
@@ -65,7 +66,9 @@ export function CopyDialog({ slot, from, saves, onClose }: {
         </button>
       </div>
       {to && !destination && <p className="source-error" role="alert">
-        {t("En ese archivo no hay ninguna partida de este juego que se pueda sustituir.")}
+        {opened && isOfOtherVersion(opened.file, slot)
+          ? t("Ese archivo es de otra versión del juego, y sus partidas no son compatibles.")
+          : t("En ese archivo no hay ninguna partida de este juego que se pueda sustituir.")}
       </p>}
     </fieldset>
     {destination && <fieldset className="save-places">

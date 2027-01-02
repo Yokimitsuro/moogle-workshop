@@ -1,6 +1,7 @@
 import { FileUp, FolderOpen, Save, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { t } from "../../i18n";
+import { SAVES_GUIDE } from "../../shared/branding";
 import { explainError } from "../../shared/nativeErrors";
 import type { SaveSlot } from "../../types";
 import { RefreshButton } from "../catalog/RepositorySearch";
@@ -9,8 +10,6 @@ import { EditPanel } from "./EditPanel";
 import { SlotList } from "./SlotList";
 import type { SaveEditor } from "./useSaveEditor";
 
-const GUIDE = "https://github.com/Yokimitsuro/moogle-workshop/blob/main/docs/save-editor.md";
-
 /** What to do with the saves of a console. */
 function ConsoleHelp() {
   return <details className="catalog-help">
@@ -18,9 +17,10 @@ function ConsoleHelp() {
     <div>
       <p>{t("Trae al PC el archivo o la carpeta de la partida de tu consola y ábrelo aquí. Después pulsa Copiar en la partida que quieras y elige dónde ponerla.")}</p>
       <p>{t("Guarda antes una vez en ese juego de la consola. En Switch, PS4 y Nintendo DS, la partida que llevas puede ir a un hueco libre; en las demás ocupa el sitio de otra.")}</p>
-      <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de Switch, PSP, PS3, PS4, Nintendo DS y 3DS. Las de PS3 y PS4 están cifradas: descífralas antes con un programa como Apollo. Con RPCS3 no hace falta.")}</p>
+      <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de Switch, PSP, PS3, PS4, Nintendo DS, 3DS y Game Boy Advance. Las de PS3 y PS4 están cifradas: descífralas antes con un programa como Apollo. Con RPCS3 no hace falta.")}</p>
       <p>{t("De una Switch o una Switch 2, abre la copia que hace JKSV, sea una carpeta o un .zip. Los juegos en versión de nube no guardan nada en la consola.")}</p>
-      <p><a href={GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
+      <p>{t("¿Es para otra persona? Pulsa Copiar, Guardar en un archivo y envíaselo. Esa persona lo abre aquí y lo copia a su juego.")}</p>
+      <p><a href={SAVES_GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
     </div>
   </details>;
 }

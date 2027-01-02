@@ -88,7 +88,8 @@ later with **Open file**. In Chain of Memories, the file has the four saves of t
 ### Give a save to another person
 
 1. Press **Copy** on your save, then **Save to a file**, and send them that file.
-2. They open it with **Open file**, press **Copy** and choose their own game.
+2. They press **Import save** and choose that file. The application knows which game it is, and asks only
+   for the slot, or also for the store when they have the game in several.
 
 The save becomes one of their account. They need to have saved once in that game, as with a console, and
 it does not matter if the two of you have it in different stores.

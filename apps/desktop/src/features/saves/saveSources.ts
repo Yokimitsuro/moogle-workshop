@@ -84,6 +84,18 @@ export function slotsToReplace(file: SaveFile, slot: SaveSlot): SaveSlot[] {
   return file.slots.filter((other) => other.kind === slot.kind && other.problem === null);
 }
 
+/** Whether a file has a free place for `slot`. */
+export const hasRoom = (file: SaveFile, slot: SaveSlot) => file.newSlot === slot.kind;
+
+/** The saves of `file` that can leave their place to the one of `from`. It cannot take its own. */
+export function placesIn(file: SaveFile, slot: SaveSlot, from: SaveFile): SaveSlot[] {
+  return slotsToReplace(file, slot).filter(({ name }) => file.path !== from.path || name !== slot.name);
+}
+
+export function canReceive(file: SaveFile, slot: SaveSlot, from: SaveFile): boolean {
+  return !file.readOnly && (hasRoom(file, slot) || placesIn(file, slot, from).length > 0);
+}
+
 export function playTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   return t("{hours} h {minutes} min", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
@@ -104,6 +116,13 @@ export function slotTitle(slot: SaveSlot): string {
   const title = numberTitle(slot);
   const where = summary.place ?? (summary.day !== null && t("Día {day}", { day: summary.day }));
   return where ? `${title} · ${where}` : title;
+}
+
+/** Why a save cannot be used. Null when it can. */
+export function slotProblem({ problem }: SaveSlot): string | null {
+  if (problem === "damaged") return t("Esta partida está dañada.");
+  if (problem === "other-version") return t("Es de una versión del juego que no se puede usar aquí.");
+  return null;
 }
 
 /** What the file of a save alone is called. Other programs look at how it ends. */

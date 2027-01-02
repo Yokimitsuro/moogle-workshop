@@ -1,4 +1,4 @@
-import { FileUp, FolderOpen, Save, Undo2, X } from "lucide-react";
+import { FileDown, FileUp, FolderOpen, Save, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { t } from "../../i18n";
 import { SAVES_GUIDE } from "../../shared/branding";
@@ -7,6 +7,7 @@ import type { SaveSlot } from "../../types";
 import { RefreshButton } from "../catalog/RepositorySearch";
 import { CopyDialog } from "./CopyDialog";
 import { EditPanel } from "./EditPanel";
+import { ImportDialog } from "./ImportDialog";
 import { SlotList } from "./SlotList";
 import type { SaveEditor } from "./useSaveEditor";
 
@@ -19,7 +20,7 @@ function ConsoleHelp() {
       <p>{t("Guarda antes una vez en ese juego de la consola. En Switch, PS4 y Nintendo DS, la partida que llevas puede ir a un hueco libre; en las demás ocupa el sitio de otra.")}</p>
       <p>{t("Sirven las tarjetas de memoria de PS2 y PCSX2, y las partidas de Switch, PSP, PS3, PS4, Nintendo DS, 3DS y Game Boy Advance. Las de PS3 y PS4 están cifradas: descífralas antes con un programa como Apollo. Con RPCS3 no hace falta.")}</p>
       <p>{t("De una Switch o una Switch 2, abre la copia que hace JKSV, sea una carpeta o un .zip. Los juegos en versión de nube no guardan nada en la consola.")}</p>
-      <p>{t("¿Es para otra persona? Pulsa Copiar, Guardar en un archivo y envíaselo. Esa persona lo abre aquí y lo copia a su juego.")}</p>
+      <p>{t("¿Es para otra persona? Pulsa Copiar, Guardar en un archivo y envíaselo. Esa persona pulsa Importar partida.")}</p>
       <p><a href={SAVES_GUIDE} target="_blank" rel="noopener noreferrer">{t("Pasos para cada consola (en inglés)")}</a></p>
     </div>
   </details>;
@@ -28,11 +29,24 @@ function ConsoleHelp() {
 /** Shows the saves, changes them and copies them to another place. */
 export function SaveEditorView({ saves }: { saves: SaveEditor }) {
   const [copying, setCopying] = useState<SaveSlot | null>(null);
+  const [importing, setImporting] = useState<{ paths: string[]; isNew: boolean } | null>(null);
   const { sources, selected, editing, busy, error, notice, problems } = saves;
   const openAndSelect = (what: "file" | "folder") => () => void saves.open(what).then((files) => {
     const first = files.find(({ slots }) => slots.length > 0) ?? files.at(0);
     if (first) saves.select(first.path);
   });
+
+  const importSave = () => void saves.open("file").then((files) => {
+    const paths = files.map(({ path }) => path);
+    const known = new Set(sources.map(({ file }) => file.path));
+    if (paths.length > 0) setImporting({ paths, isNew: !paths.some((path) => known.has(path)) });
+  });
+  function stopImporting() {
+    saves.clearError();
+    // Its save is already in the game, or the player does not want it.
+    if (importing?.isNew) saves.close(importing.paths[0]!);
+    setImporting(null);
+  }
 
   if (editing) return <section id="saves">
     <EditPanel editing={editing} busy={busy} error={error} onDraft={saves.setDraft}
@@ -45,7 +59,12 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
         <h1>{t("Editor de partidas")}</h1>
         <p>{t("Cambia tus partidas guardadas, o llévalas de un sitio a otro. Antes de cada cambio guardamos una copia.")}</p>
       </div>
-      <RefreshButton searching={busy} onRefresh={() => void saves.look()} />
+      <div className="heading-actions">
+        <button type="button" className="primary-button" disabled={busy} onClick={importSave}>
+          <FileDown size={16} />{t("Importar partida")}
+        </button>
+        <RefreshButton searching={busy} onRefresh={() => void saves.look()} />
+      </div>
     </div>
     <ConsoleHelp />
 
@@ -67,7 +86,7 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
       </div>
     </div>
 
-    {error && !copying && <p className="source-error" role="alert">{explainError(error)}</p>}
+    {error && !copying && !importing && <p className="source-error" role="alert">{explainError(error)}</p>}
     {notice && <p className="operation-notice" role="status">{notice}</p>}
     {problems?.map((problem) => <p className="source-hint" key={problem}>{explainError(problem)}</p>)}
 
@@ -90,6 +109,7 @@ export function SaveEditorView({ saves }: { saves: SaveEditor }) {
       <p>{t("Cuando guardes en uno de tus juegos saldrá aquí. También puedes abrir las de una consola.")}</p>
     </div>}
 
+    {importing && <ImportDialog paths={importing.paths} saves={saves} onClose={stopImporting} />}
     {copying && selected && <CopyDialog slot={copying} from={selected} saves={saves} onClose={() => {
       saves.clearError();
       setCopying(null);

@@ -1,13 +1,7 @@
 import { Copy, Pencil } from "lucide-react";
 import { t } from "../../i18n";
 import type { SaveSlot } from "../../types";
-import { slotDetails, slotTitle, type SaveSource } from "./saveSources";
-
-function problemText(problem: SaveSlot["problem"]): string | null {
-  if (problem === "damaged") return t("Esta partida está dañada.");
-  if (problem === "other-version") return t("Es de una versión del juego que no se puede usar aquí.");
-  return null;
-}
+import { slotDetails, slotProblem, slotTitle, type SaveSource } from "./saveSources";
 
 /** The saves of a file. */
 export function SlotList({ source, busy, onEdit, onCopy }: {
@@ -28,7 +22,7 @@ export function SlotList({ source, busy, onEdit, onCopy }: {
     <ul className="save-slots">
       {file.slots.map((slot) => {
         const title = slotTitle(slot);
-        const problem = problemText(slot.problem);
+        const problem = slotProblem(slot);
         return <li key={slot.name}>
           <div>
             <strong>{title}</strong>

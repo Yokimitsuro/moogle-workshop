@@ -16,6 +16,7 @@ export const allNews: readonly News[] = [
     changes: () => [
       t("El Editor de partidas ya funciona: cambia el nivel, el munny, los objetos y más en tus partidas guardadas."),
       t("También puedes llevar partidas de un sitio a otro: entre Steam, Epic y Microsoft Store, o entre el PC y una consola, como Switch, Switch 2, PS2, PS3, PS4 o Nintendo DS."),
+      t("¿Te han pasado una partida? Pulsa Importar partida y la pondremos en tu juego."),
       t("Puedes poner tu propia imagen a cada juego de la Biblioteca."),
     ],
   },

@@ -5,6 +5,7 @@ import { explainError } from "../../shared/nativeErrors";
 import type { FoundSaves, SaveField, SaveFile, SaveSection, SaveSlot } from "../../types";
 import { CopyDialog } from "./CopyDialog";
 import { EditPanel } from "./EditPanel";
+import { ImportDialog } from "./ImportDialog";
 import { SaveEditorView } from "./SaveEditorView";
 import { fill, hasMistakes, readChanges, withValue } from "./saveDraft";
 import { allSources, fileNameOf, isForGame, isOfOtherVersion, slotDetails, slotsToReplace, slotTitle } from "./saveSources";
@@ -151,6 +152,48 @@ describe("the save editor", () => {
     // Nothing is chosen yet, so nothing can be copied.
     expect(html).not.toContain("In which slot?");
     expect(html).toMatch(/class="primary-button" disabled=""/);
+  });
+
+  describe("when a save is imported", () => {
+    const sent = (...slots: SaveSlot[]) => opened("D:\\sent\\USR-07", slots);
+    const own = (store: FoundSaves["store"], values: Partial<SaveFile> = {}) => ({
+      ...found(store, [slot("USR-03")], { store }),
+      file: file(store, [slot("USR-03")], { game: "kh2-final-mix", newSlot: "kh2", ...values }),
+    });
+    const show = (saves: FoundSaves[], ...slots: SaveSlot[]) => {
+      const sources = allSources({ saves, problems: [] }, [sent(...slots)]);
+      return renderToStaticMarkup(
+        <ImportDialog paths={["D:\\sent\\USR-07"]} saves={editor({ sources })} onClose={nothing} />);
+    };
+
+    it("goes to the game of the player without asking, when there is only one", () => {
+      const html = show([own("steam"), found("kh1", [], { game: "kh1-final-mix" })], slot("USR-07"));
+      expect(html).toContain("Import Save 7 · Agrabah");
+      expect(html).toContain("It will go to KH II · Steam.");
+      expect(html).not.toContain("Where to?");
+      expect(html).toContain("In which slot?");
+      // A free slot is the usual choice, so it is ready.
+      expect(html).toMatch(/class="primary-button">.*Import<\/button>/);
+      expect(html).not.toContain("Save to a file");
+      expect(html).not.toContain("will be overwritten");
+    });
+    it("asks where when the game is in several places", () => {
+      const html = show([own("steam"), own("epic")], slot("USR-07"));
+      expect(html.match(/name="destination"/g)).toHaveLength(2);
+      expect(html).toMatch(/class="primary-button" disabled=""/);
+    });
+    it("asks which one when the file has several", () => {
+      const html = show([own("steam")], slot("USR-07"), slot("USR-08", { problem: "damaged" }));
+      expect(html).toContain("Which save do you want to import?");
+      expect(html.match(/>Choose</g)).toHaveLength(1);
+      expect(html).toContain("This save is damaged.");
+    });
+    it("says what is missing when it cannot go to this PC", () => {
+      expect(show([], slot("USR-07"))).toContain("We found no saves of this game on this PC.");
+      expect(show([own("steam", { newSlot: null, slots: [] })], slot("USR-07"))).toContain("Save once in it and try again.");
+      const first = slot("BESLES-54235-00", { kind: "kh2-first" });
+      expect(show([own("steam")], first)).toContain("does not work in the one on this PC");
+    });
   });
 
   it("shows every value, and the mistakes", () => {

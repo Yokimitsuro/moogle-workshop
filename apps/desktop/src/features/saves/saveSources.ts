@@ -1,6 +1,5 @@
 import { currentLocale, t } from "../../i18n";
 import { shortGameLabels } from "../../shared/gameLabels";
-import { nameInPath } from "../../shared/nameInPath";
 import type { ComputerSaves, FoundSaves, SaveFile, SaveKind, SaveSlot } from "../../types";
 
 /** A file with saves. `found` is null in the ones that the player opens. */
@@ -51,6 +50,9 @@ function foundTitle(found: FoundSaves, all: readonly FoundSaves[]): string {
   const which = store === "port" ? t("Partidas {numbers}", { numbers: account }) : account;
   return [gameLabel(game), placeOf(found), profile, hasTwin && which].filter(Boolean).join(" · ");
 }
+
+/** Without where it is. Windows uses the other bar. */
+const nameInPath = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
 function openedTitle({ from, file }: OpenedSaves): string {
   const name = nameInPath(from);

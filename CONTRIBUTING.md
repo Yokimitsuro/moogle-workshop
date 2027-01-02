@@ -5,8 +5,9 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Ideas and bugs
 
-Press **Report a problem** in the application, above **Settings**: it needs no account, and it accepts
-pictures. Or [open an issue](https://github.com/Yokimitsuro/moogle-workshop/issues). If something fails, say:
+Press **Report a problem** in the application, above **Settings**: it needs no account, and you can add
+pictures. Or [open an issue](https://github.com/Yokimitsuro/moogle-workshop/issues). If something fails,
+say:
 
 - which game it is, and whether it comes from Steam or Epic;
 - your system, and the version of Moogle Workshop;
